@@ -50,6 +50,11 @@ private:
 		AJTSPlanetAnchor* Planet,
 		AJTSCharacter* Character,
 		AJTSSpacecraftActor* Spacecraft);
+	void HandleSpacecraftLanded(AJTSSpacecraftActor* Spacecraft, AJTSPlanetAnchor* Planet);
+	void InitializeSurfaceExpeditionCrew(
+		AJTSPlanetAnchor* Planet,
+		AJTSSpacecraftActor* Spacecraft,
+		APlayerController* FallbackController = nullptr);
 	void ApplyConfiguredStartingItems(AJTSCharacter* Character);
 	void InitializeSurfacePlayer(APlayerController* PlayerController, AJTSPlanetAnchor* Planet,
 		AJTSCharacter* Character, AJTSSpacecraftActor* Spacecraft, bool bRestoreLoadout);

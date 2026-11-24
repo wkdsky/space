@@ -53,6 +53,7 @@
 #include "space/Items/JTSStellarProgression.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSMoonAntNestActor.h"
+#include "space/World/JTSPlanetColonyNest.h"
 #include "space/World/JTSPlanetLandingManager.h"
 #include "space/World/JTSPlanetLandingSite.h"
 #include "space/World/JTSSpaceWorldManager.h"
@@ -4166,6 +4167,260 @@ bool FJTSFlightInterferenceRegression::RunTest(const FString& Parameters)
     TestTrue(TEXT("Long-frame recovery remains outside near space"),FVector::Distance(F.Ship->GetActorLocation(),Center)>Near);
     TestTrue(TEXT("The sequence is independent of physical collision on the background"),!Field->GetActorEnableCollision());
     return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMoonLandingMapRegression, "JTS.Spacecraft.MoonLandingMap",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FJTSMoonLandingMapRegression::RunTest(const FString& Parameters)
+{
+	UWorld* const SourceMap = LoadObject<UWorld>(nullptr, TEXT("/Game/Space/Maps/L_SpaceWorld.L_SpaceWorld"));
+	if (!TestNotNull(TEXT("SpaceWorld map asset loads"), SourceMap)
+		|| !TestNotNull(TEXT("SpaceWorld persistent level exists"), SourceMap->PersistentLevel.Get()))
+	{
+		return false;
+	}
+
+	AJTSPlanetAnchor* SourceMoon = nullptr;
+	for (AActor* const Actor : SourceMap->PersistentLevel->Actors)
+	{
+		if (AJTSPlanetAnchor* const CandidateAnchor = Cast<AJTSPlanetAnchor>(Actor);
+			IsValid(CandidateAnchor) && CandidateAnchor->GetPlanetId() == TEXT("Moon"))
+		{
+			SourceMoon = CandidateAnchor;
+			break;
+		}
+	}
+	if (!TestNotNull(TEXT("Moon anchor exists in L_SpaceWorld"), SourceMoon))
+	{
+		return false;
+	}
+
+	UPrimitiveComponent* const SourceSurfaceComp = SourceMoon->GetGameplaySurfaceComponent();
+	UStaticMeshComponent* const SourceSurfaceMeshComp = Cast<UStaticMeshComponent>(SourceSurfaceComp);
+	if (!TestNotNull(TEXT("Moon resolves a valid StaticMesh surface component"), SourceSurfaceMeshComp)
+		|| !TestNotNull(TEXT("Moon resolved gameplay surface has non-null StaticMesh"), SourceSurfaceMeshComp->GetStaticMesh().Get()))
+	{
+		return false;
+	}
+
+	AJTSPlanetArrivalAnchor* SourceArrival = nullptr;
+	TArray<FVector> ObstacleLocations;
+	for (AActor* const Actor : SourceMap->PersistentLevel->Actors)
+	{
+		if (!IsValid(Actor) || Actor == SourceMoon || Actor == SourceMoon->GetGameplaySurfaceActor())
+		{
+			continue;
+		}
+		if (AJTSPlanetArrivalAnchor* const CandidateSite = Cast<AJTSPlanetArrivalAnchor>(Actor))
+		{
+			bool bMatchesMoon = CandidateSite->GetPlanetAnchor() == SourceMoon;
+			if (!bMatchesMoon)
+			{
+				if (const FNameProperty* const PlanetIdProp = FindFProperty<FNameProperty>(CandidateSite->GetClass(), TEXT("PlanetId")))
+				{
+					bMatchesMoon = PlanetIdProp->GetPropertyValue_InContainer(CandidateSite) == TEXT("Moon");
+				}
+			}
+			if (bMatchesMoon && (!SourceArrival || CandidateSite->GetPriority() > SourceArrival->GetPriority()))
+			{
+				SourceArrival = CandidateSite;
+			}
+		}
+		if (FVector::Distance(Actor->GetActorLocation(), SourceMoon->GetActorLocation()) < 50000.0)
+		{
+			if (!Actor->IsA<AJTSPlanetArrivalAnchor>() && !Actor->IsA<AJTSPlanetAnchor>())
+			{
+				ObstacleLocations.Add(Actor->GetActorLocation());
+			}
+		}
+	}
+	if (!TestNotNull(TEXT("Moon has a configured PlanetArrivalAnchor"), SourceArrival))
+	{
+		return false;
+	}
+
+	const UWorld::InitializationValues Values = UWorld::InitializationValues().AllowAudioPlayback(false)
+		.CreatePhysicsScene(true).CreateNavigation(false).CreateAISystem(false).ShouldSimulatePhysics(false);
+	UWorld* const World = UWorld::CreateWorld(EWorldType::Game, false, NAME_None, nullptr, true, ERHIFeatureLevel::Num, &Values);
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	World->SetGameInstance(NewObject<UGameInstance>(GEngine));
+	World->InitializeActorsForPlay(FURL());
+	auto Cleanup = [&]()
+	{
+		World->DestroyWorld(false);
+		GEngine->DestroyWorldContext(World);
+	};
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	AStaticMeshActor* const Ground = World->SpawnActor<AStaticMeshActor>(
+		AStaticMeshActor::StaticClass(), SourceSurfaceMeshComp->GetOwner()->GetActorTransform(), SpawnParams);
+	Ground->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+	Ground->GetStaticMeshComponent()->SetStaticMesh(SourceSurfaceMeshComp->GetStaticMesh());
+	Ground->GetStaticMeshComponent()->SetCollisionProfileName(TEXT("BlockAll"));
+	Ground->GetStaticMeshComponent()->SetWorldTransform(SourceSurfaceMeshComp->GetComponentTransform());
+
+	AJTSPlanetAnchor* const Moon = World->SpawnActor<AJTSPlanetAnchor>(
+		AJTSPlanetAnchor::StaticClass(), SourceMoon->GetActorTransform(), SpawnParams);
+	FindFProperty<FNameProperty>(Moon->GetClass(), TEXT("PlanetId"))->SetPropertyValue_InContainer(Moon, TEXT("Moon"));
+	FindFProperty<FFloatProperty>(Moon->GetClass(), TEXT("ApproximateRadius"))->SetPropertyValue_InContainer(Moon, SourceMoon->GetApproximateRadius());
+	FindFProperty<FObjectProperty>(Moon->GetClass(), TEXT("GameplaySurfaceActor"))->SetObjectPropertyValue_InContainer(Moon, Ground);
+	FindFProperty<FObjectProperty>(Moon->GetClass(), TEXT("GameplaySurfaceComponent"))->SetObjectPropertyValue_InContainer(Moon, Ground->GetStaticMeshComponent());
+
+	UClass* const ShipClass = LoadClass<AJTSSpacecraftActor>(nullptr, TEXT("/Game/Space/Ships/TwinforkR1/BP_Twinfork_R1.BP_Twinfork_R1_C"));
+	if (!TestNotNull(TEXT("BP_Twinfork_R1 class loads"), ShipClass))
+	{
+		Cleanup();
+		return false;
+	}
+
+	const FTransform ArrivalTransform = SourceArrival->GetSpacecraftArrivalTransform();
+	AJTSSpacecraftActor* const Ship = World->SpawnActor<AJTSSpacecraftActor>(ShipClass, ArrivalTransform.GetLocation(), ArrivalTransform.GetRotation().Rotator(), SpawnParams);
+	if (!TestNotNull(TEXT("Twinfork spawns for Moon map check"), Ship))
+	{
+		Cleanup();
+		return false;
+	}
+	Ship->DispatchBeginPlay();
+	Ship->InitializeForPlanetArrival(Moon);
+
+	UJTSSpacecraftLandingSupportComponent* const Support = Ship->GetLandingSupportComponent();
+	FJTSPlanetLandingValidationResult FitResult;
+	const bool bFitOk = Support->FitAtSurface(Moon, ArrivalTransform.GetLocation(), ArrivalTransform.GetRotation().GetForwardVector(), FitResult);
+	if (!bFitOk || !FitResult.bIsValid)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("MoonLandingMap initial arrival failed: Failure=%d ArrivalLoc=%s"),
+			static_cast<int32>(FitResult.Failure), *ArrivalTransform.GetLocation().ToCompactString());
+
+		const FVector UpDir = (ArrivalTransform.GetLocation() - Moon->GetActorLocation()).GetSafeNormal();
+		FVector TangentA, TangentB;
+		UpDir.FindBestAxisVectors(TangentA, TangentB);
+		int32 LoggedCandidates = 0;
+		for (float Radius = 250.0f; Radius <= 10000.0f && LoggedCandidates < 10; Radius += 250.0f)
+		{
+			for (int32 AngleIdx = 0; AngleIdx < 32 && LoggedCandidates < 10; ++AngleIdx)
+			{
+				const float AngleRad = FMath::DegreesToRadians(AngleIdx * (360.0f / 32.0f));
+				const FVector Offset = (TangentA * FMath::Cos(AngleRad) + TangentB * FMath::Sin(AngleRad)) * Radius;
+				const FVector QueryDir = ((ArrivalTransform.GetLocation() + Offset) - Moon->GetActorLocation()).GetSafeNormal();
+				const FVector HighPoint = Moon->GetActorLocation() + QueryDir * (SourceMoon->GetApproximateRadius() + 12000.0f);
+				FJTSPlanetSurfaceHit Hit;
+				if (!Moon->ProbeSurfaceAlongGravity(HighPoint, 20000.0f, Hit))
+				{
+					continue;
+				}
+				const bool bNearObstacle = ObstacleLocations.ContainsByPredicate([&Hit](const FVector& Loc)
+				{
+					return FVector::DistSquared(Loc, Hit.ImpactPoint) < FMath::Square(900.0f);
+				});
+				if (bNearObstacle)
+				{
+					continue;
+				}
+				const FVector BaseTangent = FVector::VectorPlaneProject(TangentA, Hit.ImpactNormal).GetSafeNormal();
+				for (int32 YawIdx = 0; YawIdx < 8; ++YawIdx)
+				{
+					const FVector CandidateForward = BaseTangent.RotateAngleAxis(YawIdx * 45.0f, Hit.ImpactNormal);
+					FJTSPlanetLandingValidationResult CandResult;
+					if (Support->FitAtSurface(Moon, Hit.ImpactPoint, CandidateForward, CandResult)
+						&& CandResult.bIsValid
+						&& Ship->CanOccupyLandingTransform(CandResult.LandingTransform))
+					{
+						const FTransform HoverXform(CandResult.LandingTransform.GetRotation(),
+							CandResult.LandingTransform.GetLocation() + Hit.ImpactNormal * 350.0);
+						Ship->SnapSpacecraftToSurfaceTransform(Moon, HoverXform);
+						FJTSPlanetLandingValidationResult FindResult;
+						const bool bFound = Support->FindLanding(Moon, true, FindResult) && FindResult.bIsValid;
+						if (bFound)
+						{
+							UE_LOG(LogTemp, Warning, TEXT("MOON_FLAT_CANDIDATE #%d Dist=%.0f GroundLoc=(%.2f, %.2f, %.2f) AnchorRot=(P=%.4f, Y=%.4f, R=%.4f) Margin=%.1f"),
+								LoggedCandidates,
+								Radius,
+								Hit.ImpactPoint.X, Hit.ImpactPoint.Y, Hit.ImpactPoint.Z,
+								CandResult.LandingTransform.Rotator().Pitch,
+								CandResult.LandingTransform.Rotator().Yaw,
+								CandResult.LandingTransform.Rotator().Roll,
+								FindResult.StabilityMargin);
+							++LoggedCandidates;
+							break;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	TestTrue(TEXT("BP_Twinfork_R1 passes FitAtSurface at Moon arrival anchor"), bFitOk && FitResult.bIsValid);
+	if (bFitOk && FitResult.bIsValid)
+	{
+		TestTrue(TEXT("BP_Twinfork_R1 hull clears Moon terrain at arrival fit pose"),
+			Ship->CanOccupyLandingTransform(FitResult.LandingTransform));
+		Ship->SnapSpacecraftToSurfaceTransform(Moon, ArrivalTransform);
+		FJTSPlanetLandingValidationResult FindResult;
+		TestTrue(TEXT("BP_Twinfork_R1 FindLanding succeeds above Moon arrival anchor"),
+			Support->FindLanding(Moon, true, FindResult) && FindResult.bIsValid);
+	}
+
+	Cleanup();
+	return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMoonColonyDeferralAndManualLandingRegression, "JTS.Moon.ColonyDeferralAndManualLandingActivation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FJTSMoonColonyDeferralAndManualLandingRegression::RunTest(const FString& Parameters)
+{
+	FShipTestWorld Fixture;
+	if (!TestNotNull(TEXT("Test world created"), Fixture.World))
+	{
+		return false;
+	}
+
+	// 1. Empty StaticMeshComponent on PlanetAnchor falls through cleanly to GameplaySurfaceActor.
+	UStaticMeshComponent* const EmptyComp = NewObject<UStaticMeshComponent>(Fixture.Planet, TEXT("EmptySurfacePlaceholder"));
+	EmptyComp->RegisterComponent();
+	EmptyComp->SetCollisionProfileName(TEXT("BlockAll"));
+	FindFProperty<FObjectProperty>(Fixture.Planet->GetClass(), TEXT("GameplaySurfaceComponent"))
+		->SetObjectPropertyValue_InContainer(Fixture.Planet, EmptyComp);
+	UPrimitiveComponent* const ResolvedSurface = Fixture.Planet->GetGameplaySurfaceComponent();
+	AStaticMeshActor* const GroundActor = Cast<AStaticMeshActor>(Fixture.Planet->GetGameplaySurfaceActor());
+	TestEqual(TEXT("PlanetAnchor skips empty StaticMeshComponent placeholder and returns valid GameplaySurfaceActor geometry"),
+		ResolvedSurface, Cast<UPrimitiveComponent>(GroundActor ? GroundActor->GetStaticMeshComponent() : nullptr));
+
+	// 2. ColonyNest assigned a SurfaceController defers activation until SurfaceController activates it.
+	AActor* const MockController = Fixture.World->SpawnActor<AActor>();
+	AJTSPlanetColonyNest* const DeferredColony = Fixture.World->SpawnActor<AJTSPlanetColonyNest>();
+	FindFProperty<FObjectProperty>(DeferredColony->GetClass(), TEXT("Planet"))
+		->SetObjectPropertyValue_InContainer(DeferredColony, Fixture.Planet);
+	FindFProperty<FObjectProperty>(DeferredColony->GetClass(), TEXT("SurfaceController"))
+		->SetObjectPropertyValue_InContainer(DeferredColony, MockController);
+	DeferredColony->DispatchBeginPlay();
+	TestFalse(TEXT("Colony with SurfaceController waits before Moon activates"), DeferredColony->IsColonyActivated());
+	DeferredColony->ActivateColony(Fixture.Planet, MockController);
+	TestTrue(TEXT("Colony activates once SurfaceController activates it"), DeferredColony->IsColonyActivated());
+	DeferredColony->DeactivateColony();
+	TestFalse(TEXT("Colony deactivates cleanly on shutdown"), DeferredColony->IsColonyActivated());
+
+	// 3. LandingManager broadcasts OnSpacecraftLanded on manual landing completion.
+	AJTSPlanetLandingManager* const LandingManager = Fixture.World->SpawnActor<AJTSPlanetLandingManager>();
+	LandingManager->DispatchBeginPlay();
+	AJTSSpacecraftActor* ObservedShip = nullptr;
+	AJTSPlanetAnchor* ObservedPlanet = nullptr;
+	int32 CallbackCount = 0;
+	LandingManager->OnSpacecraftLanded().AddLambda([&](AJTSSpacecraftActor* LandedShip, AJTSPlanetAnchor* LandedPlanet)
+	{
+		ObservedShip = LandedShip;
+		ObservedPlanet = LandedPlanet;
+		++CallbackCount;
+	});
+	LandingManager->NotifySpacecraftLanded(Fixture.Ship, Fixture.Planet);
+	TestEqual(TEXT("LandingManager fires OnSpacecraftLanded exactly once"), CallbackCount, 1);
+	TestEqual(TEXT("OnSpacecraftLanded reports landed spacecraft"), ObservedShip, Fixture.Ship);
+	TestEqual(TEXT("OnSpacecraftLanded reports landed planet"), ObservedPlanet, Fixture.Planet);
+
+	return !HasAnyErrors();
 }
 
 #endif

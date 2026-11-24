@@ -16,6 +16,8 @@ bool AJTSPlanetAnchor::IsNavigationDiscovered() const
 #include "CollisionQueryParams.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "space/Components/JTSPlanetFragmentEnvelopeComponent.h"
 #include "space/Components/JTSPlanetSurfaceCutComponent.h"
 #include "DrawDebugHelpers.h"
@@ -31,6 +33,19 @@ namespace
 		SurfaceHit = FJTSPlanetSurfaceHit();
 		SurfaceHit.TraceStart = TraceStart;
 		SurfaceHit.TraceEnd = TraceEnd;
+	}
+
+	bool HasValidGameplaySurfaceGeometry(const UPrimitiveComponent* Component)
+	{
+		if (!IsValid(Component) || Component->GetCollisionEnabled() == ECollisionEnabled::NoCollision)
+		{
+			return false;
+		}
+		if (const UStaticMeshComponent* const StaticMeshComponent = Cast<UStaticMeshComponent>(Component))
+		{
+			return IsValid(StaticMeshComponent->GetStaticMesh());
+		}
+		return true;
 	}
 }
 
@@ -124,8 +139,7 @@ AActor* AJTSPlanetAnchor::GetGameplaySurfaceActor() const
 
 UPrimitiveComponent* AJTSPlanetAnchor::GetGameplaySurfaceComponent() const
 {
-	if (IsValid(GameplaySurfaceComponent)
-		&& GameplaySurfaceComponent->GetCollisionEnabled() != ECollisionEnabled::NoCollision)
+	if (HasValidGameplaySurfaceGeometry(GameplaySurfaceComponent.Get()))
 	{
 		return GameplaySurfaceComponent.Get();
 	}
@@ -140,8 +154,7 @@ UPrimitiveComponent* AJTSPlanetAnchor::GetGameplaySurfaceComponent() const
 	SurfaceActor->GetComponents<UPrimitiveComponent>(PrimitiveComponents);
 	for (UPrimitiveComponent* const PrimitiveComponent : PrimitiveComponents)
 	{
-		if (IsValid(PrimitiveComponent)
-			&& PrimitiveComponent->GetCollisionEnabled() != ECollisionEnabled::NoCollision)
+		if (HasValidGameplaySurfaceGeometry(PrimitiveComponent))
 		{
 			return PrimitiveComponent;
 		}

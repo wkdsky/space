@@ -33,19 +33,36 @@ void AJTSPlanetColonyNest::BeginPlay()
 	{
 		SetCanBeDamaged(false);
 		Health->SetInvulnerable(true);
-		ColonyDefense->Initialize(Planet, Workers, Guards);
-		if (IsValid(Workers)) Workers->Activate(Planet, SurfaceController);
-		if (IsValid(Guards)) Guards->Activate(Planet, SurfaceController);
+		// Colonies owned by a SurfaceController wait for that planet to become active before spawning residents.
+		if (!IsValid(SurfaceController))
+		{
+			ActivateColony(Planet, nullptr);
+		}
 	}
 }
 void AJTSPlanetColonyNest::EndPlay(const EEndPlayReason::Type Reason)
 {
-	if (HasAuthority())
-	{
-		if (IsValid(Workers)) Workers->Deactivate();
-		if (IsValid(Guards)) Guards->Deactivate();
-	}
+	DeactivateColony();
 	Super::EndPlay(Reason);
+}
+void AJTSPlanetColonyNest::ActivateColony(AJTSPlanetAnchor* InPlanet, AActor* InSurfaceController)
+{
+	if (!HasAuthority() || bColonyActivated) return;
+	AJTSPlanetAnchor* const TargetPlanet = IsValid(InPlanet) ? InPlanet : Planet.Get();
+	if (!IsValid(TargetPlanet)) return;
+	AActor* const TargetController = IsValid(InSurfaceController) ? InSurfaceController : SurfaceController.Get();
+	bColonyActivated = true;
+	ColonyDefense->Initialize(TargetPlanet, Workers, Guards);
+	if (IsValid(Workers)) Workers->Activate(TargetPlanet, TargetController);
+	if (IsValid(Guards)) Guards->Activate(TargetPlanet, TargetController);
+}
+void AJTSPlanetColonyNest::DeactivateColony()
+{
+	if (!HasAuthority() || !bColonyActivated) return;
+	bColonyActivated = false;
+	if (IsValid(ColonyDefense)) ColonyDefense->Deactivate();
+	if (IsValid(Workers)) Workers->Deactivate();
+	if (IsValid(Guards)) Guards->Deactivate();
 }
 void AJTSPlanetColonyNest::ApplyAppearance()
 {

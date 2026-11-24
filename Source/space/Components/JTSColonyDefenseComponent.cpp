@@ -26,9 +26,26 @@ UJTSColonyDefenseComponent::UJTSColonyDefenseComponent() { PrimaryComponentTick.
 void UJTSColonyDefenseComponent::Initialize(AJTSPlanetAnchor* Planet, AJTSPlanetEnemySettlement* InWorkers, AJTSPlanetEnemySettlement* InSoldiers)
 {
 	if (!GetOwner()->HasAuthority() || !IsValid(Planet)) return;
+	Deactivate();
 	ActivePlanet = Planet; WorkerSettlement = InWorkers; SoldierSettlement = InSoldiers;
 	RoamingTarget = ChooseCount(RoamingWorkers);
 	GetWorld()->GetTimerManager().SetTimer(ServiceTimer, this, &ThisClass::ServiceColony, 0.2f, true);
+}
+void UJTSColonyDefenseComponent::Deactivate()
+{
+	if (UWorld* World = GetWorld()) World->GetTimerManager().ClearTimer(ServiceTimer);
+	ActivePlanet.Reset();
+	WorkerSettlement.Reset();
+	SoldierSettlement.Reset();
+	Workers.Reset();
+	Soldiers.Reset();
+	WorkerDefenders.Reset();
+	Aggressors.Reset();
+	RoamingTarget = 0;
+	SoldierTarget = 0;
+	EntranceSequence = 0;
+	NextEmergence = 0;
+	bAlarmed = false;
 }
 void UJTSColonyDefenseComponent::RegisterResident(AJTSPlanetSurfaceCreature* Creature, const AJTSPlanetEnemySettlement* Settlement)
 {
@@ -140,6 +157,6 @@ void UJTSColonyDefenseComponent::ServiceColony()
 }
 void UJTSColonyDefenseComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
-	if (UWorld* World = GetWorld()) World->GetTimerManager().ClearTimer(ServiceTimer);
+	Deactivate();
 	Super::EndPlay(Reason);
 }

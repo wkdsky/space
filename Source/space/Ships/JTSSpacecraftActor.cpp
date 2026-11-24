@@ -2790,6 +2790,10 @@ void AJTSSpacecraftActor::HandleAssistedLandingCompleted()
 			Manager->SetSurfaceGameplayReady(true);
 		}
 	}
+	if (AJTSPlanetLandingManager* const LandingManager = AJTSPlanetLandingManager::FindPlanetLandingManager(this))
+	{
+		LandingManager->NotifySpacecraftLanded(this, Planet);
+	}
 	UE_LOG(LogTemp, Log, TEXT("Landing Complete: Spacecraft=%s Planet=%s Feet=%d StabilityMargin=%.1f"),
 		*GetName(), *Planet->GetPlanetId().ToString(), Result.FootContacts.Num(), Result.StabilityMargin);
 }

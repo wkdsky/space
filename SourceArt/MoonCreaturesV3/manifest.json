@@ -2,13 +2,13 @@
   "version": 3,
   "coordinate_system": "Blender metres; +X forward; +Z surface normal",
   "fps": 30,
-  "provenance": "Original geometry, rig and animation authored in Blender through MCP. No third-party meshes embedded.",
+  "provenance": "Redesigned stylized low-poly biological geometry, rig, textures and animation authored in Blender through MCP.",
   "creatures": [
     {
       "species": "MirrorSkimmer",
       "mesh": "SK_MirrorSkimmer",
       "bones": 24,
-      "triangles": 1740,
+      "triangles": 2820,
       "clips": [
         {
           "name": "Idle",
@@ -29,7 +29,7 @@
           "events": [],
           "vertical_root_motion": false,
           "max_ik_reach_correction_m": 0.0,
-          "ground_speed_cm_s": 4.234
+          "ground_speed_cm_s": 4.032
         },
         {
           "name": "Run",
@@ -40,7 +40,7 @@
           "events": [],
           "vertical_root_motion": false,
           "max_ik_reach_correction_m": 0.0,
-          "ground_speed_cm_s": 22.863
+          "ground_speed_cm_s": 21.774
         },
         {
           "name": "FleeStart",
@@ -104,7 +104,7 @@
             }
           ],
           "vertical_root_motion": true,
-          "max_ik_reach_correction_m": 0.000877
+          "max_ik_reach_correction_m": 0.006031
         },
         {
           "name": "UndergroundIdle",
@@ -133,7 +133,7 @@
             }
           ],
           "vertical_root_motion": true,
-          "max_ik_reach_correction_m": 0.001384
+          "max_ik_reach_correction_m": 0.0
         },
         {
           "name": "Forage",
@@ -177,7 +177,7 @@
           "fps": 30,
           "loop": false,
           "events": [],
-          "vertical_root_motion": "Baked grounded support and species-specific impulse",
+          "vertical_root_motion": false,
           "max_ik_reach_correction_m": 0.0
         },
         {
@@ -209,7 +209,7 @@
       "species": "Riftlip",
       "mesh": "SK_Riftlip",
       "bones": 24,
-      "triangles": 2168,
+      "triangles": 3940,
       "clips": [
         {
           "name": "Idle",
@@ -230,7 +230,7 @@
           "events": [],
           "vertical_root_motion": false,
           "max_ik_reach_correction_m": 0.0,
-          "ground_speed_cm_s": 10.484
+          "ground_speed_cm_s": 10.645
         },
         {
           "name": "Run",
@@ -241,7 +241,7 @@
           "events": [],
           "vertical_root_motion": false,
           "max_ik_reach_correction_m": 0.0,
-          "ground_speed_cm_s": 34.597
+          "ground_speed_cm_s": 35.129
         },
         {
           "name": "FleeStart",
@@ -334,7 +334,7 @@
             }
           ],
           "vertical_root_motion": true,
-          "max_ik_reach_correction_m": 0.000692
+          "max_ik_reach_correction_m": 0.0
         },
         {
           "name": "Forage",
@@ -378,7 +378,7 @@
           "fps": 30,
           "loop": false,
           "events": [],
-          "vertical_root_motion": "Baked grounded support and species-specific impulse",
+          "vertical_root_motion": false,
           "max_ik_reach_correction_m": 0.0
         },
         {
@@ -425,7 +425,7 @@
       "species": "SpireWorker",
       "mesh": "SK_SpireWorker",
       "bones": 24,
-      "triangles": 1832,
+      "triangles": 3612,
       "clips": [
         {
           "name": "Idle",
@@ -446,7 +446,7 @@
           "events": [],
           "vertical_root_motion": false,
           "max_ik_reach_correction_m": 0.0,
-          "ground_speed_cm_s": 6.336
+          "ground_speed_cm_s": 6.452
         },
         {
           "name": "Run",
@@ -457,7 +457,7 @@
           "events": [],
           "vertical_root_motion": false,
           "max_ik_reach_correction_m": 0.0,
-          "ground_speed_cm_s": 19.96
+          "ground_speed_cm_s": 20.323
         },
         {
           "name": "FleeStart",
@@ -594,8 +594,8 @@
           "fps": 30,
           "loop": false,
           "events": [],
-          "vertical_root_motion": "Baked grounded support and species-specific impulse",
-          "max_ik_reach_correction_m": 0.0
+          "vertical_root_motion": false,
+          "max_ik_reach_correction_m": 0.023966
         },
         {
           "name": "Gather",
@@ -621,7 +621,7 @@
           "events": [],
           "vertical_root_motion": false,
           "max_ik_reach_correction_m": 0.0,
-          "ground_speed_cm_s": 4.752
+          "ground_speed_cm_s": 4.839
         },
         {
           "name": "Repair",
@@ -662,7 +662,7 @@
       "species": "SpireSoldier",
       "mesh": "SK_SpireSoldier",
       "bones": 24,
-      "triangles": 2652,
+      "triangles": 4020,
       "clips": [
         {
           "name": "Idle",
@@ -683,7 +683,7 @@
           "events": [],
           "vertical_root_motion": false,
           "max_ik_reach_correction_m": 0.0,
-          "ground_speed_cm_s": 7.157
+          "ground_speed_cm_s": 7.258
         },
         {
           "name": "Run",
@@ -694,7 +694,7 @@
           "events": [],
           "vertical_root_motion": false,
           "max_ik_reach_correction_m": 0.0,
-          "ground_speed_cm_s": 33.128
+          "ground_speed_cm_s": 33.594
         },
         {
           "name": "FleeStart",
@@ -832,7 +832,7 @@
           "loop": false,
           "events": [],
           "vertical_root_motion": false,
-          "max_ik_reach_correction_m": 0.067422
+          "max_ik_reach_correction_m": 0.020133
         },
         {
           "name": "Guard",
@@ -842,7 +842,7 @@
           "loop": true,
           "events": [],
           "vertical_root_motion": false,
-          "max_ik_reach_correction_m": 0
+          "max_ik_reach_correction_m": 0.0
         },
         {
           "name": "ChargeWindup",
@@ -863,7 +863,7 @@
           "events": [],
           "vertical_root_motion": false,
           "max_ik_reach_correction_m": 0.0,
-          "ground_speed_cm_s": 38.649
+          "ground_speed_cm_s": 39.194
         },
         {
           "name": "ClampHold",

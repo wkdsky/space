@@ -23,6 +23,12 @@ DECLARE_MULTICAST_DELEGATE_FourParams(
 	AJTSCharacter* /* Character */,
 	AJTSSpacecraftActor* /* Spacecraft */);
 
+/** Fired whenever any spacecraft completes assisted landing on a planet surface. */
+DECLARE_MULTICAST_DELEGATE_TwoParams(
+	FOnJTSSpacecraftLanded,
+	AJTSSpacecraftActor* /* Spacecraft */,
+	AJTSPlanetAnchor* /* Planet */);
+
 /**
  * Runtime coordinator for first arrival, spacecraft terrain/gear queries, and landed-spacecraft respawn
  * resolution. It stores a dynamic site registry rather than putting level configuration on a planet.
@@ -74,6 +80,10 @@ public:
 
 	/** Surface GameMode flow binds here instead of polling for player/ship creation. */
 	FOnJTSInitialLandingSequenceCompleted& OnInitialLandingSequenceCompleted();
+
+	/** Surface GameMode binds here so manual flight landings activate the destination planet's gameplay. */
+	FOnJTSSpacecraftLanded& OnSpacecraftLanded();
+	void NotifySpacecraftLanded(AJTSSpacecraftActor* Spacecraft, AJTSPlanetAnchor* Planet);
 
 	/** Entry point used by explicit requests and hold-to-descend automatic capture. */
 	bool RequestLanding(
@@ -178,4 +188,5 @@ private:
 	TMap<TWeakObjectPtr<AJTSPlanetAnchor>, TWeakObjectPtr<AJTSSpacecraftActor>> ArrivalSpacecraftByPlanet;
 	TMap<TWeakObjectPtr<APlayerController>, TWeakObjectPtr<AJTSSpacecraftActor>> PlayerSpacecraft;
 	FOnJTSInitialLandingSequenceCompleted InitialLandingSequenceCompletedDelegate;
+	FOnJTSSpacecraftLanded SpacecraftLandedDelegate;
 };

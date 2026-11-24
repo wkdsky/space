@@ -16,6 +16,7 @@ class SPACE_API UJTSColonyDefenseComponent : public UActorComponent
 public:
 	UJTSColonyDefenseComponent();
 	void Initialize(AJTSPlanetAnchor* Planet, AJTSPlanetEnemySettlement* Workers, AJTSPlanetEnemySettlement* Soldiers);
+	void Deactivate();
 	void RegisterResident(AJTSPlanetSurfaceCreature* Creature, const AJTSPlanetEnemySettlement* Settlement);
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Colony") void RaiseAlarm(APawn* Attacker);
 	UFUNCTION(BlueprintPure, Category="Colony") int32 GetLivingWorkers() const;

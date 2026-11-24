@@ -103,6 +103,9 @@ void AJTSSpaceWorldGameMode::BeginPlay()
 	LandingManager->OnInitialLandingSequenceCompleted().AddUObject(
 		this,
 		&AJTSSpaceWorldGameMode::HandleInitialLandingSequenceCompleted);
+	LandingManager->OnSpacecraftLanded().AddUObject(
+		this,
+		&AJTSSpaceWorldGameMode::HandleSpacecraftLanded);
 
 	if (UWorld* const World = GetWorld())
 	{
@@ -118,6 +121,7 @@ void AJTSSpaceWorldGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (AJTSPlanetLandingManager* const LandingManager = PlanetLandingManager.Get())
 	{
 		LandingManager->OnInitialLandingSequenceCompleted().RemoveAll(this);
+		LandingManager->OnSpacecraftLanded().RemoveAll(this);
 	}
 
 	for (TPair<FName, TWeakObjectPtr<AActor>>& Entry : ActiveSurfaceGameplayControllers)
@@ -254,21 +258,80 @@ void AJTSSpaceWorldGameMode::HandleInitialLandingSequenceCompleted(
 	InitializeSurfacePlayer(PlayerController, Planet, Character, Spacecraft, true);
 }
 
+void AJTSSpaceWorldGameMode::HandleSpacecraftLanded(AJTSSpacecraftActor* Spacecraft, AJTSPlanetAnchor* Planet)
+{
+	if (!HasAuthority() || !IsValid(Spacecraft) || !IsValid(Planet) || !FindSurfaceGameplayDefinition(Planet))
+	{
+		return;
+	}
+
+	if (AJTSSpaceWorldManager* const WorldManager = SpaceWorldManager.Get())
+	{
+		if (WorldManager->GetCurrentPlanet() != Planet)
+		{
+			WorldManager->SetCurrentPlanet(Planet);
+		}
+		WorldManager->SetTravelState(EJTSSpaceTravelState::Surface);
+	}
+
+	InitializeSurfaceExpeditionCrew(Planet, Spacecraft, Cast<APlayerController>(Spacecraft->GetController()));
+}
+
+void AJTSSpaceWorldGameMode::InitializeSurfaceExpeditionCrew(
+	AJTSPlanetAnchor* Planet,
+	AJTSSpacecraftActor* Spacecraft,
+	APlayerController* FallbackController)
+{
+	if (!HasAuthority() || !IsValid(Planet) || GetWorld() == nullptr)
+	{
+		return;
+	}
+
+	TSet<AJTSCharacter*> HandledCharacters;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* const PC = It->Get();
+		if (AJTSCharacter* const Character = PC != nullptr ? Cast<AJTSCharacter>(PC->GetPawn()) : nullptr)
+		{
+			if (!HandledCharacters.Contains(Character))
+			{
+				HandledCharacters.Add(Character);
+				InitializeSurfacePlayer(PC, Planet, Character, Spacecraft, false);
+			}
+		}
+	}
+
+	if (IsValid(Spacecraft))
+	{
+		for (const FJTSSpacecraftOccupantState& Seat : Spacecraft->GetOccupants())
+		{
+			AJTSCharacter* const Character = Seat.Character.Get();
+			if (!IsValid(Character) || HandledCharacters.Contains(Character))
+			{
+				continue;
+			}
+			HandledCharacters.Add(Character);
+			APlayerController* SeatPC = Seat.PlayerState ? Seat.PlayerState->GetPlayerController() : nullptr;
+			if (!IsValid(SeatPC))
+			{
+				SeatPC = Cast<APlayerController>(Character->GetController());
+			}
+			if (!IsValid(SeatPC))
+			{
+				SeatPC = FallbackController;
+			}
+			InitializeSurfacePlayer(SeatPC, Planet, Character, Spacecraft, false);
+		}
+	}
+}
+
 bool AJTSSpaceWorldGameMode::DebugTravelExpedition(AJTSPlayerController* Requester, AJTSPlanetAnchor* Planet)
 {
 	if (!HasAuthority() || !IsHostController(Requester) || !Planet || !FindSurfaceGameplayDefinition(Planet)) return false;
 	auto* Landing = PlanetLandingManager.Get();
 	if (!Landing || !Landing->TransferExpedition(Requester, Planet)) return false;
 	auto* Ship = Landing->GetPlayerSpacecraft(Requester);
-	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
-	{
-		APlayerController* PC = It->Get();
-		if (auto* Character = PC ? Cast<AJTSCharacter>(PC->GetPawn()) : nullptr)
-			InitializeSurfacePlayer(PC, Planet, Character, Ship, false);
-	}
-	// A driver possesses the craft; its boarded character still supplies the surface context.
-	for (const auto& Seat : Ship->GetOccupants())
-		if (Seat.Character) InitializeSurfacePlayer(Requester, Planet, Seat.Character, Ship, false);
+	InitializeSurfaceExpeditionCrew(Planet, Ship, Requester);
 	return true;
 }
 
@@ -308,13 +371,17 @@ void AJTSSpaceWorldGameMode::InitializeSurfacePlayer(APlayerController* PlayerCo
 	{
 		if (AJTSCharacter* const ActiveCharacter = PlayerState != nullptr ? Cast<AJTSCharacter>(PlayerState->GetPawn()) : nullptr)
 		{
-			Context.Players.Add(ActiveCharacter);
+			Context.Players.AddUnique(ActiveCharacter);
 		}
 	}
-	if (!Context.Players.Contains(Character))
+	for (const FJTSSpacecraftOccupantState& Seat : Spacecraft->GetOccupants())
 	{
-		Context.Players.Add(Character);
+		if (IsValid(Seat.Character))
+		{
+			Context.Players.AddUnique(Seat.Character.Get());
+		}
 	}
+	Context.Players.AddUnique(Character);
 	if (UJTSExpeditionSubsystem* const Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>(); bRestoreLoadout && Expedition)
 	{
 		Expedition->RestorePlayerState(Character->GetPlayerState<AJTSPlayerState>(), Character);

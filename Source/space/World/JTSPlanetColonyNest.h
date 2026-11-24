@@ -25,6 +25,11 @@ public:
 	virtual FText GetMeleeTargetDisplayName_Implementation() const override;
 	virtual FText GetMeleeTargetPrompt_Implementation(APawn* Pawn) const override;
 	virtual FVector GetMeleeTargetAnchorWorldLocation_Implementation() const override;
+	void ActivateColony(AJTSPlanetAnchor* InPlanet, AActor* InSurfaceController);
+	void DeactivateColony();
+	AJTSPlanetAnchor* GetPlanet() const { return Planet.Get(); }
+	AActor* GetSurfaceController() const { return SurfaceController.Get(); }
+	bool IsColonyActivated() const { return bColonyActivated; }
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -43,4 +48,5 @@ protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
 private:
 	UFUNCTION() void ApplyAppearance();
+	bool bColonyActivated = false;
 };

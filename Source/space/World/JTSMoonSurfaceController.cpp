@@ -21,6 +21,7 @@
 #include "space/World/JTSMoonAntNestActor.h"
 #include "space/World/JTSMoonCubeCluster.h"
 #include "space/World/JTSPlanetEnemySettlement.h"
+#include "space/World/JTSPlanetColonyNest.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 #include "space/Components/JTSPlanetSurfaceScatterComponent.h"
 #include "space/Components/JTSPlanetSurfaceCutComponent.h"
@@ -128,6 +129,17 @@ void AJTSMoonSurfaceController::ShutdownSurfaceGameplay()
 
 	if (HasAuthority())
 	{
+		if (UWorld* const World = GetWorld())
+		{
+			for (TActorIterator<AJTSPlanetColonyNest> It(World); It; ++It)
+			{
+				AJTSPlanetColonyNest* const Colony = *It;
+				if (!IsValid(Colony) || Colony->GetLevel() != GetSurfaceLevel()) continue;
+				if (Colony->GetSurfaceController() != nullptr && Colony->GetSurfaceController() != this) continue;
+				if (Colony->GetPlanet() != nullptr && OwningPlanet.IsValid() && Colony->GetPlanet() != OwningPlanet.Get()) continue;
+				Colony->DeactivateColony();
+			}
+		}
 		ClearGeneratedMoonAntNests();
 		if (IsValid(MoonCubeCluster)) MoonCubeCluster->Deactivate();
 		for (AJTSPlanetEnemySettlement* Habitat : PlacedEcologyHabitats)
@@ -434,6 +446,14 @@ bool AJTSMoonSurfaceController::InitializeConfiguredSurfaceGameplay()
 	for (TActorIterator<AJTSPlanetEcologyHabitat> It(World); It; ++It)
 		if (It->GetOwner() == Planet && It->GetLevel() == GetSurfaceLevel()) It->SurfaceScatter->Generate(Planet, this);
 	Planet->SurfaceCuts->RebuildNow(); // Residents must emerge on the finished collision surface.
+	for (TActorIterator<AJTSPlanetColonyNest> It(World); It; ++It)
+	{
+		AJTSPlanetColonyNest* const Colony = *It;
+		if (!IsValid(Colony) || Colony->GetLevel() != GetSurfaceLevel()) continue;
+		if (Colony->GetSurfaceController() != nullptr && Colony->GetSurfaceController() != this) continue;
+		if (Colony->GetPlanet() != nullptr && Colony->GetPlanet() != Planet) continue;
+		Colony->ActivateColony(Planet, this);
+	}
 	for (AJTSPlanetEnemySettlement* Habitat : PlacedEcologyHabitats)
 	{
 		if (!IsValid(Habitat) || Habitat->GetLevel() != GetSurfaceLevel()) continue;

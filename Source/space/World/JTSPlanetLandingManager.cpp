@@ -152,6 +152,7 @@ void AJTSPlanetLandingManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	RegisteredLandingSites.Empty();
 	ArrivalSpacecraftByPlanet.Empty();
 	PlayerSpacecraft.Empty();
+	SpacecraftLandedDelegate.Clear();
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -378,6 +379,19 @@ bool AJTSPlanetLandingManager::StartLandingSequence(APlayerController* PlayerCon
 FOnJTSInitialLandingSequenceCompleted& AJTSPlanetLandingManager::OnInitialLandingSequenceCompleted()
 {
 	return InitialLandingSequenceCompletedDelegate;
+}
+
+FOnJTSSpacecraftLanded& AJTSPlanetLandingManager::OnSpacecraftLanded()
+{
+	return SpacecraftLandedDelegate;
+}
+
+void AJTSPlanetLandingManager::NotifySpacecraftLanded(AJTSSpacecraftActor* Spacecraft, AJTSPlanetAnchor* Planet)
+{
+	if (HasAuthority() && IsValid(Spacecraft) && IsValid(Planet))
+	{
+		SpacecraftLandedDelegate.Broadcast(Spacecraft, Planet);
+	}
 }
 
 bool AJTSPlanetLandingManager::TransferExpedition(APlayerController* Requester, AJTSPlanetAnchor* Planet)
