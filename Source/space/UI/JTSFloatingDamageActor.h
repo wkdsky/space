@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "space/Core/JTSBMBatteryState.h"
 #include "JTSFloatingDamageActor.generated.h"
 
 class UWidgetComponent;
@@ -15,6 +16,8 @@ class SPACE_API AJTSFloatingDamageActor : public AActor
 public:
 	AJTSFloatingDamageActor();
 	void Initialize(float Damage, bool bCritical, const FVector& SurfaceUp);
+	void InitializeIntake(const FJTSBMIntakeCue& Cue, const FVector& SurfaceUp);
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Intake") FJTSBMIntakeCue IntakeCue;
 	/** Accumulate rapid damage without extending the popup's fixed lifetime. */
 	void AddDamage(float Damage, bool bCritical);
 
@@ -31,4 +34,6 @@ private:
 	float Age = 0.0f;
 	float TotalDamage = 0.0f;
 	bool bIsCritical = false;
+	bool bIsWorldIntake = false;
+	float Duration = .92f;
 };

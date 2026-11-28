@@ -15,6 +15,7 @@ class SPACE_API UJTSFloatingDamageWidget : public UUserWidget
 
 public:
 	void SetDamage(float Damage, bool bCritical);
+	void SetIntakeText(const FText& Text, bool bCritical);
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;

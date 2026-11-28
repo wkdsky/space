@@ -246,6 +246,8 @@ bool FJTSMarsB3IcePool::RunTest(const FString&)
         Perception->FindIceAmbushCell(*Pool, Pool->GetCellCenter(NoiseCell), 1000), NoiseCell);
     Perception->ReportGroundAction(Pool->GetCellCenter(NoiseCell), A, EJTSMarsVibration::Gunshot);
     TestEqual(TEXT("An unfed eel responds to ice vibration"), Perception->FindIceAmbushCell(*Pool, SensePoint, 1000), NoiseCell);
+    TestFalse(TEXT("Feeder requires BM power"), Feeder->CanExecuteInteraction_Implementation(A));
+    Expedition->SetFacilityFlag(UJTSMarsPerceptionSubsystem::UndergroundPowerFlag);
     Feeder->Interact_Implementation(A);
     TestEqual(TEXT("The feeder overrides the strongest ice vibration"), Perception->FindIceAmbushCell(*Pool, SensePoint, 1000), FeederCell);
     TestEqual(TEXT("The feeder does not lure beyond 10 metres"),

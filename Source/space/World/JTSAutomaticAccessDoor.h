@@ -41,6 +41,10 @@ public:
     UPROPERTY(EditAnywhere, Category="Door") FVector LeafTravel=FVector(0,150,0);
     UPROPERTY(EditAnywhere, Category="Door", meta=(ClampMin="0.1")) float SlideSeconds=.8f;
     UPROPERTY(EditAnywhere, Category="Door", meta=(ClampMin="0")) float CloseDelay=1.5f;
+    /** A positive duration peels the exterior seal on the first successful swipe. */
+    UPROPERTY(EditAnywhere, Category="Door|Seal", meta=(ClampMin="0")) float SealTearSeconds=0.f;
+    UPROPERTY(EditAnywhere, Category="Door|Seal") FVector SealTearOffset=FVector(46.f, 20.f, -54.f);
+    UPROPERTY(EditAnywhere, Category="Door|Seal") FRotator SealTearRotation=FRotator(-62.f, 12.f, 30.f);
     UPROPERTY(EditAnywhere, Category="Door") FText LockedPrompt;
     UPROPERTY(EditAnywhere, Category="Door") FText DisplayName;
     UPROPERTY(EditAnywhere, Category="Door") FText AuthorizedPrompt;
@@ -53,6 +57,8 @@ public:
     UPROPERTY(EditAnywhere, Category="Door|Access", meta=(ClampMin="1")) int32 RequiredCredentialCount=1;
     /** The reader faces local +X. Once latched, the safety and presence sensors remain bidirectional. */
     UPROPERTY(EditAnywhere, Category="Door|Access") bool bSingleSidedReader=false;
+    /** The interior sensor (local -X) can open a locked door for egress. */
+    UPROPERTY(EditAnywhere, Category="Door|Access") bool bAllowLockedEgress=false;
     UPROPERTY(EditAnywhere, Category="Door|Access") FName UnlockedFlag;
     UPROPERTY(EditAnywhere, Category="Door|Access") FText ActivationPrompt;
     UPROPERTY(EditAnywhere, Category="Door|Access") FText MissingDevicePrompt;
@@ -82,6 +88,8 @@ protected:
 private:
     void InitializePresentation();
     void AdvanceSlide();
+    void UpdateSealPresentation();
+    double GetSealClock() const;
     void Refresh();
     bool UsesPhysicalItem() const { return RequiredHeldItem!=EJTSItemId::None || !RequiredCredentialId.IsNone() || !RequiredCredentialIds.IsEmpty(); }
     bool HasHeldCredential(APawn* Pawn) const;
@@ -92,7 +100,10 @@ private:
     void ResetReader();
     UFUNCTION() void OnRep_ReaderState();
     UFUNCTION() void OnRep_DoorState();
+    // Zero is intact. Negative is restored as torn. Positive is the synchronized tear start.
+    UPROPERTY(ReplicatedUsing=OnRep_DoorState) double SealTearStartTime=0.;
     FVector LeftClosed, RightClosed;
+    FTransform IntactSealTransform;
     float OpenFraction=0;
     double LastPresenceTime=0;
     double LastSlideTime=0;
@@ -100,6 +111,7 @@ private:
     FTimerHandle PresenceTimer;
     FTimerHandle SlideTimer;
     FTimerHandle ReaderTimer;
+    FTimerHandle SealTimer;
     TWeakObjectPtr<APawn> ScanningPawn;
     FGuid ScanningItemId;
 };

@@ -296,6 +296,22 @@ void UJTSCreatureTacticsComponent::UpdateBurrowPose()
     }
 }
 
+bool UJTSCreatureTacticsComponent::ShockBurrowingWorm(const FVector& Source)
+{
+    auto* Worm = Cast<AJTSPlanetSurfaceCreature>(GetOwner());
+    if (!Worm || !Worm->HasAuthority() || !Worm->IsAlive() || Tactic != EJTSCreatureTactic::BurrowBite
+        || Posture != EJTSCreaturePosture::Attack) return false;
+    const FVector Away = FVector::VectorPlaneProject(Worm->GetActorLocation() - Source, Worm->GetActorUpVector()).GetSafeNormal();
+    if (!Away.IsNearlyZero()) Worm->AddActorWorldOffset(Away * 150., true);
+    LockedTurner.Reset();
+    BittenTurner.Reset();
+    BurrowTarget.Reset();
+    BurrowContactCooldowns.Reset();
+    Worm->SetState(EJTSForagerState::Idle, 1.5f);
+    SetPosture(EJTSCreaturePosture::Stunned, 1.5f);
+    return true;
+}
+
 void UJTSCreatureTacticsComponent::UpdateBurrowBite(AJTSPlanetSurfaceCreature& Creature,
     AJTSPlanetAnchor& Planet, UJTSMarsPerceptionSubsystem& Perception)
 {
@@ -304,6 +320,15 @@ void UJTSCreatureTacticsComponent::UpdateBurrowBite(AJTSPlanetSurfaceCreature& C
     const double Now = GetWorld()->GetTimeSeconds();
     const FVector Position = Creature.GetActorLocation();
     const FVector Up = Creature.GetActorUpVector();
+    if (Posture == EJTSCreaturePosture::Stunned)
+    {
+        if (Now >= StateUntil)
+        {
+            Creature.SetActorLocation(Home, false, nullptr, ETeleportType::TeleportPhysics);
+            SetPosture(EJTSCreaturePosture::Retreat, .75f);
+        }
+        return;
+    }
     if (Posture == EJTSCreaturePosture::Warning)
     {
         if (Now < StateUntil) return;
@@ -936,16 +961,18 @@ bool UJTSCreatureTacticsComponent::DisperseFlock()
     SetObscuredPlayer(nullptr);
     Creature->SetState(EJTSForagerState::Idle, 0);
     SetPosture(EJTSCreaturePosture::Dispersed, 0);
-    auto* System = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
-    if (System && !System->HasFacilityFlag(B2Restarted))
-        GetWorld()->GetTimerManager().SetTimer(ReformTimer, this, &ThisClass::ReformFlock, 120, false);
+    GetWorld()->GetTimerManager().SetTimer(ReformTimer, this, &ThisClass::ReformFlock, 120, false);
     return true;
 }
 
 void UJTSCreatureTacticsComponent::ReformFlock()
 {
     const auto* System = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
-    if (!System || System->HasFacilityFlag(B2Restarted)) return;
+    if (System && System->HasUndergroundPower() && System->HasFacilityFlag(B2Restarted))
+    {
+        GetWorld()->GetTimerManager().SetTimer(ReformTimer, this, &ThisClass::ReformFlock, 5, false);
+        return;
+    }
     auto* Creature = CastChecked<AJTSPlanetSurfaceCreature>(GetOwner());
     Creature->SetActorLocation(Home, false, nullptr, ETeleportType::TeleportPhysics);
     Creature->Health->RestoreAuthoritativeHealth(Creature->Health->GetMaxHealth());

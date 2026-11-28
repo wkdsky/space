@@ -19,6 +19,7 @@
 #include "space/World/JTSAutomaticAccessDoor.h"
 #include "space/World/JTSMarsB3Devices.h"
 #include "space/World/JTSMarsB4Devices.h"
+#include "space/World/JTSBMControlIsland.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Systems/JTSWorldPickupRegistrySubsystem.h"
@@ -104,19 +105,52 @@ bool UInteractionComponent::TryInteract()
 	}
 	else
 	{
-		ServerTryInteract(Target);
+		const auto* Button = Cast<AJTSBMPanelButton>(Target);
+		if (Button && Button->ChoiceIndex >= 0) ServerTryBMUpgrade(Target, Button->GetOfferLevel());
+		else ServerTryInteract(Target);
 	}
 	return true;
+}
+
+bool UInteractionComponent::TrySecondaryInteract()
+{
+	RefreshInteractable();
+	APawn* Pawn = Cast<APawn>(GetOwner());
+	AActor* Target = GetCurrentInteractable();
+	const auto* Interactable = Cast<IInteractable>(Target);
+	if (!Interactable || !Interactable->CanExecuteSecondaryInteraction(Pawn)) return false;
+	ServerTrySecondaryInteract(Target);
+	return true;
+}
+
+void UInteractionComponent::ServerTrySecondaryInteract_Implementation(AActor* Target)
+{
+	APawn* Pawn = Cast<APawn>(GetOwner());
+	const auto* Character = Cast<AJTSCharacter>(Pawn);
+	auto* Interactable = Cast<IInteractable>(Target);
+	if (!Character || Character->IsWindCarried() || !Interactable || FindBestInteractable(Pawn) != Target
+		|| !Interactable->CanExecuteSecondaryInteraction(Pawn)) return;
+	const FVector Eye = Pawn->GetPawnViewLocation();
+	if (!HasInteractionLineOfSight(Pawn, Target, Eye, GetInteractionTargetWorldLocation(Target, Eye))) return;
+	Interactable->ExecuteSecondaryInteraction(Pawn);
 }
 
 void UInteractionComponent::ServerTryInteract_Implementation(AActor* Target)
 {
 	APawn* const InteractingPawn = Cast<APawn>(GetOwner());
+	if (const auto* Button = Cast<AJTSBMPanelButton>(Target); Button && Button->ChoiceIndex >= 0) return;
 	if (CanServerInteractWith(InteractingPawn, Target)
 		&& IInteractable::Execute_GetInteractionHoldDuration(Target, InteractingPawn) <= 0)
 	{
 		IInteractable::Execute_Interact(Target, InteractingPawn);
 	}
+}
+
+void UInteractionComponent::ServerTryBMUpgrade_Implementation(AActor* Target, int32 SeenOfferLevel)
+{
+	APawn* const Pawn = Cast<APawn>(GetOwner());
+	if (auto* Button = Cast<AJTSBMPanelButton>(Target); Button && Button->ChoiceIndex >= 0 && CanServerInteractWith(Pawn, Button))
+		Button->Press(Pawn, SeenOfferLevel);
 }
 
 void UInteractionComponent::TryConsumeSupply()
@@ -530,7 +564,7 @@ FVector UInteractionComponent::GetInteractionTargetWorldLocation(const AActor* C
 	if (const auto* Device = Cast<AJTSPortableCredentialDock>(Candidate)) return Device->GetInteractionTargetWorldLocation();
 	if (const auto* Ladder = Cast<AJTSPoolLadder>(Candidate)) return Ladder->GetInteractionWorldLocation(ReferenceLocation);
 	if (const auto* Bridge = Cast<AJTSB3Bridge>(Candidate)) return Bridge->GetInteractionWorldLocation(ReferenceLocation);
-	if (const auto* Turner = Cast<AJTSWindrowTurner>(Candidate)) return IInteractable::Execute_GetInteractionPromptAnchor(Turner);
+	if (const auto* Turner = Cast<AJTSWindrowTurner>(Candidate)) return Turner->GetHandleAnchor(Cast<APawn>(GetOwner()));
 	if (const auto* FuelCell = Cast<AJTSBioFuelCell>(Candidate)) return IInteractable::Execute_GetInteractionPromptAnchor(FuelCell);
 	if (!IsValid(Candidate))
 	{

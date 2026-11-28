@@ -283,10 +283,13 @@ bool UJTSExpeditionSubsystem::LoadSnapshotFromSaveGameSlot(const FString& Physic
 	}
 
 	Snapshot = SaveGame->Snapshot;
+	MarsBMClockWorld.Reset();
 	ActiveSaveSlot = InSaveSlot;
 	NormalizeSnapshotMetadata(InSaveSlot);
 	ActivePlaySegmentStartedUtc = FDateTime::UtcNow();
 	bResumeRequested = false;
+	if (const auto* State = GetWorld() ? GetWorld()->GetGameState<AJTSGameState>() : nullptr;
+		State && !State->IsWaitingToStart()) SyncProgression();
 	return true;
 }
 
@@ -611,6 +614,7 @@ bool UJTSExpeditionSubsystem::SaveNow()
 	{
 		return false;
 	}
+	if (MarsBMClockWorld.Get() == World) AdvanceMarsBMBattery();
 
 	if (ActiveSaveSlot < 1 || ActiveSaveSlot > MaximumSaveSlots)
 	{
@@ -744,6 +748,7 @@ void UJTSExpeditionSubsystem::SyncProgression()
         S->FacilityFlagIds=Snapshot.FacilityFlagIds.Array();
         S->BlockedEntranceIds=Snapshot.BlockedEntranceIds.Array();
         S->DefeatedEncounterIds=Snapshot.DefeatedEncounterIds.Array();
+        S->PublishMarsBMBattery(Snapshot.MarsBMBattery);
         S->SetImportantItems(Snapshot.ImportantItemIds.Array());
         S->ForceNetUpdate();
     }

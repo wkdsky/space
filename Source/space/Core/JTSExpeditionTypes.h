@@ -12,6 +12,7 @@
 #include "space/Ships/JTSStellarExchangeTypes.h"
 
 #include "space/Items/JTSDiscoveryTypes.h"
+#include "space/Core/JTSBMBatteryState.h"
 #include "JTSExpeditionTypes.generated.h"
 
 class AJTSPlayerState;
@@ -314,8 +315,13 @@ struct SPACE_API FJTSExpeditionSnapshot
 	/** Recover unclaimed loot after loading without respawning its boss. */
 	UPROPERTY()
 	TSet<FName> DefeatedEncounterIds;
+	/** A released wave's retired slots, keyed by the director's stable ID. */
+	UPROPERTY() TMap<FName, int32> BreachSwarmDefeatedSlots;
 	UPROPERTY() TSet<FName> LoadedCoordinateIds;
 	UPROPERTY() TSet<FName> FacilityFlagIds;
+	UPROPERTY() FJTSBMBatteryState MarsBMBattery;
+	/** Communicators left in aggregation cradles, keyed by their authored grant ID. */
+	UPROPERTY() TMap<FName, FJTSItemInstance> AggregationDockedItems;
 	UPROPERTY() TSet<FName> ReadLogIds;
 	UPROPERTY() TSet<FName> MerchantStateIds;
 

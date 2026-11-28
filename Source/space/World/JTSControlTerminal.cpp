@@ -84,18 +84,24 @@ void AJTSControlTerminal::BeginPlay()
     DeviceSeated = CradleDeviceMesh->GetRelativeLocation();
     TraySeated = CradleTray->GetRelativeLocation();
     if (HasStatusScreens() && GetNetMode() != NM_DedicatedServer)
-    {
         InitializeScreen();
-        if (auto* State = GetWorld()->GetGameState<AJTSGameState>())
-            State->OnExpeditionStateChanged.AddUniqueDynamic(this, &ThisClass::RefreshScreenContent);
+    if (bAggregationTerminal)
+    {
+        if (GetNetMode() != NM_DedicatedServer)
+            GetWorldTimerManager().SetTimer(AggregationRefreshTimer, this, &ThisClass::RefreshScreenContent, .25f, true);
     }
-    if (HasAuthority() && GetGameInstance())
+    else if (HasAuthority() && GetGameInstance())
         if (auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
         {
             bRestarted = Expedition->GetSnapshot().FacilityFlagIds.Contains(RestartedFlag);
             bPreheated = Expedition->GetSnapshot().FacilityFlagIds.Contains(PreheatedFlag);
             Expedition->ClearFacilityFlag(RestartingFlag);
         }
+    if (HasStatusScreens())
+    {
+        GetWorld()->GameStateSetEvent.AddUObject(this, &ThisClass::BindGameState);
+        BindGameState(GetWorld()->GetGameState());
+    }
     RefreshVisuals();
 }
 
@@ -111,6 +117,9 @@ bool AJTSControlTerminal::CanExecuteInteraction_Implementation(APawn* Pawn) cons
     if (!CanInteract_Implementation(Pawn)) return false;
     const auto* Inventory = Pawn->FindComponentByClass<UJTSInventoryComponent>();
     if (!Inventory) return false;
+    if (bAggregationTerminal)
+        return DockedItem.IsEmpty() ? Conditions->IsSatisfied() && FindInsertionSlot(*Inventory) != INDEX_NONE
+            : CanRetrieve(*Inventory);
     if (bContactlessActivation)
         return !bRestarted && !bContactlessRead && !CredentialId.IsNone() && Conditions->IsSatisfied()
             && Inventory->FindCarriedItem(EJTSItemId::PortableCommunicator).IsValid();
@@ -126,7 +135,7 @@ bool AJTSControlTerminal::CanExecuteInteraction_Implementation(APawn* Pawn) cons
 int32 AJTSControlTerminal::FindInsertionSlot(const UJTSInventoryComponent& Inventory) const
 {
     if (Inventory.GetActiveItemId() == EJTSItemId::PortableCommunicator) return Inventory.GetSelectedQuickbarSlot();
-    if (!bMechanicalCradle) return INDEX_NONE;
+    if (!bMechanicalCradle && !bAggregationTerminal) return INDEX_NONE;
     const FGuid Id = Inventory.FindCarriedItem(EJTSItemId::PortableCommunicator);
     if (!Id.IsValid()) return INDEX_NONE;
     return Inventory.GetItemSlots().IndexOfByPredicate([Id](const FJTSItemInstance& Item) { return Item.InstanceId == Id; });
@@ -139,9 +148,19 @@ double AJTSControlTerminal::GetCradleAge() const
     return FMath::Max(0., Now - CradleTransitionTime);
 }
 
+bool AJTSControlTerminal::IsCradleSeated() const
+{
+    return !bMechanicalCradle || GetCradleAge() >= CradleSeatSeconds;
+}
+
+bool AJTSControlTerminal::CanRetrieve(const UJTSInventoryComponent& Inventory) const
+{
+    return IsCradleSeated() && Inventory.CanAddItemInstance(DockedItem);
+}
+
 bool AJTSControlTerminal::CanPreheat(const UJTSInventoryComponent* Inventory) const
 {
-    return Inventory && !PreheatedFlag.IsNone() && !bPreheated && !bRestarted && DockedItem.IsEmpty()
+    return !bAggregationTerminal && Inventory && !PreheatedFlag.IsNone() && !bPreheated && !bRestarted && DockedItem.IsEmpty()
         && Inventory->GetItemCount(EJTSItemId::PortableCommunicator)==0;
 }
 
@@ -157,13 +176,28 @@ float AJTSControlTerminal::GetReadDuration() const
 
 FText AJTSControlTerminal::GetInteractionLabel_Implementation() const
 {
+    if (bAggregationTerminal && !TrackingLabel.IsEmpty()) return TrackingLabel;
     return bContactlessActivation ? NSLOCTEXT("JTS", "ContactlessTerminal", "控制终端")
         : NSLOCTEXT("JTS", "UndergroundTerminal", "主控终端");
 }
 
 FText AJTSControlTerminal::GetInteractionPrompt_Implementation(APawn* Pawn) const
 {
-    if (bContactlessActivation)
+    if (bAggregationTerminal && !DockedItem.IsEmpty())
+    {
+        if (!IsCradleSeated())
+            return NSLOCTEXT("JTS", "AggregationSeating", "正在放置通讯器");
+        const bool bCanRetrieve = CanExecuteInteraction_Implementation(Pawn);
+        if (CanExecuteSecondaryInteraction(Pawn))
+            return bCanRetrieve
+                ? NSLOCTEXT("JTS", "AggregationReadyPrompt", "[F] 激活 BR 权限 · [E] 取回通讯器")
+                : NSLOCTEXT("JTS", "AggregationReadyFullPrompt", "[F] 激活 BR 权限 · 背包已满");
+        if (!bCanRetrieve) return NSLOCTEXT("JTS", "TerminalFull", "背包已满");
+        return IsAggregationAuthorized()
+            ? NSLOCTEXT("JTS", "TerminalReady", "权限已写入 · [E] 取回通讯器")
+            : NSLOCTEXT("JTS", "AggregationRetrievePrompt", "[E] 取回通讯器");
+    }
+    if (bContactlessActivation && !bAggregationTerminal)
     {
         if (bRestarted) return NSLOCTEXT("JTS", "ContactlessOnline", "控制终端（状态：在线）");
         if (bContactlessRead) return NSLOCTEXT("JTS", "ContactlessReading", "控制终端（状态：激活中）");
@@ -200,9 +234,9 @@ FText AJTSControlTerminal::GetInteractionPrompt_Implementation(APawn* Pawn) cons
         if (!CanExecuteInteraction_Implementation(Pawn)) return NSLOCTEXT("JTS", "TerminalFull", "背包已满");
         return NSLOCTEXT("JTS", "TerminalReady", "权限已写入 · [E] 取回通讯器");
     }
-    if (bMechanicalCradle && bRestarted) return NSLOCTEXT("JTS", "ContactlessOnline", "控制终端（状态：在线）");
+    if (!bAggregationTerminal && bMechanicalCradle && bRestarted) return NSLOCTEXT("JTS", "ContactlessOnline", "控制终端（状态：在线）");
     if (!Conditions->IsSatisfied()) return NSLOCTEXT("JTS", "TerminalOffline", "等待主电源");
-    if (Speed <= 0.f && !ExternalPowerRequiredPrompt.IsEmpty())
+    if (!bAggregationTerminal && Speed <= 0.f && !ExternalPowerRequiredPrompt.IsEmpty())
         return ExternalPowerRequiredPrompt;
     const auto* Inventory=Pawn?Pawn->FindComponentByClass<UJTSInventoryComponent>():nullptr;
     if (Inventory && FindInsertionSlot(*Inventory) != INDEX_NONE)
@@ -218,6 +252,26 @@ void AJTSControlTerminal::Interact_Implementation(APawn* Pawn)
     auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
     if (!Expedition) return;
     auto* Inventory = Pawn->FindComponentByClass<UJTSInventoryComponent>();
+    if (bAggregationTerminal)
+    {
+        if (!DockedItem.IsEmpty())
+        {
+            int32 Remaining = DockedItem.StackCount;
+            if (!Inventory->TryAddItem(DockedItem, Remaining) || Remaining) return;
+            DockedItem.Clear();
+        }
+        else
+        {
+            const int32 Slot = FindInsertionSlot(*Inventory);
+            if (!Inventory->TryExtractItemAtSlot(Slot, Inventory->GetItemAtSlot(Slot).InstanceId, DockedItem)) return;
+            CradleTransitionTime = GetWorld()->GetTimeSeconds();
+            if (IsAggregationAuthorized()) DockedItem.CredentialIds.AddUnique(AggregationGrantFlag);
+        }
+        SaveAggregationDock();
+        RefreshVisuals();
+        ForceNetUpdate();
+        return;
+    }
     if (bContactlessActivation)
     {
         ReadingInventory = Inventory;
@@ -377,7 +431,8 @@ void AJTSControlTerminal::RefreshVisuals()
     if (HasAuthority())
         if (auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
         {
-            if (bReading || bRestarted) Perception->RegisterLightSource(this, EJTSMarsLight::TerminalScreen, 2200.f);
+            if (bAggregationTerminal ? Conditions->IsSatisfied() : (bReading || bRestarted))
+                Perception->RegisterLightSource(this, EJTSMarsLight::TerminalScreen, 2200.f);
             else Perception->UnregisterLightSource(this);
         }
     CradleDeviceMesh->SetVisibility(Occupied);
@@ -415,7 +470,13 @@ void AJTSControlTerminal::UpdateCradlePresentation()
     double InsertionHeight = 0.;
     double ReleaseHeight = 0.;
     const bool bOccupied = !DockedItem.IsEmpty();
-    if (bOccupied && !bRestarted)
+    if (bOccupied && bAggregationTerminal)
+    {
+        const double Seat = Ease(Age / CradleSeatSeconds);
+        InsertionHeight = DeviceLift * (1. - Seat);
+        Closure = .5 * Seat;
+    }
+    else if (bOccupied && !bRestarted)
     {
         InsertionHeight = DeviceLift * (1. - Ease(Age / CradleSeatSeconds));
         Closure = Ease((Age - CradleSeatSeconds) / (CradleInsertSeconds - CradleSeatSeconds));
@@ -430,24 +491,40 @@ void AJTSControlTerminal::UpdateCradlePresentation()
     RightClamp->SetRelativeLocation(RightClampOpen - FVector(ClampTravel * Closure, 0, 0));
     CradleTray->SetRelativeLocation(TraySeated + FVector(0, 0, ReleaseHeight));
     CradleDeviceMesh->SetRelativeLocation(DeviceSeated + FVector(0, 0, InsertionHeight + ReleaseHeight));
-    UMaterialInterface* Indicator = bRestarted ? ReadyMaterial.Get() : IdleMaterial.Get();
-    if (bOccupied && !bRestarted && Closure >= .99)
+    UMaterialInterface* Indicator = (bAggregationTerminal ? IsAggregationAuthorized() : bRestarted)
+        ? ReadyMaterial.Get() : IdleMaterial.Get();
+    if (!bAggregationTerminal && bOccupied && !bRestarted && Closure >= .99)
         Indicator = bReadPaused && PausedMaterial ? PausedMaterial.Get() : ReadingMaterial.Get();
     if (Indicator) StatusLight->SetMaterial(0, Indicator);
 
-    if (!bOccupied || Age >= FMath::Max(CradleInsertSeconds, CradleReleaseSeconds))
+    if (!bOccupied || Age >= (bAggregationTerminal ? CradleSeatSeconds : FMath::Max(CradleInsertSeconds, CradleReleaseSeconds)))
         GetWorldTimerManager().ClearTimer(CradlePresentationTimer);
 }
 
 void AJTSControlTerminal::RefreshScreenContent()
 {
     if (!HasStatusScreens() || GetNetMode() == NM_DedicatedServer) return;
+    if (bAggregationTerminal)
+    {
+        const bool bScreenOn = IsAggregationScreenOn();
+        ScreenContent->SetVisibility(bScreenOn || !AggregationOffMaterial);
+        if (AggregationOffMaterial)
+        {
+            UMaterialInterface* Face = bScreenOn && ReadingMaterial ? ReadingMaterial.Get() : AggregationOffMaterial.Get();
+            if (ScreenMesh->GetMaterial(0) != Face) ScreenMesh->SetMaterial(0, Face);
+        }
+    }
     for (UWidgetComponent* Panel : {ScreenContent.Get(), LeftScreenContent.Get(), RightScreenContent.Get()})
         Panel->RequestRedraw();
 }
 
 void AJTSControlTerminal::InitializeScreen()
 {
+    if (bAggregationTerminal)
+    {
+        InitializeAggregationScreens();
+        return;
+    }
     const TWeakObjectPtr<AJTSControlTerminal> Terminal(this);
     const FLinearColor Signal(.28f, .95f, .87f, 1.f);
     const FLinearColor Muted(.79f, .90f, 1.f, 1.f);
@@ -546,13 +623,18 @@ void AJTSControlTerminal::RecordDockedItemCredential(EJTSItemId ItemId, FName In
     if (!HasAuthority() || DockedItem.IsEmpty() || DockedItem.ItemId != ItemId
         || InCredentialId.IsNone() || DockedItem.CredentialIds.Contains(InCredentialId)) return;
     DockedItem.CredentialIds.Add(InCredentialId);
+    if (bAggregationTerminal)
+    {
+        SaveAggregationDock();
+        RefreshScreenContent();
+    }
     ForceNetUpdate();
 }
 
 void AJTSControlTerminal::ApplyGrantedCompletion()
 {
     auto* Expedition = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr;
-    if (!HasAuthority() || bRestarted || !Expedition || RestartedFlag.IsNone()
+    if (!HasAuthority() || bAggregationTerminal || bRestarted || !Expedition || RestartedFlag.IsNone()
         || !Expedition->GetSnapshot().FacilityFlagIds.Contains(RestartedFlag)) return;
 
     GetWorldTimerManager().ClearTimer(ReadTimer);
@@ -574,11 +656,13 @@ bool AJTSControlTerminal::RevokeDockedItem(EJTSItemId ItemId)
     if (!HasAuthority() || DockedItem.IsEmpty() || DockedItem.ItemId!=ItemId) return false;
     GetWorldTimerManager().ClearTimer(ReadTimer);
     DockedItem.Clear();
+    if (bAggregationTerminal) SaveAggregationDock();
     PausedUntil=0;
     bReadPaused=false;
     if (!bRestarted) ElapsedSeconds=0;
-    if (auto* Expedition=GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
-        Expedition->ClearFacilityFlag(RestartingFlag);
+    if (!bAggregationTerminal)
+        if (auto* Expedition=GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
+            Expedition->ClearFacilityFlag(RestartingFlag);
     RefreshVisuals();
     ForceNetUpdate();
     return true;
@@ -590,8 +674,13 @@ void AJTSControlTerminal::EndPlay(EEndPlayReason::Type Reason)
     {
         World->GetTimerManager().ClearTimer(ReadTimer);
         World->GetTimerManager().ClearTimer(CradlePresentationTimer);
-        if (auto* State = World->GetGameState<AJTSGameState>())
-            State->OnExpeditionStateChanged.RemoveDynamic(this, &ThisClass::RefreshScreenContent);
+        World->GetTimerManager().ClearTimer(AggregationRefreshTimer);
+        World->GameStateSetEvent.RemoveAll(this);
+        if (auto* State = BoundGameState.Get())
+        {
+            State->OnExpeditionStateChanged.RemoveAll(this);
+            State->OnMarsBMBatteryChanged.RemoveAll(this);
+        }
         if (HasAuthority())
             if (auto* Perception = World->GetSubsystem<UJTSMarsPerceptionSubsystem>()) Perception->UnregisterLightSource(this);
     }

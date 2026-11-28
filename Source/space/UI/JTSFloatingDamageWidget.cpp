@@ -63,3 +63,18 @@ void UJTSFloatingDamageWidget::SetDamage(float Damage, bool bCritical)
 		: FLinearColor(0.94f, 0.98f, 1.0f)));
 	CriticalText->SetVisibility(bCritical ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 }
+
+void UJTSFloatingDamageWidget::SetIntakeText(const FText& Text, bool bCritical)
+{
+	BuildWidgetTree();
+	if (!DamageText || !CriticalText) return;
+	CriticalText->SetVisibility(ESlateVisibility::Collapsed);
+	DamageText->SetText(Text);
+	DamageText->SetFont(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), bCritical ? 39 : 30));
+	DamageText->SetColorAndOpacity(bCritical ? FLinearColor(1.f, .68f, .14f) : FLinearColor(.25f, .96f, 1.f));
+	if (auto* CanvasSlot = Cast<UCanvasPanelSlot>(DamageText->Slot))
+	{
+		CanvasSlot->SetPosition(FVector2D(10, 16));
+		CanvasSlot->SetSize(FVector2D(235, 60));
+	}
+}

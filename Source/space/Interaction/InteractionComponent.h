@@ -30,6 +30,7 @@ public:
 	/** Attempts to interact with the selected valid target and reports whether interaction was dispatched. */
 	UFUNCTION(BlueprintCallable, Category = "Interaction")
 	bool TryInteract();
+	bool TrySecondaryInteract();
 	UFUNCTION(BlueprintCallable, Category = "Interaction")
 	void TryConsumeSupply();
 	UFUNCTION(BlueprintCallable, Category = "Interaction")
@@ -40,6 +41,10 @@ public:
 	/** Client intent only; the server independently validates range, line of sight, and target state. */
 	UFUNCTION(Server, Reliable)
 	void ServerTryInteract(AActor* Target);
+	UFUNCTION(Server, Reliable)
+	void ServerTrySecondaryInteract(AActor* Target);
+	UFUNCTION(Server, Reliable)
+	void ServerTryBMUpgrade(AActor* Target, int32 SeenOfferLevel);
 	UFUNCTION(Server, Reliable)
 	void ServerTryConsumeSupply(AActor* Target);
 	UFUNCTION(Server, Reliable)

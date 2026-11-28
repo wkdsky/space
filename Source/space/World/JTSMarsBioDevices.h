@@ -222,6 +222,7 @@ class SPACE_API AJTSLightSwitchBox : public AJTSMarsInteractableDevice
     GENERATED_BODY()
 
 public:
+    AJTSLightSwitchBox();
     UPROPERTY(EditInstanceOnly, Replicated, BlueprintReadOnly, Category="Greenhouse") TObjectPtr<AJTSGreenhouseLightZone> Zone;
     virtual bool CanExecuteInteraction_Implementation(APawn* Pawn) const override;
     virtual FText GetInteractionPrompt_Implementation(APawn* Pawn) const override;

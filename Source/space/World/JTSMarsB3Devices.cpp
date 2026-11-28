@@ -12,6 +12,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Core/JTSGameState.h"
 #include "space/Items/JTSWorldPickupActor.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
@@ -742,6 +743,7 @@ void AJTSPoolLadder::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 AJTSFeederDevice::AJTSFeederDevice()
 {
     bReplicates = true;
+    bAlwaysRelevant = true;
     Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
     SetRootComponent(Mesh);
     Light = CreateDefaultSubobject<UPointLightComponent>(TEXT("FeedLamp"));
@@ -756,6 +758,40 @@ AJTSFeederDevice::AJTSFeederDevice()
 void AJTSFeederDevice::BeginPlay()
 {
     Super::BeginPlay();
+    GetWorld()->GameStateSetEvent.AddUObject(this, &ThisClass::BindGameState);
+    BindGameState(GetWorld()->GetGameState());
+}
+
+void AJTSFeederDevice::EndPlay(EEndPlayReason::Type Reason)
+{
+    GetWorld()->GameStateSetEvent.RemoveAll(this);
+    if (auto* State = GameState.Get()) State->OnExpeditionStateChanged.RemoveAll(this);
+    GetWorldTimerManager().ClearTimer(ActiveTimer);
+    Super::EndPlay(Reason);
+}
+
+void AJTSFeederDevice::BindGameState(AGameStateBase* NewState)
+{
+    if (auto* State = GameState.Get()) State->OnExpeditionStateChanged.RemoveAll(this);
+    GameState = Cast<AJTSGameState>(NewState);
+    if (auto* State = GameState.Get()) State->OnExpeditionStateChanged.AddUniqueDynamic(this, &ThisClass::RefreshPower);
+    RefreshPower();
+}
+
+bool AJTSFeederDevice::HasPower() const
+{
+    const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
+    return Perception && Perception->HasUndergroundPower();
+}
+
+void AJTSFeederDevice::RefreshPower()
+{
+    if (HasAuthority() && !HasPower() && ActiveUntil > ServerTime(*this))
+    {
+        ActiveUntil = 0;
+        ReadyAt = ServerTime(*this) + CooldownSeconds;
+        ForceNetUpdate();
+    }
     OnRep_Active();
 }
 
@@ -767,7 +803,7 @@ int32 AJTSFeederDevice::GetBaitCell(const AJTSIcePoolGrid* InPool) const
 
 bool AJTSFeederDevice::IsActive() const
 {
-    return ActiveUntil > ServerTime(*this);
+    return HasPower() && ActiveUntil > ServerTime(*this);
 }
 
 bool AJTSFeederDevice::CanInteract_Implementation(APawn* Pawn) const
@@ -778,11 +814,12 @@ bool AJTSFeederDevice::CanInteract_Implementation(APawn* Pawn) const
 
 bool AJTSFeederDevice::CanExecuteInteraction_Implementation(APawn* Pawn) const
 {
-    return CanInteract_Implementation(Pawn) && ServerTime(*this) >= ReadyAt;
+    return CanInteract_Implementation(Pawn) && HasPower() && ServerTime(*this) >= ReadyAt;
 }
 
 FText AJTSFeederDevice::GetInteractionPrompt_Implementation(APawn* Pawn) const
 {
+    if (!HasPower()) return NSLOCTEXT("MarsB3", "FeederPowerRequired", "需要 BM 地下主电源");
     if (IsActive()) return NSLOCTEXT("MarsB3", "Feeding", "Feeder active");
     if (ServerTime(*this) < ReadyAt) return NSLOCTEXT("MarsB3", "FeederCooling", "Feeder cooling down");
     return NSLOCTEXT("MarsB3", "StartFeeder", "E  Activate feeder");
@@ -799,10 +836,12 @@ void AJTSFeederDevice::Interact_Implementation(APawn* Pawn)
 
 void AJTSFeederDevice::OnRep_Active()
 {
-    const double Remaining = ActiveUntil - ServerTime(*this);
-    Light->SetVisibility(Remaining > 0);
-    if (Remaining > 0)
-        GetWorldTimerManager().SetTimer(ActiveTimer, this, &ThisClass::OnRep_Active, FMath::Max(.01, Remaining), false);
+    const bool bActive = IsActive();
+    Light->SetVisibility(bActive);
+    if (bActive)
+        GetWorldTimerManager().SetTimer(ActiveTimer, this, &ThisClass::OnRep_Active, FMath::Max(.01, ActiveUntil - ServerTime(*this)), false);
+    else
+        GetWorldTimerManager().ClearTimer(ActiveTimer);
 }
 
 void AJTSFeederDevice::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

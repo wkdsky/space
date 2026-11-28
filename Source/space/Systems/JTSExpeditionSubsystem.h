@@ -84,8 +84,12 @@ public:
 	void RequestSave();
 	UFUNCTION(BlueprintCallable,BlueprintAuthorityOnly,Category="Expedition|Progression") bool LoadCoordinate(FName Id);
 	UFUNCTION(BlueprintCallable,BlueprintAuthorityOnly,Category="Expedition|Progression") bool SetFacilityFlag(FName Id);
-	bool ClearFacilityFlag(FName Id);
+	UFUNCTION(BlueprintCallable,BlueprintAuthorityOnly,Category="Expedition|Progression") bool ClearFacilityFlag(FName Id);
 	void SyncProgression();
+	void AdvanceMarsBMBattery();
+	bool TryIgniteMarsBMBattery();
+	bool TrySelectMarsBMUpgrade(int32 OfferLevel, int32 ChoiceIndex);
+	FJTSBMIntakeCue ConsumeMarsBMFeedstock(AJTSCharacter* Character);
 	void NormalizeCoordinates();
 	bool SaveNow();
 	bool LoadMostRecentSnapshot();
@@ -112,6 +116,9 @@ public:
 	FString SaveSlotName = TEXT("JumpToSpaceExpedition");
 
 private:
+	TWeakObjectPtr<UWorld> MarsBMClockWorld;
+	double MarsBMLastUpdate = 0.;
+	FRandomStream MarsBMRandom;
 	UPROPERTY(Transient)
 	FName DebugDefaultPlanetId;
 

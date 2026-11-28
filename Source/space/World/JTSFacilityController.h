@@ -30,6 +30,8 @@ public:
     UPROPERTY(EditAnywhere) FName FollowupFlag;
     UPROPERTY(EditAnywhere) bool bAutomatic = false;
     UPROPERTY(EditAnywhere) bool bHideMeshWhenActive = false;
+    /** Use for traversal gates whose collision state must reach every expedition player. */
+    UPROPERTY(EditInstanceOnly, Category="Replication") bool bAlwaysReplicateState = false;
     UPROPERTY(EditAnywhere, meta=(ClampMin="0")) float RepairSeconds = 3;
     UPROPERTY(EditAnywhere) TMap<EJTSResourceType,int32> RepairCosts;
     UPROPERTY(EditAnywhere, Category="Repair") EJTSItemId RequiredHeldItem=EJTSItemId::None;

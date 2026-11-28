@@ -1592,6 +1592,10 @@ void AJTSCharacter::HandleEquipStarted(const FInputActionValue& Value)
 	{
 		return;
 	}
+	if (InteractionComponent && InteractionComponent->TrySecondaryInteract())
+	{
+		return;
+	}
 	if (IsValid(InventoryComponent) && InventoryComponent->GetActiveItemId() == EJTSItemId::WaistLamp)
 	{
 		InventoryComponent->RequestToggleWaistLamp();

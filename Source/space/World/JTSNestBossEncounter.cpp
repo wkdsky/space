@@ -1,4 +1,5 @@
 #include "space/World/JTSNestBossEncounter.h"
+#include "space/World/JTSFacilityController.h"
 #include "space/Components/JTSFacilityConditionComponent.h"
 #include "space/World/JTSInteriorZone.h"
 #include "Components/BoxComponent.h"
@@ -41,6 +42,7 @@ void AJTSNestBossEncounter::BeginPlay()
 			if (!EncounterId.IsNone() && Expedition->GetSnapshot().DefeatedEncounterIds.Contains(EncounterId))
 			{
 				bTriggered = true;
+				OpenDefeatFacility();
 				GetWorldTimerManager().SetTimer(RewardTimer, this, &ThisClass::SpawnReward, .5f);
 				return;
 			}
@@ -157,9 +159,20 @@ void AJTSNestBossEncounter::OnBossDefeated(AController*, AActor*)
     GetWorldTimerManager().ClearTimer(CheckTimer);
     bArenaClosed=false; OnRep_ArenaClosed(); ForceNetUpdate();
 	RewardOrigin = IsValid(ActiveBoss) ? ActiveBoss->GetActorLocation() : GetActorLocation();
+	OpenDefeatFacility();
 	if (GetGameInstance())
 		if (auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>()) Expedition->MarkEncounterDefeated(EncounterId);
-	GetWorldTimerManager().SetTimer(RewardTimer, this, &ThisClass::SpawnReward, 1.f);
+	if (RewardDelay > 0) GetWorldTimerManager().SetTimer(RewardTimer, this, &ThisClass::SpawnReward, RewardDelay);
+	else SpawnReward();
+}
+void AJTSNestBossEncounter::OpenDefeatFacility()
+{
+	if (!IsValid(DefeatFacility) || !GetGameInstance()) return;
+	if (auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
+	{
+		Expedition->SetFacilityFlag(DefeatFacility->CompletedFlag);
+		DefeatFacility->ApplyGrantedCompletion();
+	}
 }
 void AJTSNestBossEncounter::SpawnReward()
 {

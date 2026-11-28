@@ -180,6 +180,28 @@ void AJTSGameState::OnRep_GameplayPhase() { OnGameplayPhaseChanged.Broadcast(Gam
 void AJTSGameState::OnRep_EarthCollectionDeadline() { OnEarthCollectionTimeChanged.Broadcast(GetEarthCollectionRemainingTime()); }
 void AJTSGameState::OnRep_ExpeditionState() { OnExpeditionStateChanged.Broadcast(); }
 
+FJTSBMBatteryState AJTSGameState::GetMarsBMBattery() const
+{
+	FJTSBMBatteryState Battery = MarsBMBattery.Battery;
+	if (Battery.bPowered)
+	{
+		const double Elapsed = FMath::Max(0., GetSynchronizedServerTimeSeconds() - MarsBMBattery.ServerTime);
+		Battery.ReserveSeconds = FMath::Max(0.f, Battery.ReserveSeconds - float(Elapsed) * Battery.DrainPerSecond());
+	}
+	return Battery;
+}
+
+void AJTSGameState::PublishMarsBMBattery(const FJTSBMBatteryState& Battery)
+{
+	if (!HasAuthority()) return;
+	MarsBMBattery.Battery = Battery;
+	MarsBMBattery.ServerTime = GetSynchronizedServerTimeSeconds();
+	ForceNetUpdate();
+	OnRep_MarsBMBattery();
+}
+
+void AJTSGameState::OnRep_MarsBMBattery() { OnMarsBMBatteryChanged.Broadcast(); }
+
 void AJTSGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
@@ -196,6 +218,7 @@ void AJTSGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AJTSGameState, ImportantItemIds);
 	DOREPLIFETIME(AJTSGameState, LoadedCoordinateIds);
 	DOREPLIFETIME(AJTSGameState, FacilityFlagIds);
+	DOREPLIFETIME(AJTSGameState, MarsBMBattery);
 	DOREPLIFETIME(AJTSGameState, CredentialTracking);
 	DOREPLIFETIME(AJTSGameState, BlockedEntranceIds);
 	DOREPLIFETIME(AJTSGameState, DefeatedEncounterIds);

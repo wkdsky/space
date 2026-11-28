@@ -1916,7 +1916,7 @@ void FMarsMVPFlow::QueueTuantuanRetreat()
     Wait(TEXT("Locate the authored Tuantuan arena, vault door and charge pillars"), [this]
     {
         Encounter = Find<AJTSNestBossEncounter>(TEXT("MC_Encounter_Tuantuan"));
-        Vault = Find<AJTSAutomaticAccessDoor>(TEXT("MC_SeedVault_Door"));
+        Vault = Find<AJTSAutomaticAccessDoor>(TEXT("MC_BR_Door"));
         Mars = Encounter ? Encounter->Planet.Get() : nullptr;
         return Mars && Vault && Encounter->TriggerRoom && !Encounter->bLockArenaOnEnter
             && Find<AStaticMeshActor>(TEXT("MC_Tuantuan_ChargePillar_West"))
@@ -1927,6 +1927,7 @@ void FMarsMVPFlow::QueueTuantuanRetreat()
         Expedition()->BeginNewExpeditionInSlot(4, TEXT("Tuantuan retreat automation"));
         Expedition()->RecordImportantItem(TEXT("MarsEcologyAccess"));
         Expedition()->SetFacilityFlag(TEXT("Mars_Power"));
+        Expedition()->SetFacilityFlag(TEXT("Mars_BR_Authorized"));
         Expedition()->SetFacilityFlag(TEXT("Mars_SeedVault_Open"));
         if (auto* Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(Server))
         {

@@ -3,9 +3,11 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/SphereComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
@@ -41,8 +43,14 @@ void UJTSCreatureTacticsComponent::BeginPlay()
         BurrowHitBox->RegisterComponent();
         CreateBurrowWarning();
     }
-    if (Tactic==EJTSCreatureTactic::None || !BodyMesh) { RefreshPresentation(); return; }
     auto* C=Cast<AJTSPlanetSurfaceCreature>(GetOwner()); if (!C) return;
+    if (Tactic == EJTSCreatureTactic::GridBUG)
+    {
+        ConfigureGridBUG(*C);
+        RefreshPresentation();
+        return;
+    }
+    if (Tactic==EJTSCreatureTactic::None || !BodyMesh) { RefreshPresentation(); return; }
     C->Mesh->SetVisibility(false);
     Visual=NewObject<UStaticMeshComponent>(GetOwner(),TEXT("TacticVisual")); Visual->SetupAttachment(C->GetRootComponent());
     Visual->SetStaticMesh(BodyMesh); Visual->SetRelativeScale3D(BodySize); Visual->SetRelativeLocation(BodyOffset);
@@ -151,9 +159,20 @@ void UJTSCreatureTacticsComponent::RefreshPresentation()
         C->Mesh->SetVisibility(!Visual && !bDispersed && !C->IsHidden());
         return;
     }
+    const bool Dead=C->Health->IsDead();
+    if (Tactic == EJTSCreatureTactic::GridBUG)
+    {
+        C->Body->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+        C->CombatBody->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        if (GridBUGMaterial)
+        {
+            const bool bAlert = Posture == EJTSCreaturePosture::Warning || Posture == EJTSCreaturePosture::Attack;
+            GridBUGMaterial->SetScalarParameterValue(TEXT("Alert"), Dead ? -1.f : float(bAlert));
+        }
+        return;
+    }
     if (!Visual) return;
     C->Mesh->SetVisibility(false);
-    const bool Dead=C->Health->IsDead();
     Visual->SetVisibility(Tactic!=EJTSCreatureTactic::LightFlock || Dead);
     if (Flock) Flock->SetVisibility(!Dead);
     if (Dead) Visual->SetRelativeRotation(FRotator(0,0,90));
@@ -235,6 +254,11 @@ bool UJTSCreatureTacticsComponent::Update(AJTSPlanetAnchor* P,float Dt)
     auto* C=Cast<AJTSPlanetSurfaceCreature>(GetOwner()); if (!C || !C->HasAuthority() || Tactic==EJTSCreatureTactic::None || !P) return false;
     if (!bInitialized) { Home=C->GetActorLocation(); bInitialized=true; }
     const double Now=GetWorld()->GetTimeSeconds();
+    if (Tactic == EJTSCreatureTactic::GridBUG)
+    {
+        UpdateGridBUG(*C, *P, Dt);
+        return true;
+    }
     if (Tactic == EJTSCreatureTactic::LightFlock && bPassive)
     {
         C->MoveTowards(Home+C->GetActorForwardVector().RotateAngleAxis(Now*25,P->GetRadialUpVector(Home))*180,50,Dt);
@@ -303,6 +327,7 @@ bool UJTSCreatureTacticsComponent::Update(AJTSPlanetAnchor* P,float Dt)
 void UJTSCreatureTacticsComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(UJTSCreatureTacticsComponent, bAtGridBUGStation);
     DOREPLIFETIME(UJTSCreatureTacticsComponent, Posture);
     DOREPLIFETIME(UJTSCreatureTacticsComponent, bRollMelee);
     DOREPLIFETIME(UJTSCreatureTacticsComponent, RollMeleeStartedAt);

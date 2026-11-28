@@ -3,6 +3,7 @@
 #include "GameFramework/Actor.h"
 #include "JTSFacilityHazard.generated.h"
 class AJTSCharacter;
+class ALocalFogVolume;
 class UBoxComponent;
 class UStaticMeshComponent;
 class UJTSFacilityConditionComponent;
@@ -31,6 +32,8 @@ public:
     UPROPERTY(EditAnywhere) float WarningSeconds=1.25f;
     UPROPERTY(EditAnywhere) float RecoverySeconds=12;
     UPROPERTY(EditAnywhere) FName CompletedFlag;
+    UPROPERTY(EditAnywhere, Category="Spore Fog") FName FogClearPowerFlag;
+    UPROPERTY(EditInstanceOnly, Category="Spore Fog") TArray<TObjectPtr<ALocalFogVolume>> SporeFogVolumes;
     UPROPERTY(EditAnywhere) TArray<FName> SweepFlags;
     UPROPERTY(EditInstanceOnly) TArray<TObjectPtr<AActor>> AffectedFloors;
     UPROPERTY(EditAnywhere) TObjectPtr<class USoundBase> WarningSound;
@@ -44,6 +47,7 @@ protected:
     virtual void EndPlay(const EEndPlayReason::Type R) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 private:
+    bool ShouldClearSporeFog() const;
     void Update();
     UFUNCTION() void OnRep_FogCleared();
     UFUNCTION() void OnRep_Triggered();
@@ -52,4 +56,6 @@ private:
     TMap<TWeakObjectPtr<AJTSCharacter>, double> NextSporeNotice;
     double TriggerAt=0,ResetAt=0;
     bool bForcedTrigger=false;
+    bool bSporePresentationInitialized = false;
+    bool bShowSporeMesh = false;
 };

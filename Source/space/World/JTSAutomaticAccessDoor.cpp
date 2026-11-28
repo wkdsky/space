@@ -52,6 +52,7 @@ void AJTSAutomaticAccessDoor::InitializePresentation()
     if (bPresentationReady) return;
     LeftClosed=LeftLeaf->GetRelativeLocation();
     RightClosed=RightLeaf->GetRelativeLocation();
+    IntactSealTransform=ExteriorSeal->GetRelativeTransform();
     bPresentationReady=true;
 }
 
@@ -83,7 +84,7 @@ void AJTSAutomaticAccessDoor::Refresh()
     const bool bLatchByPresence = !bRequireManualActivation && !UnlockedFlag.IsNone()
         && RequiredCarriedItem != EJTSItemId::None;
     bool bHasAccess = Latched;
-    bool Nearby = false, Occupied = false, CarrierNearby = false;
+    bool Nearby = false, Occupied = false, CarrierNearby = false, EgressRequested = false;
     for (TActorIterator<AJTSCharacter> It(GetWorld());It;++It)
     {
         if (It->IsBoarded()) continue;
@@ -92,6 +93,7 @@ void AJTSAutomaticAccessDoor::Refresh()
         if (!It->GetHealthComponent()->IsDead() && FBox(-ActivationHalfExtents,ActivationHalfExtents).IsInsideOrOn(Local))
         {
             Nearby = true;
+            EgressRequested |= bAllowLockedEgress && Local.X < 0.f;
             CarrierNearby |= !bHasAccess && HasCarriedAccess(*It);
         }
     }
@@ -107,11 +109,14 @@ void AJTSAutomaticAccessDoor::Refresh()
         && (RequiredCarriedItem == EJTSItemId::None || bHasAccess || CarrierNearby);
     const double Now=GetWorld()->GetTimeSeconds();
     const bool bQualifyingPresence = Nearby && (bHasAccess || RequiredCarriedItem == EJTSItemId::None || CarrierNearby);
-    if ((Authorized && bQualifyingPresence) || (bOpen && Occupied)) LastPresenceTime=Now;
+    const bool bOpenRequested = (Authorized && bQualifyingPresence) || EgressRequested;
+    if (bOpenRequested || (bOpen && Occupied)) LastPresenceTime=Now;
     // The safety volume holds an already open door; it never authorizes a closed door.
     const bool ProtectPassage=bOpen || (RequiredCarriedItem!=EJTSItemId::None && OpenFraction>.4f && Occupied);
-    const bool Open=(Authorized && bQualifyingPresence) || (ProtectPassage && (Occupied || Now-LastPresenceTime<FMath::Max(0.f,CloseDelay)));
-    if (bAuthorized!=Authorized || bOpen!=Open)
+    const bool Open=bOpenRequested || (ProtectPassage && (Occupied || Now-LastPresenceTime<FMath::Max(0.f,CloseDelay)));
+    const bool bUpdateSeal = SealTearSeconds > 0.f && Latched != (SealTearStartTime != 0.);
+    if (bUpdateSeal) SealTearStartTime = Latched ? -1. : 0.;
+    if (bAuthorized!=Authorized || bOpen!=Open || bUpdateSeal)
     {
         bAuthorized=Authorized;
         bOpen=Open;
@@ -122,15 +127,54 @@ void AJTSAutomaticAccessDoor::Refresh()
 
 void AJTSAutomaticAccessDoor::OnRep_DoorState()
 {
-    ExteriorSeal->SetVisibility(!bAuthorized && !bOpen);
     // Initial network state can arrive before a client's BeginPlay.
     InitializePresentation();
+    UpdateSealPresentation();
     OnRep_ReaderState();
     if (!FMath::IsNearlyEqual(OpenFraction,bOpen?1.f:0.f) && !GetWorldTimerManager().IsTimerActive(SlideTimer))
     {
         LastSlideTime=GetWorld()->GetTimeSeconds();
         GetWorldTimerManager().SetTimer(SlideTimer,this,&ThisClass::AdvanceSlide,.03f,true);
     }
+}
+
+double AJTSAutomaticAccessDoor::GetSealClock() const
+{
+    const auto* State = GetWorld()->GetGameState<AJTSGameState>();
+    return State ? State->GetSynchronizedServerTimeSeconds() : GetWorld()->GetTimeSeconds();
+}
+
+void AJTSAutomaticAccessDoor::UpdateSealPresentation()
+{
+    if (SealTearSeconds <= 0.f)
+    {
+        ExteriorSeal->SetVisibility(!bAuthorized && !bOpen);
+        return;
+    }
+    if (GetNetMode() == NM_DedicatedServer) return;
+
+    if (SealTearStartTime == 0.)
+    {
+        GetWorldTimerManager().ClearTimer(SealTimer);
+        ExteriorSeal->SetRelativeTransform(IntactSealTransform);
+        ExteriorSeal->SetVisibility(true);
+        return;
+    }
+    const double Age = GetSealClock() - SealTearStartTime;
+    if (SealTearStartTime < 0. || Age >= SealTearSeconds)
+    {
+        GetWorldTimerManager().ClearTimer(SealTimer);
+        ExteriorSeal->SetVisibility(false);
+        return;
+    }
+    const float Phase = FMath::Clamp(float(Age / SealTearSeconds), 0.f, 1.f);
+    const float Peel = FMath::SmoothStep(0.f, 1.f, Phase);
+    ExteriorSeal->SetVisibility(true);
+    ExteriorSeal->SetRelativeLocationAndRotation(
+        IntactSealTransform.GetLocation() + SealTearOffset * Peel,
+        FQuat::Slerp(FQuat::Identity, SealTearRotation.Quaternion(), Peel) * IntactSealTransform.GetRotation());
+    if (!GetWorldTimerManager().IsTimerActive(SealTimer))
+        GetWorldTimerManager().SetTimer(SealTimer, this, &ThisClass::UpdateSealPresentation, 1.f / 60.f, true);
 }
 
 void AJTSAutomaticAccessDoor::AdvanceSlide()
@@ -224,7 +268,9 @@ void AJTSAutomaticAccessDoor::ActivateDoor()
 {
     if (auto* Expedition=GetGameInstance()?GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>():nullptr)
     {
-        Expedition->SetFacilityFlag(UnlockedFlag);
+        const bool bFirstUnlock = Expedition->SetFacilityFlag(UnlockedFlag);
+        if (bFirstUnlock && SealTearSeconds > 0.f)
+            SealTearStartTime = FMath::Max(UE_DOUBLE_SMALL_NUMBER, GetSealClock());
         Refresh();
         // A reader may sit outside the doorway's proximity volume. A successful press opens it immediately.
         if (bAuthorized)
@@ -291,6 +337,7 @@ void AJTSAutomaticAccessDoor::GetLifetimeReplicatedProps(TArray<FLifetimePropert
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AJTSAutomaticAccessDoor,bOpen);
     DOREPLIFETIME(AJTSAutomaticAccessDoor,bAuthorized);
+    DOREPLIFETIME(AJTSAutomaticAccessDoor,SealTearStartTime);
     DOREPLIFETIME(AJTSAutomaticAccessDoor,ReaderState);
 }
 
@@ -299,5 +346,6 @@ void AJTSAutomaticAccessDoor::EndPlay(const EEndPlayReason::Type Reason)
     GetWorldTimerManager().ClearTimer(PresenceTimer);
     GetWorldTimerManager().ClearTimer(SlideTimer);
     GetWorldTimerManager().ClearTimer(ReaderTimer);
+    GetWorldTimerManager().ClearTimer(SealTimer);
     Super::EndPlay(Reason);
 }

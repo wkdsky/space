@@ -9,6 +9,7 @@ class AJTSPlanetBoss;
 class UProceduralMeshComponent;
 class UMaterialInterface;
 class AJTSExpeditionKeyPickup;
+class AJTSFacilityController;
 class UJTSFacilityConditionComponent;
 class AJTSInteriorZone;
 USTRUCT(BlueprintType)
@@ -44,6 +45,9 @@ public:
 	UPROPERTY(EditAnywhere, Category="Encounter|Reward") FName EncounterId;
 	UPROPERTY(EditAnywhere, Category="Encounter|Reward") TSubclassOf<AJTSExpeditionKeyPickup> RewardClass;
 	UPROPERTY(EditAnywhere, Category="Encounter|Reward") float RewardForwardOffset = 450;
+	UPROPERTY(EditAnywhere, Category="Encounter|Reward", meta=(ClampMin="0")) float RewardDelay = 1.f;
+	/** Optional facility whose authored completion flag is granted on defeat. */
+	UPROPERTY(EditInstanceOnly, Category="Encounter|Reward") TObjectPtr<AJTSFacilityController> DefeatFacility;
 	/** Only an endpoint reference. No ring geometry or collision is generated. */
 	UPROPERTY(EditAnywhere, Category="Encounter|Ridges", meta=(ClampMin="1")) float EndRingRadius = 650;
 	UPROPERTY(EditAnywhere, Category="Encounter|Ridges") float RidgeHalfWidth = 65;
@@ -64,6 +68,7 @@ private:
 	void RearmRoom();
 	void WakeBoss();
 	UFUNCTION() void OnBossDefeated(AController* InstigatorController, AActor* Causer);
+	void OpenDefeatFacility();
 	void SpawnReward();
 	UPROPERTY() TObjectPtr<AJTSExpeditionKeyPickup> ActiveReward;
 	FVector RewardOrigin = FVector::ZeroVector;

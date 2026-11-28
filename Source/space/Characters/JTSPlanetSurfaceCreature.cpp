@@ -235,21 +235,35 @@ bool AJTSPlanetSurfaceCreature::AdvanceMovement(const FVector& Destination, floa
 	if (!Planet) return false;
 	const FVector Previous = GetActorLocation();
 	const auto* Tactics = FindComponentByClass<UJTSCreatureTacticsComponent>();
+	const bool bGridBUG = Tactics && Tactics->Tactic == EJTSCreatureTactic::GridBUG;
+	const bool bFollowLane = bGridBUG && Tactics->Posture == EJTSCreaturePosture::Rest;
 	const int32 Steps = FMath::Clamp(FMath::CeilToInt(DeltaSeconds / 0.05f), 1, 16);
 	const float StepTime = DeltaSeconds / Steps;
 	for (int32 Step = 0; Step < Steps; ++Step)
 	{
-		FVector Ground, Heading;
-		const float Remaining = FVector::VectorPlaneProject(Destination - GetActorLocation(), Planet->GetRadialUpVector(GetActorLocation())).Size();
+		FVector Ground = FVector::ZeroVector;
+		FVector Heading = FVector::ZeroVector;
+		const FVector Offset = Destination - GetActorLocation();
+		const FVector Tangent = FVector::VectorPlaneProject(Offset, Planet->GetRadialUpVector(GetActorLocation()));
+		const float Remaining = Tangent.Size();
 		if (Remaining < 2) break;
 		// Slow down while turning into a nearby destination instead of orbiting it at full run speed.
 		const float ArrivalSpeed = FMath::Min3(Speed, Remaining * Steering->HeadingResponse * 0.5f, Remaining / StepTime);
-		if (!Steering->Advance(Planet, GetActorLocation(), Destination - GetActorLocation(), ArrivalSpeed, StepTime, Ground, Heading)) return false;
+		// Follow the surveyed corridor center through close ramp seams before trying an avoidance turn.
+		const bool bAdvancedOnLane = bFollowLane && Steering->ConstrainDisplacement(Planet, GetActorLocation(),
+			Tangent * (ArrivalSpeed * StepTime / Remaining), Ground, Heading);
+		if (!bAdvancedOnLane && !Steering->Advance(Planet, GetActorLocation(), Offset, ArrivalSpeed, StepTime, Ground, Heading)) return false;
 		// A species cannot wander out of its authored illumination or activity boundary.
 		if (Habitat.IsValid() && !bReturningFromFeeding && !bEntranceDefense && !Habitat->ContainsPoint(Ground, Planet)) return false;
 		if (Tactics && !Tactics->AllowsMovementAt(Ground)) return false;
 		FJTSPlanetSurfaceFrame Frame;
 		if (!AJTSInteriorZone::GroundFrame(Planet, Ground, Heading, Frame)) return false;
+		if (bGridBUG)
+		{
+			FJTSPlanetSurfaceHit Floor;
+			if (AJTSInteriorZone::ProjectFloor(Planet, Ground, Floor))
+				Frame.Transform.SetRotation(FRotationMatrix::MakeFromZX(Floor.ImpactNormal, Heading).ToQuat());
+		}
 		const FQuat Rotation = FQuat::Slerp(GetActorQuat(), Frame.Transform.GetRotation(), FMath::Clamp(StepTime * 9.0f, 0.0f, 1.0f));
 		SetActorLocationAndRotation(Ground, Rotation, false);
 	}
@@ -768,6 +782,12 @@ void AJTSPlanetSurfaceCreature::OnDied(AController* InstigatorController, AActor
 	if (auto* Mouth = Cast<AJTSPlanetEcologyHabitat>(RefugeActor.Get())) Mouth->Blockade->UnregisterResident(this, true);
 	GetWorldTimerManager().ClearTimer(BehaviorTimer);
 	SetState(EJTSForagerState::Dead, 0);
+	if (const auto* Tactics = FindComponentByClass<UJTSCreatureTacticsComponent>();
+		Tactics && Tactics->Tactic == EJTSCreatureTactic::GridBUG)
+	{
+		SetLifeSpan(15.f);
+		return;
+	}
 	CorpseSample=UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::MoonAntCorpse,1);
 	CorpseSample.SpecimenId=SpecimenId;
 	float Span=Mesh->Bounds.BoxExtent.GetMax()*2.f;

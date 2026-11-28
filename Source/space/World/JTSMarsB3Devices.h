@@ -6,6 +6,8 @@
 #include "JTSMarsB3Devices.generated.h"
 
 class AJTSCharacter;
+class AJTSGameState;
+class AGameStateBase;
 class AJTSWorldPickupActor;
 class AJTSPoolLadder;
 class UBoxComponent;
@@ -168,13 +170,18 @@ public:
 
 protected:
     virtual void BeginPlay() override;
+    virtual void EndPlay(EEndPlayReason::Type Reason) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 
 private:
+    bool HasPower() const;
+    void BindGameState(AGameStateBase* NewState);
+    UFUNCTION() void RefreshPower();
     UPROPERTY(ReplicatedUsing=OnRep_Active) double ActiveUntil = 0;
     UPROPERTY(Replicated) double ReadyAt = 0;
     UFUNCTION() void OnRep_Active();
     FTimerHandle ActiveTimer;
+    TWeakObjectPtr<AJTSGameState> GameState;
 };
 
 UCLASS()

@@ -202,6 +202,7 @@ void AJTSControlBeaconLight::RefreshSignal()
 AJTSFaultyFlickerLight::AJTSFaultyFlickerLight()
 {
 	bReplicates = true;
+	bAlwaysRelevant = true;
 	FlashLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("FlashLight"));
 	SetRootComponent(FlashLight);
 	ConfigureLocalLight(FlashLight, 2400.f, 12000.f, true);

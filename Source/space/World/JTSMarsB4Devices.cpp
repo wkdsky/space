@@ -4,14 +4,17 @@
 #include "Components/LightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
+#include "space/Core/JTSGameState.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSCreatureTacticsComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSWorldPickupActor.h"
@@ -19,6 +22,7 @@
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
+#include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/World/JTSControlTerminal.h"
 
 const FName AJTSWindrowTurner::PowerFlag(TEXT("Mars_Power"));
@@ -32,6 +36,13 @@ constexpr float VibrationInterval = .2f;
 constexpr float RestartCruiseSeconds = 180.f;
 constexpr float JamSeconds = 3.f;
 constexpr float BiteRange = 300.f;
+
+const FJTSBMBatteryState* GetBattery(const AActor& Actor)
+{
+    const auto* Instance = Actor.GetGameInstance();
+    const auto* Expedition = Instance ? Instance->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr;
+    return Expedition ? &Expedition->GetSnapshot().MarsBMBattery : nullptr;
+}
 }
 
 AJTSSoilBed::AJTSSoilBed()
@@ -126,6 +137,15 @@ void AJTSWindrowTurner::UpdateTurner()
     RefreshOperatingState();
     if (!bRunning) return;
 
+    if (bBidirectional && Now >= NextShockScan)
+    {
+        NextShockScan = Now + .2;
+        const auto* Battery = GetBattery(*this);
+        if (Now >= NextShock && Battery && Battery->GetStacks(EJTSBMUpgrade::TurnerShockStun) > 0)
+            for (TActorIterator<AJTSPlanetSurfaceCreature> It(GetWorld()); It; ++It)
+                if (TryShock(*It)) break;
+    }
+
     if (bWalkBehind)
     {
         const FVector Previous = GetActorLocation();
@@ -215,8 +235,8 @@ FVector AJTSWindrowTurner::PredictPatrolLocation(double SecondsAhead) const
     if (!bRunning) return GetActorLocation();
     if (bWalkBehind)
     {
-        const double Direction = FVector::DotProduct(TrackForward, GetActorForwardVector()) > 0. ? 1. : -1.;
-        const double Ahead = FMath::Clamp(PushDistance + SecondsAhead * TravelSpeed * Direction, 0., double(TravelLength));
+        const double Direction = (bBidirectional ? bTravelReverse : FVector::DotProduct(TrackForward, GetActorForwardVector()) < 0.) ? -1. : 1.;
+        const double Ahead = FMath::Clamp(PushDistance + SecondsAhead * GetEffectiveTravelSpeed() * Direction, 0., double(TravelLength));
         return TrackCenter + TrackForward * (Ahead - TravelLength * .5);
     }
     const double Length = FMath::Max(1.f, TravelLength);
@@ -269,26 +289,58 @@ void AJTSWindrowTurner::MoveAlongBed(double DeltaSeconds)
 bool AJTSWindrowTurner::IsNearHandle(const APawn* Pawn, double ForwardAllowance) const
 {
     if (!Pawn) return false;
-    const FVector Local = GetActorTransform().InverseTransformPositionNoScale(Pawn->GetActorLocation()) - HandleOffset;
-    return Local.X >= -155. && Local.X <= 62. + ForwardAllowance
+    const bool bReverse = bBidirectional && (Pawn == Operator ? bTravelReverse : IsFrontHandleClosest(Pawn));
+    const FVector Local = GetActorTransform().InverseTransformPositionNoScale(Pawn->GetActorLocation()) - GetLocalHandle(bReverse);
+    const double Along = bReverse ? -Local.X : Local.X;
+    return Along >= -155. && Along <= 62. + ForwardAllowance
         && FMath::Abs(Local.Y) <= 85. && FMath::Abs(Local.Z) <= 115.;
+}
+
+FVector AJTSWindrowTurner::GetLocalHandle(bool bReverse) const
+{
+    if (!bBidirectional) return HandleOffset;
+    return FVector((bReverse ? 1. : -1.) * FMath::Abs(HandleOffset.X), HandleOffset.Y, HandleOffset.Z);
+}
+
+bool AJTSWindrowTurner::IsFrontHandleClosest(const APawn* Pawn) const
+{
+    return Pawn && GetActorTransform().InverseTransformPositionNoScale(Pawn->GetActorLocation()).X > 0.;
+}
+
+bool AJTSWindrowTurner::IsAtTravelLimit(bool bReverse) const
+{
+    return bReverse ? PushDistance <= .01 : PushDistance >= TravelLength - .01;
+}
+
+float AJTSWindrowTurner::GetEffectiveTravelSpeed() const
+{
+    if (bBidirectional)
+    {
+        if (HasAuthority())
+        {
+            if (const auto* Battery = GetBattery(*this)) return TravelSpeed * Battery->TurnerSpeedMultiplier();
+        }
+        else if (const auto* State = GetWorld()->GetGameState<AJTSGameState>())
+            return TravelSpeed * State->GetMarsBMBattery().TurnerSpeedMultiplier();
+    }
+    return TravelSpeed;
 }
 
 void AJTSWindrowTurner::UpdatePush(double DeltaSeconds, double Now)
 {
     if (!Operator) return;
-    const FVector Forward = GetActorForwardVector();
+    const FVector Forward = GetActorForwardVector() * (bBidirectional && bTravelReverse ? -1. : 1.);
     const auto* Movement = Operator->GetCharacterMovement();
     if (FVector::DotProduct(Operator->GetVelocity(), Forward) <= 10.
         && FVector::DotProduct(Movement->GetCurrentAcceleration(), Forward) <= 10.) return;
 
     const double Direction = FVector::DotProduct(TrackForward, Forward) > 0. ? 1. : -1.;
-    const FVector Grip = GetActorTransform().TransformPositionNoScale(HandleOffset - FVector(45, 0, 0));
+    const FVector Grip = GetActorTransform().TransformPositionNoScale(GetLocalHandle(bTravelReverse)) - Forward * 45.;
     // Let the handle yield slightly when the player is pressing against it at zero velocity.
     constexpr double GripTravel = 12.;
     const double RequestedStep = FVector::DotProduct(Operator->GetActorLocation() - Grip, Forward) + GripTravel;
     if (RequestedStep <= 0.) return;
-    const double Next = FMath::Clamp(PushDistance + Direction * FMath::Min(RequestedStep, DeltaSeconds * TravelSpeed), 0., double(TravelLength));
+    const double Next = FMath::Clamp(PushDistance + Direction * FMath::Min(RequestedStep, DeltaSeconds * GetEffectiveTravelSpeed()), 0., double(TravelLength));
     const double Step = FMath::Abs(Next - PushDistance);
     if (Step > 0.)
     {
@@ -304,7 +356,7 @@ void AJTSWindrowTurner::UpdatePush(double DeltaSeconds, double Now)
     if ((Direction > 0. && Next >= TravelLength) || (Direction < 0. && Next <= 0.))
     {
         Operator = nullptr;
-        AddActorLocalRotation(FRotator(0, 180, 0));
+        if (!bBidirectional) AddActorLocalRotation(FRotator(0, 180, 0));
         RefreshOperatingState();
     }
 }
@@ -318,17 +370,38 @@ void AJTSWindrowTurner::Excavate(double Now)
     if (!Room || !Room->Planet) return;
     const FVector Up = GetActorUpVector();
     const double Side = Cell % 2 ? 1. : -1.;
-    const FVector Toward = GetActorForwardVector() * 100. + GetActorRightVector() * Side * 235.;
+    const FVector Forward = GetActorForwardVector() * (bBidirectional && bTravelReverse ? -1. : 1.);
+    const FVector Toward = Forward * 100. + GetActorRightVector() * Side * 235.;
     FJTSPlanetSurfaceHit Ground;
     if (!AJTSInteriorZone::ProjectGameplayGround(Room->Planet, GetActorLocation() + Toward, Ground)) return;
-    const FTransform Pose(GetActorQuat(), GetActorLocation() + Up * 32. + GetActorForwardVector() * 65.);
-    auto* Pickup = GetWorld()->SpawnActorDeferred<AJTSWorldPickupActor>(AJTSWorldPickupActor::StaticClass(), Pose,
-        this, Operator, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-    if (!Pickup) return;
-    Pickup->InitializeItemInstance(UJTSItemDefinitionLibrary::MakeInstance(ExcavatedItem));
-    Pickup->FinishSpawning(Pose);
-    Pickup->StartDropMotion(Toward + Up * 260., -Up * 680., Ground.ImpactPoint, this, Operator);
-    ExcavatedCells.Add(Cell, Now);
+    const auto* Battery = bBidirectional ? GetBattery(*this) : nullptr;
+    const float Chance = Battery ? Battery->ExtraDropChance() : 0.f;
+    const int32 DropCount = 1 + FMath::FloorToInt(Chance) + int32(Chance > 0.f && FMath::FRand() < FMath::Frac(Chance));
+    for (int32 Index = 0; Index < DropCount; ++Index)
+    {
+        const FVector Spread = Forward * (Index == 0 ? 0. : FMath::FRandRange(-100., 100.));
+        const FTransform Pose(GetActorQuat(), GetActorLocation() + Up * 32. + Forward * 65. + Spread * .2);
+        auto* Pickup = GetWorld()->SpawnActorDeferred<AJTSWorldPickupActor>(AJTSWorldPickupActor::StaticClass(), Pose,
+            this, Operator, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+        if (!Pickup) continue;
+        Pickup->InitializeItemInstance(UJTSItemDefinitionLibrary::MakeInstance(ExcavatedItem));
+        Pickup->FinishSpawning(Pose);
+        Pickup->StartDropMotion(Toward + Spread + Up * 260., -Up * 680., Ground.ImpactPoint + Spread, this, Operator);
+        ExcavatedCells.Add(Cell, Now);
+    }
+}
+
+bool AJTSWindrowTurner::TryShock(AJTSPlanetSurfaceCreature* Worm)
+{
+    if (!bBidirectional || !IsValid(Worm) || Worm->GetWorld() != GetWorld() || !Worm->IsAlive()
+        || FVector::DistSquared(Worm->GetActorLocation(), GetActorLocation()) > FMath::Square(BiteRange)) return false;
+    const double Now = GetWorld()->GetTimeSeconds();
+    const auto* Battery = GetBattery(*this);
+    const int32 Stacks = Battery ? Battery->GetStacks(EJTSBMUpgrade::TurnerShockStun) : 0;
+    auto* Tactics = Worm->FindComponentByClass<UJTSCreatureTacticsComponent>();
+    if (!Tactics || Stacks == 0 || Now < NextShock || !Tactics->ShockBurrowingWorm(GetActorLocation())) return false;
+    NextShock = Now + FMath::Max(.75, 3. * FMath::Pow(.8, Stacks - 1));
+    return true;
 }
 
 bool AJTSWindrowTurner::TryJam(AJTSPlanetSurfaceCreature* Worm)
@@ -336,6 +409,7 @@ bool AJTSWindrowTurner::TryJam(AJTSPlanetSurfaceCreature* Worm)
     if (!HasAuthority() || !bRunning || bJammed || !IsValid(Worm) || !Worm->IsAlive()
         || Worm->GetWorld() != GetWorld() || FVector::DistSquared(Worm->GetActorLocation(), GetActorLocation()) > FMath::Square(BiteRange))
         return false;
+    if (TryShock(Worm)) return false;
     Jammer = Worm;
     JammedUntil = GetWorld()->GetTimeSeconds() + JamSeconds;
     bJammed = bJammerBlocking = true;
@@ -357,13 +431,14 @@ bool AJTSWindrowTurner::CanInteract_Implementation(APawn* Pawn) const
         || (bWalkBehind && !IsNearHandle(Pawn))) return false;
     FHitResult Hit;
     const FCollisionQueryParams Query(SCENE_QUERY_STAT(WindrowTurnerInteraction), true, Pawn);
-    return !GetWorld()->LineTraceSingleByChannel(Hit, Pawn->GetPawnViewLocation(), GetInteractionPromptAnchor_Implementation(),
+    return !GetWorld()->LineTraceSingleByChannel(Hit, Pawn->GetPawnViewLocation(), GetHandleAnchor(Pawn),
         ECC_Visibility, Query) || Hit.GetActor() == this;
 }
 
 bool AJTSWindrowTurner::CanExecuteInteraction_Implementation(APawn* Pawn) const
 {
     if (bWalkBehind && Operator && Operator != Pawn) return false;
+    if (bWalkBehind && bBidirectional && !bJammed && Operator != Pawn && IsAtTravelLimit(IsFrontHandleClosest(Pawn))) return false;
     return CanInteract_Implementation(Pawn) && HasPower() && IsValid(Bed) && (bJammed ? CanClearJam() : !bAutomatic);
 }
 
@@ -378,6 +453,11 @@ void AJTSWindrowTurner::Interact_Implementation(APawn* Pawn)
     }
     else if (bWalkBehind)
     {
+        if (bBidirectional && !Operator)
+        {
+            bTravelReverse = IsFrontHandleClosest(Pawn);
+            RefreshHeadlight();
+        }
         Operator = Operator == Pawn ? nullptr : Cast<AJTSCharacter>(Pawn);
         ForceNetUpdate();
     }
@@ -403,6 +483,8 @@ FText AJTSWindrowTurner::GetInteractionPrompt_Implementation(APawn* Pawn) const
     {
         if (Operator == Pawn) return NSLOCTEXT("JTS", "WalkBehindTurnerRelease", "[E] 松开翻土机");
         if (Operator) return NSLOCTEXT("JTS", "WalkBehindTurnerBusy", "队友正在推行");
+        if (bBidirectional && IsAtTravelLimit(IsFrontHandleClosest(Pawn)))
+            return NSLOCTEXT("BM", "TurnerLimit", "已达土床末端 · 请到另一端扶手反向推动");
         return NSLOCTEXT("JTS", "WalkBehindTurnerPush", "[E] 推行翻土机");
     }
     if (bAutomatic) return NSLOCTEXT("JTS", "TurnerAutomatic", "自动巡航中");
@@ -411,7 +493,12 @@ FText AJTSWindrowTurner::GetInteractionPrompt_Implementation(APawn* Pawn) const
 
 FVector AJTSWindrowTurner::GetInteractionPromptAnchor_Implementation() const
 {
-    if (bWalkBehind) return GetActorTransform().TransformPositionNoScale(HandleOffset);
+    return GetHandleAnchor(nullptr);
+}
+
+FVector AJTSWindrowTurner::GetHandleAnchor(const APawn* Pawn) const
+{
+    if (bWalkBehind) return GetActorTransform().TransformPositionNoScale(GetLocalHandle(bBidirectional && IsFrontHandleClosest(Pawn)));
     return GetActorLocation() + GetActorUpVector() * 35;
 }
 
@@ -424,7 +511,7 @@ void AJTSWindrowTurner::OnRep_OperatingState()
 void AJTSWindrowTurner::RefreshHeadlight()
 {
     Headlight->SetRelativeLocation(FVector(bTravelReverse ? -70 : 70, 0, 62));
-    Headlight->SetRelativeRotation(FRotator(-8, bTravelReverse ? 180 : 0, 0));
+    Headlight->SetRelativeRotation(FRotator(Headlight->GetRelativeRotation().Pitch, bTravelReverse ? 180 : 0, 0));
     Headlight->SetVisibility(bUseHeadlight && bRunning);
     HeadlightBeam->SetVisibility(bUseHeadlight && bRunning);
 }
@@ -434,6 +521,7 @@ void AJTSWindrowTurner::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AJTSWindrowTurner, Bed);
     DOREPLIFETIME(AJTSWindrowTurner, Operator);
+    DOREPLIFETIME(AJTSWindrowTurner, PushDistance);
     DOREPLIFETIME(AJTSWindrowTurner, bUseHeadlight);
     DOREPLIFETIME(AJTSWindrowTurner, bTravelReverse);
     DOREPLIFETIME(AJTSWindrowTurner, bRunning);

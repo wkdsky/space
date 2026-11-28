@@ -65,6 +65,8 @@ public:
     float GetWaistLampMultiplier(const AJTSCharacter* Character) const;
     bool UsesMarsLighting(const AJTSCharacter* Character) const;
     void SetMothObstruction(const AActor* Flock, AJTSCharacter* Character);
+    static const FName UndergroundPowerFlag;
+    bool HasUndergroundPower() const { return HasFacilityFlag(UndergroundPowerFlag); }
     bool HasFacilityFlag(FName Flag) const;
     double GetFacilityFlagAge(FName Flag);
 

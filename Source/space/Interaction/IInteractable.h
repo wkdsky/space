@@ -51,6 +51,11 @@ public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Interaction")
 	bool CanExecuteInteraction(APawn* Pawn) const;
 	virtual bool CanExecuteInteraction_Implementation(APawn* Pawn) const { return true; }
+
+	/** Optional action on the same target selected for the primary interaction. */
+	virtual bool CanExecuteSecondaryInteraction(APawn* Pawn) const { return false; }
+	virtual void ExecuteSecondaryInteraction(APawn* Pawn) {}
+
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category="Interaction")
 	bool UsesSharedInteractionProgress() const;
 	virtual bool UsesSharedInteractionProgress_Implementation() const { return false; }

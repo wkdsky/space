@@ -224,6 +224,7 @@ bool FJTSMarsPerceptionB1B2::RunTest(const FString&)
     auto* Ambient = World->SpawnActorDeferred<AJTSFacilityHazard>(AJTSFacilityHazard::StaticClass(),
         FTransform(Workshop + FVector(-750, 0, 0)));
     Ambient->CompletedFlag = TEXT("Mars_B1_Restarted");
+    Ambient->FogClearPowerFlag = UJTSMarsPerceptionSubsystem::UndergroundPowerFlag;
     Ambient->FinishSpawning(FTransform(Workshop + FVector(-750, 0, 0)));
     auto* Band = World->SpawnActor<AJTSFlowingFogBand>(Workshop + FVector(-750, 0, 0), FRotator::ZeroRotator);
     Band->Path->SetSplinePoints({FVector::ZeroVector, FVector(1000, 0, 0)}, ESplineCoordinateSpace::Local);
@@ -231,6 +232,7 @@ bool FJTSMarsPerceptionB1B2::RunTest(const FString&)
     const float NormalFog = Perception->GetFogDensity(InFog);
     TestTrue(TEXT("Ambient spores stop at their configured height"),
         Ambient->ContainsSporeFog(InFog) && !Ambient->ContainsSporeFog(InFog + FVector(0, 0, 120)));
+    Expedition->SetFacilityFlag(UJTSMarsPerceptionSubsystem::UndergroundPowerFlag);
     Expedition->SetFacilityFlag(TEXT("Mars_B1_Restarting"));
     Advance(.2);
     const FVector BandStart = Band->BandBounds->GetComponentLocation();
@@ -340,6 +342,11 @@ bool FJTSMarsPerceptionB1B2::RunTest(const FString&)
     TestTrue(TEXT("Completed B1 prevents regrowth"), Sac->bBurst);
     TestTrue(TEXT("Completed B2 prevents an already scheduled flock reformation"), !Flock->IsAlive()
         && FlockTactics->Posture == EJTSCreaturePosture::Dispersed && Trap->bActive);
+    Expedition->ClearFacilityFlag(UJTSMarsPerceptionSubsystem::UndergroundPowerFlag);
+    Advance(5.2);
+    TestTrue(TEXT("A depleted greenhouse lets dispersed moths reform"), Flock->IsAlive() && !Trap->bActive);
+    TestTrue(TEXT("Ambient spores return after depletion"), Ambient->ContainsSporeFog(InFog)
+        && Perception->GetFogDensity(InFog) == NormalFog);
     return true;
 }
 

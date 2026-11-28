@@ -14,6 +14,15 @@ class UJTSDiscoveryComponent;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnJTSGameplayPhaseChanged, EJTSGameplayPhase, NewGameplayPhase);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnJTSEarthCollectionTimeChanged, float, RemainingTime);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnJTSExpeditionStateChanged);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnJTSBMBatteryChanged);
+
+USTRUCT()
+struct FJTSBMBatterySample
+{
+	GENERATED_BODY()
+	UPROPERTY() FJTSBMBatteryState Battery;
+	UPROPERTY() double ServerTime = 0.;
+};
 
 UENUM(BlueprintType)
 enum class EJTSCredentialLocation : uint8 { OnShip, Carried, Dropped, Terminal, Locker };
@@ -121,6 +130,10 @@ public:
 	UPROPERTY(ReplicatedUsing=OnRep_ExpeditionState, BlueprintReadOnly) TArray<FName> BlockedEntranceIds;
 	UPROPERTY(ReplicatedUsing=OnRep_ExpeditionState, BlueprintReadOnly) TArray<FName> DefeatedEncounterIds;
 
+	UFUNCTION(BlueprintPure, Category="Mars|BM") FJTSBMBatteryState GetMarsBMBattery() const;
+	UPROPERTY(BlueprintAssignable, Category="Mars|BM") FOnJTSBMBatteryChanged OnMarsBMBatteryChanged;
+	void PublishMarsBMBattery(const FJTSBMBatteryState& Battery);
+
 	UPROPERTY(BlueprintAssignable, Category = "Gameplay")
 	FOnJTSGameplayPhaseChanged OnGameplayPhaseChanged;
 
@@ -133,6 +146,8 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
+	UPROPERTY(ReplicatedUsing=OnRep_MarsBMBattery) FJTSBMBatterySample MarsBMBattery;
+	UFUNCTION() void OnRep_MarsBMBattery();
 	UPROPERTY(Replicated) FJTSCredentialTracking CredentialTracking;
 	UPROPERTY(ReplicatedUsing=OnRep_ExpeditionState) TArray<FName> ImportantItemIds;
 	UPROPERTY(Replicated) double LaunchDeadline = 0;

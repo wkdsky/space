@@ -25,6 +25,7 @@ AJTSFacilityController::AJTSFacilityController()
 }
 void AJTSFacilityController::BeginPlay()
 {
+    if (bAlwaysReplicateState) bAlwaysRelevant = true;
     Super::BeginPlay();
     OnRep_Active();
     if (HasAuthority())

@@ -1,7 +1,12 @@
 #include "space/Items/JTSExpeditionKeyPickup.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Sound/SoundAttenuation.h"
+#include "TimerManager.h"
 #include "space/Core/JTSGameState.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Modes/JTSGameplayGameModeBase.h"
@@ -22,6 +27,41 @@ AJTSExpeditionKeyPickup::AJTSExpeditionKeyPickup()
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CardMesh")); Mesh->SetupAttachment(RootComponent);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision); Mesh->SetCanEverAffectNavigation(false);
 }
+void AJTSExpeditionKeyPickup::BeginPlay()
+{
+	Super::BeginPlay();
+	if (HasAuthority() && bCollectOnContact)
+	{
+		InteractionVolume->OnComponentBeginOverlap.AddDynamic(this, &ThisClass::OnContact);
+		InteractionVolume->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+		InteractionVolume->SetGenerateOverlapEvents(true);
+	}
+	if (GetNetMode() == NM_DedicatedServer || BeaconIntensity <= 0) return;
+	Beacon = NewObject<UPointLightComponent>(this);
+	Beacon->SetupAttachment(RootComponent);
+	Beacon->SetRelativeLocation(FVector(0, 0, 35));
+	Beacon->SetLightColor(BeaconColor);
+	Beacon->SetAttenuationRadius(500);
+	Beacon->SetCastShadows(false);
+	Beacon->RegisterComponent();
+	BeaconMaterial = Mesh->CreateDynamicMaterialInstance(BeaconMaterialSlot);
+	PulseBeacon();
+	GetWorldTimerManager().SetTimer(BeaconTimer, this, &ThisClass::PulseBeacon, .045f, true);
+	if (BeaconSound)
+	{
+		auto* Attenuation = NewObject<USoundAttenuation>(this);
+		Attenuation->Attenuation.AttenuationShapeExtents = FVector(400, 0, 0);
+		Attenuation->Attenuation.FalloffDistance = 1800;
+		UGameplayStatics::PlaySoundAtLocation(this, BeaconSound, GetActorLocation(), 1.f, 1.f, 0.f, Attenuation);
+	}
+}
+void AJTSExpeditionKeyPickup::PulseBeacon()
+{
+	const float Phase = FMath::Cos(GetWorld()->GetTimeSeconds() * 2.f * UE_PI * 2.f);
+	const float Flash = .18f + .82f * FMath::Pow((1.f + Phase) * .5f, 2.f);
+	Beacon->SetIntensity(BeaconIntensity * Flash);
+	if (BeaconMaterial) BeaconMaterial->SetScalarParameterValue(TEXT("BeaconPulse"), Flash);
+}
 bool AJTSExpeditionKeyPickup::CanInteract_Implementation(APawn* Pawn) const
 {
 	const auto* Character = Cast<AJTSCharacter>(Pawn);
@@ -40,10 +80,28 @@ void AJTSExpeditionKeyPickup::Interact_Implementation(APawn* Pawn)
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(ImportantItemPickup), false, Pawn); Query.AddIgnoredActor(this);
 	FHitResult Hit;
 	if (GetWorld()->LineTraceSingleByChannel(Hit, Pawn->GetPawnViewLocation(), GetActorLocation(), ECC_Visibility, Query)) return;
+	Collect();
+}
+void AJTSExpeditionKeyPickup::OnContact(UPrimitiveComponent*, AActor* OtherActor, UPrimitiveComponent*,
+	int32, bool, const FHitResult&)
+{
+	auto* Pawn = Cast<APawn>(OtherActor);
+	if (HasAuthority() && bCollectOnContact && CanInteract_Implementation(Pawn)) Collect();
+}
+void AJTSExpeditionKeyPickup::Collect()
+{
 	auto* Mode = GetWorld()->GetAuthGameMode<AJTSGameplayGameModeBase>();
-    if (Mode && Mode->GrantImportantItem(ImportantItemId, PickupNotice))
-    {
-        if (const auto* S=GetWorld()->GetGameState<AJTSGameState>(); S && S->GetActiveSpacecraft()) S->GetActiveSpacecraft()->DepositResourceAmounts(ResourceReward);
-        bCollected=true; Destroy();
-    }
+	if (!Mode || bCollected) return;
+	bCollected = true;
+	if (!Mode->GrantImportantItem(ImportantItemId, PickupNotice))
+	{
+		bCollected = false;
+		return;
+	}
+	if (const auto* State = GetWorld()->GetGameState<AJTSGameState>(); State && State->GetActiveSpacecraft())
+		State->GetActiveSpacecraft()->DepositResourceAmounts(ResourceReward);
+	InteractionVolume->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (BeaconAfterCollectionSeconds > 0.f)
+		SetLifeSpan(BeaconAfterCollectionSeconds);
+	else Destroy();
 }

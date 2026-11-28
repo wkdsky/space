@@ -354,17 +354,17 @@ bool FJTSMarsHubCameraPlacementTest::RunTest(const FString&)
 
     auto* Camera = Cast<AJTSBreakableObstacle>(FindCameraTestActor(World, TEXT("MC_Camera_Hub")));
     auto* Floor = FindCameraTestActor(World, TEXT("MC_S22_Hub_Floor"));
-    auto* Wall = FindCameraTestActor(World, TEXT("MC_S22_Hub_Wall_34"));
+    auto* Wall = FindCameraTestActor(World, TEXT("MC_V3_Hub_WallShell"));
     if (!TestNotNull(TEXT("Hub camera"), Camera) || !TestNotNull(TEXT("Hub floor"), Floor)
-        || !TestNotNull(TEXT("Southwest wall panel"), Wall))
+        || !TestNotNull(TEXT("Curved Hub wall shell"), Wall))
     {
         return false;
     }
     const auto* Pivot = Camera->FindComponentByClass<UJTSSecurityCameraTrackerComponent>();
-    const auto* WallMesh = Wall->FindComponentByClass<UStaticMeshComponent>();
+    auto* WallMesh = Wall->FindComponentByClass<UStaticMeshComponent>();
     const auto* Head = Camera->BreakPresentationMesh.Get();
     if (!TestNotNull(TEXT("Saved instance has a tracker"), Pivot) || !TestNotNull(TEXT("Saved instance has a shutdown mesh"), Head)
-        || !TestNotNull(TEXT("Southwest wall mesh"), WallMesh))
+        || !TestNotNull(TEXT("Curved Hub wall mesh"), WallMesh))
     {
         return false;
     }
@@ -372,12 +372,14 @@ bool FJTSMarsHubCameraPlacementTest::RunTest(const FString&)
     const FVector FloorTop = Floor->GetActorLocation() + Floor->GetActorUpVector() * 20;
     const FTransform FloorFrame(Floor->GetActorQuat(), FloorTop);
     const FVector LocalMount = FloorFrame.InverseTransformPosition(Camera->GetActorLocation());
-    FVector WallMin, WallMax;
-    WallMesh->GetLocalBounds(WallMin, WallMax);
-    const FVector MountInWall = WallMesh->GetComponentTransform().InverseTransformPosition(Camera->GetActorLocation());
+    const FVector Mount = Camera->GetActorLocation();
+    const FVector Inward = Camera->GetActorForwardVector();
+    FHitResult Contact;
+    const FCollisionQueryParams MountTrace(SCENE_QUERY_STAT(HubSecurityCameraMount), true);
     TestTrue(TEXT("Plate sits flush on the high southwest wall"), LocalMount.X < -900 && LocalMount.Y < -150
-        && FMath::IsNearlyEqual(LocalMount.Z, 720., .5) && FMath::IsNearlyEqual(MountInWall.X, WallMin.X, .5)
-        && FMath::IsNearlyZero(MountInWall.Y, .5));
+        && FMath::IsNearlyEqual(LocalMount.Z, 720., .5)
+        && WallMesh->LineTraceComponent(Contact, Mount + Inward * 40., Mount - Inward * 80., MountTrace)
+        && FVector::Dist(Contact.ImpactPoint, Mount) < 5.);
     TestTrue(TEXT("The replicated pivot moves only the separate head"), Camera->bUseLocalNetworkRelevancy && Pivot->GetIsReplicated()
         && Pivot->GetAttachParent() == Camera->Mesh && Head->GetAttachParent() == Pivot
         && Camera->Mesh->GetStaticMesh()->GetFName() == TEXT("SM_MP_Security_Camera_Mount")
@@ -386,12 +388,14 @@ bool FJTSMarsHubCameraPlacementTest::RunTest(const FString&)
         && Camera->RefreshOnEntry->GetActorLabel() == TEXT("MC_Hub_Zone") && Camera->ShutdownSeconds > 0 && Camera->ShutdownSound);
 
     const FVector Lens = Pivot->GetComponentTransform().TransformPosition(FVector(62, 0, 0));
-    const FVector Passage = FloorFrame.TransformPosition(FVector(548, 851, 175));
+    // The original heading now ends at the curved wall. Check its clear approach within the Hub.
+    const FVector StandbyApproach = FloorFrame.TransformPosition(FVector(548, 851, 175));
+    const FVector Approach = FMath::Lerp(Lens, StandbyApproach, .9);
     const FVector Hub = FloorFrame.TransformPosition(FVector(0, 600, 150));
-    TestTrue(TEXT("The standby lens points directly at the northeast seed vault mouth"),
-        FVector::DotProduct(Pivot->GetForwardVector(), (Passage - Lens).GetSafeNormal()) > .999);
+    TestTrue(TEXT("The standby lens retains its authored northeast heading"),
+        FVector::DotProduct(Pivot->GetForwardVector(), (Approach - Lens).GetSafeNormal()) > .999);
     FCollisionQueryParams Query(SCENE_QUERY_STAT(HubSecurityCameraPlacement), false, Camera);
-    for (const FVector& Target : {Passage, Hub})
+    for (const FVector& Target : {Approach, Hub})
     {
         TestTrue(TEXT("The passage and hub approach both fit the standby view"),
             FVector::DotProduct(Pivot->GetForwardVector(), (Target - Lens).GetSafeNormal()) > FMath::Cos(FMath::DegreesToRadians(52.)));

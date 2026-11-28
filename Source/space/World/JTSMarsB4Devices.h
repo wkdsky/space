@@ -50,6 +50,7 @@ public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Turner") TObjectPtr<UStaticMeshComponent> HeadlightBeam;
     UPROPERTY(EditAnywhere, ReplicatedUsing=RefreshHeadlight, Category="Turner") bool bUseHeadlight = false;
     UPROPERTY(EditAnywhere, Category="Turner") bool bWalkBehind = false;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Turner") bool bBidirectional = false;
     UPROPERTY(EditAnywhere, Category="Turner") FVector HandleOffset = FVector(-120, 0, 34);
     UPROPERTY(EditAnywhere, Category="Turner") EJTSItemId ExcavatedItem = EJTSItemId::None;
     UPROPERTY(EditAnywhere, Category="Turner", meta=(ClampMin="50")) float ExcavationSpacing = 480.f;
@@ -71,6 +72,8 @@ public:
     virtual FText GetInteractionLabel_Implementation() const override;
     virtual FText GetInteractionPrompt_Implementation(APawn* Pawn) const override;
     virtual FVector GetInteractionPromptAnchor_Implementation() const override;
+    UFUNCTION(BlueprintPure, Category="Turner") FVector GetHandleAnchor(const APawn* Pawn) const;
+    UFUNCTION(BlueprintPure, Category="Turner") float GetEffectiveTravelSpeed() const;
     AJTSCharacter* GetOperator() const { return Operator.Get(); }
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 
@@ -87,9 +90,13 @@ private:
     void UpdatePush(double DeltaSeconds, double Now);
     void Excavate(double Now);
     bool IsNearHandle(const APawn* Pawn, double ForwardAllowance = 0.) const;
+    FVector GetLocalHandle(bool bReverse) const;
+    bool IsFrontHandleClosest(const APawn* Pawn) const;
+    bool IsAtTravelLimit(bool bReverse) const;
+    bool TryShock(AJTSPlanetSurfaceCreature* Worm);
     UPROPERTY(Replicated) TObjectPtr<AJTSCharacter> Operator;
     FVector TrackForward = FVector::ZeroVector;
-    double PushDistance = 0;
+    UPROPERTY(Replicated) double PushDistance = 0;
     double NextExcavationDistance = 0;
     TMap<int32, double> ExcavatedCells;
     FVector GetPatrolLocation(double PatrolPhase, double Length) const;
@@ -106,6 +113,8 @@ private:
     double Phase = 0;
     double LastUpdate = 0;
     double NextVibration = 0;
+    double NextShockScan = 0;
+    double NextShock = 0;
     UPROPERTY(Replicated) double JammedUntil = 0;
     UPROPERTY(Replicated) bool bJammerBlocking = false;
     bool bManualRun = false;

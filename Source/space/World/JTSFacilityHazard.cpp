@@ -4,6 +4,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
+#include "Engine/LocalFogVolume.h"
+#include "Components/LocalFogVolumeComponent.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
 #include "Net/UnrealNetwork.h"
@@ -28,6 +30,8 @@ void AJTSFacilityHazard::BeginPlay()
     if (Kind == EJTSFacilityHazardKind::SporeFog)
     {
         bAlwaysRelevant = true;
+        bShowSporeMesh = Visual->IsVisible();
+        bSporePresentationInitialized = true;
         OnRep_FogCleared();
         if (HasAuthority()) Update();
     }
@@ -38,10 +42,10 @@ void AJTSFacilityHazard::Update()
 {
     if (Kind == EJTSFacilityHazardKind::SporeFog)
     {
-        const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
-        if (Perception && Perception->HasFacilityFlag(CompletedFlag) && !bFogCleared)
+        const bool bShouldClear = ShouldClearSporeFog();
+        if (bFogCleared != bShouldClear)
         {
-            bFogCleared = true;
+            bFogCleared = bShouldClear;
             OnRep_FogCleared();
             FlushNetDormancy();
             ForceNetUpdate();
@@ -100,14 +104,18 @@ FVector AJTSFacilityHazard::GetSporeSampleLocation(const AJTSCharacter& Characte
 bool AJTSFacilityHazard::ContainsSporeFog(const FVector& Point) const
 {
     if (bFogCleared || !Conditions->IsSatisfied()) return false;
-    const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
-    if (Perception && Perception->HasFacilityFlag(CompletedFlag)) return false;
     const FTransform& Transform = Bounds->GetComponentTransform();
     const FVector Local = Transform.InverseTransformPosition(Point);
     const FVector Extent = Bounds->GetUnscaledBoxExtent();
     const double Height = (Local.Z + Extent.Z) * FMath::Abs(Transform.GetScale3D().Z);
     return FMath::Abs(Local.X) <= Extent.X && FMath::Abs(Local.Y) <= Extent.Y && Local.Z <= Extent.Z
         && Height >= 0 && Height <= MaxFogTopHeightCm;
+}
+bool AJTSFacilityHazard::ShouldClearSporeFog() const
+{
+    const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
+    return Perception && Perception->HasFacilityFlag(CompletedFlag)
+        && (FogClearPowerFlag.IsNone() || Perception->HasFacilityFlag(FogClearPowerFlag));
 }
 void AJTSFacilityHazard::OnRep_FogCleared()
 {
@@ -117,7 +125,13 @@ void AJTSFacilityHazard::OnRep_FogCleared()
         if (bFogCleared) Perception->UnregisterFog(this);
         else Perception->RegisterFog(this, 0, .5f, Bounds);
     }
-    if (bFogCleared) Visual->SetVisibility(false, true);
+    // Initial replication can call this before BeginPlay captures the authored visibility.
+    if (bSporePresentationInitialized)
+        Visual->SetVisibility(bShowSporeMesh && !bFogCleared, true);
+    for (const auto& Volume : SporeFogVolumes)
+    {
+        if (IsValid(Volume)) Volume->GetComponent()->SetVisibility(!bFogCleared);
+    }
 }
 void AJTSFacilityHazard::OnRep_Triggered()
 {

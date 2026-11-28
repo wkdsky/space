@@ -39,6 +39,17 @@ UJTSMarsPerceptionSubsystem* Perception(const AActor* Actor)
     return Actor->GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
 }
 
+bool HasUndergroundPower(const AActor* Actor)
+{
+    const auto* System = Perception(Actor);
+    return System && System->HasUndergroundPower();
+}
+
+FText UndergroundPowerPrompt()
+{
+    return NSLOCTEXT("JTS", "MarsGreenhousePowerRequired", "需要 BM 地下主电源");
+}
+
 void SpawnSporeFog(AActor* Source, TSubclassOf<AJTSSporeFogCloud> FogClass)
 {
     FActorSpawnParameters Params;
@@ -321,6 +332,7 @@ void AJTSFluorescentGuide::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 
 AJTSWorkLight::AJTSWorkLight()
 {
+    bAlwaysRelevant = true;
     Light = CreateDefaultSubobject<UPointLightComponent>(TEXT("Light"));
     Light->SetupAttachment(GetRootComponent());
     Light->SetAttenuationRadius(WorkLightRange);
@@ -389,6 +401,7 @@ void AJTSWorkLight::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 
 AJTSFlowingFogBand::AJTSFlowingFogBand()
 {
+    bAlwaysRelevant = true;
     Path = CreateDefaultSubobject<USplineComponent>(TEXT("Path"));
     Path->SetupAttachment(GetRootComponent());
     BandBounds = CreateDefaultSubobject<UBoxComponent>(TEXT("BandBounds"));
@@ -413,7 +426,7 @@ void AJTSFlowingFogBand::UpdateDevice()
     auto* System = Perception(this);
     const double Now = GetWorld()->GetTimeSeconds();
     const float PathLength = Path->GetSplineLength();
-    const bool bShouldFlow = System && PathLength > UE_SMALL_NUMBER
+    const bool bShouldFlow = System && System->HasUndergroundPower() && PathLength > UE_SMALL_NUMBER
         && System->HasFacilityFlag(B1Restarting) && !System->HasFacilityFlag(B1Restarted);
     if (bShouldFlow && !bFlowing) StartedAt = Now;
     if (!bShouldFlow && !bFlowing) return;
@@ -454,6 +467,8 @@ void AJTSFlowingFogBand::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 
 AJTSGreenhouseLightZone::AJTSGreenhouseLightZone()
 {
+    // Attached devices would otherwise inherit relevancy from the distant planet center.
+    bAlwaysRelevant = true;
     Bounds = CreateDefaultSubobject<UBoxComponent>(TEXT("Bounds"));
     Bounds->SetupAttachment(GetRootComponent());
     Bounds->SetBoxExtent(FVector(600, 800, 600));
@@ -474,7 +489,7 @@ int32 AJTSGreenhouseLightZone::GetCyclingZone(double ElapsedSeconds, bool bResta
 
 void AJTSGreenhouseLightZone::ForceLight(bool bOn)
 {
-    if (!HasAuthority()) return;
+    if (!HasAuthority() || !HasUndergroundPower(this)) return;
     bForcedOn = bOn;
     OverrideUntil = GetServerTime() + 60;
     UpdateDevice();
@@ -484,11 +499,14 @@ void AJTSGreenhouseLightZone::UpdateDevice()
 {
     auto* System = Perception(this);
     if (!System) return;
+    const bool bPowered = System->HasUndergroundPower();
+    if (!bPowered) OverrideUntil = 0;
     const bool bOverride = GetServerTime() < OverrideUntil;
     const double RestartAge = System->GetFacilityFlagAge(B2Restarting);
     const bool bRestarting = RestartAge >= 0 && !System->HasFacilityFlag(B2Restarted);
     const double Elapsed = bRestarting ? RestartAge : GetWorld()->GetTimeSeconds();
-    const bool bNext = bOverride ? bForcedOn : (bRestarting || bCycleInIdle) && ZoneIndex == GetCyclingZone(Elapsed, bRestarting);
+    const bool bNext = bPowered &&
+        (bOverride ? bForcedOn : (bRestarting || bCycleInIdle) && ZoneIndex == GetCyclingZone(Elapsed, bRestarting));
     if (bNext) System->RegisterLightSource(this, bOverride ? EJTSMarsLight::ForcedZone : EJTSMarsLight::NormalZone, 2600, Bounds);
     else if (bLit) System->UnregisterLightSource(this);
     if (bNext == bLit) return;
@@ -548,13 +566,19 @@ void AJTSGreenhouseLightZone::GetLifetimeReplicatedProps(TArray<FLifetimePropert
     DOREPLIFETIME(AJTSGreenhouseLightZone, bLit);
 }
 
+AJTSLightSwitchBox::AJTSLightSwitchBox()
+{
+    bAlwaysRelevant = true;
+}
+
 bool AJTSLightSwitchBox::CanExecuteInteraction_Implementation(APawn* Pawn) const
 {
-    return CanInteract_Implementation(Pawn) && IsValid(Zone) && GetServerTime() >= ReadyAt;
+    return CanInteract_Implementation(Pawn) && IsValid(Zone) && HasUndergroundPower(this) && GetServerTime() >= ReadyAt;
 }
 
 FText AJTSLightSwitchBox::GetInteractionPrompt_Implementation(APawn*) const
 {
+    if (!HasUndergroundPower(this)) return UndergroundPowerPrompt();
     if (GetServerTime() < ReadyAt) return NSLOCTEXT("JTS", "MarsSwitchCooling", "开关盒冷却中");
     if (!IsValid(Zone)) return FText::GetEmpty();
     return Zone->bLit ? NSLOCTEXT("JTS", "MarsSwitchOff", "[E] 强制关闭灯区")
@@ -578,6 +602,7 @@ void AJTSLightSwitchBox::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 
 AJTSInsectTrap::AJTSInsectTrap()
 {
+    bAlwaysRelevant = true;
     Light = CreateDefaultSubobject<UPointLightComponent>(TEXT("Light"));
     Light->SetupAttachment(GetRootComponent());
     Light->SetLightColor(FLinearColor(.6f, .25f, 1.f));
@@ -588,11 +613,12 @@ AJTSInsectTrap::AJTSInsectTrap()
 
 bool AJTSInsectTrap::CanExecuteInteraction_Implementation(APawn* Pawn) const
 {
-    return CanInteract_Implementation(Pawn) && !bContinuous && GetServerTime() >= ReadyAt;
+    return CanInteract_Implementation(Pawn) && HasUndergroundPower(this) && !bContinuous && GetServerTime() >= ReadyAt;
 }
 
 FText AJTSInsectTrap::GetInteractionPrompt_Implementation(APawn*) const
 {
+    if (!HasUndergroundPower(this)) return UndergroundPowerPrompt();
     if (bContinuous) return NSLOCTEXT("JTS", "MarsTrapContinuous", "诱虫灯持续运行");
     if (bActive) return NSLOCTEXT("JTS", "MarsTrapActive", "诱虫灯运行中");
     if (GetServerTime() < ReadyAt) return NSLOCTEXT("JTS", "MarsTrapCooling", "诱虫灯过热，冷却中");
@@ -624,12 +650,24 @@ void AJTSInsectTrap::SetActive(bool bEnabled)
 void AJTSInsectTrap::UpdateDevice()
 {
     const double Now = GetServerTime();
-    if (auto* System = Perception(this); System && System->HasFacilityFlag(B2Restarted) && !bContinuous)
+    const auto* System = Perception(this);
+    const bool bPowered = System && System->HasUndergroundPower();
+    const bool bShouldRunContinuously = bPowered && System->HasFacilityFlag(B2Restarted);
+    if (bContinuous != bShouldRunContinuously)
     {
-        bContinuous = true;
-        ReadyAt = 0;
-        SetActive(true);
+        bContinuous = bShouldRunContinuously;
+        if (bContinuous)
+        {
+            ReadyAt = 0;
+            SetActive(true);
+        }
         ForceNetUpdate();
+    }
+    if (!bPowered)
+    {
+        ActiveUntil = 0;
+        SetActive(false);
+        return;
     }
     if (!bActive) return;
     const double BurnUntil = bContinuous ? Now : FMath::Min(Now, ActiveUntil);

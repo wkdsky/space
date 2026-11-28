@@ -506,6 +506,8 @@ void UJTSMarsPerceptionSubsystem::SetMothObstruction(const AActor* Flock, AJTSCh
     else MothObstructions.Remove(Flock);
 }
 
+const FName UJTSMarsPerceptionSubsystem::UndergroundPowerFlag(TEXT("Mars_BM_Powered"));
+
 bool UJTSMarsPerceptionSubsystem::HasFacilityFlag(FName Flag) const
 {
     if (Flag.IsNone()) return false;

@@ -13,7 +13,7 @@ class UStaticMeshComponent;
 class UInstancedStaticMeshComponent;
 class UBoxComponent;
 UENUM(BlueprintType)
-enum class EJTSCreatureTactic : uint8 { None, Roll, LightFlock, IceAmbush, BurrowBite, HeavyMiner, CeilingRunner, FeignWreck, IcePatrol };
+enum class EJTSCreatureTactic : uint8 { None, Roll, LightFlock, IceAmbush, BurrowBite, HeavyMiner, CeilingRunner, FeignWreck, IcePatrol, GridBUG };
 UENUM(BlueprintType)
 enum class EJTSCreaturePosture : uint8 { Rest, Warning, Attack, Retreat, Stunned, Dispersed = 6 };
 /** Optional species mechanics layered over the existing settlement/creature lifecycle. */
@@ -47,6 +47,13 @@ public:
     UPROPERTY(EditAnywhere, Category="Burrow") TObjectPtr<class UStaticMesh> BurrowDustMesh;
     UPROPERTY(EditAnywhere, Category="Burrow") TObjectPtr<class UMaterialInterface> BurrowDustMaterial;
     UPROPERTY(EditAnywhere, Category="Burrow") FVector BurrowHitHalfExtent = FVector(45, 45, 110);
+    UPROPERTY(EditAnywhere, Category="GridBUG") FVector GridBUGHitCenter = FVector(0, 0, 54);
+    UPROPERTY(EditAnywhere, Category="GridBUG") FVector GridBUGHitHalfExtent = FVector(65, 65, 54);
+    UPROPERTY(EditAnywhere, Category="GridBUG", meta=(ClampMin="1")) float GridBUGPatrolSpeed = 530.f;
+    UPROPERTY(EditAnywhere, Category="GridBUG", meta=(ClampMin="1")) float GridBUGLungeRange = 240.f;
+    UPROPERTY(EditAnywhere, Category="GridBUG", meta=(ClampMin="0")) float GridBUGStunSeconds = .38f;
+    void SetGridBUGRoute(TArray<FVector> Waypoints, const FVector& Facing, bool bAtStation);
+    UFUNCTION(BlueprintPure, Category="GridBUG") bool IsAtGridBUGStation() const { return bAtGridBUGStation; }
     UPROPERTY(ReplicatedUsing=OnRep_Posture,BlueprintReadOnly) EJTSCreaturePosture Posture=EJTSCreaturePosture::Rest;
     UFUNCTION(BlueprintPure, Category="Roll") bool IsRollMeleeAttack() const { return Posture == EJTSCreaturePosture::Attack && bRollMelee; }
     bool Update(AJTSPlanetAnchor* Planet,float Dt);
@@ -54,6 +61,7 @@ public:
     float DamageMultiplier() const;
     void RefreshPresentation();
     bool DisperseFlock();
+    bool ShockBurrowingWorm(const FVector& Source);
     bool AllowsMovementAt(const FVector& Point) const;
 protected:
     virtual void BeginPlay() override;
@@ -63,6 +71,7 @@ private:
     void SetPosture(EJTSCreaturePosture P,float Duration);
     UFUNCTION() void OnRep_Posture();
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Visual;
+    UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> GridBUGMaterial;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Flock;
     double StateUntil=0,NextHit=0;
     FVector Home=FVector::ZeroVector,LockedHeading=FVector::ForwardVector;
@@ -73,6 +82,13 @@ private:
     void UpdateRoll(AJTSPlanetSurfaceCreature& Creature, AJTSPlanetAnchor& Planet, UJTSMarsPerceptionSubsystem& Perception, float DeltaSeconds);
     void AdvanceRoll(AJTSPlanetSurfaceCreature& Creature, AJTSPlanetAnchor& Planet, float DeltaSeconds, float Speed, bool bCharging);
     void AdvanceRollMelee(AJTSPlanetSurfaceCreature& Creature, const FVector& Up, double Now);
+    void ConfigureGridBUG(AJTSPlanetSurfaceCreature& Creature);
+    void UpdateGridBUG(AJTSPlanetSurfaceCreature& Creature, AJTSPlanetAnchor& Planet, float DeltaSeconds);
+    UFUNCTION() void OnGridBUGDamaged(float Current, float Maximum, float Amount, AActor* Causer);
+    TArray<FVector> GridBUGRoute;
+    FVector GridBUGFacing = FVector::ForwardVector;
+    int32 GridBUGWaypoint = 0;
+    UPROPERTY(Replicated) bool bAtGridBUGStation = false;
     static double RollPlayerHeight(const AJTSCharacter& Target, const FVector& Position, const FVector& Up);
     void UpdateFlock(AJTSPlanetSurfaceCreature& Creature, AJTSPlanetAnchor& Planet, UJTSMarsPerceptionSubsystem& Perception, float DeltaSeconds);
     void UpdateIceAmbush(AJTSPlanetSurfaceCreature& Creature, UJTSMarsPerceptionSubsystem& Perception, float DeltaSeconds);

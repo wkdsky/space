@@ -11,6 +11,8 @@ class UJTSReadableDocumentData;
 class UJTSInventoryComponent;
 class UWidgetComponent;
 class ALight;
+class AJTSGameState;
+class AGameStateBase;
 
 UCLASS(Blueprintable)
 class SPACE_API AJTSControlTerminal : public AActor, public IInteractable
@@ -30,6 +32,11 @@ public:
     UPROPERTY(EditAnywhere, Category="Terminal|Cradle") bool bMechanicalCradle = false;
     UPROPERTY(EditAnywhere, Category="Terminal|Cradle") float ClampTravel = 10.f;
     UPROPERTY(EditAnywhere, Category="Terminal|Cradle") float DeviceLift = 14.f;
+    UPROPERTY(EditAnywhere, Category="Terminal|Aggregation") bool bAggregationTerminal = false;
+    UPROPERTY(EditAnywhere, Category="Terminal|Aggregation") TArray<FName> AggregationSourceFlags;
+    UPROPERTY(EditAnywhere, Category="Terminal|Aggregation") TArray<FText> AggregationSourceLabels;
+    UPROPERTY(EditAnywhere, Category="Terminal|Aggregation") FName AggregationGrantFlag;
+    UPROPERTY(EditAnywhere, Category="Terminal|Aggregation") TObjectPtr<UMaterialInterface> AggregationOffMaterial;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UWidgetComponent> ScreenContent;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UWidgetComponent> LeftScreenContent;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UWidgetComponent> RightScreenContent;
@@ -57,10 +64,10 @@ public:
     void SetExternalOperatingUnits(int32 RunningUnits);
     int32 GetExternalOperatingUnits() const { return ExternalOperatingUnits; }
     float GetExternalSpeedMultiplier() const { return Speed; }
-    const FJTSItemInstance& GetDockedItem() const { return DockedItem; }
-    bool IsSlotLocked() const { return !DockedItem.IsEmpty() && !bRestarted; }
-    UFUNCTION(BlueprintPure) bool IsActivating() const { return bContactlessActivation ? bContactlessRead : IsSlotLocked(); }
-    UFUNCTION(BlueprintPure) bool IsOnline() const { return bRestarted; }
+    UFUNCTION(BlueprintPure) const FJTSItemInstance& GetDockedItem() const { return DockedItem; }
+    bool IsSlotLocked() const { return !bAggregationTerminal && !DockedItem.IsEmpty() && !bRestarted; }
+    UFUNCTION(BlueprintPure) bool IsActivating() const { return !bAggregationTerminal && (bContactlessActivation ? bContactlessRead : IsSlotLocked()); }
+    UFUNCTION(BlueprintPure) bool IsOnline() const { return bAggregationTerminal ? IsAggregationAuthorized() : bRestarted; }
     float GetReadDuration() const;
     bool RevokeDockedItem(EJTSItemId ItemId);
     void RecordDockedItemCredential(EJTSItemId ItemId, FName CredentialId);
@@ -69,6 +76,12 @@ public:
 
     virtual bool CanInteract_Implementation(APawn* Pawn) const override;
     virtual bool CanExecuteInteraction_Implementation(APawn* Pawn) const override;
+    virtual bool CanExecuteSecondaryInteraction(APawn* Pawn) const override;
+    virtual void ExecuteSecondaryInteraction(APawn* Pawn) override;
+    UFUNCTION(BlueprintPure, Category="Terminal|Aggregation") bool IsAggregationScreenOn() const;
+    UFUNCTION(BlueprintPure, Category="Terminal|Aggregation") bool IsAggregationAuthorized() const;
+    UFUNCTION(BlueprintPure, Category="Terminal|Aggregation") bool HasAggregationSource(int32 Index) const;
+    UFUNCTION(BlueprintPure, Category="Terminal|Aggregation") int32 GetAggregationSourceCount() const;
     virtual FText GetInteractionPrompt_Implementation(APawn* Pawn) const override;
     virtual FText GetInteractionLabel_Implementation() const override;
     virtual float GetInteractionHoldDuration_Implementation(APawn* Pawn) const override;
@@ -88,11 +101,20 @@ private:
     UPROPERTY(ReplicatedUsing=RefreshVisuals) bool bContactlessRead = false;
     UFUNCTION() void RefreshVisuals();
     UFUNCTION() void RefreshScreenContent();
+    UFUNCTION() void OnAggregationProgressionChanged();
+    void BindGameState(AGameStateBase* NewState);
+    void SaveAggregationDock();
+    bool IsAggregationReady() const;
+    bool IsCradleSeated() const;
+    bool CanRetrieve(const UJTSInventoryComponent& Inventory) const;
     void InitializeScreen();
+    void InitializeAggregationScreens();
     void UpdateCradlePresentation();
     double GetCradleAge() const;
     int32 FindInsertionSlot(const UJTSInventoryComponent& Inventory) const;
-    bool HasStatusScreens() const { return bContactlessActivation || bMechanicalCradle; }
+    bool HasStatusScreens() const { return bAggregationTerminal || bContactlessActivation || bMechanicalCradle; }
+    TWeakObjectPtr<AJTSGameState> BoundGameState;
+    FTimerHandle AggregationRefreshTimer;
     UPROPERTY(ReplicatedUsing=RefreshVisuals) double CradleTransitionTime = 0.;
     FTimerHandle CradlePresentationTimer;
     FVector LeftClampOpen, RightClampOpen, DeviceSeated, TraySeated;

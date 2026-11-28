@@ -76,6 +76,7 @@
 #include "space/UI/JTSCelestialNavigationLibrary.h"
 #include "space/World/JTSMoonResourceActor.h"
 #include "space/World/JTSControlTerminal.h"
+#include "space/World/JTSMarsB4Devices.h"
 #include "space/World/JTSPlanetSurfaceAttachment.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 #include "space/Components/JTSNestBlockadeComponent.h"
@@ -2403,22 +2404,25 @@ void UJTSPrototypeHUDWidget::RefreshEquipmentHint()
 	const AJTSPlayerController* const OwningController = Cast<AJTSPlayerController>(GetOwningPlayer());
 	if (!bGameMenuOpen && (!IsValid(OwningController) || !OwningController->IsSpaceShopOpen()))
 	{
-		if (const AJTSCharacter* const PlayerCharacter = FindPlayerCharacter();
+		if (AJTSCharacter* const PlayerCharacter = FindPlayerCharacter();
 			IsValid(PlayerCharacter) && !PlayerCharacter->IsBoarded())
 		{
+			const auto* Interaction = PlayerCharacter->FindComponentByClass<UInteractionComponent>();
+			const auto* Target = Interaction ? Cast<IInteractable>(Interaction->GetCurrentInteractable()) : nullptr;
+			const bool bSecondaryInteractionReady = Target && Target->CanExecuteSecondaryInteraction(PlayerCharacter);
 			if (const UJTSWallClimbComponent* const Climb = PlayerCharacter->FindComponentByClass<UJTSWallClimbComponent>();
 				IsValid(Climb) && Climb->IsClimbing())
 			{
 				Hint = FText::FromString(TEXT("[W/A/D] 沿墙攀爬  [S] 快速下攀  [空格] 跃攀  [S]+[空格] 松手下落  [C] 松手"));
 			}
 			else if (const auto* Scanner = PlayerCharacter->FindComponentByClass<UJTSHandScannerComponent>();
-				Scanner && Scanner->CanScan())
+				!bSecondaryInteractionReady && Scanner && Scanner->CanScan())
 			{
 				Hint = Scanner->GetFeedback();
 				if (Hint.IsEmpty()) Hint = NSLOCTEXT("JTSHandScanner", "EquipmentHint", "[F] 扫描识别");
 			}
 			else if (const UJTSInventoryComponent* const Inventory = PlayerCharacter->FindComponentByClass<UJTSInventoryComponent>();
-				IsValid(Inventory) && Inventory->GetActiveItemId() == EJTSItemId::WaistLamp && Inventory->OwnsWaistLamp())
+				!bSecondaryInteractionReady && IsValid(Inventory) && Inventory->GetActiveItemId() == EJTSItemId::WaistLamp && Inventory->OwnsWaistLamp())
 			{
 				Hint = Inventory->IsWaistLampEquipped()
 					? FText::FromString(TEXT("[F] 关掉头灯"))
@@ -2545,7 +2549,8 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 									TargetName = PromptText;
 									PromptText = FText::GetEmpty();
 								}
-								PromptAnchor = IInteractable::Execute_GetInteractionPromptAnchor(Target);
+								const auto* Turner = Cast<AJTSWindrowTurner>(Target);
+								PromptAnchor = Turner ? Turner->GetHandleAnchor(PlayerCharacter) : IInteractable::Execute_GetInteractionPromptAnchor(Target);
 								bUseCompactPrompt = true;
 								bHasPromptAnchor = !TargetName.IsEmpty();
 							}

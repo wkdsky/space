@@ -25,6 +25,7 @@
 #include "space/World/JTSControlTerminal.h"
 #include "space/World/JTSFacilityController.h"
 #include "space/World/JTSHubStatusPillar.h"
+#include "space/World/JTSPlanetAnchor.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsV2CoreMechanics, "JTS.Mars.V2CoreMechanics",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -90,6 +91,7 @@ bool FJTSMarsV2CoreMechanics::RunTest(const FString&)
     Terminal->ReadyMaterial=Pillar->ReadyMaterial;
 
     auto* Boss=World->SpawnActor<AJTSPlanetBoss>(Site,FRotator::ZeroRotator);
+    auto* Planet=World->SpawnActor<AJTSPlanetAnchor>(Site-FVector(0,0,10000),FRotator::ZeroRotator);
     auto* Phase=Boss->FindComponentByClass<UJTSBossPhaseComponent>();
     Phase->bCooperativeFlip=true;
     Phase->PhaseIndex=0;
@@ -188,6 +190,8 @@ bool FJTSMarsV2CoreMechanics::RunTest(const FString&)
     TestTrue(TEXT("An unreachable drop returns to the dock within three seconds"),!IsValid(Pickup) && Dock->bAvailable
         && State->GetCredentialTracking().Location==EJTSCredentialLocation::OnShip);
 
+    // A spawned boss does not wake until it is attached to an encounter planet.
+    Boss->Combat->Initialize(Planet,nullptr);
     Boss->Combat->HoldStagger(6.f);
     Interaction->ServerBeginInteractionHold(Boss);
     Advance(2.65f);
@@ -206,11 +210,11 @@ bool FJTSMarsV2CoreMechanics::RunTest(const FString&)
         TEXT("/Game/Space/Blueprints/Planets/Mars/Chapter/BP_Key_Mars_TrackingCollar.BP_Key_Mars_TrackingCollar_C")))
     {
         auto* Collar=World->SpawnActor<AJTSExpeditionKeyPickup>(CollarClass,Site,FRotator::ZeroRotator);
-        TestTrue(TEXT("Collar pickup brief contains the nine-day excursion"),
-            Collar->PickupNotice.ToString().Contains(TEXT("9 天")));
+        TestTrue(TEXT("The current collar Blueprint grants progression silently"), Collar->PickupNotice.IsEmpty());
         Collar->Interact_Implementation(Player);
         TestTrue(TEXT("Picking up the collar grants the shared key and lights up Noctis"),
-            !IsValid(Collar) && State->HasImportantItem(TEXT("Mars_TrackingCollar"))
+            (!IsValid(Collar) || !Collar->CanInteract_Implementation(Player))
+            && State->HasImportantItem(TEXT("Mars_TrackingCollar"))
             && State->LoadedCoordinateIds.Contains(TEXT("Mars_Noctis")));
     }
     else AddError(TEXT("Cannot load BP_Key_Mars_TrackingCollar"));
