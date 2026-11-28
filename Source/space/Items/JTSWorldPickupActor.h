@@ -73,8 +73,12 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Pickup")
 	FJTSItemInstance GetItemInstance() const;
-	bool IsAvailableForShipScan() const { return !bPickupConsumed && !bIsDropping && !IsActorBeingDestroyed() && !ItemInstance.IsEmpty(); }
+	void SetNeedsHandScan(bool bNeedsScan);
+	bool TryConsumeSupply(APawn* InteractingPawn);
+	bool IsAvailableForAnalysis() const { return !bPickupConsumed && !bIsDropping && !IsActorBeingDestroyed() && !ItemInstance.IsEmpty(); }
+	bool IsAvailableForShipScan() const { return IsAvailableForAnalysis(); }
 	bool ReserveForShipScan();
+	void SetScannerCollisionSuppressed(const UObject* Scanner, bool bSuppress);
 	void CancelShipScanReservation();
 	void CompleteShipCollection(UMaterialInterface* Material);
 
@@ -91,6 +95,10 @@ public:
 
 	/** Assigns an inventory payload. ItemType remains populated for old Blueprints. */
 	void InitializeItemInstance(const FJTSItemInstance& NewItem);
+	/** Lost portable devices return to the ship's issuer after this many world seconds. */
+	/** Optional timeout. Reachable drops remain in the world by default. */
+	UPROPERTY(EditDefaultsOnly, Category="Pickup|Recovery", meta=(ClampMin="0")) float CommunicatorRecoverySeconds = 0.f;
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Pickup|Recovery") void MarkCommunicatorUnreachable();
 	/** Server-only credential write preserves drop motion and consumption state. */
 	bool RecordItemCredential(EJTSItemId ItemId, FName CredentialId);
 
@@ -115,6 +123,8 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void FellOutOfWorld(const UDamageType& DamageType) override;
+	virtual void LifeSpanExpired() override;
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -122,6 +132,15 @@ protected:
 	UStaticMeshComponent* GetPickupMeshComponent() const;
 
 private:
+	UFUNCTION() void OnRep_ScannerCollision();
+	UPROPERTY(ReplicatedUsing=OnRep_ScannerCollision) bool bScannerCollisionSuppressed = false;
+	TSet<TWeakObjectPtr<const UObject>> SuppressingScanners;
+	struct FPickupCollision
+	{
+		ECollisionEnabled::Type Enabled;
+		FCollisionResponseContainer Responses;
+	};
+	TMap<TWeakObjectPtr<UPrimitiveComponent>, FPickupCollision> SavedPickupCollision;
 	UFUNCTION() void OnRep_CollectionEffect();
 	UPROPERTY(ReplicatedUsing=OnRep_CollectionEffect) FJTSShipCollectionEffect CollectionEffect;
 	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> CollectionMaterials;
@@ -147,6 +166,9 @@ public:
 		APawn* SafetyPawn);
 private:
 	bool TryPickup(APawn* InteractingPawn, FString& OutFailureReason);
+	void StartCommunicatorRecoveryWatch();
+	void CheckCommunicatorReachability();
+	FTimerHandle CommunicatorRecoveryWatch;
 	bool IsResourceItem() const;
 	float GetVisualSupportDistance(const FVector& GravityDirection) const;
 	bool TraceDropGround(const FVector& TraceStart, const FVector& TraceEnd, FHitResult& OutGroundHit) const;

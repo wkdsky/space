@@ -16,6 +16,8 @@
 #include "Engine/LocalPlayer.h"
 #include "space/Core/JTSGameState.h"
 #include "space/Player/JTSPlayerController.h"
+#include "space/Player/JTSPlayerState.h"
+#include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Systems/JTSDebugViewSubsystem.h"
 #include "space/World/JTSSpaceDebugTravelManager.h"
 
@@ -50,10 +52,19 @@ void UJTSDebugPlanetButton::Configure(AJTSPlayerController* Controller,FName InP
 { Player=Controller;PlanetId=InPlanetId;bSetDefault=Default;InitIsFocusable(false);OnClicked.AddUniqueDynamic(this,&ThisClass::Activate); }
 void UJTSDebugPlanetButton::Activate()
 { if (Player.IsValid()) Player->ServerRequestDebugPlanet(PlanetId,bSetDefault); }
-void UJTSDebugPermitButton::Configure(AJTSPlayerController* Controller,FName InPermitId)
-{ Player=Controller;PermitId=InPermitId;InitIsFocusable(false);OnClicked.AddUniqueDynamic(this,&ThisClass::Activate); }
-void UJTSDebugPermitButton::Activate()
-{ if (Player.IsValid()) Player->ServerRequestDebugAccessPermit(PermitId); }
+void UJTSDebugProgressionButton::Configure(AJTSPlayerController* Controller, FName InId, bool bStageShortcut)
+{
+	Player=Controller; Id=InId; bApplyStageShortcut=bStageShortcut;
+	InitIsFocusable(false);
+	OnClicked.AddUniqueDynamic(this,&ThisClass::Activate);
+}
+
+void UJTSDebugProgressionButton::Activate()
+{
+	if (!Player.IsValid()) return;
+	if (bApplyStageShortcut) Player->ServerRequestDebugStageShortcut(Id);
+	else Player->ServerRequestDebugAccessPermit(Id);
+}
 
 TSharedRef<SWidget> UJTSSpaceDebugWidget::RebuildWidget()
 {
@@ -109,28 +120,61 @@ void UJTSSpaceDebugWidget::ToggleInvulnerability()
 { if (auto* PC=Cast<AJTSPlayerController>(GetOwningPlayer())) PC->ServerSetDebugInvulnerable(!PC->IsDebugInvulnerable());Refresh(); }
 void UJTSSpaceDebugWidget::ToggleOneHitKill()
 { if (auto* PC=Cast<AJTSPlayerController>(GetOwningPlayer())) PC->ServerSetDebugOneHitKill(!PC->IsDebugOneHitKillEnabled());Refresh(); }
+void UJTSSpaceDebugWidget::MaxAbilities()
+{ if (auto* PC=Cast<AJTSPlayerController>(GetOwningPlayer())) PC->ServerRequestDebugMaxAbilities();Refresh(); }
+void UJTSSpaceDebugWidget::ReturnToShip()
+{ if (auto* PC=Cast<AJTSPlayerController>(GetOwningPlayer())) PC->ServerRequestDebugReturnToShip();Refresh(); }
 
 void UJTSSpaceDebugWidget::BuildPanel(const AJTSSpaceDebugTravelManager& Debug)
 {
 	Content->ClearChildren();Buttons.Reset();PlanetLabels.Reset();PermitButtons.Reset();PermitLabels.Reset();
+	StageButtons.Reset();StageLabels.Reset();
 	Section(WidgetTree,Content,NSLOCTEXT("SpaceDebug","AssistanceSection","辅助"));
 	auto* Toggles=WidgetTree->ConstructWidget<UUniformGridPanel>();Toggles->SetSlotPadding(FMargin(3));Content->AddChildToVerticalBox(Toggles);
-	const auto AddToggle=[&](FName Name,const FText& Text,int Column,TObjectPtr<UTextBlock>& Label)
+	const auto AddToggle=[&](FName Name,const FText& Text,int32 Index,TObjectPtr<UTextBlock>& Label)
 	{
 		auto* Button=WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(),Name);Label=MakeLabel(WidgetTree,Text,13);Label->SetJustification(ETextJustify::Center);Button->SetContent(Label);
-		auto* Size=WidgetTree->ConstructWidget<USizeBox>();Size->SetMinDesiredWidth(90);Size->SetHeightOverride(46);Size->SetContent(Button);Toggles->AddChildToUniformGrid(Size,0,Column);return Button;
+		auto* Size=WidgetTree->ConstructWidget<USizeBox>();Size->SetMinDesiredWidth(90);Size->SetHeightOverride(42);Size->SetContent(Button);Toggles->AddChildToUniformGrid(Size,Index/3,Index%3);return Button;
 	};
 	DarkVisibilityButton=AddToggle(TEXT("DarkVisibilityToggle"),NSLOCTEXT("SpaceDebug","NightVision","夜视"),0,DarkVisibilityLabel);DarkVisibilityButton->OnClicked.AddUniqueDynamic(this,&ThisClass::ToggleDarkVisibility);
 	InvulnerabilityButton=AddToggle(TEXT("PlayerInvulnerabilityToggle"),NSLOCTEXT("SpaceDebug","Invulnerability","无敌"),1,InvulnerabilityLabel);InvulnerabilityButton->OnClicked.AddUniqueDynamic(this,&ThisClass::ToggleInvulnerability);
 	OneHitKillButton=AddToggle(TEXT("OneHitKillToggle"),NSLOCTEXT("SpaceDebug","OneHitKill","秒杀"),2,OneHitKillLabel);OneHitKillButton->OnClicked.AddUniqueDynamic(this,&ThisClass::ToggleOneHitKill);
+	MaxAbilitiesButton=AddToggle(TEXT("MaxAbilitiesButton"),NSLOCTEXT("SpaceDebug","MaxAbilities","能力点满"),3,MaxAbilitiesLabel);
+	MaxAbilitiesButton->OnClicked.AddUniqueDynamic(this,&ThisClass::MaxAbilities);
+	ReturnToShipButton=AddToggle(TEXT("ReturnToShipButton"),NSLOCTEXT("SpaceDebug","ReturnToShip","回飞船"),4,ReturnToShipLabel);
+	ReturnToShipButton->OnClicked.AddUniqueDynamic(this,&ThisClass::ReturnToShip);
 	Section(WidgetTree,Content,NSLOCTEXT("SpaceDebug","PermitSection","许可"));
 	auto* PC=Cast<AJTSPlayerController>(GetOwningPlayer());
 	for (const auto& Entry:Debug.GetAccessPermits())
 	{
-		auto* Button=WidgetTree->ConstructWidget<UJTSDebugPermitButton>(UJTSDebugPermitButton::StaticClass(),*FString::Printf(TEXT("DebugPermit_%s"),*Entry.ItemId.ToString()));Button->Configure(PC,Entry.ItemId);
+		auto* Button=WidgetTree->ConstructWidget<UJTSDebugProgressionButton>(UJTSDebugProgressionButton::StaticClass(),*FString::Printf(TEXT("DebugPermit_%s"),*Entry.ItemId.ToString()));Button->Configure(PC,Entry.ItemId);
 		auto* Label=MakeLabel(WidgetTree,Entry.DisplayName,14);Button->SetContent(Label);Button->SetToolTipText(NSLOCTEXT("SpaceDebug","ProgramPermitTip","获得许可并写入通讯器"));
 		auto* Size=WidgetTree->ConstructWidget<USizeBox>();Size->SetHeightOverride(44);Size->SetContent(Button);Content->AddChildToVerticalBox(Size)->SetPadding(FMargin(0,3));
 		PermitButtons.Add(Button);PermitLabels.Add(Label);
+	}
+	TArray<TPair<FText, UVerticalBox*>> StageSections;
+	for (const auto& Entry : Debug.GetStageShortcuts())
+	{
+		const FText Title = Entry.SectionTitle.IsEmpty() ? NSLOCTEXT("SpaceDebug","StageSection","跳关") : Entry.SectionTitle;
+		const auto* Existing = StageSections.FindByPredicate([&Title](const auto& SectionEntry) { return SectionEntry.Key.EqualTo(Title); });
+		UVerticalBox* Group = Existing ? Existing->Value : nullptr;
+		if (!Group)
+		{
+			Section(WidgetTree, Content, Title);
+			Group = WidgetTree->ConstructWidget<UVerticalBox>();
+			Content->AddChildToVerticalBox(Group);
+			StageSections.Emplace(Title, Group);
+		}
+		auto* Button = WidgetTree->ConstructWidget<UJTSDebugProgressionButton>();
+		Button->Configure(PC, Entry.Id, true);
+		auto* Label = MakeLabel(WidgetTree, Entry.DisplayName, 14);
+		Button->SetContent(Label);
+		auto* Size = WidgetTree->ConstructWidget<USizeBox>();
+		Size->SetHeightOverride(40);
+		Size->SetContent(Button);
+		Group->AddChildToVerticalBox(Size)->SetPadding(FMargin(0, 3));
+		StageButtons.Add(Button);
+		StageLabels.Add(Label);
 	}
 	Section(WidgetTree,Content,NSLOCTEXT("SpaceDebug","PlanetSection","星球"));
 	for (const auto& Entry:Debug.GetDestinations())
@@ -157,14 +201,26 @@ void UJTSSpaceDebugWidget::Refresh()
 	SetRenderOpacity(Available?1.f:0.f);if (SidebarTab) SidebarTab->SetVisibility(Available?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
 	if (!Available) { bSidebarOpen=false;SidebarAlpha=0;if (Sidebar) Sidebar->SetVisibility(ESlateVisibility::Collapsed);return; }
 	if (!Content) return;
-	if (Buttons.Num()!=Debug->GetDestinations().Num()*2 || PermitButtons.Num()!=Debug->GetAccessPermits().Num() || !StatusText) BuildPanel(*Debug);
+	if (Buttons.Num()!=Debug->GetDestinations().Num()*2 || PermitButtons.Num()!=Debug->GetAccessPermits().Num()
+		|| StageButtons.Num()!=Debug->GetStageShortcuts().Num() || !StatusText) BuildPanel(*Debug);
 	auto* PC=Cast<AJTSPlayerController>(GetOwningPlayer());const auto* State=GetWorld()->GetGameState<AJTSGameState>();
 	DarkVisibilityButton->SetIsEnabled(View&&View->CanUseDarkVisibility());SetButtonState(DarkVisibilityButton,DarkVisibilityLabel,View&&View->IsDarkVisibilityEnabled());
 	InvulnerabilityButton->SetIsEnabled(PC!=nullptr);SetButtonState(InvulnerabilityButton,InvulnerabilityLabel,PC&&PC->IsDebugInvulnerable());
 	OneHitKillButton->SetIsEnabled(PC!=nullptr);SetButtonState(OneHitKillButton,OneHitKillLabel,PC&&PC->IsDebugOneHitKillEnabled());
+	const auto* PlayerState = PC ? PC->GetPlayerState<AJTSPlayerState>() : nullptr;
+	MaxAbilitiesButton->SetIsEnabled(PlayerState != nullptr);
+	SetButtonState(MaxAbilitiesButton, MaxAbilitiesLabel, PlayerState && PlayerState->AreAbilityRanksMaxed());
+	const auto* Ship = State ? State->GetActiveSpacecraft() : nullptr;
+	ReturnToShipButton->SetIsEnabled(PC && Ship && Ship->IsLanded());
+	SetButtonState(ReturnToShipButton, ReturnToShipLabel, false);
 	for (int32 I=0;I<PermitButtons.Num();++I)
 	{
 		const auto& Entry=Debug->GetAccessPermits()[I];PermitButtons[I]->SetIsEnabled(Debug->CanUse(PC));SetButtonState(PermitButtons[I],PermitLabels[I],State&&State->HasImportantItem(Entry.ItemId));
+	}
+	for (int32 Index = 0; Index < StageButtons.Num(); ++Index)
+	{
+		StageButtons[Index]->SetIsEnabled(Debug->CanUse(PC));
+		SetButtonState(StageButtons[Index], StageLabels[Index], State && Debug->GetStageShortcuts()[Index].IsActive(*State));
 	}
 	for (int32 I=0;I<Buttons.Num();++I)
 	{

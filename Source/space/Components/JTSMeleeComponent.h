@@ -140,6 +140,9 @@ public:
 	float GetHeldWeaponSwingDuration() const;
 
 	float GetHeldWeaponSwingPlayRate() const { return HeldWeaponSwingPlayRate; }
+	float GetHeldWeaponHitTime() const { return FMath::Max(0.01f, HeldWeaponHitDelay / HeldWeaponSwingPlayRate); }
+	float GetHeldWeaponChainTime() const { return FMath::Max(GetHeldWeaponHitTime(), HeldWeaponChainDelay / HeldWeaponSwingPlayRate); }
+	float GetHeldWeaponSwingElapsed() const { return MeleeSwingClockElapsed; }
 	uint32 GetHeldWeaponSwingSequence() const { return HeldWeaponSwingSequence; }
 
 	/** Seconds since this punch's presentation began. Zero once the swing has been cleared. */
@@ -189,6 +192,8 @@ private:
 	bool IsMoonMeleeAvailable() const;
 	EJTSAttackType ResolveAttackType() const;
 	void BeginAttack(EJTSAttackType AttackType);
+	bool CanBeginAttack() const;
+	void PredictAttackFacing();
 	void ResetAttackFailSafeTimer();
 	void ClearAttackFailSafeTimer();
 	void HandleAttackFailSafeTimeout();

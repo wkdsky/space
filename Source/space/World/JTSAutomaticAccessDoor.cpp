@@ -11,6 +11,7 @@
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Core/JTSGameState.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
+#include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSSurfacePlacementBounds.h"
 #include "Engine/GameInstance.h"
 
@@ -31,6 +32,12 @@ AJTSAutomaticAccessDoor::AJTSAutomaticAccessDoor()
         Mesh->SetCollisionProfileName(TEXT("BlockAll"));
     }
     StatusLight->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    ReverseStatusLight=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ReverseStatusLight"));
+    ReverseStatusLight->SetupAttachment(SceneRoot);
+    ReverseStatusLight->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    ExteriorSeal=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ExteriorSeal"));
+    ExteriorSeal->SetupAttachment(SceneRoot);
+    ExteriorSeal->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     LeftLeaf->SetRelativeLocation(FVector(0,-70,0));
     RightLeaf->SetRelativeLocation(FVector(0,70,0));
     Conditions=CreateDefaultSubobject<UJTSFacilityConditionComponent>(TEXT("Conditions"));
@@ -61,6 +68,8 @@ void AJTSAutomaticAccessDoor::BeginPlay()
     OnRep_DoorState();
     if (HasAuthority())
     {
+        // Door collision and reader state must reach clients independently of the planet center.
+        if (GetOwner() == GetAttachParentActor() && IsValid(Cast<AJTSPlanetAnchor>(GetOwner()))) bAlwaysRelevant = true;
         Refresh();
         GetWorldTimerManager().SetTimer(PresenceTimer,this,&ThisClass::Refresh,.1f,true);
     }
@@ -70,19 +79,38 @@ void AJTSAutomaticAccessDoor::Refresh()
 {
     const auto* State=GetWorld()->GetGameState<AJTSGameState>();
     const bool Latched=!UnlockedFlag.IsNone() && State && State->FacilityFlagIds.Contains(UnlockedFlag);
-    const bool Authorized=Conditions->IsSatisfied() && (!bRequireManualActivation || Latched);
-    bool Nearby=false, Occupied=false;
+    const bool bPowered = Conditions->IsSatisfied();
+    const bool bLatchByPresence = !bRequireManualActivation && !UnlockedFlag.IsNone()
+        && RequiredCarriedItem != EJTSItemId::None;
+    bool bHasAccess = Latched;
+    bool Nearby = false, Occupied = false, CarrierNearby = false;
     for (TActorIterator<AJTSCharacter> It(GetWorld());It;++It)
     {
         if (It->IsBoarded()) continue;
         const FVector Local=GetActorTransform().InverseTransformPosition(It->GetActorLocation())-DetectionCenter;
         if (FBox(-SafetyHalfExtents,SafetyHalfExtents).IsInsideOrOn(Local)) Occupied=true;
-        if (!It->GetHealthComponent()->IsDead() && FBox(-ActivationHalfExtents,ActivationHalfExtents).IsInsideOrOn(Local)) Nearby=true;
+        if (!It->GetHealthComponent()->IsDead() && FBox(-ActivationHalfExtents,ActivationHalfExtents).IsInsideOrOn(Local))
+        {
+            Nearby = true;
+            CarrierNearby |= !bHasAccess && HasCarriedAccess(*It);
+        }
     }
+    if (bPowered && bLatchByPresence && !bHasAccess && CarrierNearby)
+    {
+        if (auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
+        {
+            Expedition->SetFacilityFlag(UnlockedFlag);
+            bHasAccess = true;
+        }
+    }
+    const bool Authorized = bPowered && (!bRequireManualActivation || bHasAccess)
+        && (RequiredCarriedItem == EJTSItemId::None || bHasAccess || CarrierNearby);
     const double Now=GetWorld()->GetTimeSeconds();
-    if ((Authorized && Nearby) || (bOpen && Occupied)) LastPresenceTime=Now;
+    const bool bQualifyingPresence = Nearby && (bHasAccess || RequiredCarriedItem == EJTSItemId::None || CarrierNearby);
+    if ((Authorized && bQualifyingPresence) || (bOpen && Occupied)) LastPresenceTime=Now;
     // The safety volume holds an already open door; it never authorizes a closed door.
-    const bool Open=(Authorized && Nearby) || (bOpen && (Occupied || Now-LastPresenceTime<FMath::Max(0.f,CloseDelay)));
+    const bool ProtectPassage=bOpen || (RequiredCarriedItem!=EJTSItemId::None && OpenFraction>.4f && Occupied);
+    const bool Open=(Authorized && bQualifyingPresence) || (ProtectPassage && (Occupied || Now-LastPresenceTime<FMath::Max(0.f,CloseDelay)));
     if (bAuthorized!=Authorized || bOpen!=Open)
     {
         bAuthorized=Authorized;
@@ -94,6 +122,7 @@ void AJTSAutomaticAccessDoor::Refresh()
 
 void AJTSAutomaticAccessDoor::OnRep_DoorState()
 {
+    ExteriorSeal->SetVisibility(!bAuthorized && !bOpen);
     // Initial network state can arrive before a client's BeginPlay.
     InitializePresentation();
     OnRep_ReaderState();
@@ -122,6 +151,7 @@ void AJTSAutomaticAccessDoor::AdvanceSlide()
 
 FVector AJTSAutomaticAccessDoor::GetInteractionTargetWorldLocation() const
 {
+    if (RequiredCarriedItem!=EJTSItemId::None) return GetActorTransform().TransformPosition(DetectionCenter);
     // A side-mounted swipe reader is the target, rather than the center of the whole doorway.
     return bRequireManualActivation && Reader->GetStaticMesh()
         ? Reader->Bounds.Origin : GetComponentsBoundingBox(true).GetCenter();
@@ -129,6 +159,7 @@ FVector AJTSAutomaticAccessDoor::GetInteractionTargetWorldLocation() const
 
 FVector AJTSAutomaticAccessDoor::GetInteractionPromptAnchor_Implementation() const
 {
+    if (RequiredCarriedItem!=EJTSItemId::None) return GetInteractionTargetWorldLocation();
     FVector Top;
     return bRequireManualActivation && JTSSurfacePlacementBounds::GetVisualTopCenter(Reader,GetActorUpVector(),16.f,Top)
         ? Top : IInteractable::GetInteractionPromptAnchor_Implementation();
@@ -139,24 +170,35 @@ bool AJTSAutomaticAccessDoor::CanInteract_Implementation(APawn* Pawn) const
     const auto* Character=Cast<AJTSCharacter>(Pawn);
     if (!Character || Character->IsBoarded() || Character->GetHealthComponent()->IsDead()) return false;
     const FVector Local=GetActorTransform().InverseTransformPosition(Character->GetActorLocation())-DetectionCenter;
+    if (bSingleSidedReader && bRequireManualActivation && !bAuthorized && Local.X<=0) return false;
     return FBox(-ActivationHalfExtents,ActivationHalfExtents).ExpandBy(100).IsInsideOrOn(Local);
 }
 
 bool AJTSAutomaticAccessDoor::HasHeldCredential(APawn* Pawn) const
 {
-    if (RequiredHeldItem==EJTSItemId::None && RequiredCredentialId.IsNone()) return true;
+    if (!UsesPhysicalItem()) return true;
     const auto* Inventory=Pawn?Pawn->FindComponentByClass<UJTSInventoryComponent>():nullptr;
     if (!Inventory) return false;
     const auto Item=Inventory->GetActiveItem();
-    return !Item.IsEmpty() && (RequiredHeldItem==EJTSItemId::None || Item.ItemId==RequiredHeldItem)
-        && (RequiredCredentialId.IsNone() || Item.CredentialIds.Contains(RequiredCredentialId));
+    if (Item.IsEmpty() || (RequiredHeldItem!=EJTSItemId::None && Item.ItemId!=RequiredHeldItem)) return false;
+    if (RequiredCredentialIds.IsEmpty()) return RequiredCredentialId.IsNone() || Item.CredentialIds.Contains(RequiredCredentialId);
+    TSet<FName> Matches;
+    for (FName Id : RequiredCredentialIds)
+        if (!Id.IsNone() && Item.CredentialIds.Contains(Id)) Matches.Add(Id);
+    return Matches.Num()>=FMath::Max(1,RequiredCredentialCount);
 }
 bool AJTSAutomaticAccessDoor::HasRequiredDevice(APawn* Pawn) const
 {
     const auto* Inventory=Pawn?Pawn->FindComponentByClass<UJTSInventoryComponent>():nullptr;
     if (RequiredHeldItem==EJTSItemId::None)
-        return RequiredCredentialId.IsNone() || (Inventory && !Inventory->GetActiveItem().IsEmpty());
+        return !UsesPhysicalItem() || (Inventory && !Inventory->GetActiveItem().IsEmpty());
     return Inventory && Inventory->GetActiveItemId()==RequiredHeldItem;
+}
+bool AJTSAutomaticAccessDoor::HasCarriedAccess(const APawn* Pawn) const
+{
+    if (RequiredCarriedItem==EJTSItemId::None) return true;
+    const auto* Inventory=Pawn?Pawn->FindComponentByClass<UJTSInventoryComponent>():nullptr;
+    return Inventory && Inventory->FindCarriedItem(RequiredCarriedItem).IsValid();
 }
 bool AJTSAutomaticAccessDoor::CanExecuteInteraction_Implementation(APawn* Pawn) const
 {
@@ -167,7 +209,7 @@ bool AJTSAutomaticAccessDoor::CanExecuteInteraction_Implementation(APawn* Pawn) 
 void AJTSAutomaticAccessDoor::Interact_Implementation(APawn* Pawn)
 {
     if (!HasAuthority() || !CanExecuteInteraction_Implementation(Pawn)) return;
-    if (RequiredHeldItem!=EJTSItemId::None || !RequiredCredentialId.IsNone())
+    if (UsesPhysicalItem())
     {
         ScanningPawn=Pawn;
         ScanningItemId=Pawn->FindComponentByClass<UJTSInventoryComponent>()->GetActiveItem().InstanceId;
@@ -222,10 +264,17 @@ void AJTSAutomaticAccessDoor::OnRep_ReaderState()
     UMaterialInterface* Material=bAuthorized?AuthorizedMaterial.Get():LockedMaterial.Get();
     if (ReaderState==EJTSAccessReaderState::Reading && ReadingMaterial) Material=ReadingMaterial;
     if (ReaderState==EJTSAccessReaderState::Denied && DeniedMaterial) Material=DeniedMaterial;
-    if (Material) StatusLight->SetMaterial(0,Material);
+    if (Material)
+    {
+        StatusLight->SetMaterial(0,Material);
+        ReverseStatusLight->SetMaterial(0,Material);
+    }
 }
 FText AJTSAutomaticAccessDoor::GetInteractionPrompt_Implementation(APawn* Pawn) const
 {
+    if (RequiredCarriedItem!=EJTSItemId::None)
+        return (!UnlockedFlag.IsNone() && bAuthorized) || HasCarriedAccess(Pawn)
+            ? (Conditions->IsSatisfied() ? AuthorizedPrompt : LockedPrompt) : MissingDevicePrompt;
     if (bRequireManualActivation && !bAuthorized)
     {
         if (!Conditions->IsSatisfied()) return LockedPrompt;

@@ -6,6 +6,8 @@
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PhysicsVolume.h"
+#include "space/World/JTSInteriorZone.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSSpaceWorldManager.h"
 
@@ -106,6 +108,9 @@ void UJTSPlanetGravityComponent::UpdatePlanetGravity()
 	{
 		return;
 	}
+	const FVector CharacterLocation = Character->GetActorLocation();
+	const AJTSInteriorZone* const Interior = AJTSInteriorZone::FindAt(GetWorld(), CharacterLocation);
+	bInInteriorZone = Interior != nullptr;
 	if (bSurfaceGravitySuspended)
 	{
 		MovementComponent->GravityScale = 0.0f;
@@ -113,8 +118,8 @@ void UJTSPlanetGravityComponent::UpdatePlanetGravity()
 	}
 
 	AJTSSpaceWorldManager* const Manager = ResolveSpaceWorldManager();
-	AJTSPlanetAnchor* const Planet = PlanetAnchor.Get();
-	if (!CanUseSurfacePlanetGravity(Manager, Planet))
+	AJTSPlanetAnchor* const Planet = Interior && IsValid(Interior->Planet) ? Interior->Planet.Get() : PlanetAnchor.Get();
+	if (!bInInteriorZone && !CanUseSurfacePlanetGravity(Manager, Planet))
 	{
 		RestoreWorldGravity();
 		const TCHAR* const Reason = !IsValid(Planet)
@@ -124,8 +129,9 @@ void UJTSPlanetGravityComponent::UpdatePlanetGravity()
 		return;
 	}
 
-	const FVector CharacterLocation = Character->GetActorLocation();
-	const FVector GravityDirection = (Planet->GetPlanetCenter() - CharacterLocation).GetSafeNormal();
+	const FVector GravityDirection = IsValid(Planet)
+		? (Planet->GetPlanetCenter() - CharacterLocation).GetSafeNormal()
+		: MovementComponent->GetGravityDirection();
 	if (GravityDirection.IsNearlyZero())
 	{
 		// At the exact centre no radial direction exists. Keep the most recent movement gravity
@@ -140,29 +146,31 @@ void UJTSPlanetGravityComponent::UpdatePlanetGravity()
 		bCapturedDefaultGravityScale = true;
 	}
 
-	if (const UWorld* const World = GetWorld(); World != nullptr)
+	if (const APhysicsVolume* const Volume = MovementComponent->GetPhysicsVolume())
 	{
-		const float WorldGravityMagnitude = FMath::Abs(World->GetGravityZ());
+		const float WorldGravityMagnitude = FMath::Abs(Volume->GetGravityZ());
 		if (WorldGravityMagnitude > KINDA_SMALL_NUMBER)
 		{
-			MovementComponent->GravityScale = Planet->GetGravityStrength() / WorldGravityMagnitude;
+			const float GravityStrength = bInInteriorZone ? 980.0f : Planet->GetGravityStrength();
+			MovementComponent->GravityScale = GravityStrength / WorldGravityMagnitude;
 		}
 	}
 
 	MovementComponent->SetGravityDirection(GravityDirection);
 	if (!bUsingPlanetGravity)
 	{
-		UE_LOG(LogTemp, Log, TEXT("Planet gravity enabled for %s on %s."), *GetOwner()->GetName(), *Planet->GetPlanetId().ToString());
+		UE_LOG(LogTemp, Log, TEXT("Local gravity enabled for %s on %s."), *GetOwner()->GetName(), *GetNameSafe(Planet));
 	}
 	bUsingPlanetGravity = true;
 
-	if (bDebugPlanetGravity)
+	if (bDebugPlanetGravity && IsValid(Planet))
 	{
 		DrawDebugLine(GetWorld(), CharacterLocation, Planet->GetPlanetCenter(), FColor::Cyan, false, -1.0f, 0, 1.5f);
 		DrawDebugDirectionalArrow(GetWorld(), CharacterLocation, CharacterLocation + GravityDirection * 250.0f, 35.0f, FColor::Magenta, false, -1.0f, 0, 2.0f);
 	}
 
-	LogGravityDebug(Character, MovementComponent, Manager, Planet, GravityDirection, true, TEXT("SurfaceRadial"));
+	LogGravityDebug(Character, MovementComponent, Manager, Planet, GravityDirection, true,
+		bInInteriorZone ? TEXT("InteriorEarthGravity") : TEXT("SurfaceRadial"));
 }
 
 void UJTSPlanetGravityComponent::RestoreWorldGravity()

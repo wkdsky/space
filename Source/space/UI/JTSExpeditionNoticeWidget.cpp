@@ -14,7 +14,7 @@ TSharedRef<SWidget> UJTSExpeditionNoticeWidget::RebuildWidget()
 		Panel->SetBrushColor(FLinearColor(.012f, .022f, .035f, .76f));
 		Panel->SetPadding(FMargin(36, 22));
 		auto* PanelSlot = Root->AddChildToCanvas(Panel);
-		PanelSlot->SetAnchors(FAnchors(.5f, 1.f / 3.f)); PanelSlot->SetAlignment(FVector2D(.5f)); PanelSlot->SetAutoSize(true);
+		PanelSlot->SetAnchors(FAnchors(.5f, VerticalAnchor)); PanelSlot->SetAlignment(FVector2D(.5f)); PanelSlot->SetAutoSize(true);
 		auto* Text = WidgetTree->ConstructWidget<UTextBlock>();
 		Text->SetText(PendingMessage); Text->SetJustification(ETextJustify::Center);
 		auto Font = Text->GetFont(); Font.Size = 24; Text->SetFont(Font);

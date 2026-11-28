@@ -2,12 +2,15 @@
 #include "space/World/JTSInteriorZone.h"
 
 #include "Components/SphereComponent.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "TimerManager.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSCreatureTacticsComponent.h"
 #include "Math/RotationMatrix.h"
+#include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSPlanetSettlementEnemy.h"
 #include "space/World/JTSPlanetSurfaceGameplay.h"
@@ -58,9 +61,22 @@ int32 AJTSPlanetEnemySettlement::GetSpawnedEnemyCount() const
 	return Count;
 }
 
+void AJTSPlanetEnemySettlement::RallyLivingEnemies(AActor* Target, float Seconds)
+{
+	if (!HasAuthority() || !IsValid(Target)) return;
+	for (const auto& Enemy : SpawnedEnemies)
+	{
+		if (!Enemy.IsValid()) continue;
+		const auto* Health = Enemy->FindComponentByClass<UJTSHealthComponent>();
+		if (Health && Health->IsDead()) continue;
+		if (auto* Tactics = Enemy->FindComponentByClass<UJTSCreatureTacticsComponent>())
+			Tactics->RallyTo(Target, Seconds);
+	}
+}
+
 void AJTSPlanetEnemySettlement::Activate(AJTSPlanetAnchor* Planet, AActor* SurfaceController)
 {
-	if (!HasAuthority() || bActive || !IsValid(Planet) || GetWorld() == nullptr) return;
+	if (!HasAuthority() || bActive || !IsValid(Planet) || GetWorld() == nullptr || GetNetMode() == NM_Client) return;
 	if (EnemyClass == nullptr || !EnemyClass->ImplementsInterface(UJTSPlanetSettlementEnemy::StaticClass()))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Enemy settlement %s requires a class implementing JTSPlanetSettlementEnemy."), *GetName());
@@ -79,6 +95,13 @@ void AJTSPlanetEnemySettlement::Activate(AJTSPlanetAnchor* Planet, AActor* Surfa
 	ActivePlanet = Planet;
 	ActiveSurfaceController = SurfaceController;
 	SettlementCenter = CenterFrame.Location;
+	if (!SpawnAnchors.IsEmpty())
+	{
+		SpawnSlots.SetNum(SpawnAnchors.Num());
+		UpdateAnchoredPopulation();
+		GetWorldTimerManager().SetTimer(RefillTimer, this, &ThisClass::UpdateAnchoredPopulation, .25f, true);
+		return;
+	}
 	SpawnMissingEnemies(FMath::Clamp(EnemyCount, 0, 512));
 	RecoveryState.Reset(FMath::Clamp(EnemyCount, 0, 512), static_cast<int32>(GetUniqueID()));
 	if (bMaintainPopulation)
@@ -93,6 +116,75 @@ void AJTSPlanetEnemySettlement::Activate(AJTSPlanetAnchor* Planet, AActor* Surfa
 	}
 	UE_LOG(LogTemp, Log, TEXT("Enemy settlement %s spawned %d/%d actors on %s; refill=%d."),
 		*GetName(), GetSpawnedEnemyCount(), EnemyCount, *Planet->GetPlanetId().ToString(), bMaintainPopulation);
+}
+
+void AJTSPlanetEnemySettlement::RecordAnchorDeaths(AController* InstigatorController, AActor* Causer)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	for (FSpawnSlot& Slot : SpawnSlots)
+	{
+		if (!Slot.bOccupied) continue;
+		const AActor* Enemy = Slot.Enemy.Get();
+		const auto* Health = Enemy ? Enemy->FindComponentByClass<UJTSHealthComponent>() : nullptr;
+		if (Enemy && (!Health || !Health->IsDead())) continue;
+		Slot.bOccupied = false;
+		Slot.ReadyAt = bMaintainPopulation ? Now + IndividualRespawnDelay : TNumericLimits<double>::Max();
+		Slot.Enemy.Reset();
+	}
+}
+
+void AJTSPlanetEnemySettlement::UpdateAnchoredPopulation()
+{
+	if (!HasAuthority() || !bActive) return;
+	AJTSPlanetAnchor* Planet = ActivePlanet.Get();
+	if (!Planet) { Deactivate(); return; }
+	const auto* Instance = GetGameInstance();
+	const auto* Expedition = Instance ? Instance->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr;
+	const int32 Capacity = FMath::Min(SpawnSlots.Num(), FMath::Max(0, EnemyCount));
+	const int32 ActiveCount = Expedition && !ReductionFlag.IsNone() && Expedition->GetSnapshot().FacilityFlagIds.Contains(ReductionFlag)
+		? FMath::DivideAndRoundUp(Capacity, 2) : Capacity;
+	if (EnabledAnchorCount != ActiveCount)
+	{
+		for (int32 Index = 0; Index < SpawnSlots.Num(); ++Index)
+		{
+			const bool bEnabled = Index < ActiveCount;
+			if (AActor* Anchor = SpawnAnchors[Index]; IsValid(Anchor))
+			{
+				Anchor->SetActorHiddenInGame(!bEnabled);
+				Anchor->ForceNetUpdate();
+			}
+			if (!bEnabled)
+			{
+				FSpawnSlot& Slot = SpawnSlots[Index];
+				if (AActor* Enemy = Slot.Enemy.Get()) Enemy->Destroy();
+				Slot = {};
+			}
+		}
+		EnabledAnchorCount = ActiveCount;
+	}
+
+	RecordAnchorDeaths(nullptr, nullptr);
+	SpawnedEnemies.RemoveAll([](const TWeakObjectPtr<AActor>& Enemy)
+	{
+		const auto* Health = Enemy.IsValid() ? Enemy->FindComponentByClass<UJTSHealthComponent>() : nullptr;
+		return !Enemy.IsValid() || (Health && Health->IsDead());
+	});
+	const double Now = GetWorld()->GetTimeSeconds();
+	for (int32 Index = 0; Index < ActiveCount; ++Index)
+	{
+		FSpawnSlot& Slot = SpawnSlots[Index];
+		const AActor* Anchor = SpawnAnchors[Index];
+		if (Slot.bOccupied || Now < Slot.ReadyAt || !IsValid(Anchor)) continue;
+		FJTSPlanetSurfaceFrame Frame;
+		if (!AJTSInteriorZone::GroundFrame(Planet, Anchor->GetActorLocation(), Anchor->GetActorForwardVector(), Frame)
+			|| !AcceptSpawnPoint(Frame.Location, Planet)) continue;
+		AActor* Enemy = SpawnSettlementEnemy(Frame.Transform, Frame.Location);
+		if (!Enemy) continue;
+		Slot.Enemy = Enemy;
+		Slot.bOccupied = true;
+		if (auto* Health = Enemy->FindComponentByClass<UJTSHealthComponent>())
+			Health->OnDeath.AddDynamic(this, &ThisClass::RecordAnchorDeaths);
+	}
 }
 
 void AJTSPlanetEnemySettlement::RefillPopulation()
@@ -194,6 +286,8 @@ void AJTSPlanetEnemySettlement::Deactivate()
 		if (Enemy.IsValid()) Enemy->Destroy();
 	}
 	SpawnedEnemies.Reset();
+	SpawnSlots.Reset();
+	EnabledAnchorCount = INDEX_NONE;
 	RecoveryState.Reset(0);
 	ActivePlanet.Reset();
 	ActiveSurfaceController.Reset();

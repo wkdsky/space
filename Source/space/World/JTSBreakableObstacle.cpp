@@ -15,10 +15,16 @@
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/World/JTSInteriorZone.h"
 AJTSBreakableObstacle::AJTSBreakableObstacle() { Health=CreateDefaultSubobject<UJTSHealthComponent>(TEXT("Health")); bHideMeshWhenActive=true; }
+bool AJTSBreakableObstacle::IsNetRelevantFor(const AActor* RealViewer, const AActor* ViewTarget, const FVector& SrcLocation) const
+{
+    return (bUseLocalNetworkRelevancy && IsWithinNetRelevancyDistance(SrcLocation))
+        || Super::IsNetRelevantFor(RealViewer, ViewTarget, SrcLocation);
+}
+
 void AJTSBreakableObstacle::BeginPlay()
 {
     Super::BeginPlay();
-    IntactMeshScale=Mesh->GetRelativeScale3D();
+    IntactMeshScale=GetBreakPresentationMesh()->GetRelativeScale3D();
     if (HasAuthority()) { Health->OnDeath.AddDynamic(this,&ThisClass::Broken); if (RefreshOnEntry) GetWorldTimerManager().SetTimer(EntryTimer,this,&ThisClass::CheckEntry,.5f,true); }
 }
 float AJTSBreakableObstacle::TakeDamage(float Damage,const FDamageEvent& Event,AController* Controller,AActor* Causer)
@@ -51,12 +57,20 @@ void AJTSBreakableObstacle::CheckEntry()
     bOccupied=bNow;
 }
 void AJTSBreakableObstacle::EndPlay(const EEndPlayReason::Type R) { if (auto* World=GetWorld()) { World->GetTimerManager().ClearTimer(EntryTimer);World->GetTimerManager().ClearTimer(ShutdownTimer); } Super::EndPlay(R); }
+UStaticMeshComponent* AJTSBreakableObstacle::GetBreakPresentationMesh() const
+{
+    return IsValid(BreakPresentationMesh) ? BreakPresentationMesh.Get() : Mesh.Get();
+}
+
 void AJTSBreakableObstacle::OnRep_Broken()
 {
-    GetWorldTimerManager().ClearTimer(ShutdownTimer);Mesh->SetRelativeScale3D(IntactMeshScale);
-    Mesh->SetCollisionEnabled(bPropBroken?ECollisionEnabled::NoCollision:ECollisionEnabled::QueryAndPhysics);
+    auto* Presentation = GetBreakPresentationMesh();
+    GetWorldTimerManager().ClearTimer(ShutdownTimer);
+    Presentation->SetRelativeScale3D(IntactMeshScale);
+    Presentation->SetCollisionEnabled(bPropBroken?ECollisionEnabled::NoCollision:ECollisionEnabled::QueryAndPhysics);
     const bool Animate=bPropBroken && ShutdownSeconds>0 && GetNetMode()!=NM_DedicatedServer;
-    Mesh->SetVisibility(!bPropBroken || Animate,true);
+    Presentation->SetVisibility(!bPropBroken || Animate,true);
+    OnPropBrokenChanged.Broadcast(bPropBroken);
     if(Animate)
     {
         ShutdownAt=GetWorld()->GetTimeSeconds();
@@ -67,7 +81,8 @@ void AJTSBreakableObstacle::OnRep_Broken()
 void AJTSBreakableObstacle::AnimateShutdown()
 {
     const float Fraction=FMath::Clamp(float((GetWorld()->GetTimeSeconds()-ShutdownAt)/FMath::Max(.03f,ShutdownSeconds)),0.f,1.f);
-    Mesh->SetRelativeScale3D(IntactMeshScale*FVector(1.f,1.f,FMath::Max(.015f,1.f-Fraction*1.5f)));
-    if(Fraction>=1) { Mesh->SetVisibility(false,true);GetWorldTimerManager().ClearTimer(ShutdownTimer); }
+    auto* Presentation = GetBreakPresentationMesh();
+    Presentation->SetRelativeScale3D(IntactMeshScale*FVector(1.f,1.f,FMath::Max(.015f,1.f-Fraction*1.5f)));
+    if(Fraction>=1) { Presentation->SetVisibility(false,true);GetWorldTimerManager().ClearTimer(ShutdownTimer); }
 }
 void AJTSBreakableObstacle::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const { Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(AJTSBreakableObstacle,bPropBroken); }

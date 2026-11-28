@@ -38,7 +38,7 @@ void UJTSStaminaComponent::RefreshCapacity()
 {
 	if (GetOwner() == nullptr || !GetOwner()->HasAuthority()) return;
 	const AJTSCharacter* Character = Cast<AJTSCharacter>(GetOwner());
-	const AJTSPlayerState* State = IsValid(Character) ? Character->GetPlayerState<AJTSPlayerState>() : nullptr;
+	const AJTSPlayerState* State = IsValid(Character) ? Character->GetProgressionPlayerState() : nullptr;
 	const float NewMaximum = FJTSPlayerProgressionRules::GetMaxStamina(
 		IsValid(State) ? State->GetAbilityRank(EJTSPlayerAbility::Stamina) : 0);
 	if (!FMath::IsNearlyEqual(MaxStamina, NewMaximum))

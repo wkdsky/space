@@ -5,19 +5,43 @@
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Components/JTSPlanetSurfaceSteeringComponent.h"
 #include "space/Player/JTSCharacter.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSInteriorZone.h"
-#include "space/World/JTSFacilityHazard.h"
-UJTSCreatureTacticsComponent::UJTSCreatureTacticsComponent() { SetIsReplicatedByDefault(true); PrimaryComponentTick.bCanEverTick=false; }
+UJTSCreatureTacticsComponent::UJTSCreatureTacticsComponent()
+{
+    SetIsReplicatedByDefault(true);
+    PrimaryComponentTick.bCanEverTick = false;
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Dust(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+    BurrowDustMesh = Dust.Object;
+}
 void UJTSCreatureTacticsComponent::BeginPlay()
 {
-    Super::BeginPlay(); if (Tactic==EJTSCreatureTactic::None || !BodyMesh) return;
+    Super::BeginPlay();
+    if (Tactic == EJTSCreatureTactic::BurrowBite)
+    {
+        BurrowHitBox = NewObject<UBoxComponent>(GetOwner(), TEXT("BurrowHitBox"));
+        BurrowHitBox->SetupAttachment(GetOwner()->GetRootComponent());
+        BurrowHitBox->SetBoxExtent(BurrowHitHalfExtent);
+        BurrowHitBox->SetRelativeLocation(FVector(0, 0, BurrowHitHalfExtent.Z));
+        BurrowHitBox->SetCollisionObjectType(ECC_WorldDynamic);
+        BurrowHitBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+        BurrowHitBox->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+        BurrowHitBox->SetGenerateOverlapEvents(false);
+        BurrowHitBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        BurrowHitBox->RegisterComponent();
+        CreateBurrowWarning();
+    }
+    if (Tactic==EJTSCreatureTactic::None || !BodyMesh) { RefreshPresentation(); return; }
     auto* C=Cast<AJTSPlanetSurfaceCreature>(GetOwner()); if (!C) return;
     C->Mesh->SetVisibility(false);
     Visual=NewObject<UStaticMeshComponent>(GetOwner(),TEXT("TacticVisual")); Visual->SetupAttachment(C->GetRootComponent());
@@ -35,55 +59,200 @@ void UJTSCreatureTacticsComponent::BeginPlay()
 }
 void UJTSCreatureTacticsComponent::SetPosture(EJTSCreaturePosture P,float Duration)
 {
+    if (Tactic == EJTSCreatureTactic::BurrowBite && P == EJTSCreaturePosture::Attack)
+        BurrowAttackStarted = GetBurrowTime();
     Posture=P; StateUntil=GetWorld()->GetTimeSeconds()+Duration; bHit=false; OnRep_Posture(); GetOwner()->ForceNetUpdate();
-    if(Tactic==EJTSCreatureTactic::IceAmbush && P==EJTSCreaturePosture::Warning)
-        for(TActorIterator<AJTSFacilityHazard> It(GetWorld());It;++It)
-            if(It->Kind==EJTSFacilityHazardKind::IceLoad)
-            {
-                const FVector Local=It->GetActorTransform().InverseTransformPosition(GetOwner()->GetActorLocation()).GetAbs();
-                const FVector Extent=It->Bounds->GetUnscaledBoxExtent();
-                if(Local.X<=Extent.X && Local.Y<=Extent.Y && Local.Z<=Extent.Z) It->Arm();
-            }
 }
 void UJTSCreatureTacticsComponent::OnRep_Posture()
 {
-    if (!Visual) return;
-    Visual->SetRelativeRotation(Posture==EJTSCreaturePosture::Stunned?FRotator(0,0,180):FRotator::ZeroRotator);
-    const float Squash=Tactic==EJTSCreatureTactic::Roll && Posture==EJTSCreaturePosture::Attack?.8f:1.f;
-    Visual->SetRelativeScale3D(BodySize*Squash);
-    Visual->SetRelativeLocation(BodyOffset+(Posture==EJTSCreaturePosture::Stunned?StunnedBodyOffset:FVector::ZeroVector));
+    if (!Visual) { RefreshPresentation(); return; }
+    Visual->SetRelativeScale3D(BodySize);
+    if (Tactic == EJTSCreatureTactic::Roll)
+    {
+        const bool bAlert = Posture == EJTSCreaturePosture::Warning;
+        Visual->SetRelativeRotation(FRotator(bAlert ? 9.f : 0.f, 0.f, 0.f));
+        if (bAlert) Visual->SetRelativeScale3D(BodySize * FVector(.98, .98, 1.16));
+    }
+    const bool bDown = Posture == EJTSCreaturePosture::Stunned;
+    Visual->SetRelativeLocation(BodyOffset+(bDown?StunnedBodyOffset:FVector::ZeroVector));
     if (Tactic==EJTSCreatureTactic::CeilingRunner) Visual->SetRelativeLocation(BodyOffset+(Posture==EJTSCreaturePosture::Rest?FVector(0,0,250):FVector::ZeroVector));
     RefreshPresentation();
 }
 void UJTSCreatureTacticsComponent::RefreshPresentation()
 {
     auto* C=Cast<AJTSPlanetSurfaceCreature>(GetOwner());
-    if (!C || !Visual || Tactic==EJTSCreatureTactic::None) return;
+    if (!C || Tactic==EJTSCreatureTactic::None) return;
+    if (Tactic == EJTSCreatureTactic::Roll && Visual && GetNetMode() != NM_DedicatedServer)
+    {
+        auto& Timers = GetWorld()->GetTimerManager();
+        if (Posture == EJTSCreaturePosture::Attack && C->IsAlive())
+        {
+            if (!Timers.IsTimerActive(RollVisualTimer))
+            {
+                LastRollVisualPosition = C->GetActorLocation();
+                RollVisualAngle = -20.;
+                Timers.SetTimer(RollVisualTimer, this, &ThisClass::UpdateRollVisual, 1.f / 30.f, true);
+            }
+            UpdateRollVisual();
+        }
+        else Timers.ClearTimer(RollVisualTimer);
+    }
+    if (Tactic == EJTSCreatureTactic::Roll && StunStarMesh && GetNetMode() != NM_DedicatedServer)
+    {
+        auto& Timers = GetWorld()->GetTimerManager();
+        if (Posture == EJTSCreaturePosture::Stunned && C->IsAlive())
+        {
+            if (!Timers.IsTimerActive(StunEffectTimer))
+                Timers.SetTimer(StunEffectTimer, this, &ThisClass::UpdateStunEffect, 1.f / 30.f, true);
+            UpdateStunEffect();
+        }
+        else
+        {
+            Timers.ClearTimer(StunEffectTimer);
+            for (UStaticMeshComponent* Star : StunStars) Star->SetVisibility(false);
+        }
+    }
+    if (Tactic == EJTSCreatureTactic::IceAmbush)
+    {
+        const bool bExposed = Posture == EJTSCreaturePosture::Attack || C->Health->IsDead();
+        C->SetActorEnableCollision(bExposed);
+        C->Mesh->SetVisibility(bExposed && !Visual);
+        if (Visual) Visual->SetVisibility(bExposed);
+        return;
+    }
+    if (Tactic == EJTSCreatureTactic::BurrowBite)
+    {
+        const bool bDead = C->Health->IsDead();
+        const bool bExposed = Posture == EJTSCreaturePosture::Attack || bDead;
+        auto& Timers = GetWorld()->GetTimerManager();
+        if (bExposed && !bDead && GetNetMode() != NM_DedicatedServer)
+        {
+            if (!Timers.IsTimerActive(BurrowPoseTimer))
+                Timers.SetTimer(BurrowPoseTimer, this, &ThisClass::UpdateBurrowPose, 1.f / 30.f, true);
+            UpdateBurrowPose();
+        }
+        else Timers.ClearTimer(BurrowPoseTimer);
+        C->SetActorEnableCollision(bExposed);
+        if (BurrowWarning) BurrowWarning->SetVisibility(!bDead && Posture == EJTSCreaturePosture::Warning);
+        C->Mesh->SetVisibility(bExposed && !Visual);
+        if (Visual)
+        {
+            Visual->SetVisibility(bExposed);
+            if (bDead) Visual->SetRelativeRotation(FRotator(0, 0, 90));
+        }
+        return;
+    }
+    if (Tactic == EJTSCreatureTactic::LightFlock && !bPassive)
+    {
+        const bool bDispersed = Posture == EJTSCreaturePosture::Dispersed;
+        C->SetActorEnableCollision(!bDispersed);
+        if (Flock) Flock->SetVisibility(!bDispersed);
+        if (Visual) Visual->SetVisibility(false);
+        C->Mesh->SetVisibility(!Visual && !bDispersed && !C->IsHidden());
+        return;
+    }
+    if (!Visual) return;
     C->Mesh->SetVisibility(false);
     const bool Dead=C->Health->IsDead();
-    const bool Buried=(Tactic==EJTSCreatureTactic::IceAmbush || Tactic==EJTSCreatureTactic::BurrowBite)
-        && (Posture==EJTSCreaturePosture::Rest || Posture==EJTSCreaturePosture::Retreat);
-    Visual->SetVisibility((Dead || !Buried) && (Tactic!=EJTSCreatureTactic::LightFlock || Dead));
+    Visual->SetVisibility(Tactic!=EJTSCreatureTactic::LightFlock || Dead);
     if (Flock) Flock->SetVisibility(!Dead);
     if (Dead) Visual->SetRelativeRotation(FRotator(0,0,90));
 }
+void UJTSCreatureTacticsComponent::UpdateRollVisual()
+{
+    if (bRollMelee)
+    {
+        const double Age = GetBurrowTime() - RollMeleeStartedAt;
+        const double Lunge = FMath::SmoothStep(0., .19, Age) - FMath::SmoothStep(.19, .46, Age);
+        Visual->SetRelativeScale3D(BodySize * FVector(1. + .14 * Lunge, 1., 1. - .09 * Lunge));
+        Visual->SetRelativeLocationAndRotation(BodyOffset + FVector(38. * Lunge, 0., 8. * Lunge),
+            FRotator(-19. * Lunge, 0., 0.));
+        return;
+    }
+    const FBoxSphereBounds Bounds = BodyMesh->GetBounds();
+    const FVector Scale = BodySize * FVector(.64, .84, .82);
+    const double Radius = FMath::Max(Bounds.BoxExtent.X * Scale.X, Bounds.BoxExtent.Z * Scale.Z);
+    const FVector Position = GetOwner()->GetActorLocation();
+    const double Travel = FVector::Dist(Position, LastRollVisualPosition);
+    LastRollVisualPosition = Position;
+    RollVisualAngle = FRotator::NormalizeAxis(RollVisualAngle - FMath::RadiansToDegrees(Travel / FMath::Max(1., Radius)));
+    const FRotator Roll(RollVisualAngle, 0., 0.);
+    Visual->SetRelativeScale3D(Scale);
+    Visual->SetRelativeLocationAndRotation(FVector(BodyOffset.X, BodyOffset.Y, BodyOffset.Z + Radius + 2.)
+        - Roll.RotateVector(Bounds.Origin * Scale), Roll);
+}
+
+void UJTSCreatureTacticsComponent::UpdateStunEffect()
+{
+    constexpr int32 StarCount = 4;
+    if (StunStars.IsEmpty())
+    {
+        for (int32 Index = 0; Index < StarCount; ++Index)
+        {
+            auto* Star = NewObject<UStaticMeshComponent>(GetOwner());
+            Star->SetupAttachment(GetOwner()->GetRootComponent());
+            Star->SetStaticMesh(StunStarMesh);
+            Star->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Star->SetCanEverAffectNavigation(false);
+            Star->SetCastShadow(false);
+            Star->RegisterComponent();
+            StunStars.Add(Star);
+        }
+    }
+
+    const double Now = GetWorld()->GetTimeSeconds();
+    const FBoxSphereBounds Bounds = BodyMesh ? BodyMesh->GetBounds() : FBoxSphereBounds(FVector::ZeroVector, FVector(55.), 55.);
+    const FVector Extent = Bounds.BoxExtent * BodySize;
+    const double Height = BodyOffset.Z + StunnedBodyOffset.Z + Bounds.Origin.Z * BodySize.Z + Extent.Z + 32.;
+    const double Radius = FMath::Clamp(Extent.Y + 15., 38., 85.);
+    for (int32 Index = 0; Index < StarCount; ++Index)
+    {
+        const double Angle = Now * 5. + Index * UE_TWO_PI / StarCount;
+        auto* Star = StunStars[Index].Get();
+        Star->SetRelativeLocationAndRotation(
+            FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, Height + 9. * FMath::Sin(Angle * 2.)),
+            FRotator(58. + 14. * FMath::Sin(Angle), FMath::RadiansToDegrees(Angle) + 90., 25. * FMath::Sin(Angle)));
+        Star->SetVisibility(true);
+    }
+}
+
 float UJTSCreatureTacticsComponent::DamageMultiplier() const
 {
+    if ((Tactic == EJTSCreatureTactic::IceAmbush || Tactic == EJTSCreatureTactic::BurrowBite)
+        && Posture != EJTSCreaturePosture::Attack) return 0;
     if (Tactic==EJTSCreatureTactic::HeavyMiner) return .5f;
-    if (Tactic==EJTSCreatureTactic::Roll) return Posture==EJTSCreaturePosture::Stunned?2.f:1.f;
+    if (Tactic == EJTSCreatureTactic::Roll && Posture == EJTSCreaturePosture::Stunned) return 2.f;
     return 1;
+}
+void UJTSCreatureTacticsComponent::RallyTo(AActor* Target, float Seconds)
+{
+    if (!GetOwner()->HasAuthority() || bPassive || !IsValid(Target) || Seconds<=0) return;
+    RallyTarget=Target;
+    RallyUntil=GetWorld()->GetTimeSeconds()+Seconds;
 }
 bool UJTSCreatureTacticsComponent::Update(AJTSPlanetAnchor* P,float Dt)
 {
-    auto* C=Cast<AJTSPlanetSurfaceCreature>(GetOwner()); if (!C || Tactic==EJTSCreatureTactic::None || !P) return false;
+    auto* C=Cast<AJTSPlanetSurfaceCreature>(GetOwner()); if (!C || !C->HasAuthority() || Tactic==EJTSCreatureTactic::None || !P) return false;
     if (!bInitialized) { Home=C->GetActorLocation(); bInitialized=true; }
     const double Now=GetWorld()->GetTimeSeconds();
+    if (Tactic == EJTSCreatureTactic::LightFlock && bPassive)
+    {
+        C->MoveTowards(Home+C->GetActorForwardVector().RotateAngleAxis(Now*25,P->GetRadialUpVector(Home))*180,50,Dt);
+        return true;
+    }
+    if (auto* System = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
+    {
+        if (Tactic == EJTSCreatureTactic::Roll) { UpdateRoll(*C, *P, *System, Dt); return true; }
+        if (Tactic == EJTSCreatureTactic::LightFlock) { UpdateFlock(*C, *P, *System, Dt); return true; }
+        if (Tactic == EJTSCreatureTactic::IceAmbush) { UpdateIceAmbush(*C, *System, Dt); return true; }
+        if (Tactic == EJTSCreatureTactic::IcePatrol) { UpdateIcePatrol(*C, *System, Dt); return true; }
+        if (Tactic == EJTSCreatureTactic::BurrowBite) { UpdateBurrowBite(*C, *P, *System); return true; }
+    }
     AJTSCharacter* Target=nullptr; float Best=FMath::Square(DetectRadius);
     for (TActorIterator<AJTSCharacter> It(GetWorld());It;++It)
     {
         if (It->IsBoarded() || It->GetHealthComponent()->IsDead()) continue;
         if (AJTSInteriorZone::FindAt(GetWorld(),It->GetActorLocation())!=AJTSInteriorZone::FindAt(GetWorld(),C->GetActorLocation())) continue;
-        if (Tactic==EJTSCreatureTactic::LightFlock && (!It->GetInventoryComponent()->IsWaistLampEquipped() || bPassive)) continue;
         const float D=FVector::DistSquared(It->GetActorLocation(),C->GetActorLocation());
         if (D<Best) { Best=D; Target=*It; }
     }
@@ -93,16 +262,31 @@ bool UJTSCreatureTacticsComponent::Update(AJTSPlanetAnchor* P,float Dt)
         {
             FHitResult Hit; FCollisionQueryParams Q(SCENE_QUERY_STAT(CreatureAttack),false,C); Q.AddIgnoredActor(Target);
             if (!GetWorld()->LineTraceSingleByChannel(Hit,C->GetActorLocation()+C->GetActorUpVector()*60,Target->GetActorLocation(),ECC_Visibility,Q))
-            { Target->GetHealthComponent()->ApplyDamage(Damage,nullptr,C); NextHit=Now+(Tactic==EJTSCreatureTactic::LightFlock?1:1.8); }
+            { Target->GetHealthComponent()->ApplyDamage(Damage,nullptr,C); NextHit=Now+1.8; }
         }
     };
-    if (Tactic==EJTSCreatureTactic::LightFlock)
+    if (Posture==EJTSCreaturePosture::Stunned) { if (Now>=StateUntil) SetPosture(EJTSCreaturePosture::Rest,2); return true; }
+    if (RallyTarget.IsValid() && Now<RallyUntil)
     {
-        if (Target) { C->MoveTowards(Target->GetActorLocation(),AttackSpeed,Dt); Hurt(170); }
-        else C->MoveTowards(Home+C->GetActorForwardVector().RotateAngleAxis(Now*25,P->GetRadialUpVector(Home))*180,50,Dt);
+        const FVector Destination=RallyTarget->GetActorLocation();
+        if (Posture!=EJTSCreaturePosture::Attack) SetPosture(EJTSCreaturePosture::Attack,float(RallyUntil-Now));
+        if (FVector::DistSquared(C->GetActorLocation(),Destination)>FMath::Square(160.f))
+            C->MoveTowards(Destination,AttackSpeed,Dt);
+        else if (Now>=NextRallyStrike)
+        {
+            C->SetState(EJTSForagerState::Attack,.5f);
+            UGameplayStatics::ApplyDamage(RallyTarget.Get(),Damage,nullptr,C,nullptr);
+            NextRallyStrike=Now+1.8;
+        }
+        Hurt(180);
         return true;
     }
-    if (Posture==EJTSCreaturePosture::Stunned) { if (Now>=StateUntil) SetPosture(EJTSCreaturePosture::Rest,2); return true; }
+    if (RallyUntil>0)
+    {
+        RallyTarget.Reset();
+        RallyUntil=0;
+        SetPosture(EJTSCreaturePosture::Retreat,3);
+    }
     if (Tactic==EJTSCreatureTactic::FeignWreck || Tactic==EJTSCreatureTactic::CeilingRunner)
     {
         bAwake|=(Target && Best<FMath::Square(450.f)) || C->Health->GetHealthNormalized()<1;
@@ -114,31 +298,15 @@ bool UJTSCreatureTacticsComponent::Update(AJTSPlanetAnchor* P,float Dt)
         return true;
     }
     if (Tactic==EJTSCreatureTactic::HeavyMiner) { if (Target) { C->MoveTowards(Target->GetActorLocation(),AttackSpeed,Dt); Hurt(300); } return true; }
-    if (Posture==EJTSCreaturePosture::Rest && Target && Now>=StateUntil)
-    {
-        LockedHeading=FVector::VectorPlaneProject(Target->GetActorLocation()-C->GetActorLocation(),P->GetRadialUpVector(C->GetActorLocation())).GetSafeNormal();
-        SetPosture(EJTSCreaturePosture::Warning,Tactic==EJTSCreatureTactic::Roll?.7f:1.25f);
-    }
-    else if (Posture==EJTSCreaturePosture::Warning && Now>=StateUntil) SetPosture(EJTSCreaturePosture::Attack,Tactic==EJTSCreatureTactic::BurrowBite?1.f:2.5f);
-    else if (Posture==EJTSCreaturePosture::Attack)
-    {
-        C->SetState(EJTSForagerState::Attack,0);
-        if (Tactic==EJTSCreatureTactic::Roll)
-        {
-            FVector Ground,Heading;
-            C->bMovementBlocked=!C->Steering->ConstrainDisplacement(P,C->GetActorLocation(),LockedHeading*AttackSpeed*Dt,Ground,Heading);
-            if (!C->bMovementBlocked) C->SetActorLocationAndRotation(Ground,FRotationMatrix::MakeFromXZ(Heading,P->GetRadialUpVector(Ground)).ToQuat());
-        }
-        else if (Tactic!=EJTSCreatureTactic::BurrowBite) C->MoveTowards(C->GetActorLocation()+LockedHeading*700,AttackSpeed,Dt);
-        Hurt(Tactic==EJTSCreatureTactic::BurrowBite?350:180);
-        if (C->bMovementBlocked && Tactic==EJTSCreatureTactic::Roll) SetPosture(EJTSCreaturePosture::Stunned,6);
-        else if (Now>=StateUntil) SetPosture(EJTSCreaturePosture::Retreat,3);
-    }
-    else if (Posture==EJTSCreaturePosture::Retreat)
-    {
-        if (Tactic!=EJTSCreatureTactic::BurrowBite) C->MoveTowards(Home,AttackSpeed*.6f,Dt);
-        if (Now>=StateUntil) SetPosture(EJTSCreaturePosture::Rest,3);
-    }
     return true;
 }
-void UJTSCreatureTacticsComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const { Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(UJTSCreatureTacticsComponent,Posture); }
+void UJTSCreatureTacticsComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(UJTSCreatureTacticsComponent, Posture);
+    DOREPLIFETIME(UJTSCreatureTacticsComponent, bRollMelee);
+    DOREPLIFETIME(UJTSCreatureTacticsComponent, RollMeleeStartedAt);
+    DOREPLIFETIME(UJTSCreatureTacticsComponent, ObscuredPlayer);
+    DOREPLIFETIME(UJTSCreatureTacticsComponent, BurrowAttackStarted);
+    DOREPLIFETIME(UJTSCreatureTacticsComponent, bBurrowSweep);
+}

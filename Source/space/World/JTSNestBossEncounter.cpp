@@ -2,9 +2,9 @@
 #include "space/Components/JTSFacilityConditionComponent.h"
 #include "space/World/JTSInteriorZone.h"
 #include "Components/BoxComponent.h"
-#include "space/Player/JTSCharacter.h"
-#include "EngineUtils.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
 #include "ProceduralMeshComponent.h"
 #include "TimerManager.h"
@@ -35,6 +35,7 @@ void AJTSNestBossEncounter::BeginPlay()
 	Super::BeginPlay();
 	RebuildRidges();
 	RewardOrigin = GetActorLocation();
+	if (bRoomTrigger && !bLockArenaOnEnter) OnRep_ArenaClosed();
 	if (HasAuthority() && GetGameInstance())
 		if (const auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
 			if (!EncounterId.IsNone() && Expedition->GetSnapshot().DefeatedEncounterIds.Contains(EncounterId))
@@ -54,34 +55,83 @@ bool AJTSNestBossEncounter::AreAllNestsDestroyed() const
 }
 bool AJTSNestBossEncounter::HasLivingParticipant() const
 {
-    for (TActorIterator<AJTSCharacter> It(GetWorld());It;++It)
-        if (!It->IsBoarded() && !It->GetHealthComponent()->IsDead()
-            && (TriggerRoom?TriggerRoom->Contains(It->GetActorLocation()):FVector::DistSquared(It->GetActorLocation(),GetActorLocation())<FMath::Square(6500.f))) return true;
-    return false;
+	if (!IsValid(TriggerRoom)) return false;
+	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const auto* Controller = It->Get();
+		const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
+		if (UJTSBossCombatComponent::IsLivingParticipant(Pawn) && TriggerRoom->Contains(Pawn->GetActorLocation())) return true;
+	}
+	return false;
 }
 void AJTSNestBossEncounter::OnRep_ArenaClosed()
 {
-    for (const auto& D:ArenaDoors) if (IsValid(D)) { D->SetActorHiddenInGame(!bArenaClosed); D->SetActorEnableCollision(bArenaClosed); }
+    for (const auto& Door : ArenaDoors) if (IsValid(Door))
+    {
+        // Keep the room's blocker open even if planet streaming re-enables its actor.
+        if (auto* Blocker = Cast<UStaticMeshComponent>(Door->GetRootComponent()))
+        {
+            Door->SetActorEnableCollision(true);
+            Blocker->SetVisibility(bArenaClosed);
+            Blocker->SetCollisionEnabled(bArenaClosed ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+        }
+        Door->SetActorHiddenInGame(!bArenaClosed);
+        Door->SetActorEnableCollision(bArenaClosed);
+    }
 }
 void AJTSNestBossEncounter::CheckNests()
 {
 	if (!HasAuthority()) return;
-    if (bRoomTrigger && bTriggered && IsValid(ActiveBoss) && !ActiveBoss->Health->IsDead() && !HasLivingParticipant())
-    {
-        ActiveBoss->Destroy(); ActiveBoss=nullptr; bTriggered=false; bArenaClosed=false; OnRep_ArenaClosed(); ForceNetUpdate(); return;
-    }
-	if (bTriggered || !Planet || !BossClass || !Conditions->IsSatisfied()
-        || (bRoomTrigger?(!TriggerRoom || !HasLivingParticipant()):!AreAllNestsDestroyed())) return;
+	if (bTriggered)
+	{
+		if (bRoomTrigger && !HasLivingParticipant())
+		{
+			if (IsValid(ActiveBoss) && !ActiveBoss->Health->IsDead())
+			{
+				if (bLockArenaOnEnter)
+				{
+					ActiveBoss->Destroy();
+					ActiveBoss = nullptr;
+				}
+				else ActiveBoss->ResetEncounter();
+				RearmRoom();
+			}
+			else if (GetWorldTimerManager().IsTimerActive(WakeTimer)) RearmRoom();
+		}
+		return;
+	}
+	if (!Planet || !BossClass || !Conditions->IsSatisfied()
+		|| (bRoomTrigger ? !HasLivingParticipant() : !AreAllNestsDestroyed())) return;
 	bTriggered = true;
-    if (!bRoomTrigger) GetWorldTimerManager().ClearTimer(CheckTimer);
-    bArenaClosed=bRoomTrigger; OnRep_ArenaClosed(); ForceNetUpdate();
+	bArenaClosed = bRoomTrigger && bLockArenaOnEnter;
+	OnRep_ArenaClosed();
+	ForceNetUpdate();
 	GetWorldTimerManager().SetTimer(WakeTimer, this, &ThisClass::WakeBoss, FMath::Max(.01f, WakeDelay));
+}
+void AJTSNestBossEncounter::RearmRoom()
+{
+	GetWorldTimerManager().ClearTimer(WakeTimer);
+	bTriggered = false;
+	bArenaClosed = false;
+	OnRep_ArenaClosed();
+	ForceNetUpdate();
 }
 void AJTSNestBossEncounter::WakeBoss()
 {
-	if (!HasAuthority() || IsValid(ActiveBoss) || !Planet || !BossClass) return;
+	if (!HasAuthority() || !Planet || !BossClass) return;
+	if (bRoomTrigger && !HasLivingParticipant()) { RearmRoom(); return; }
+	if (IsValid(ActiveBoss))
+	{
+		ActiveBoss->Combat->Wake();
+		return;
+	}
+	const auto* Arena = bRoomTrigger ? TriggerRoom.Get() : nullptr;
+	FVector SpawnPoint = GetActorLocation();
+	const float Inset = Arena ? BossClass.GetDefaultObject()->Combat->GetArenaInset() : 0;
+	if (Arena) SpawnPoint = Arena->ClampToBounds(SpawnPoint, Inset + 1);
 	FJTSPlanetSurfaceHit Surface;
-	if (!AJTSInteriorZone::ProjectGameplayGround(Planet,GetActorLocation(), Surface)) { bTriggered=false; bArenaClosed=false; OnRep_ArenaClosed(); return; }
+	if (!AJTSInteriorZone::ProjectGameplayGround(Planet, SpawnPoint, Surface)
+		|| (Arena && !Arena->Contains(Surface.ImpactPoint, Inset))) { RearmRoom(); return; }
 	FActorSpawnParameters Params;
 	Params.Owner = this;
 	Params.OverrideLevel = GetLevel();
@@ -90,18 +140,21 @@ void AJTSNestBossEncounter::WakeBoss()
 	ActiveBoss = GetWorld()->SpawnActor<AJTSPlanetBoss>(BossClass, Pose, Params);
 	if (ActiveBoss)
 	{
-		ActiveBoss->InitializeOnPlanet(Planet);
+		if (!bRoomTrigger) GetWorldTimerManager().ClearTimer(CheckTimer);
         if (auto* Phase=ActiveBoss->FindComponentByClass<UJTSBossPhaseComponent>())
-            if (const auto* E=GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
+            if (const auto* E=GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr)
                 for (const auto& M:RemainingNestModifiers) if (!M.EntranceId.IsNone() && !E->IsEntranceBlocked(M.EntranceId))
                 { Phase->EncounterArmor=FMath::Min(Phase->EncounterArmor,M.ArmorMultiplier); if (M.SummonClass) { Phase->BonusSummonClass=M.SummonClass; Phase->BonusSummonCount=M.SummonCount; } }
 		ActiveBoss->Health->OnDeath.AddDynamic(this, &ThisClass::OnBossDefeated);
+		ActiveBoss->InitializeOnPlanet(Planet, bRoomTrigger ? TriggerRoom.Get() : nullptr);
 	}
+	else RearmRoom();
 	ForceNetUpdate();
 }
 void AJTSNestBossEncounter::OnBossDefeated(AController*, AActor*)
 {
 	if (!HasAuthority()) return;
+    GetWorldTimerManager().ClearTimer(CheckTimer);
     bArenaClosed=false; OnRep_ArenaClosed(); ForceNetUpdate();
 	RewardOrigin = IsValid(ActiveBoss) ? ActiveBoss->GetActorLocation() : GetActorLocation();
 	if (GetGameInstance())

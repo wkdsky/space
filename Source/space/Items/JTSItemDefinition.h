@@ -218,6 +218,17 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation|Held")
 	FJTSHeldItemPresentation HeldPresentation;
 
+	/** Optional vertex-color emissive material for the handheld scanner projection. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hand Scanner")
+	TObjectPtr<UMaterialInterface> HandScanProjectionMaterial;
+
+	/** Centimetres in the unscaled mesh. +X points out of the emitter and +Y runs along its row. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hand Scanner")
+	FTransform HandScanEmitterTransform = FTransform::Identity;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hand Scanner", meta = (ClampMin = "0.0"))
+	float HandScanEmitterHalfWidth = 0.f;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Capabilities", meta = (Bitmask, BitmaskEnum = "/Script/space.EJTSItemCapability"))
 	int32 CapabilityMask = 0;
 

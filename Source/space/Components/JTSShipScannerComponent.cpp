@@ -10,6 +10,7 @@
 #include "space/Player/JTSPlayerState.h"
 #include "space/Components/JTSShipCabinCouplingComponent.h"
 #include "space/Items/JTSWorldPickupActor.h"
+#include "space/Systems/JTSWorldPickupRegistrySubsystem.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/World/JTSPlanetAnchor.h"
@@ -47,6 +48,8 @@ void UJTSShipScannerComponent::BeginPlay()
 void UJTSShipScannerComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if(GetWorld()) GetWorld()->GetTimerManager().ClearTimer(ScanTimer);
+	for (const auto& Pickup : NonBlockingPickups)
+		if (Pickup.IsValid()) Pickup->SetScannerCollisionSuppressed(this, false);
 	if(Projection) Projection->DestroyComponent();
 	Super::EndPlay(Reason);
 }
@@ -98,6 +101,26 @@ bool UJTSShipScannerComponent::ResolveGround(FTransform& Out) const
 	Out=FTransform(FRotationMatrix::MakeFromXZ(Forward,Up).ToQuat(),Ground);
 	return true;
 }
+void UJTSShipScannerComponent::UpdatePickupCollision()
+{
+    TSet<TWeakObjectPtr<AJTSWorldPickupActor>> Current;
+    if (bZoneActive)
+    {
+        TArray<AJTSWorldPickupActor*> Pickups;
+        if (auto* Registry = GetWorld()->GetSubsystem<UJTSWorldPickupRegistrySubsystem>())
+            Registry->GetRegisteredPickups(Pickups);
+        for (AJTSWorldPickupActor* Pickup : Pickups)
+        {
+            if (!ContainsPoint(Pickup->GetInteractionAnchorWorldLocation())) continue;
+            Current.Add(Pickup);
+            if (!NonBlockingPickups.Contains(Pickup)) Pickup->SetScannerCollisionSuppressed(this, true);
+        }
+    }
+    for (const auto& Pickup : NonBlockingPickups)
+        if (Pickup.IsValid() && !Current.Contains(Pickup)) Pickup->SetScannerCollisionSuppressed(this, false);
+    NonBlockingPickups = MoveTemp(Current);
+}
+
 void UJTSShipScannerComponent::ResetScan()
 {
 	if(Scan.Sample.IsEmpty()) return;
@@ -110,6 +133,7 @@ void UJTSShipScannerComponent::AdvanceScan()
 	const bool Active=ResolveGround(Ground);
 	if(Active) GroundFrame=Ground;
 	if(bZoneActive!=Active) { bZoneActive=Active; OnRep_Zone(); GetOwner()->ForceNetUpdate(); }
+	UpdatePickupCollision();
 	if(!Active) { ResetScan(); return; }
 	if(!PendingRestore.Item.IsEmpty())
 	{
@@ -159,6 +183,8 @@ void UJTSShipScannerComponent::AdvanceScan()
 	}
 	// Identification succeeds even when equipment storage is full; the real object stays available.
 	if(auto* D=UJTSDiscoveryComponent::Find(this)) D->Analyze(Scan.Sample); else return;
+	Scan.Target->SetNeedsHandScan(false);
+	Scan.Sample.bNeedsHandScan = false;
 	if(!CanStore(Scan.Sample))
 	{
 		if(!Scan.bStorageBlocked) { Scan.bStorageBlocked=true; Scan.Elapsed=Scan.Duration; Scan.bRunning=false; GetOwner()->ForceNetUpdate(); Persist(); }
@@ -195,7 +221,7 @@ bool UJTSShipScannerComponent::PlaceCarriedSample(APawn* Pawn,int32 Slot,FGuid E
 	if(!Ship || !Ship->HasAuthority() || !I || (H && H->IsDead()) || !bZoneActive || !Ship->GetDockComponent()->IsParked() || !Ship->CabinCoupling->IsCabinDocked() || Ship->IsPlayerBoarded(Pawn)
 		|| FVector::DistSquared(Pawn->GetActorLocation(),GroundFrame.GetLocation())>FMath::Square(400.f)) return false;
 	const auto Item=I->GetItemAtSlot(Slot);
-	if(Item.IsEmpty() || !ExpectedId.IsValid() || Item.InstanceId!=ExpectedId) return false;
+	if(!I->CanDiscardItemAtSlot(Slot) || !ExpectedId.IsValid() || Item.InstanceId!=ExpectedId) return false;
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(PlaceShipScanSample),false,Pawn);
 	Query.AddIgnoredComponent(Ship->GetFlightCollisionComponent());
 	FHitResult Hit;

@@ -11,11 +11,24 @@ AJTSInteriorZone::AJTSInteriorZone()
     Bounds=CreateDefaultSubobject<UBoxComponent>(TEXT("Bounds")); SetRootComponent(Bounds);
     Bounds->SetBoxExtent(FVector(1000,1000,300)); Bounds->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
-bool AJTSInteriorZone::Contains(const FVector& P) const
+FVector AJTSInteriorZone::GetInsetExtent(float HorizontalInset) const
 {
-    if (GetActorScale3D().GetAbsMin()<=UE_SMALL_NUMBER) return false;
-    const FVector Local=GetActorTransform().InverseTransformPosition(P).GetAbs(), Extent=Bounds->GetUnscaledBoxExtent();
-    return Local.X<=Extent.X && Local.Y<=Extent.Y && Local.Z<=Extent.Z;
+    const FVector Scale = GetActorScale3D().GetAbs().ComponentMax(FVector(UE_SMALL_NUMBER));
+    return Bounds->GetUnscaledBoxExtent() - FVector(HorizontalInset / Scale.X, HorizontalInset / Scale.Y, 0);
+}
+bool AJTSInteriorZone::Contains(const FVector& Point, float HorizontalInset) const
+{
+    if (GetActorScale3D().GetAbsMin() <= UE_SMALL_NUMBER) return false;
+    const FVector Local = GetActorTransform().InverseTransformPosition(Point).GetAbs();
+    const FVector Extent = GetInsetExtent(HorizontalInset);
+    return Local.X <= Extent.X && Local.Y <= Extent.Y && Local.Z <= Extent.Z;
+}
+FVector AJTSInteriorZone::ClampToBounds(const FVector& Point, float HorizontalInset) const
+{
+    const FVector Extent = GetInsetExtent(HorizontalInset).ComponentMax(FVector::ZeroVector);
+    const FTransform& Transform = GetActorTransform();
+    const FVector Local = Transform.InverseTransformPosition(Point);
+    return Transform.TransformPosition(Local.ComponentMax(-Extent).ComponentMin(Extent));
 }
 AJTSInteriorZone* AJTSInteriorZone::FindAt(const UWorld* W,const FVector& P)
 {

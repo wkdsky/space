@@ -5,6 +5,13 @@
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 
+void UJTSStellarExchangeWidget::SetShip(AJTSSpacecraftActor* InShip, bool bCanClaim)
+{
+    Ship = InShip;
+    bInteractive = bCanClaim;
+    ForceVolatile(true);
+}
+
 int32 UJTSStellarExchangeWidget::NativePaint(const FPaintArgs& Args,const FGeometry& G,const FSlateRect& Clip,
  FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool bEnabled) const
 {

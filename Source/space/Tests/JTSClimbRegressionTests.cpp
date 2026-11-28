@@ -1336,6 +1336,28 @@ bool FJTSHandAnchoredGunAim::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Shot feedback does not rotate the barrel independently of the hand"),
 			FVector::DotProduct(RecoilMuzzle.GetUnitAxis(EAxis::X), Ray) > 0.99999f);
 	}
+	// Place cover between the shoulder camera and the muzzle, including steep gravity-relative aim.
+	for (const FVector Up : {FVector::UpVector, FVector::ForwardVector})
+	{
+		const FVector Forward = Up == FVector::UpVector ? FVector::ForwardVector : FVector::RightVector;
+		const FVector Right = FVector::CrossProduct(Up, Forward);
+		Character->SetActorRotation(FRotationMatrix::MakeFromXZ(Forward, Up).ToQuat());
+		const FVector Eye = Character->GetPawnViewLocation();
+		Fixture.Wall->SetActorLocation(Eye + Forward * 27.0f + Right * 60.0f);
+		Fixture.Wall->SetActorRotation(FRotationMatrix::MakeFromXZ(Forward, Up).Rotator());
+		Gun->AcceptViewIntent(-Forward * 300.0f + Right * 60.0f, Forward);
+		Gun->StartAim();
+		Mesh->TickAnimation(0.05f, false);
+		Mesh->RefreshBoneTransforms();
+		Visual->RefreshForAttack();
+		FTransform Muzzle;
+		if (!TestTrue(TEXT("Near cover still yields a posed muzzle"), Visual->GetMuzzleWorldTransform(Muzzle))) return false;
+		TestTrue(TEXT("Shoulder-offset aim leads toward the hit on the local tangent plane"),
+			FVector::DotProduct(Character->GetActorForwardVector(), Right) > 0.15f);
+		TestTrue(TEXT("A target behind the muzzle cannot fold the barrel back through the avatar"),
+			FVector::DotProduct(Muzzle.GetUnitAxis(EAxis::X), Character->GetActorForwardVector()) > 0.25f);
+		Gun->StopAim();
+	}
 	return true;
 }
 

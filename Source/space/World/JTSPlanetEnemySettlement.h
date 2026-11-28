@@ -23,6 +23,7 @@ public:
 	virtual void Deactivate();
 	UFUNCTION(BlueprintPure, Category = "Planet|Enemy Settlement")
 	int32 GetSpawnedEnemyCount() const;
+	void RallyLivingEnemies(AActor* Target, float Seconds);
 	/** Used by a scatter recipe before activation; normal settlement spawning still validates every point. */
 	void SetInitialPopulation(int32 Count) { EnemyCount = FMath::Clamp(Count, 0, 512); }
 
@@ -63,12 +64,29 @@ protected:
 	int32 RefillBatchSize = 20;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Planet|Enemy Settlement|Population", meta = (ClampMin = "0"))
 	float MinimumPlayerDistance = 0.0f;
+	/** Optional persistent spawn sites. The first half remain active when ReductionFlag is set. */
+	UPROPERTY(EditInstanceOnly, Category = "Planet|Enemy Settlement|Population")
+	TArray<TObjectPtr<AActor>> SpawnAnchors;
+	UPROPERTY(EditAnywhere, Category = "Planet|Enemy Settlement|Population")
+	FName ReductionFlag;
+	UPROPERTY(EditAnywhere, Category = "Planet|Enemy Settlement|Population", meta = (ClampMin = "0"))
+	float IndividualRespawnDelay = 90.f;
 
 	TArray<TWeakObjectPtr<AActor>> SpawnedEnemies;
 
 private:
 	void RefillPopulation();
 	void SpawnMissingEnemies(int32 SpawnBudget, bool bReplenishing = false);
+	void UpdateAnchoredPopulation();
+	UFUNCTION() void RecordAnchorDeaths(AController* InstigatorController, AActor* Causer);
+	struct FSpawnSlot
+	{
+		TWeakObjectPtr<AActor> Enemy;
+		double ReadyAt = 0;
+		bool bOccupied = false;
+	};
+	TArray<FSpawnSlot> SpawnSlots;
+	int32 EnabledAnchorCount = INDEX_NONE;
 	TWeakObjectPtr<AJTSPlanetAnchor> ActivePlanet;
 	TWeakObjectPtr<AActor> ActiveSurfaceController;
 	FVector SettlementCenter = FVector::ZeroVector;

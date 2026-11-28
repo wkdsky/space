@@ -35,6 +35,7 @@ public:
 	bool HasHeldItem() const;
 
 	bool IsClimbPoseActive() const { return ClimbBlendAlpha > 0.02f; }
+	bool HasProceduralArms() const;
 
 protected:
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
@@ -47,13 +48,17 @@ protected:
 		const FVector& PoseUp,
 		const FVector& PoseForward,
 		const FVector& PoseRight);
-	void ApplyStylizedRunStride(
-		TArray<FTransform>& Pose,
-		USkeletalMeshComponent* Mesh,
-		const FReferenceSkeleton* Skeleton,
-		const FVector& PoseUp,
-		const FVector& PoseForward,
-		const FVector& PoseRight);
+	void BlendArmTransitions(TArray<FTransform>& Pose, const FReferenceSkeleton& Skeleton,
+		USkeletalMeshComponent& Mesh, bool bClimbing);
+
+	UPROPERTY(BlueprintReadOnly, Category = "Ground Pose")
+	float LocomotionSpeed = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Ground Pose")
+	float LocomotionDirection = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Ground Pose")
+	float LocomotionPlayRate = 1.0f;
 
 	/** Updated from AJTSCharacter once per animation update. */
 	UPROPERTY(BlueprintReadOnly, Category = "Aim", meta = (AllowPrivateAccess = "true"))
@@ -87,6 +92,9 @@ protected:
 	float TurnLeanDegrees = 0.0f;
 	FVector PreviousFacingForward = FVector::ForwardVector;
 	bool bHasPreviousFacing = false;
+	FVector VisualBodyForward = FVector::ZeroVector;
+	FVector PreviousBodyLocation = FVector::ZeroVector;
+	float VisualBodyYaw = 0.0f;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Aim", meta = (AllowPrivateAccess = "true"))
 	bool bWeaponAiming = false;
@@ -162,31 +170,18 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Climb|Style", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float ClimbKneeSideWeight = 0.50f;
 
-	/** 0 on the ground, rises while airborne so the jump tuck can play out and then release. */
-	float JumpTuckAlpha = 0.0f;
-
-	/** How far the thighs drop toward the ground. 0 lifts them to horizontal at full tuck. */
-	UPROPERTY(EditDefaultsOnly, Category = "Jump|Style", meta = (ClampMin = "0.0", ClampMax = "1.0"))
-	float JumpThighDownBias = 0.15f;
-
-	/** Knee fold for a full tuck. Casual_2's rest shin already points down, so this is the extra bend. */
-	UPROPERTY(EditDefaultsOnly, Category = "Jump|Style", meta = (ClampMin = "20.0", ClampMax = "170.0"))
-	float JumpShinFoldDegrees = 150.0f;
-
-	/** Seconds spent in the current fall, used to fold the legs and then open them again. */
+	float AirPoseAlpha = 0.0f;
 	float AirTime = 0.0f;
+	float RisePose = 0.0f;
+	float FallPose = 0.0f;
+	float VerticalSpeed = 0.0f;
+	float LandingTime = 1.0f;
+	float LandingStrength = 0.0f;
+	bool bWasAirborne = false;
+	bool bLeftJumpLead = false;
 
-	/** 0 at the upright carry, about 0.34 with the tool raised, 1 at the strike. */
-	float MeleeChopAlpha = 0.0f;
-
-	/** Seconds into the current cut-hold-raise cycle. The raised pose is both the end and the start. */
-	float MeleeChopStroke = 0.0f;
-
-	/** True after the tool has been raised, so the next motion is the cut rather than another lift from the carry. */
-	bool bMeleeChopRaised = false;
-
-	/** One accepted swing waiting for the arm to finish its current cut and raise. */
-	bool bMeleeChopPending = false;
+	float MeleeChopDegrees = 0.0f;
+	float MeleeChopStartDegrees = 0.0f;
 	uint32 LastMeleeSwingSequence = 0;
 
 	/** State machine that owns the ground locomotion asset player, selected by the Animation Blueprint. */
@@ -200,30 +195,15 @@ protected:
 	/** 0-1 through one left-right cycle, read from the Animation Blueprint's ground player. */
 	float GaitPhase = 0.0f;
 
-	bool bGroundGaitMoving = false;
-
 	/** 0 idle, 1 walk, 2 run. Ground speed selects the run silhouette. */
 	float GaitBlend = 0.0f;
-
-	/** Upper arm angle away from straight down during an unarmed run. 90 degrees is horizontal. */
-	UPROPERTY(EditDefaultsOnly, Category = "Ground Pose|Style", meta = (ClampMin = "0", ClampMax = "100"))
-	float RunArmSpreadDegrees = 88.0f;
-
-	/** Extra forward thigh swing on the raised leg of the authored run cycle. */
-	UPROPERTY(EditDefaultsOnly, Category = "Ground Pose|Style", meta = (ClampMin = "0", ClampMax = "35"))
-	float RunStrideAccentDegrees = 24.0f;
-
-	/** Moves the pelvis back relative to the planted feet while keeping the torso upright. */
-	UPROPERTY(EditDefaultsOnly, Category = "Ground Pose|Style", meta = (ClampMin = "0", ClampMax = "15"))
-	float RunPelvisBackOffsetCm = 9.0f;
-
-	/** Lowers the pelvis and whole torso without shortening the upper body. */
-	UPROPERTY(EditDefaultsOnly, Category = "Ground Pose|Style", meta = (ClampMin = "0", ClampMax = "20"))
-	float RunPelvisDropCm = 12.0f;
-
-	/** Moves the trailing contact foot slightly forward without raising it off the ground. */
-	UPROPERTY(EditDefaultsOnly, Category = "Ground Pose|Style", meta = (ClampMin = "0", ClampMax = "10"))
-	float RunRearFootAdvanceCm = 5.0f;
+	float PoseDeltaSeconds = 0.0f;
+	enum class EArmPose : uint8 { Empty, Melee, Mining, Gun, Dual, AimGun, AimDual, Scepter, CarryOneHand, CarryTwoHands };
+	EArmPose LastArmPose = EArmPose::Empty;
+	float ArmTransitionTime = 0.12f;
+	TWeakObjectPtr<USkeletalMesh> ArmPoseMesh;
+	TArray<FTransform> PreviousArmPose;
+	TArray<FTransform> OutgoingArmPose;
 
 	/** Lift both fists through chained unarmed punches. */
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Style", meta = (ClampMin = "0", ClampMax = "30"))

@@ -23,5 +23,6 @@ enum class EJTSWorldPickupItemType : uint8
 	WaistLamp UMETA(DisplayName = "Waist Lamp"),
 	IceAxe UMETA(DisplayName = "Dual Pistols"),
 	Crystal UMETA(DisplayName = "Crystal"),
-	InorganicCarbon UMETA(DisplayName = "Inorganic Carbon")
+	InorganicCarbon UMETA(DisplayName = "Inorganic Carbon"),
+	Vermicake UMETA(DisplayName = "Vermicake")
 };

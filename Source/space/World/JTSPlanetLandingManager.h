@@ -99,6 +99,7 @@ public:
 
 	/** Respawns a controller only when its associated spacecraft is legally Landed. */
 	bool RespawnPlayerAtLandedSpacecraft(APlayerController* PlayerController);
+	bool ReturnPlayerToLandedSpacecraft(APlayerController* PlayerController);
 
 	void RegisterPlayerSpacecraft(APlayerController* PlayerController, AJTSSpacecraftActor* Spacecraft);
 	AJTSSpacecraftActor* GetPlayerSpacecraft(const APlayerController* PlayerController) const;
@@ -124,13 +125,17 @@ private:
 		const FVector& AreaPoint,
 		FTransform& OutTransform,
 		bool bRequireClearance) const;
+	bool BuildScannerSpawnTransform(const AJTSSpacecraftActor* Spacecraft, AJTSPlanetAnchor* Planet,
+	    int32 PreferredSlot, FTransform& OutTransform, const TArray<FTransform>* ReservedTransforms = nullptr,
+        const TArray<AActor*>* RelocatingActors = nullptr) const;
 	bool BuildSafeSpacecraftExitTransform(
 		const AJTSSpacecraftActor* Spacecraft,
 		AJTSPlanetAnchor* Planet,
 		int32 PreferredSlot,
 		FTransform& OutTransform,
 		const TArray<FTransform>* ReservedTransforms = nullptr) const;
-	bool IsRespawnTransformClear(const AJTSSpacecraftActor* Spacecraft, const FTransform& Transform) const;
+	bool IsRespawnTransformClear(const AJTSSpacecraftActor* Spacecraft, const FTransform& Transform,
+		const FTransform* ScannerFrame = nullptr, const TArray<AActor*>* RelocatingActors = nullptr) const;
 	int32 GetPlayerSpawnSlot(const APlayerController* PlayerController) const;
 	bool SpawnAndConfigureCharacter(APlayerController* PlayerController, AJTSPlanetAnchor* Planet, const FTransform& SpawnTransform, AJTSCharacter*& OutCharacter) const;
 	AJTSSpacecraftActor* FindOrSpawnArrivalSpacecraft(

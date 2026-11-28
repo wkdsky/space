@@ -39,6 +39,7 @@ public:
 	bool IsZoneActive() const { return bZoneActive; }
 	FTransform GetGroundFrame() const { return GroundFrame; }
 	bool ContainsPoint(const FVector& Point) const;
+	bool ResolveGround(FTransform& Out) const;
 	float GetScanElapsed() const;
 	float GetScanProgress() const;
 	float DurationForSpan(float Span) const;
@@ -67,7 +68,8 @@ public:
 	UPROPERTY(EditDefaultsOnly,BlueprintReadOnly,Category="Scanner|Visual",meta=(ClampMin="10")) float ColumnHeight = 220;
 private:
 	void AdvanceScan();
-	bool ResolveGround(FTransform& Out) const;
+	void UpdatePickupCollision();
+	TSet<TWeakObjectPtr<AJTSWorldPickupActor>> NonBlockingPickups;
 	bool CanStore(const FJTSItemInstance& Item) const;
 	bool Store(const FJTSItemInstance& Item);
 	void Persist();

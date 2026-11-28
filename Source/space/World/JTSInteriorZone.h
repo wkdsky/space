@@ -17,10 +17,15 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FName ZoneId;
     UPROPERTY(EditInstanceOnly, BlueprintReadWrite) TObjectPtr<AJTSPlanetAnchor> Planet;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FText DisplayName;
+    /** Moths in this room sense a player's switched-on lamp without requiring a direct beam. */
+    UPROPERTY(EditAnywhere, Category="Perception") bool bRoomWideLampAttraction = false;
     UPROPERTY(EditAnywhere) TArray<TObjectPtr<AActor>> FloorActors;
-    bool Contains(const FVector& Point) const;
+    bool Contains(const FVector& Point, float HorizontalInset = 0) const;
+    FVector ClampToBounds(const FVector& Point, float HorizontalInset = 0) const;
     static AJTSInteriorZone* FindAt(const UWorld* World,const FVector& Point);
     static bool ProjectFloor(AJTSPlanetAnchor* Planet,const FVector& Point,FJTSPlanetSurfaceHit& Out);
     static bool ProjectGameplayGround(AJTSPlanetAnchor* Planet,const FVector& Point,FJTSPlanetSurfaceHit& Out);
     static bool GroundFrame(AJTSPlanetAnchor* Planet,const FVector& Point,const FVector& Forward,FJTSPlanetSurfaceFrame& Out);
+private:
+    FVector GetInsetExtent(float HorizontalInset) const;
 };

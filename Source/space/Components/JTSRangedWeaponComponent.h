@@ -76,6 +76,7 @@ public:
 	/** True while the owner is holding the fire button, including the local predicted hold. */
 	UFUNCTION(BlueprintPure, Category = "Ranged")
 	bool IsFireHeld() const { return bFireHeld; }
+	bool IsFiring() const { return bFireHeld && bFiredDuringHold; }
 
 	UFUNCTION(BlueprintPure, Category = "Ranged|Aim")
 	float GetActiveAimFOV() const;
@@ -172,6 +173,7 @@ private:
 	bool PlayLocalShotFeedback(const UJTSItemDefinition* Definition);
 	/** Owning-client prediction: plays feedback and spends the predicted round when the weapon is able to fire. */
 	bool TryLocalShot(const UJTSItemDefinition* Definition);
+	bool bFiredDuringHold = false;
 	/** Repeats a held trigger at the active item's configured fire interval. */
 	void ScheduleHeldFire(const UJTSItemDefinition* Definition);
 	void ClearFireTimer();

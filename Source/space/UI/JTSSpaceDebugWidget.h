@@ -22,15 +22,16 @@ private:
 };
 
 UCLASS()
-class UJTSDebugPermitButton : public UButton
+class UJTSDebugProgressionButton : public UButton
 {
 	GENERATED_BODY()
 public:
-	void Configure(class AJTSPlayerController* Controller, FName InPermitId);
+	void Configure(class AJTSPlayerController* Controller, FName InId, bool bStageShortcut = false);
 private:
 	UFUNCTION() void Activate();
 	TWeakObjectPtr<class AJTSPlayerController> Player;
-	FName PermitId;
+	FName Id;
+	bool bApplyStageShortcut = false;
 };
 
 /** Developer panel; destination configuration belongs to the level actor. */
@@ -50,6 +51,8 @@ private:
 	UFUNCTION() void ToggleDarkVisibility();
 	UFUNCTION() void ToggleInvulnerability();
 	UFUNCTION() void ToggleOneHitKill();
+	UFUNCTION() void MaxAbilities();
+	UFUNCTION() void ReturnToShip();
 	UFUNCTION() void ToggleSidebar();
 	UPROPERTY(Transient) TObjectPtr<UBorder> Sidebar;
 	UPROPERTY(Transient) TObjectPtr<UButton> SidebarTab;
@@ -62,8 +65,14 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> InvulnerabilityLabel;
 	UPROPERTY(Transient) TObjectPtr<UButton> OneHitKillButton;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> OneHitKillLabel;
-	UPROPERTY(Transient) TArray<TObjectPtr<UJTSDebugPermitButton>> PermitButtons;
+	UPROPERTY(Transient) TObjectPtr<UButton> MaxAbilitiesButton;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> MaxAbilitiesLabel;
+	UPROPERTY(Transient) TObjectPtr<UButton> ReturnToShipButton;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> ReturnToShipLabel;
+	UPROPERTY(Transient) TArray<TObjectPtr<UJTSDebugProgressionButton>> PermitButtons;
 	UPROPERTY(Transient) TArray<TObjectPtr<UTextBlock>> PermitLabels;
+	UPROPERTY(Transient) TArray<TObjectPtr<UJTSDebugProgressionButton>> StageButtons;
+	UPROPERTY(Transient) TArray<TObjectPtr<UTextBlock>> StageLabels;
 	UPROPERTY(Transient) TArray<TObjectPtr<UJTSDebugPlanetButton>> Buttons;
 	UPROPERTY(Transient) TArray<TObjectPtr<UTextBlock>> PlanetLabels;
 	TWeakObjectPtr<AJTSSpaceDebugTravelManager> Manager;

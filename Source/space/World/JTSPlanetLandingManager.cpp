@@ -1,6 +1,8 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "space/World/JTSPlanetLandingManager.h"
+#include "space/Components/JTSShipScannerComponent.h"
+#include "space/Items/JTSWorldPickupActor.h"
 #include "space/Ships/JTSSpacecraftCollisionQuery.h"
 
 #include "CollisionQueryParams.h"
@@ -15,6 +17,7 @@
 #include "GameFramework/PlayerStart.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Core/JTSGameState.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Components/JTSSpacecraftFlightMovementComponent.h"
 #include "Math/RotationMatrix.h"
@@ -426,6 +429,7 @@ bool AJTSPlanetLandingManager::TransferExpedition(APlayerController* Requester, 
 	}
 
 	TArray<APlayerController*> Controllers;
+	TArray<AActor*> RelocatingActors;
 	TArray<FTransform> Spawns;
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
@@ -434,8 +438,14 @@ bool AJTSPlanetLandingManager::TransferExpedition(APlayerController* Requester, 
 		const auto* State = PC->GetPlayerState<AJTSPlayerState>();
 		const bool bBoarded = Ship->GetOccupants().ContainsByPredicate([State](const auto& Seat) { return Seat.PlayerState == State; });
 		if (bBoarded || !Cast<AJTSCharacter>(PC->GetPawn())) continue;
+		Controllers.Add(PC);
+		RelocatingActors.Add(PC->GetPawn());
+	}
+	for (APlayerController* PC : Controllers)
+	{
 		FJTSPlayerRespawnTransformResult Result;
-		if (!BuildSafeSpacecraftExitTransform(Ship, Planet, GetPlayerSpawnSlot(PC), Result.Transform, &Spawns))
+		if (!BuildScannerSpawnTransform(Ship, Planet, GetPlayerSpawnSlot(PC), Result.Transform, &Spawns, &RelocatingActors)
+			&& !BuildSafeSpacecraftExitTransform(Ship, Planet, GetPlayerSpawnSlot(PC), Result.Transform, &Spawns))
 		{
 			Ship->SetActorTransform(OldTransform, false, nullptr, ETeleportType::TeleportPhysics);
 			Ship->GetLandingSupportComponent()->SetContacts(OldFootContacts);
@@ -448,7 +458,6 @@ bool AJTSPlanetLandingManager::TransferExpedition(APlayerController* Requester, 
 			Manager->UpdateCelestialPresentation(Ship);
 			return false;
 		}
-		Controllers.Add(PC);
 		Spawns.Add(Result.Transform);
 	}
 	Manager->SetCurrentPlanet(Planet);
@@ -558,6 +567,13 @@ bool AJTSPlanetLandingManager::FindPlayerRespawnTransform(
 		return false;
 	}
 
+	if (BuildScannerSpawnTransform(Spacecraft, Planet, PreferredSlot, OutResult.Transform))
+	{
+		OutResult.bIsValid = true;
+		OutResult.Source = EJTSRespawnTransformSource::RecoveryArea;
+		return true;
+	}
+
 	if (BuildSafeSpacecraftExitTransform(Spacecraft, Planet, PreferredSlot, OutResult.Transform))
 	{
 		OutResult.bIsValid = true;
@@ -648,6 +664,23 @@ bool AJTSPlanetLandingManager::RespawnPlayerAtLandedSpacecraft(APlayerController
 		static_cast<int32>(RespawnResult.Source),
 		*RespawnResult.Transform.GetLocation().ToCompactString());
 	return true;
+}
+
+bool AJTSPlanetLandingManager::ReturnPlayerToLandedSpacecraft(APlayerController* PlayerController)
+{
+	if (!HasAuthority() || !IsValid(PlayerController)) return false;
+
+	auto* Character = Cast<AJTSCharacter>(PlayerController->GetPawn());
+	auto* BoardedShip = Character ? Character->GetBoardedSpacecraft() : Cast<AJTSSpacecraftActor>(PlayerController->GetPawn());
+	const auto* State = GetWorld()->GetGameState<AJTSGameState>();
+	auto* ActiveShip = State ? State->GetActiveSpacecraft() : nullptr;
+	auto* Ship = BoardedShip ? BoardedShip : (ActiveShip ? ActiveShip : GetPlayerSpacecraft(PlayerController));
+	FJTSPlayerRespawnTransformResult Result;
+	if (!FindPlayerRespawnTransform(Ship, Result, GetPlayerSpawnSlot(PlayerController))) return false;
+	if (BoardedShip && !BoardedShip->TryDisembarkPlayerForController(PlayerController)) return false;
+
+	Character = Cast<AJTSCharacter>(PlayerController->GetPawn());
+	return IsValid(Character) && Character->MoveToPlanetRespawnPoint(Ship->GetLandedPlanet(), Result.Transform);
 }
 
 void AJTSPlanetLandingManager::RegisterPlayerSpacecraft(APlayerController* PlayerController, AJTSSpacecraftActor* Spacecraft)
@@ -773,6 +806,45 @@ bool AJTSPlanetLandingManager::BuildRespawnTransformAtAreaPoint(
 	return !bRequireClearance || IsRespawnTransformClear(Spacecraft, OutTransform);
 }
 
+bool AJTSPlanetLandingManager::BuildScannerSpawnTransform(const AJTSSpacecraftActor* Spacecraft,
+    AJTSPlanetAnchor* Planet, int32 PreferredSlot, FTransform& OutTransform, const TArray<FTransform>* ReservedTransforms,
+    const TArray<AActor*>* RelocatingActors) const
+{
+    const auto* Scanner = Spacecraft->Scanner.Get();
+    FTransform Ground;
+    if (!Scanner || !Scanner->ResolveGround(Ground)) return false;
+
+    const float Clearance = Spacecraft->GetPlayerRespawnCapsuleRadius() * 2.f + 10.f;
+    const float Radius = FMath::Min(Scanner->ZoneRadius - 10.f, Clearance + 2.f);
+    const auto IsClear = [&](const FTransform& Candidate)
+    {
+        if (ReservedTransforms && ReservedTransforms->ContainsByPredicate([&](const FTransform& Reserved)
+        {
+            return FVector::DistSquared(Candidate.GetLocation(), Reserved.GetLocation()) < FMath::Square(Clearance);
+        })) return false;
+        return IsRespawnTransformClear(Spacecraft, Candidate, &Ground, RelocatingActors);
+    };
+    for (int32 Index = 0; Index < 5; ++Index)
+    {
+        const float Angle = (PreferredSlot + Index - 1) * HALF_PI;
+        const FVector Offset = Index == 0 ? FVector::ZeroVector : FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0) * Radius;
+        if (Index == 0)
+        {
+            const FVector Up = Ground.GetUnitAxis(EAxis::Z);
+            OutTransform = Ground;
+            OutTransform.AddToTranslation(Up * (Spacecraft->GetPlayerRespawnCapsuleHalfHeight() + Spacecraft->GetPlayerRespawnClearance()));
+            if (IsClear(OutTransform)) return true;
+        }
+        else
+        {
+            const FVector Point = Ground.TransformPositionNoScale(Offset);
+            if (BuildRespawnTransformAtAreaPoint(Spacecraft, Planet, Point, OutTransform, false)
+                && IsClear(OutTransform)) return true;
+        }
+    }
+    return false;
+}
+
 bool AJTSPlanetLandingManager::BuildSafeSpacecraftExitTransform(
 	const AJTSSpacecraftActor* Spacecraft,
 	AJTSPlanetAnchor* Planet,
@@ -877,7 +949,8 @@ bool AJTSPlanetLandingManager::BuildSafeSpacecraftExitTransform(
 	return FindCandidate(OutTransform);
 }
 
-bool AJTSPlanetLandingManager::IsRespawnTransformClear(const AJTSSpacecraftActor* Spacecraft, const FTransform& Transform) const
+bool AJTSPlanetLandingManager::IsRespawnTransformClear(const AJTSSpacecraftActor* Spacecraft,
+	const FTransform& Transform, const FTransform* ScannerFrame, const TArray<AActor*>* RelocatingActors) const
 {
 	UWorld* const World = GetWorld();
 	if (World == nullptr || !IsValid(Spacecraft))
@@ -886,6 +959,23 @@ bool AJTSPlanetLandingManager::IsRespawnTransformClear(const AJTSSpacecraftActor
 	}
 
 	FCollisionQueryParams PlacementParams(SCENE_QUERY_STAT(JTSLandingRespawnPlacement), false);
+	if (RelocatingActors) PlacementParams.AddIgnoredActors(*RelocatingActors);
+	if (ScannerFrame && Spacecraft->Scanner)
+	{
+		// Respawn resolves the destination before destroying the character from the previous life.
+		for (TActorIterator<AJTSCharacter> It(World); It; ++It)
+		{
+			if (const UJTSHealthComponent* Health = It->GetHealthComponent(); Health && Health->IsDead())
+				PlacementParams.AddIgnoredActor(*It);
+		}
+		for (TActorIterator<AJTSWorldPickupActor> It(World); It; ++It)
+		{
+			const FVector P = ScannerFrame->InverseTransformPositionNoScale(It->GetInteractionAnchorWorldLocation());
+			if (P.Z >= -15. && P.Z <= Spacecraft->Scanner->ZoneHeight
+				&& P.SizeSquared2D() <= FMath::Square(Spacecraft->Scanner->ZoneRadius))
+				PlacementParams.AddIgnoredActor(*It);
+		}
+	}
 	const FCollisionShape CapsuleShape = FCollisionShape::MakeCapsule(
 		Spacecraft->GetPlayerRespawnCapsuleRadius(),
 		Spacecraft->GetPlayerRespawnCapsuleHalfHeight());

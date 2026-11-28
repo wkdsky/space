@@ -14,6 +14,7 @@
 #include "Misc/SecureHash.h"
 #include "space/Components/JTSCarryComponent.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSCharacterVitalsComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Components/JTSShipScannerComponent.h"
 #include "space/Components/JTSStellarLoadoutComponent.h"
@@ -375,6 +376,11 @@ void UJTSExpeditionSubsystem::CaptureWorldState(const AJTSGameState* GameState, 
 			{
 				PlayerSnapshot.Health = Health->GetHealth();
 			}
+			if (Character)
+			{
+				PlayerSnapshot.Satiety = Character->GetVitalsComponent()->GetSatiety();
+				PlayerSnapshot.Hydration = Character->GetVitalsComponent()->GetHydration();
+			}
 			if (const UJTSInventoryComponent* const Inventory = Character != nullptr ? Character->GetInventoryComponent() : nullptr)
 			{
 				PlayerSnapshot.ItemInventory = Inventory->GetItemSlots();
@@ -454,6 +460,7 @@ void UJTSExpeditionSubsystem::RestorePlayerState(AJTSPlayerState* PlayerState, A
 		SavedPlayer->CriticalChanceAbilityRank,
 		SavedPlayer->HealthAbilityRank,
 		SavedPlayer->DefenseAbilityRank);
+	Character->GetVitalsComponent()->RestoreVitals(SavedPlayer->Satiety, SavedPlayer->Hydration);
 	if (UJTSHealthComponent* const Health = Character->GetHealthComponent())
 	{
 		Health->RestoreAuthoritativeHealth(SavedPlayer->Health);
@@ -550,6 +557,21 @@ bool UJTSExpeditionSubsystem::RecordImportantItem(FName ItemId)
 	Snapshot.SaveVersion = FMath::Max(8, Snapshot.SaveVersion);
 	if (HasActiveExpedition() && !SaveNow()) RequestSave();
 	return true;
+}
+
+void UJTSExpeditionSubsystem::GrantProgression(const TArray<FName>& FacilityFlags, const TArray<FName>& ImportantItems)
+{
+	if (!GetWorld() || GetWorld()->GetNetMode() == NM_Client) return;
+	const int32 PreviousFlags = Snapshot.FacilityFlagIds.Num();
+	const int32 PreviousItems = Snapshot.ImportantItemIds.Num();
+	for (FName Id : FacilityFlags) if (!Id.IsNone()) Snapshot.FacilityFlagIds.Add(Id);
+	for (FName Id : ImportantItems) if (!Id.IsNone()) Snapshot.ImportantItemIds.Add(Id);
+	if (PreviousFlags == Snapshot.FacilityFlagIds.Num() && PreviousItems == Snapshot.ImportantItemIds.Num()) return;
+
+	NormalizeCoordinates();
+	Snapshot.SaveVersion = FMath::Max(8, Snapshot.SaveVersion);
+	SyncProgression();
+	RequestSave();
 }
 void UJTSExpeditionSubsystem::MarkEncounterDefeated(FName EncounterId)
 {
@@ -735,4 +757,11 @@ bool UJTSExpeditionSubsystem::SetFacilityFlag(FName Id)
 {
     if (!GetWorld() || GetWorld()->GetNetMode()==NM_Client || Id.IsNone() || Snapshot.FacilityFlagIds.Contains(Id)) return false;
     Snapshot.FacilityFlagIds.Add(Id); SyncProgression(); RequestSave(); return true;
+}
+bool UJTSExpeditionSubsystem::ClearFacilityFlag(FName Id)
+{
+    if (!GetWorld() || GetWorld()->GetNetMode()==NM_Client || !Snapshot.FacilityFlagIds.Remove(Id)) return false;
+    SyncProgression();
+    RequestSave();
+    return true;
 }

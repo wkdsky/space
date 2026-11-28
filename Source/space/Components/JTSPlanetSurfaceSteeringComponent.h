@@ -29,6 +29,7 @@ public:
 	bool AdvanceWithState(AJTSPlanetAnchor* Planet, const FVector& Ground, const FVector& DesiredDirection,
 		float Speed, float DeltaSeconds, FJTSPlanetSurfaceSteeringState& State,
 		FVector& OutGround, FVector& OutHeading) const;
+	void ResetHeading() { StandaloneState = {}; }
 	/** External forces keep their direction; constrain the whole segment without voluntary steering. */
 	bool ConstrainDisplacement(AJTSPlanetAnchor* Planet, const FVector& Ground, const FVector& Displacement,
 		FVector& OutGround, FVector& OutHeading) const;

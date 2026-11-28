@@ -24,6 +24,7 @@
 #include "space/Components/JTSColonyDefenseComponent.h"
 #include "space/Components/JTSPlanetSurfaceSteeringComponent.h"
 #include "space/World/JTSPlanetAnchor.h"
+#include "space/World/JTSDustDevil.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 
 AJTSPlanetSurfaceCreature::AJTSPlanetSurfaceCreature()
@@ -233,6 +234,7 @@ bool AJTSPlanetSurfaceCreature::AdvanceMovement(const FVector& Destination, floa
 	AJTSPlanetAnchor* Planet = ActivePlanet.Get();
 	if (!Planet) return false;
 	const FVector Previous = GetActorLocation();
+	const auto* Tactics = FindComponentByClass<UJTSCreatureTacticsComponent>();
 	const int32 Steps = FMath::Clamp(FMath::CeilToInt(DeltaSeconds / 0.05f), 1, 16);
 	const float StepTime = DeltaSeconds / Steps;
 	for (int32 Step = 0; Step < Steps; ++Step)
@@ -245,6 +247,7 @@ bool AJTSPlanetSurfaceCreature::AdvanceMovement(const FVector& Destination, floa
 		if (!Steering->Advance(Planet, GetActorLocation(), Destination - GetActorLocation(), ArrivalSpeed, StepTime, Ground, Heading)) return false;
 		// A species cannot wander out of its authored illumination or activity boundary.
 		if (Habitat.IsValid() && !bReturningFromFeeding && !bEntranceDefense && !Habitat->ContainsPoint(Ground, Planet)) return false;
+		if (Tactics && !Tactics->AllowsMovementAt(Ground)) return false;
 		FJTSPlanetSurfaceFrame Frame;
 		if (!AJTSInteriorZone::GroundFrame(Planet, Ground, Heading, Frame)) return false;
 		const FQuat Rotation = FQuat::Slerp(GetActorQuat(), Frame.Transform.GetRotation(), FMath::Clamp(StepTime * 9.0f, 0.0f, 1.0f));
@@ -529,8 +532,24 @@ void AJTSPlanetSurfaceCreature::UpdateMeleePursuit(APawn* Target, double Now, fl
 	MoveTowards(GoalPoint, FleeSpeed, Dt);
 }
 
+bool AJTSPlanetSurfaceCreature::CanBeCarriedByWind(const AJTSPlanetAnchor* Planet) const
+{
+    return ActivePlanet.Get()==Planet && IsAlive() && !IsHidden() && !bWindCarried && !IsInsideColony()
+        && State!=EJTSForagerState::Hidden && State!=EJTSForagerState::Burrow
+        && GetWorld()->GetTimeSeconds()>=WindImmuneUntil;
+}
+
+void AJTSPlanetSurfaceCreature::SetWindCarried(bool bCarried,float ImmunitySeconds)
+{
+    bWindCarried=bCarried;
+    MovementSpeed=0;
+    LastUpdate=GetWorld()->GetTimeSeconds();
+    if (!bCarried) WindImmuneUntil=LastUpdate+ImmunitySeconds;
+}
+
 void AJTSPlanetSurfaceCreature::UpdateBehavior()
 {
+    if (bWindCarried) return;
 	if (!HasAuthority() || !ActivePlanet.IsValid() || Health->IsDead()) return;
 	const double Now = GetWorld()->GetTimeSeconds();
 	// Decisions run at a modest cadence; active movement advances separately on every server frame.
@@ -744,6 +763,7 @@ void AJTSPlanetSurfaceCreature::OnDamaged(float Current, float Maximum, float Da
 void AJTSPlanetSurfaceCreature::OnDied(AController* InstigatorController, AActor* Causer)
 {
 	if (!HasAuthority()) return;
+	if (auto* Tactics = FindComponentByClass<UJTSCreatureTacticsComponent>(); Tactics && Tactics->DisperseFlock()) return;
 	MirrorDefense->StopReflection();
 	if (auto* Mouth = Cast<AJTSPlanetEcologyHabitat>(RefugeActor.Get())) Mouth->Blockade->UnregisterResident(this, true);
 	GetWorldTimerManager().ClearTimer(BehaviorTimer);
@@ -786,6 +806,12 @@ void AJTSPlanetSurfaceCreature::OnSettlementForceImpact_Implementation(FVector D
 void AJTSPlanetSurfaceCreature::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (Cast<AJTSDustDevil>(GetAttachParentActor()))
+	{
+		// While carried, attachment replication owns the pose on each client.
+		MotionBuffer.Reset();
+		return;
+	}
 	if (HasAuthority() && MovementSpeed > 0 && IsAlive())
 		bMovementBlocked = !AdvanceMovement(MovementGoal, MovementSpeed, DeltaSeconds);
 	FVector Location; FQuat Rotation;
@@ -829,7 +855,9 @@ AJTSWorldPickupActor* AJTSPlanetSurfaceCreature::ReleaseCorpseForAnalysis(const 
 	bCorpseCollected=true; Destroy(); return Pickup;
 }
 FText AJTSPlanetSurfaceCreature::GetInteractionPrompt_Implementation(APawn* Pawn) const
-{ return CanInteract_Implementation(Pawn)?FText::FromString(TEXT("[E] 携带样本")):FText::GetEmpty(); }
+{
+	return CanInteract_Implementation(Pawn)?FText::FromString(TEXT("[E] 携带样本")):FText::GetEmpty();
+}
 void AJTSPlanetSurfaceCreature::Interact_Implementation(APawn* Pawn)
 {
 	if(!HasAuthority() || !CanInteract_Implementation(Pawn)) return;

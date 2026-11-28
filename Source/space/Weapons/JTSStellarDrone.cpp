@@ -1,4 +1,5 @@
 #include "space/Weapons/JTSStellarDrone.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/Weapons/JTSStellarCombat.h"
 #include "space/Weapons/JTSStellarEffectActor.h"
 #include "space/Components/JTSHealthComponent.h"
@@ -68,6 +69,8 @@ void AJTSStellarDrone::Think()
 void AJTSStellarDrone::Detonate()
 {
 	if (!HasAuthority() || IsActorBeingDestroyed() || Health->IsDead()) return;
+	if (const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
+		Perception->ReportIceBlast(GetActorLocation(), BlastRadius);
 	JTSStellarCombat::DamageArea(GetInstigator(), GetActorLocation(), BlastRadius, BlastDamage, Definition.MaximumTargets);
 	MulticastBurst(); Destroy();
 }

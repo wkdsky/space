@@ -22,7 +22,7 @@ GATE_PROMPTS=dict(display_name='门禁',activation_prompt='[E] 刷门禁',missin
 LIFT_PROMPTS=dict(display_name='电梯门',activation_prompt='[长按 E] 开门',missing_device_prompt='未通电',locked_prompt='未通电',authorized_prompt='')
 
 def repair_prompts(actor,sector):
- setp(actor,display_name=sector+' 区汇流器',locked_prompt='待检修',completed_prompt='已修复',show_progress_on_hud=False)
+ setp(actor,display_name=sector+' 区汇流器',locked_prompt='待检修',completed_prompt='已修复')
 
 def prompts():
  _,aa,_=ctx()

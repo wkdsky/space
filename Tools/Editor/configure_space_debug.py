@@ -22,6 +22,42 @@ def configure_access_permits(debug):
     return [str(e.display_name) for e in entries]
 
 
+def configure_stage_shortcuts(debug):
+    power = ['Mars_EcologyGate_Opened', 'Mars_PowerDiagnosis_Read']
+    power += [f'Mars_Sector_{sector}_Repaired' for sector in 'ABC']
+    power.append('Mars_Power')
+    stage_ids = range(1, 5)
+    specs = [
+        ('MarsRepairCombiner', '修好汇流器', power, [], unreal.JTSItemId.NONE, 'Mars_Power'),
+        ('MarsGrantBAccess', '四区B权限', [f'Mars_B{i}_Restarted' for i in stage_ids],
+         [f'Mars_Badge_B{i}' for i in stage_ids], unreal.JTSItemId.PORTABLE_COMMUNICATOR, 'None'),
+    ]
+    entries = list(debug.get_editor_property('stage_shortcuts'))
+    for shortcut_id, name, flags, items, device, active_flag in specs:
+        entry = unreal.JTSDebugStageShortcut()
+        for prop, value in dict(id=shortcut_id, section_title=unreal.Text('火星跳关'),
+                                display_name=unreal.Text(name), facility_flags=flags,
+                                important_items=items, device_item_id=device, active_flag=active_flag).items():
+            entry.set_editor_property(prop, value)
+        index = next((i for i, existing in enumerate(entries) if str(existing.id) == shortcut_id), len(entries))
+        entries[index:index + 1] = [entry]
+    debug.modify()
+    debug.set_editor_property('stage_shortcuts', entries)
+    return [str(entry.display_name) for entry in entries]
+
+
+def save_stage_shortcuts():
+    level = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    assert world.get_name() == 'L_SpaceWorld', 'Open L_SpaceWorld first'
+    actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    debug = next(a for a in actors.get_all_level_actors()
+                 if isinstance(a, unreal.JTSSpaceDebugTravelManager) and a.get_actor_label() == 'Space_DebugTravel')
+    names = configure_stage_shortcuts(debug)
+    assert level.save_current_level(), 'Could not save L_SpaceWorld'
+    return names
+
+
 def configure():
     level = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
@@ -39,6 +75,7 @@ def configure():
     debug.set_actor_label('Space_DebugTravel')
     debug.set_folder_path('Debug')
     configure_access_permits(debug)
+    configure_stage_shortcuts(debug)
     entries = []
     for planet_id, label in [('Moon', '月球 / Moon'), ('Mars', '火星 / Mars')]:
         entry = unreal.JTSDebugTravelDestination()
@@ -130,6 +167,7 @@ def run(operation):
         return 'stopped'
     if operation == 'capture_mars_flight': return runpy.run_path(str(ROOT / 'Tools/Editor/capture_space_sky.py'))['run']('MarII', 'Mars_Flight.png')
     if operation == 'capture_sky': return runpy.run_path(str(ROOT / 'Tools/Editor/capture_space_sky.py'))['run']()
+    if operation == 'configure_stage_shortcuts': return save_stage_shortcuts()
     if operation == 'configure': return configure()
     if operation == 'inspect': return inspect()
     if operation == 'inspect_sky': return inspect_sky()

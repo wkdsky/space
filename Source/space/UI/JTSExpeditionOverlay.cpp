@@ -3,23 +3,22 @@
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "space/Core/JTSGameState.h"
 #include "space/Components/JTSSpacecraftDurabilityComponent.h"
 #include "space/Ships/JTSSpacecraftActor.h"
-#include "space/World/JTSSurfaceWaypoint.h"
-#include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSSpaceEncounterUnit.h"
 #include "space/World/JTSBossCoreDecoy.h"
-#include "space/Components/JTSInteriorStateComponent.h"
 #include "space/Components/JTSCreatureTacticsComponent.h"
-#include "space/Components/JTSInventoryComponent.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
-#include "space/World/JTSFacilityController.h"
 #include "space/World/JTSFacilityHazard.h"
+#include "space/Player/JTSCharacter.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "Components/BoxComponent.h"
 int32 FJTSExpeditionOverlay::Paint(const UUserWidget* W,const FGeometry& G,FSlateWindowElementList& E,int32 L)
 {
@@ -39,14 +38,6 @@ int32 FJTSExpeditionOverlay::Paint(const UUserWidget* W,const FGeometry& G,FSlat
             Text(H->bDisabled?(PC->GetPawn()==Ship?TEXT("飞船失能 · 按 R 重构"):TEXT("飞船失能 · 靠近船体按 E 重构")):FString::Printf(TEXT("船体 %.0f / %.0f"),H->Hull,H->MaximumHull),P+FVector2D(0,12));
             if (!H->bDisabled && H->EstimatedSurvivalSeconds>0) Text(FString::Printf(TEXT("持续受击：预计 %.0f 秒失能"),H->EstimatedSurvivalSeconds),P+FVector2D(0,34),FLinearColor(1,.5f,.2f));
         }
-    const auto* Inside=PC->GetPawn()->FindComponentByClass<UJTSInteriorStateComponent>();
-    int32 ProgressRow=0;
-    for(TActorIterator<AJTSFacilityController> It(W->GetWorld());It;++It)
-        if(It->bShowProgressOnHUD && (!Inside || !Inside->IsIndoors()) && FVector::DistSquared(It->GetActorLocation(),PC->GetPawn()->GetActorLocation())<FMath::Square(15000.f))
-        {
-            const bool bReady=GS && GS->FacilityFlagIds.Contains(It->FollowupFlag);
-            Text(It->DisplayName.ToString()+TEXT(" · ")+(bReady?TEXT("发电中"):It->bActive?TEXT("已修复 · 等待尘卷清板"):TEXT("待修复")),FVector2D(28,150+ProgressRow++*28),bReady?FLinearColor(.4f,1,.7f):FLinearColor(1,.75f,.35f));
-        }
     for(TActorIterator<AJTSPlanetSurfaceCreature> It(W->GetWorld());It;++It)
     {
         const auto* T=It->FindComponentByClass<UJTSCreatureTacticsComponent>();
@@ -58,18 +49,39 @@ int32 FJTSExpeditionOverlay::Paint(const UUserWidget* W,const FGeometry& G,FSlat
             for(int32 I=0;I<=24;++I) { FVector2D P; if(Point(It->GetActorLocation()+It->GetActorUpVector()*8+(It->GetActorForwardVector()*FMath::Cos(I*2*PI/24)+It->GetActorRightVector()*FMath::Sin(I*2*PI/24))*180,P)) Ring.Add(P); }
             if(Ring.Num()>2) FSlateDrawElement::MakeLines(E,L+1,G.ToPaintGeometry(),Ring,ESlateDrawEffect::None,FLinearColor(.85f,.5f,.2f,.85f),true,3);
         }
-        const auto* Inventory=PC->GetPawn()->FindComponentByClass<UJTSInventoryComponent>();
-        if(T->Tactic==EJTSCreatureTactic::LightFlock && !T->bPassive && Inventory && Inventory->IsWaistLampEquipped() && FVector::DistSquared(It->GetActorLocation(),PC->GetPawn()->GetActorLocation())<FMath::Square(220.f))
+    }
+    const auto* Perception = W->GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
+    if (const auto* Character = Cast<AJTSCharacter>(PC->GetPawn()); Perception && Character)
+    {
+        if (UJTSMarsPerceptionSubsystem::IsSubmerged(Character))
         {
-            const float Time=W->GetWorld()->GetTimeSeconds();
-            for(int32 I=0;I<24;++I)
+            FSlateDrawElement::MakeBox(E, L, G.ToPaintGeometry(), FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")),
+                ESlateDrawEffect::None, FLinearColor(.10f, .36f, .72f, .18f));
+            const FString Warning = NSLOCTEXT("JTS", "MarsHypothermiaWarning",
+                "落水失温 · 长按 [E] 抓梯自救 3 秒 / 队友 1 秒拉起（武器已禁用）").ToString();
+            const auto Font = FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 16);
+            const FVector2D WarningSize = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Warning, Font);
+            const FVector2D Position((Size.X - WarningSize.X) * .5, Size.Y * .72);
+            const FVector2D Padding(12., 6.);
+            FSlateDrawElement::MakeBox(E, L + 1,
+                G.ToPaintGeometry(WarningSize + Padding * 2., FSlateLayoutTransform(Position - Padding)),
+                FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")), ESlateDrawEffect::None, FLinearColor(.02f, .08f, .16f, .8f));
+            FSlateDrawElement::MakeText(E, L + 2, G.ToPaintGeometry(WarningSize, FSlateLayoutTransform(Position)),
+                Warning, Font, ESlateDrawEffect::None, FLinearColor(.78f, .92f, 1.f));
+        }
+        if (Perception->GetWaistLampMultiplier(Character) < 1)
+        {
+            const float Time = W->GetWorld()->GetTimeSeconds();
+            for (int32 I = 0; I < 24; ++I)
             {
-                const FVector2D P=Size*.5+FVector2D(FMath::Sin(Time*3+I*2.4f)*Size.X*.38,FMath::Cos(Time*4+I*1.7f)*Size.Y*.35);
+                const FVector2D P = Size*.5 + FVector2D(FMath::Sin(Time*3+I*2.4f)*Size.X*.38, FMath::Cos(Time*4+I*1.7f)*Size.Y*.35);
                 FSlateDrawElement::MakeBox(E,L+1,G.ToPaintGeometry(FVector2D(24+I%3*8,9),FSlateLayoutTransform(P)),FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")),ESlateDrawEffect::None,FLinearColor(.17f,.14f,.1f,.75f));
             }
-            Text(TEXT("绒蛾遮挡 · 关掉腰灯"),FVector2D(Size.X*.5-100,Size.Y*.65),FLinearColor(1,.8f,.5f));
-            break;
+            Text(TEXT("绒蛾遮挡 · 关闭腰灯"),FVector2D(Size.X*.5-100,Size.Y*.65),FLinearColor(1,.8f,.5f));
         }
+        const float Density = Perception->GetFogDensity(AJTSFacilityHazard::GetSporeSampleLocation(*Character));
+        if (Density > 0)
+            FSlateDrawElement::MakeBox(E,L,G.ToPaintGeometry(Size,FSlateLayoutTransform()),FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")),ESlateDrawEffect::None,FLinearColor(.65f,.62f,.48f,.24f * Density));
     }
     for(TActorIterator<AJTSFacilityHazard> It(W->GetWorld());It;++It)
     {
@@ -77,22 +89,7 @@ int32 FJTSExpeditionOverlay::Paint(const UUserWidget* W,const FGeometry& G,FSlat
         const FVector Extent=It->Bounds->GetUnscaledBoxExtent();
         if(Local.X>Extent.X || Local.Y>Extent.Y || Local.Z>Extent.Z) continue;
         if(It->bWarning && It->Kind!=EJTSFacilityHazardKind::DustSweep) Text(It->Kind==EJTSFacilityHazardKind::IceLoad?TEXT("冰面开裂 · 立即分散"):TEXT("落冰预警 · 离开此处"),FVector2D(Size.X*.5-110,Size.Y*.6),FLinearColor(1,.5f,.2f));
-        if(It->Kind==EJTSFacilityHazardKind::SporeFog)
-        {
-            FSlateDrawElement::MakeBox(E,L,G.ToPaintGeometry(Size,FSlateLayoutTransform()),FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")),ESlateDrawEffect::None,FLinearColor(.65f,.62f,.48f,.12f));
-            const auto* Inventory=PC->GetPawn()->FindComponentByClass<UJTSInventoryComponent>();
-            if(Inventory && !Inventory->IsWaistLampEquipped()) Text(TEXT("孢子雾 · 开启腰灯"),FVector2D(Size.X*.5-100,Size.Y*.6),FLinearColor(1,.8f,.5f));
-        }
     }
-    if (!Inside || !Inside->IsIndoors())
-        for (TActorIterator<AJTSSurfaceWaypoint> It(W->GetWorld());It;++It)
-        {
-            if (!It->IsDiscovered() || !It->Planet || FVector::Dist(It->GetActorLocation(),PC->GetPawn()->GetActorLocation())>It->Planet->GetApproximateRadius()*5) continue;
-            FVector2D P; const bool bVisible=Point(It->GetActorLocation(),P);
-            if (!bVisible) { const FVector D=It->GetActorLocation()-PC->GetPawn()->GetActorLocation(); P=Size*.5+FVector2D(FVector::DotProduct(D,PC->GetControlRotation().Quaternion().GetRightVector()),-FVector::DotProduct(D,PC->GetControlRotation().Quaternion().GetUpVector())).GetSafeNormal()*Size.Y*.48; }
-            P.X=FMath::Clamp(P.X,35.,Size.X-260); P.Y=FMath::Clamp(P.Y,90.,Size.Y-80);
-            Text(FString::Printf(TEXT("◆ %s · %.0f m"),*It->DisplayName.ToString(),FVector::Dist(It->GetActorLocation(),PC->GetPawn()->GetActorLocation())/100),P,FLinearColor(1,.8f,.4f));
-        }
     struct FTeam { FBox2D Box=FBox2D(ForceInit); bool bRay=false,bHostile=false; };
     TMap<int32,FTeam> Teams;
     for (TActorIterator<AJTSSpaceEncounterUnit> It(W->GetWorld());It;++It)

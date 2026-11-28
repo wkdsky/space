@@ -15,6 +15,7 @@ class USkeletalMeshComponent;
 class USceneComponent;
 class UBoxComponent;
 class UJTSBossHealthWidget;
+class UJTSBossPhaseComponent;
 
 USTRUCT(BlueprintType)
 struct FJTSBossHitZone
@@ -35,7 +36,9 @@ class SPACE_API AJTSPlanetBoss : public AActor, public IJTSMeleeTarget, public I
 	GENERATED_BODY()
 public:
 	AJTSPlanetBoss();
-	void InitializeOnPlanet(AJTSPlanetAnchor* Planet);
+	void InitializeOnPlanet(AJTSPlanetAnchor* Planet, AJTSInteriorZone* ArenaZone = nullptr);
+	void ResetEncounter();
+	bool ShouldShowHealthBar(const APawn* LocalPawn) const;
 	void RefreshAction();
 	virtual void Tick(float DeltaSeconds) override;
 	virtual float TakeDamage(float Damage, const FDamageEvent& Event, AController* EventInstigator, AActor* Causer) override;
@@ -46,6 +49,7 @@ public:
 	virtual FText GetInteractionPrompt_Implementation(APawn* Pawn) const override;
 	virtual void Interact_Implementation(APawn* Pawn) override;
 	virtual float GetInteractionHoldDuration_Implementation(APawn*) const override;
+	virtual void SetInteractionHeld_Implementation(APawn* Pawn, bool bHeld) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual FText GetMeleeTargetPrompt_Implementation(APawn* Pawn) const override;
 	virtual FVector GetMeleeTargetAnchorWorldLocation_Implementation() const override;
@@ -65,6 +69,7 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void OnRep_ReplicatedMovement() override;
 private:
+	UPROPERTY(VisibleAnywhere, Category="Boss") TObjectPtr<UJTSBossPhaseComponent> PhaseComponent;
 	void SeparateCorpse();
 	UFUNCTION() void OnRep_CorpseSeparated();
 	UPROPERTY(ReplicatedUsing=OnRep_CorpseSeparated) bool bCorpseSeparated=false;

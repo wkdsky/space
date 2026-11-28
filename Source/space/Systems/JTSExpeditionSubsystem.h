@@ -79,10 +79,12 @@ public:
 	bool IsEntranceBlocked(FName EntranceId) const;
 	void MarkEntranceBlocked(FName EntranceId);
 	bool RecordImportantItem(FName ItemId);
+	void GrantProgression(const TArray<FName>& FacilityFlags, const TArray<FName>& ImportantItems);
 	void MarkEncounterDefeated(FName EncounterId);
 	void RequestSave();
 	UFUNCTION(BlueprintCallable,BlueprintAuthorityOnly,Category="Expedition|Progression") bool LoadCoordinate(FName Id);
 	UFUNCTION(BlueprintCallable,BlueprintAuthorityOnly,Category="Expedition|Progression") bool SetFacilityFlag(FName Id);
+	bool ClearFacilityFlag(FName Id);
 	void SyncProgression();
 	void NormalizeCoordinates();
 	bool SaveNow();

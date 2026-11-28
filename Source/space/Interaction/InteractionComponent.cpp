@@ -4,6 +4,8 @@
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
 #include "Camera/PlayerCameraManager.h"
+#include "space/Player/JTSCharacter.h"
+#include "space/Components/JTSCharacterVitalsComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
@@ -15,6 +17,8 @@
 #include "space/Ships/JTSShipDockActor.h"
 #include "space/Items/JTSPortableCredentialDock.h"
 #include "space/World/JTSAutomaticAccessDoor.h"
+#include "space/World/JTSMarsB3Devices.h"
+#include "space/World/JTSMarsB4Devices.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Systems/JTSWorldPickupRegistrySubsystem.h"
@@ -115,6 +119,24 @@ void UInteractionComponent::ServerTryInteract_Implementation(AActor* Target)
 	}
 }
 
+void UInteractionComponent::TryConsumeSupply()
+{
+	RefreshInteractable();
+	ServerTryConsumeSupply(GetCurrentInteractable());
+}
+
+void UInteractionComponent::ServerTryConsumeSupply_Implementation(AActor* Target)
+{
+	auto* Character = Cast<AJTSCharacter>(GetOwner());
+	if (!Character || !Character->CanUseCombatInput()) return;
+	if (CanServerInteractWith(Character, Target))
+	{
+		if (auto* Pickup = Cast<AJTSWorldPickupActor>(Target); Pickup && Pickup->TryConsumeSupply(Character)) return;
+		if (auto* Resource = Cast<AJTSResourcePickupActor>(Target); Resource && Resource->TryConsumeSupply(Character)) return;
+	}
+	Character->GetVitalsComponent()->TryConsumeHeldSupply();
+}
+
 void UInteractionComponent::CancelInteraction()
 {
 	HeldTarget.Reset();
@@ -164,6 +186,12 @@ void UInteractionComponent::UpdateServerInteractionHold()
 	if (IInteractable::Execute_UsesSharedInteractionProgress(Target)) return;
 	if (GetWorld()->GetTimeSeconds() - ServerHoldStartTime >= Duration)
 	{
+		if (Target->IsA<AJTSPoolLadder>())
+		{
+			IInteractable::Execute_Interact(Target, Pawn);
+			ClearServerInteractionHold();
+			return;
+		}
 		ClearServerInteractionHold();
 		IInteractable::Execute_Interact(Target, Pawn);
 	}
@@ -465,6 +493,7 @@ bool UInteractionComponent::HasInteractionLineOfSight(
 
 bool UInteractionComponent::CanServerInteractWith(APawn* InteractingPawn, AActor* Candidate) const
 {
+    if (const auto* Player=Cast<AJTSCharacter>(InteractingPawn); Player && Player->IsWindCarried()) return false;
 	if (!IsValid(InteractingPawn)
 		|| !IsValid(Candidate)
 		|| !Candidate->GetClass()->ImplementsInterface(UInteractable::StaticClass())
@@ -499,6 +528,10 @@ FVector UInteractionComponent::GetInteractionTargetWorldLocation(const AActor* C
 	if (const AJTSShipDockActor* Dock = Cast<AJTSShipDockActor>(Candidate)) return Dock->GetInteractionWorldLocation(ReferenceLocation);
 	if (const auto* Door = Cast<AJTSAutomaticAccessDoor>(Candidate)) return Door->GetInteractionTargetWorldLocation();
 	if (const auto* Device = Cast<AJTSPortableCredentialDock>(Candidate)) return Device->GetInteractionTargetWorldLocation();
+	if (const auto* Ladder = Cast<AJTSPoolLadder>(Candidate)) return Ladder->GetInteractionWorldLocation(ReferenceLocation);
+	if (const auto* Bridge = Cast<AJTSB3Bridge>(Candidate)) return Bridge->GetInteractionWorldLocation(ReferenceLocation);
+	if (const auto* Turner = Cast<AJTSWindrowTurner>(Candidate)) return IInteractable::Execute_GetInteractionPromptAnchor(Turner);
+	if (const auto* FuelCell = Cast<AJTSBioFuelCell>(Candidate)) return IInteractable::Execute_GetInteractionPromptAnchor(FuelCell);
 	if (!IsValid(Candidate))
 	{
 		return FVector::ZeroVector;

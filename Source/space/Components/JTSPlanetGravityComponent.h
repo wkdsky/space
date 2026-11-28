@@ -34,6 +34,7 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Planet|Gravity")
 	bool IsUsingPlanetGravity() const;
+	bool IsInInteriorZone() const { return bInInteriorZone; }
 
 	/** Wall climbing owns gravity until it lets go. The radial update must not turn it back on. */
 	void SetSurfaceGravitySuspended(bool bSuspended);
@@ -71,5 +72,6 @@ private:
 	float DefaultGravityScale = 1.0f;
 	bool bUsingPlanetGravity = false;
 	bool bSurfaceGravitySuspended = false;
+	bool bInInteriorZone = false;
 	double LastDebugLogTime = -1.0;
 };

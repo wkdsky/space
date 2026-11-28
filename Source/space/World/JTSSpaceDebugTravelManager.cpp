@@ -2,6 +2,8 @@
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
+#include "Algo/AllOf.h"
+#include "space/Core/JTSGameState.h"
 #include "space/Modes/JTSSpaceWorldGameMode.h"
 #include "space/Player/JTSPlayerController.h"
 #include "space/Player/JTSPlayerState.h"
@@ -10,7 +12,18 @@
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Items/JTSWorldPickupActor.h"
+#include "space/Items/JTSPortableCredentialDock.h"
 #include "space/Player/JTSCharacter.h"
+#include "space/World/JTSControlTerminal.h"
+#include "space/World/JTSFacilityController.h"
+
+bool FJTSDebugStageShortcut::IsActive(const AJTSGameState& State) const
+{
+	if (!ActiveFlag.IsNone()) return State.FacilityFlagIds.Contains(ActiveFlag);
+	if (!ImportantItems.IsEmpty())
+		return Algo::AllOf(ImportantItems, [&State](FName Item) { return State.HasImportantItem(Item); });
+	return !FacilityFlags.IsEmpty() && Algo::AllOf(FacilityFlags, [&State](FName Flag) { return State.FacilityFlagIds.Contains(Flag); });
+}
 
 AJTSSpaceDebugTravelManager::AJTSSpaceDebugTravelManager()
 {
@@ -58,13 +71,36 @@ void AJTSSpaceDebugTravelManager::GrantAccessPermit(AJTSPlayerController* Contro
 	auto* Expedition=GetGameInstance()?GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>():nullptr;
 	if (!Expedition) return;
 	Expedition->RecordImportantItem(ItemId);
-	// This development shortcut programs existing physical devices too; normal play still records at the ship.
-	if (Entry->DeviceItemId!=EJTSItemId::None)
+	ProgramDeviceCredential(Entry->DeviceItemId, ItemId);
+	Expedition->RequestSave();
+}
+
+void AJTSSpaceDebugTravelManager::ProgramDeviceCredential(EJTSItemId DeviceItemId, FName CredentialId) const
+{
+	if (DeviceItemId == EJTSItemId::None || CredentialId.IsNone()) return;
+	for (TActorIterator<AJTSCharacter> It(GetWorld()); It; ++It)
+		if (auto* Inventory = It->GetInventoryComponent()) Inventory->RecordItemCredential(DeviceItemId, CredentialId);
+	for (TActorIterator<AJTSWorldPickupActor> It(GetWorld()); It; ++It) It->RecordItemCredential(DeviceItemId, CredentialId);
+	for (TActorIterator<AJTSPlayerState> It(GetWorld()); It; ++It) It->RecordLockerItemCredential(DeviceItemId, CredentialId);
+	for (TActorIterator<AJTSControlTerminal> It(GetWorld()); It; ++It) It->RecordDockedItemCredential(DeviceItemId, CredentialId);
+	for (TActorIterator<AJTSPortableCredentialDock> It(GetWorld()); It; ++It) It->RecordDockedItemCredential(DeviceItemId, CredentialId);
+}
+
+void AJTSSpaceDebugTravelManager::ApplyStageShortcut(AJTSPlayerController* Controller, FName ShortcutId)
+{
+	if (!HasAuthority() || !CanUse(Controller) || ShortcutId.IsNone()) return;
+	const auto* Entry = StageShortcuts.FindByPredicate([ShortcutId](const auto& Shortcut) { return Shortcut.Id == ShortcutId; });
+	auto* Expedition = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr;
+	if (!Entry || !Expedition) return;
+
+	for (FName ItemId : Entry->ImportantItems) ProgramDeviceCredential(Entry->DeviceItemId, ItemId);
+	Expedition->GrantProgression(Entry->FacilityFlags, Entry->ImportantItems);
+	if (!Entry->FacilityFlags.IsEmpty())
 	{
-		for (TActorIterator<AJTSCharacter> It(GetWorld());It;++It)
-			if (auto* Inventory=It->FindComponentByClass<UJTSInventoryComponent>()) Inventory->RecordItemCredential(Entry->DeviceItemId,ItemId);
-		for (TActorIterator<AJTSWorldPickupActor> It(GetWorld());It;++It) It->RecordItemCredential(Entry->DeviceItemId,ItemId);
-		for (TActorIterator<AJTSPlayerState> It(GetWorld());It;++It) It->RecordLockerItemCredential(Entry->DeviceItemId,ItemId);
+		for (TActorIterator<AJTSFacilityController> It(GetWorld()); It; ++It)
+			if (Entry->FacilityFlags.Contains(It->CompletedFlag)) It->ApplyGrantedCompletion();
+		for (TActorIterator<AJTSControlTerminal> It(GetWorld()); It; ++It)
+			if (Entry->FacilityFlags.Contains(It->RestartedFlag)) It->ApplyGrantedCompletion();
 	}
 	Expedition->RequestSave();
 }
@@ -123,6 +159,7 @@ void AJTSSpaceDebugTravelManager::GetLifetimeReplicatedProps(TArray<FLifetimePro
 	DOREPLIFETIME(AJTSSpaceDebugTravelManager, bEnabled);
 	DOREPLIFETIME(AJTSSpaceDebugTravelManager, Destinations);
 	DOREPLIFETIME(AJTSSpaceDebugTravelManager, AccessPermits);
+	DOREPLIFETIME(AJTSSpaceDebugTravelManager, StageShortcuts);
 	DOREPLIFETIME(AJTSSpaceDebugTravelManager, DefaultPlanetId);
 	DOREPLIFETIME(AJTSSpaceDebugTravelManager, Status);
 }

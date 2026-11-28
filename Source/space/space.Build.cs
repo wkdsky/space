@@ -11,6 +11,10 @@ public class space : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG", "Slate", "SlateCore", "RenderCore", "ProceduralMeshComponent", "OnlineSubsystem", "VoiceChat", "MassCore", "MassEntity" });
 
 		PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "EngineSettings", "OnlineSubsystemUtils", "LevelSequence", "MovieScene", "GeometryCore", "GeometryFramework", "DynamicMesh", "Niagara" });
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.Add("UnrealEd");
+		}
 
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });

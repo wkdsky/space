@@ -5,12 +5,15 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "space/Core/JTSGameState.h"
+#include "space/Items/JTSItemTypes.h"
 #include "space/Items/JTSResourceTypes.h"
 
 #include "JTSPrototypeHUDWidget.generated.h"
 
 class AJTSCharacter;
 class AJTSSpacecraftActor;
+class AJTSWorldPickupActor;
+class UJTSDiscoveryComponent;
 class UJTSHealthComponent;
 class UJTSStaminaComponent;
 class UBorder;
@@ -91,6 +94,8 @@ private:
 	void RefreshInventorySlots();
 	void RefreshInteractionPrompt();
 	void RefreshEquipmentHint();
+	void UpdateDiscoveryReveals();
+	float GetDiscoveryRevealAge(const FJTSItemInstance& Item) const;
 	void RefreshSpacecraftNavigation(AJTSSpacecraftActor* Spacecraft);
 	bool ProjectWorldToViewportWidget(const FVector& WorldLocation, FVector2D& OutWidgetPosition) const;
 	FVector2D GetViewportWidgetLocalSize() const;
@@ -447,6 +452,12 @@ private:
 	TObjectPtr<UButton> GameMenuQuitButton;
 
 	TWeakObjectPtr<AJTSGameState> BoundGameState;
+	TWeakObjectPtr<const UJTSDiscoveryComponent> ObservedDiscovery;
+	int32 ObservedDiscoveryCount = 0;
+	TMap<TPair<EJTSItemId, FName>, double> DiscoveryRevealStarts;
+	TWeakObjectPtr<const AJTSWorldPickupActor> PreviousPromptPickup;
+	double PromptRevealStartedAt = -1.;
+	bool bPreviousPromptUnknown = false;
 	TWeakObjectPtr<UJTSHealthComponent> BoundPlayerHealthComponent;
 	TWeakObjectPtr<UJTSStaminaComponent> BoundPlayerStaminaComponent;
 	TWeakObjectPtr<AJTSSpacecraftActor> BoundSpacecraftResources;

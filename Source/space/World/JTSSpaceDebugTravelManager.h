@@ -6,6 +6,7 @@
 #include "JTSSpaceDebugTravelManager.generated.h"
 
 class AJTSPlayerController;
+class AJTSGameState;
 
 USTRUCT(BlueprintType)
 struct FJTSDebugTravelDestination
@@ -22,6 +23,23 @@ struct FJTSDebugAccessPermit
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FName ItemId;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FText DisplayName;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) EJTSItemId DeviceItemId=EJTSItemId::None;
+};
+
+USTRUCT(BlueprintType)
+struct FJTSDebugStageShortcut
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FName Id;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FText SectionTitle;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FText DisplayName;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FName> FacilityFlags;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FName> ImportantItems;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) EJTSItemId DeviceItemId = EJTSItemId::None;
+	/** Optional completion indicator. Otherwise items take precedence, then all facility flags. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FName ActiveFlag;
+
+	bool IsActive(const AJTSGameState& State) const;
 };
 
 /** Optional level configuration for developer travel. All mutations go through the owning controller. */
@@ -44,12 +62,16 @@ public:
 	const TArray<FJTSDebugAccessPermit>& GetAccessPermits() const { return AccessPermits; }
 	const FJTSDebugAccessPermit* FindAccessPermit(FName ItemId) const;
 	void GrantAccessPermit(AJTSPlayerController* Controller, FName ItemId);
+	const TArray<FJTSDebugStageShortcut>& GetStageShortcuts() const { return StageShortcuts; }
+	void ApplyStageShortcut(AJTSPlayerController* Controller, FName ShortcutId);
 	const FText& GetStatus() const { return Status; }
 private:
+	void ProgramDeviceCredential(EJTSItemId DeviceItemId, FName CredentialId) const;
 	UPROPERTY(EditAnywhere, Replicated, Category = "Debug Travel") bool bEnabled = true;
 	UPROPERTY(EditAnywhere, Replicated, Category = "Debug Travel") TArray<FJTSDebugTravelDestination> Destinations;
 	/** Important item granted by the debug panel; selected by the level, never by client input. */
 	UPROPERTY(EditAnywhere, Replicated, Category = "Debug Access") TArray<FJTSDebugAccessPermit> AccessPermits;
+	UPROPERTY(EditAnywhere, Replicated, Category = "Debug Progression") TArray<FJTSDebugStageShortcut> StageShortcuts;
 	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "Debug Travel") FName DefaultPlanetId;
 	UPROPERTY(VisibleInstanceOnly, Replicated, Category = "Debug Travel") FText Status;
 	double LastTravelTime = -10.0;

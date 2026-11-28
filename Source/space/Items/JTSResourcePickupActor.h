@@ -40,6 +40,7 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Resource")
 	int32 GetResourceAmount() const;
+	bool TryConsumeSupply(APawn* InteractingPawn);
 
 	/** Returns the world-space half extents of the visible resource mesh for placement calculations. */
 	FVector GetVisualBoundsExtent() const;

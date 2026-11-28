@@ -1,4 +1,5 @@
 #include "space/Player/JTSCharacter.h"
+#include "HAL/IConsoleManager.h"
 #include "space/Components/JTSInteriorStateComponent.h"
 // Copyright Epic Games, Inc. All Rights Reserved.
 
@@ -34,7 +35,10 @@
 #include "Math/RotationMatrix.h"
 #include "Net/UnrealNetwork.h"
 #include "space/Components/JTSCarryComponent.h"
+#include "space/Components/JTSCharacterVitalsComponent.h"
+#include "space/Components/JTSCharacterVitalsVisualComponent.h"
 #include "space/Components/JTSCombatFacingComponent.h"
+#include "space/Components/JTSHandScannerComponent.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Components/JTSMeleeComponent.h"
@@ -57,6 +61,10 @@
 #include "space/Player/JTSPlayerController.h"
 #include "space/Player/JTSPlayerState.h"
 #include "space/Ships/JTSSpacecraftActor.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
+#include "space/World/JTSMarsB3Devices.h"
+#include "space/World/JTSMarsBioDevices.h"
+#include "space/World/JTSPhysicalElevator.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/Components/JTSAvatarAppearanceComponent.h"
 #include "space/Systems/JTSLocalProfileSubsystem.h"
@@ -94,6 +102,8 @@ AJTSCharacter::AJTSCharacter()
 	InventoryComponent = CreateDefaultSubobject<UJTSInventoryComponent>(TEXT("InventoryComponent"));
 	CarryComponent = CreateDefaultSubobject<UJTSCarryComponent>(TEXT("CarryComponent"));
 	HealthComponent = CreateDefaultSubobject<UJTSHealthComponent>(TEXT("HealthComponent"));
+	VitalsComponent = CreateDefaultSubobject<UJTSCharacterVitalsComponent>(TEXT("VitalsComponent"));
+	VitalsVisual = CreateDefaultSubobject<UJTSCharacterVitalsVisualComponent>(TEXT("VitalsVisual"));
 	StaminaComponent = CreateDefaultSubobject<UJTSStaminaComponent>(TEXT("StaminaComponent"));
 	MeleeComponent = CreateDefaultSubobject<UJTSMeleeComponent>(TEXT("MeleeComponent"));
 	CreateDefaultSubobject<UJTSCombatFacingComponent>(TEXT("CombatFacing"));
@@ -103,6 +113,8 @@ AJTSCharacter::AJTSCharacter()
 	CreateDefaultSubobject<UJTSStellarAbilityComponent>(TEXT("StellarAbilities"));
 	CreateDefaultSubobject<UJTSStellarSupportComponent>(TEXT("StellarSupport"));
 	WeaponVisualComponent = CreateDefaultSubobject<UJTSWeaponVisualComponent>(TEXT("WeaponVisualComponent"));
+	HandScanner = CreateDefaultSubobject<UJTSHandScannerComponent>(TEXT("HandScanner"));
+	HandScanner->AddTickPrerequisiteComponent(WeaponVisualComponent);
 	WallClimbComponent = CreateDefaultSubobject<UJTSWallClimbComponent>(TEXT("WallClimbComponent"));
 	PlanetGravityComponent = CreateDefaultSubobject<UJTSPlanetGravityComponent>(TEXT("PlanetGravityComponent"));
 	MovementComponent->AddTickPrerequisiteComponent(PlanetGravityComponent);
@@ -139,6 +151,10 @@ AJTSCharacter::AJTSCharacter()
 	FollowCamera->PostProcessSettings.MotionBlurMax = 0.0f;
 	FollowCamera->PostProcessSettings.bOverride_BloomIntensity = true;
 	FollowCamera->PostProcessSettings.BloomIntensity = 0.0f;
+	FollowCamera->PostProcessSettings.bOverride_LensFlareIntensity = true;
+	FollowCamera->PostProcessSettings.LensFlareIntensity = 0.0f;
+	FollowCamera->PostProcessSettings.bOverride_SceneFringeIntensity = true;
+	FollowCamera->PostProcessSettings.SceneFringeIntensity = 0.0f;
 	// Local exposure was still lifting the patch the beam just left, which
 	// reads as a ghost that fades a moment later. The beam edge is the falloff.
 	FollowCamera->PostProcessSettings.bOverride_LocalExposureHighlightContrastScale = true;
@@ -164,6 +180,10 @@ AJTSCharacter::AJTSCharacter()
 	DebugBodyLight->SetIntensity(300.0f);
 	DebugBodyLight->SetAttenuationRadius(260.0f);
 	DebugBodyLight->SetCastShadows(false);
+	DebugBodyLight->SetIndirectLightingIntensity(0.0f);
+	DebugBodyLight->SetVolumetricScatteringIntensity(0.0f);
+	DebugBodyLight->SetSpecularScale(0.0f);
+	DebugBodyLight->SetVisibility(false);
 #endif
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> DebugMeshAsset(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
@@ -272,20 +292,43 @@ void AJTSCharacter::ApplyProgressionMovementSpeed()
 {
 	if (UCharacterMovementComponent* const MovementComponent = GetCharacterMovement())
 	{
-		const AJTSPlayerState* const ProgressionPlayerState = GetPlayerState<AJTSPlayerState>();
+		const AJTSPlayerState* const ProgressionPlayerState = GetProgressionPlayerState();
 		const float SpeedBonus = ProgressionPlayerState != nullptr ? ProgressionPlayerState->GetRunSpeedBonus() : 0.0f;
-		const bool bMaySprint = bSprintInputActive && !IsBoarded()
-			&& IsValid(StaminaComponent) && StaminaComponent->CanSprint()
-			&& !(IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing());
-		const float BaseSpeed = bMaySprint ? SprintingSpeed : WalkingSpeed;
-		const float NewSpeed = BaseSpeed + SpeedBonus;
+		const float BaseSpeed = CanSprintNow() ? SprintingSpeed : WalkingSpeed;
+		const float NewSpeed = (BaseSpeed + SpeedBonus) * UJTSMarsPerceptionSubsystem::GetSubmergedSpeedMultiplier(this);
 		if (!FMath::IsNearlyEqual(MovementComponent->MaxWalkSpeed, NewSpeed)) MovementComponent->MaxWalkSpeed = NewSpeed;
 	}
+}
+
+bool AJTSCharacter::CanSprintNow() const
+{
+	return bSprintInputActive && !IsBoarded() && !IsWindCarried()
+		&& StaminaComponent->CanSprint() && !WallClimbComponent->IsClimbing();
+}
+
+bool AJTSCharacter::IsActivelySprinting() const
+{
+	const auto* Movement = GetCharacterMovement();
+	return CanSprintNow() && (Movement->IsMovingOnGround() || IsSupportedByFloor())
+		&& FVector::VectorPlaneProject(Movement->Velocity, Movement->GetGravityDirection()).SizeSquared() > FMath::Square(30.0f);
 }
 
 AJTSPlanetAnchor* AJTSCharacter::GetGameplayPlanet() const
 {
 	return GameplayPlanet.Get();
+}
+
+AJTSPlayerState* AJTSCharacter::GetProgressionPlayerState() const
+{
+	if (auto* State = GetPlayerState<AJTSPlayerState>()) return State;
+	if (const auto* Ship = GetBoardedSpacecraft())
+	{
+		for (const auto& Occupant : Ship->GetOccupants())
+		{
+			if (Occupant.Character == this) return Occupant.PlayerState;
+		}
+	}
+	return nullptr;
 }
 
 FVector AJTSCharacter::GetPawnViewLocation() const
@@ -327,6 +370,33 @@ void AJTSCharacter::BeginPlanetFalling()
 	{
 		MovementComponent->SetMovementMode(MOVE_Falling);
 	}
+}
+
+bool AJTSCharacter::MoveToPlanetRespawnPoint(AJTSPlanetAnchor* Planet, const FTransform& Transform)
+{
+	if (!HasAuthority() || !IsValid(Planet) || IsBoarded() || HealthComponent->IsDead()
+		|| !TeleportTo(Transform.GetLocation(), Transform.Rotator())) return false;
+
+	if (WallClimbComponent->IsClimbing()) WallClimbComponent->SubmitClimbDrop();
+	StopJumping();
+	ResetJumpState();
+	SetBase(static_cast<FMovementBaseInterfaceData*>(nullptr));
+	auto* Movement = GetCharacterMovement();
+	Movement->StopMovementImmediately();
+	Movement->ClearAccumulatedForces();
+	SetGameplayPlanet(Planet);
+	PlanetCameraPitch = 0.0f;
+	InitializePlanetFrame();
+	Movement->SetMovementMode(MOVE_Walking);
+	if (auto* Interior = FindComponentByClass<UJTSInteriorStateComponent>()) Interior->UpdateZone();
+	UpdateDebugBodyLight();
+	if (auto* PC = Cast<APlayerController>(GetController()))
+	{
+		PC->SetControlRotation(GetActorRotation());
+		PC->ClientSetRotation(GetActorRotation(), true);
+	}
+	ForceNetUpdate();
+	return true;
 }
 
 bool AJTSCharacter::IsPlanetGravityEnabled() const
@@ -466,10 +536,22 @@ float AJTSCharacter::GetCapsuleSupportDistanceAlongDirection(const FVector& Supp
 	return CapsuleRadius + CapsuleCylinderHalfHeight * FMath::Abs(FVector::DotProduct(CapsuleRotation.GetAxisZ(), SafeSupportDirection));
 }
 
+float AJTSCharacter::GetWalkSpeedLimit() const
+{
+	const auto* Progression = GetPlayerState<AJTSPlayerState>();
+	return WalkingSpeed + (Progression ? Progression->GetRunSpeedBonus() : 0.0f);
+}
+
+float AJTSCharacter::GetSprintSpeedLimit() const
+{
+	return GetWalkSpeedLimit() + (SprintingSpeed - WalkingSpeed);
+}
+
 float AJTSCharacter::GetPresentationAimYaw() const
 {
-	// Free look only orbits the camera. Combat turns the body before posing the arms.
-	return 0.0f;
+	const auto* Facing = FindComponentByClass<UJTSCombatFacingComponent>();
+	FVector Target;
+	return Facing && Facing->GetPresentationFacing(Target) ? GetViewBodyYawDeltaDegrees(Target) : 0.0f;
 }
 
 float AJTSCharacter::GetAimPitch() const
@@ -657,7 +739,7 @@ void AJTSCharacter::NotifySpacecraftExited(AJTSSpacecraftActor* Spacecraft)
 
 bool AJTSCharacter::EnterBoardedState(AJTSSpacecraftActor* Spacecraft)
 {
-	if (!HasAuthority() || !IsValid(Spacecraft) || IsBoarded() || !IsValid(GetCapsuleComponent()))
+	if (!HasAuthority() || !IsValid(Spacecraft) || IsBoarded() || bWindCarried || !IsValid(GetCapsuleComponent()))
 	{
 		return false;
 	}
@@ -682,6 +764,7 @@ bool AJTSCharacter::EnterBoardedState(AJTSSpacecraftActor* Spacecraft)
 	}
 
 	SetActorRelativeLocation(FVector::ZeroVector);
+	VitalsComponent->Refill();
 	return true;
 }
 
@@ -730,7 +813,7 @@ void AJTSCharacter::BeginPlay()
 
 	if (IsValid(HealthComponent))
 	{
-		HealthComponent->SetMaxHealth(PlayerMaxHealth, true);
+		HealthComponent->SetMaxHealth(PlayerMaxHealth * VitalsComponent->GetHealthCapacityMultiplier(), true);
 		if (!HealthComponent->OnDeath.IsAlreadyBound(this, &AJTSCharacter::HandleHealthDeath))
 		{
 			HealthComponent->OnDeath.AddDynamic(this, &AJTSCharacter::HandleHealthDeath);
@@ -758,12 +841,27 @@ void AJTSCharacter::BeginPlay()
 	}
 
 	RegisterInputMappingContext();
+	if (DebugBodyLight) DebugBodyLight->SetVisibility(false);
 }
 
 void AJTSCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	UpdateDebugBodyLight();
 	ApplyProgressionMovementSpeed();
+	const auto* Movement = GetCharacterMovement();
+	const auto* FloorActor = Movement->CurrentFloor.HitResult.GetActor();
+	if (HasAuthority() && (Movement->IsMovingOnGround()
+		|| (Cast<AJTSIcePoolGrid>(FloorActor) && IsSupportedByFloor())))
+	{
+		if (auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
+		{
+			const float Speed = FVector::VectorPlaneProject(GetVelocity(), GetActorUpVector()).Size();
+			const auto* Progression = GetPlayerState<AJTSPlayerState>();
+			const float WalkLimit = WalkingSpeed + (Progression ? Progression->GetRunSpeedBonus() : 0.f);
+			Perception->ReportFootstep(this, Speed, WalkLimit, bSprintInputActive);
+		}
+	}
 	const bool bClimbingNow = IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing();
 	const UJTSAnimInstance* const ClimbPose = IsValid(GetMesh())
 		? Cast<UJTSAnimInstance>(GetMesh()->GetAnimInstance()) : nullptr;
@@ -819,6 +917,13 @@ void AJTSCharacter::Tick(float DeltaSeconds)
 void AJTSCharacter::Landed(const FHitResult& Hit)
 {
 	Super::Landed(Hit);
+	if (HasAuthority() && UJTSMarsPerceptionSubsystem::IsActivePlayer(this))
+	{
+		if (auto* Pool = Cast<AJTSIcePoolGrid>(Hit.GetActor()); Pool && FVector::DotProduct(GetVelocity(), Pool->GetActorUpVector()) < -150)
+			Pool->DamageCell(Pool->CellAt(Hit.ImpactPoint), 15);
+		if (auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
+			Perception->ReportGroundAction(Hit.ImpactPoint, this, EJTSMarsVibration::Landing);
+	}
 	if (IsValid(WallClimbComponent)) WallClimbComponent->TryJumpLandingGrip(Hit);
 }
 
@@ -932,6 +1037,7 @@ void AJTSCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	EnhancedInputComponent->BindAction(BoardAction, ETriggerEvent::Completed, this, &AJTSCharacter::HandleBoardCompleted);
 	EnhancedInputComponent->BindAction(BoardAction, ETriggerEvent::Canceled, this, &AJTSCharacter::HandleBoardCanceled);
 	EnhancedInputComponent->BindAction(EquipAction, ETriggerEvent::Started, this, &AJTSCharacter::HandleEquipStarted);
+	EnhancedInputComponent->BindAction(ConsumeSupplyAction, ETriggerEvent::Started, this, &AJTSCharacter::HandleConsumeSupply);
 	EnhancedInputComponent->BindAction(CycleStellarAction, ETriggerEvent::Started, this, &AJTSCharacter::HandleCycleStellarWeapon);
 	EnhancedInputComponent->BindAction(WeaponUtilityAction, ETriggerEvent::Started, this, &AJTSCharacter::HandleWeaponUtilityStarted);
 	EnhancedInputComponent->BindAction(ReturnToNormalAction, ETriggerEvent::Started, this, &AJTSCharacter::HandleReturnToNormalWeapon);
@@ -984,6 +1090,7 @@ void AJTSCharacter::InitializeInput()
 	InteractAction = NewObject<UInputAction>(this, TEXT("InteractAction"), RF_Transient);
 	BoardAction = NewObject<UInputAction>(this, TEXT("BoardAction"), RF_Transient);
 	EquipAction = NewObject<UInputAction>(this, TEXT("EquipAction"), RF_Transient);
+	ConsumeSupplyAction = NewObject<UInputAction>(this, TEXT("ConsumeSupplyAction"), RF_Transient);
 	AttackAction = NewObject<UInputAction>(this, TEXT("AttackAction"), RF_Transient);
 	AimAction = NewObject<UInputAction>(this, TEXT("AimAction"), RF_Transient);
 	CycleStellarAction = NewObject<UInputAction>(this, TEXT("CycleStellarAction"), RF_Transient);
@@ -1011,6 +1118,7 @@ void AJTSCharacter::InitializeInput()
 	InteractAction->ValueType = EInputActionValueType::Boolean;
 	BoardAction->ValueType = EInputActionValueType::Boolean;
 	EquipAction->ValueType = EInputActionValueType::Boolean;
+	ConsumeSupplyAction->ValueType = EInputActionValueType::Boolean;
 	AttackAction->ValueType = EInputActionValueType::Boolean;
 	AimAction->ValueType = EInputActionValueType::Boolean;
 	CycleStellarAction->ValueType = EInputActionValueType::Boolean;
@@ -1037,6 +1145,7 @@ void AJTSCharacter::InitializeInput()
 	InputMappingContext->MapKey(InteractAction, EKeys::E);
 	InputMappingContext->MapKey(BoardAction, EKeys::R);
 	InputMappingContext->MapKey(EquipAction, EKeys::F);
+	InputMappingContext->MapKey(ConsumeSupplyAction, EKeys::G);
 	InputMappingContext->MapKey(AttackAction, EKeys::LeftMouseButton);
 	InputMappingContext->MapKey(AimAction, EKeys::RightMouseButton);
 	InputMappingContext->MapKey(CycleStellarAction, EKeys::Tab);
@@ -1155,7 +1264,7 @@ void AJTSCharacter::UnbindGameState()
 void AJTSCharacter::BindPlayerState()
 {
 	if (StellarWeaponComponent) StellarWeaponComponent->RefreshEquipmentBinding();
-	AJTSPlayerState* const NewPlayerState = GetPlayerState<AJTSPlayerState>();
+	AJTSPlayerState* const NewPlayerState = GetProgressionPlayerState();
 	if (BoundPlayerState.Get() == NewPlayerState)
 	{
 		ApplyAvatarColor();
@@ -1308,11 +1417,6 @@ void AJTSCharacter::LookYaw(const FInputActionValue& Value)
 		const float YawDeltaRadians = FMath::DegreesToRadians(Value.Get<float>() * MouseSensitivityX * UserSensitivity);
 		PlanetCameraTangentForward = FQuat(LocalUp, YawDeltaRadians).RotateVector(PlanetCameraTangentForward).GetSafeNormal();
 		UpdatePlanetCameraFrame(LocalUp, 0.0f);
-		// Camera orbit never invokes the view-facing body path while a wall owns the capsule.
-		if (!IsValid(WallClimbComponent) || !WallClimbComponent->IsClimbing())
-		{
-			UpdatePlanetBodyOrientation(LocalUp, 0.0f);
-		}
 		return;
 	}
 
@@ -1492,6 +1596,10 @@ void AJTSCharacter::HandleEquipStarted(const FInputActionValue& Value)
 	{
 		InventoryComponent->RequestToggleWaistLamp();
 	}
+	else
+	{
+		HandScanner->RequestScan();
+	}
 }
 
 void AJTSCharacter::HandleBoardTriggered(const FInputActionValue& Value)
@@ -1535,12 +1643,12 @@ void AJTSCharacter::HandleBoardCanceled(const FInputActionValue& Value)
 
 void AJTSCharacter::HandleAttackStarted(const FInputActionValue& Value)
 {
-	if (!CanUseNormalGameplayInput() || (IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing()))
+	if (!CanUseNormalGameplayInput() || UJTSMarsPerceptionSubsystem::IsSubmerged(this)
+		|| (IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing()))
 	{
 		return;
 	}
 
-	AlignBodyToViewOnAttack();
 	if (StellarWeaponComponent && StellarWeaponComponent->HasActiveWeapon())
 	{
 		StellarWeaponComponent->SetPrimary(true);
@@ -1555,6 +1663,11 @@ void AJTSCharacter::HandleAttackStarted(const FInputActionValue& Value)
 	{
 		MeleeComponent->AttackPressed();
 	}
+}
+
+void AJTSCharacter::HandleConsumeSupply(const FInputActionValue& Value)
+{
+	if (CanUseNormalGameplayInput()) InteractionComponent->TryConsumeSupply();
 }
 
 bool AJTSCharacter::GetViewTangentForward(FVector& OutForward) const
@@ -1586,7 +1699,7 @@ float AJTSCharacter::GetViewBodyYawDeltaDegrees(const FVector& ViewForward) cons
 
 	const FVector Up = IsRealPlanetGameplayActive()
 		? (bPlanetFrameInitialized ? LastPlanetUp : GetDesiredPlanetUp())
-		: FVector::UpVector;
+		: GetActorUpVector();
 	const float Signed = FMath::RadiansToDegrees(FMath::Atan2(
 		FVector::DotProduct(FVector::CrossProduct(BodyForward, Desired), Up),
 		FVector::DotProduct(BodyForward, Desired)));
@@ -1610,9 +1723,6 @@ bool AJTSCharacter::IsMovingOnFoot() const
 
 bool AJTSCharacter::GetDesiredFeetForward(FVector& OutForward) const
 {
-	if (const auto* Facing = FindComponentByClass<UJTSCombatFacingComponent>();
-		Facing && Facing->GetDesiredFacing(OutForward)) return true;
-
 	const UCharacterMovementComponent* const Movement = GetCharacterMovement();
 	if (!IsValid(Movement))
 	{
@@ -1621,7 +1731,7 @@ bool AJTSCharacter::GetDesiredFeetForward(FVector& OutForward) const
 
 	const FVector Up = IsRealPlanetGameplayActive()
 		? (bPlanetFrameInitialized ? LastPlanetUp : GetDesiredPlanetUp())
-		: FVector::UpVector;
+		: GetActorUpVector();
 	// Face the requested direction as soon as a grounded turn begins. Waiting for
 	// velocity to swing around made a reversal feel delayed by braking and then by
 	// a second body rotation. Remote pawns use CharacterMovement's server input.
@@ -1656,12 +1766,6 @@ bool AJTSCharacter::GetDesiredFeetForward(FVector& OutForward) const
 	return !OutForward.IsNearlyZero();
 }
 
-bool AJTSCharacter::WantsContinuousViewFacing() const
-{
-	const auto* Facing = FindComponentByClass<UJTSCombatFacingComponent>();
-	return Facing && Facing->UsesViewFacing();
-}
-
 void AJTSCharacter::HandleClimbStarted(const FInputActionValue& Value)
 {
 	if (CanUseNormalGameplayInput() && IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing())
@@ -1674,37 +1778,18 @@ void AJTSCharacter::HandleClimbStarted(const FInputActionValue& Value)
 	}
 }
 
-void AJTSCharacter::AlignBodyToViewOnAttack()
-{
-	if (auto* Facing = FindComponentByClass<UJTSCombatFacingComponent>())
-		Facing->PrepareAttack(!(RangedWeaponComponent && RangedWeaponComponent->HasActiveRangedWeapon())
-			&& !(StellarWeaponComponent && StellarWeaponComponent->HasActiveWeapon()));
-}
-
 void AJTSCharacter::StepBodyTowardView(const FVector& ViewForward, float DeltaSeconds, bool bUsePlanetFrame)
 {
 	const float YawDelta = GetViewBodyYawDeltaDegrees(ViewForward);
 	const float AbsYaw = FMath::Abs(YawDelta);
 	const UCharacterMovementComponent* const Movement = GetCharacterMovement();
 	const bool bAirborne = bPressedJump || (IsValid(Movement) && Movement->IsFalling() && !IsSupportedByFloor());
-	const bool bLockedToView = WantsContinuousViewFacing();
-	FVector CombatForward;
-	const auto* Facing = FindComponentByClass<UJTSCombatFacingComponent>();
-	const bool bCombatFacing = Facing && Facing->GetDesiredFacing(CombatForward);
-	// During combat the body and weapon share one heading, including strafing and backpedalling.
-	if (bCombatFacing)
-	{
-		AlignBodyForAction(ViewForward);
-		TurnShuffleAlpha = 0.0f;
-		return;
-	}
 	// Ordinary third person uses travel velocity in the air and never shuffles
 	// while airborne. Aim and first person continue to follow the camera.
 	const bool bHasMoveIntent = FMath::Square(ClimbForwardInput) + FMath::Square(ClimbRightInput) > 0.01f
 		|| (IsValid(Movement) && Movement->GetCurrentAcceleration().SizeSquared() > FMath::Square(1.0f));
-	const bool bPlayShuffle = !bAirborne && (IsMovingOnFoot() || bHasMoveIntent
-		|| (bLockedToView && AbsYaw > 24.0f));
-	const bool bTurnBody = bPlayShuffle || bAirborne || bLockedToView;
+	const bool bPlayShuffle = !bAirborne && (IsMovingOnFoot() || bHasMoveIntent);
+	const bool bTurnBody = bPlayShuffle || bAirborne;
 	const float TargetShuffle = bPlayShuffle && AbsYaw > 6.0f
 		? FMath::Clamp((AbsYaw - 6.0f) / 54.0f, 0.0f, 1.0f) : 0.0f;
 	TurnShuffleAlpha = FMath::FInterpTo(TurnShuffleAlpha, TargetShuffle, DeltaSeconds, bPlayShuffle ? 10.0f : 6.0f);
@@ -1745,7 +1830,7 @@ void AJTSCharacter::StepBodyTowardView(const FVector& ViewForward, float DeltaSe
 
 	const FVector Up = bUsePlanetFrame
 		? (bPlanetFrameInitialized ? LastPlanetUp : GetDesiredPlanetUp())
-		: FVector::UpVector;
+		: GetActorUpVector();
 	const FQuat Turn(Up, FMath::DegreesToRadians(StepDegrees));
 	if (bUsePlanetFrame)
 	{
@@ -1777,6 +1862,8 @@ void AJTSCharacter::UpdateFacingPresentation(float DeltaSeconds)
 		Movement->bOrientRotationToMovement = false;
 		Movement->bUseControllerDesiredRotation = false;
 	}
+
+	if (ApplyCombatFacing(GetActorUpVector())) return;
 
 	FVector FeetForward = FVector::ZeroVector;
 	if (!GetDesiredFeetForward(FeetForward))
@@ -2016,13 +2103,20 @@ void AJTSCharacter::BeginItemDiscardHold()
 		return;
 	}
 
-	HeldItemDiscardSlotIndex = InventoryComponent->GetSelectedQuickbarSlot();
-	if (InventoryComponent->GetItemAtSlot(HeldItemDiscardSlotIndex).IsEmpty())
+	const int32 SlotIndex = InventoryComponent->GetSelectedQuickbarSlot();
+	if (!InventoryComponent->CanDiscardItemAtSlot(SlotIndex))
 	{
-		HeldItemDiscardSlotIndex = INDEX_NONE;
+		if (InventoryComponent->GetItemAtSlot(SlotIndex).ItemId == EJTSItemId::PortableCommunicator)
+		{
+			if (AJTSPlayerController* const PC = Cast<AJTSPlayerController>(GetController()); PC && PC->IsLocalController())
+			{
+				PC->ClientShowExpeditionNotice_Implementation(NSLOCTEXT("JTS", "CommunicatorCannotDiscard", "移动通讯器不可丢弃"));
+			}
+		}
 		return;
 	}
 
+	HeldItemDiscardSlotIndex = SlotIndex;
 	bItemDiscardHoldCompleted = false;
 	ItemDiscardHoldStartTime = static_cast<double>(World->GetTimeSeconds());
 	World->GetTimerManager().SetTimer(
@@ -2111,6 +2205,43 @@ void AJTSCharacter::CompleteItemDiscardHold()
 	{
 		World->GetTimerManager().ClearTimer(ItemDiscardHoldTimerHandle);
 	}
+}
+
+bool AJTSCharacter::CanBeCarriedByWind() const
+{
+    return !bWindCarried && !IsBoarded() && !GetHealthComponent()->IsDead()
+        && GetWorld()->GetTimeSeconds()>=WindImmuneUntil;
+}
+
+void AJTSCharacter::SetWindCarried(bool bCarried,float ImmunitySeconds)
+{
+    if (!HasAuthority()) return;
+    bWindCarried=bCarried;
+    if (!bCarried) WindImmuneUntil=GetWorld()->GetTimeSeconds()+ImmunitySeconds;
+    OnRep_WindCarried();
+    ForceNetUpdate();
+}
+
+void AJTSCharacter::OnRep_WindCarried()
+{
+    if (bWindCarried)
+    {
+        if (HasAuthority() || IsLocallyControlled())
+        {
+            bInteractKeyHeld=false;
+            CancelBoardingHold();
+            CancelItemDiscardHold();
+            if (InteractionComponent) InteractionComponent->CancelInteraction();
+            if (RangedWeaponComponent) RangedWeaponComponent->StopFire();
+            if (StellarWeaponComponent) StellarWeaponComponent->StopChannels();
+            if (MeleeComponent) MeleeComponent->StopAttack();
+            if (WallClimbComponent && WallClimbComponent->IsClimbing()) WallClimbComponent->SubmitClimbDrop();
+        }
+        GetCharacterMovement()->StopMovementImmediately();
+        GetCharacterMovement()->DisableMovement();
+    }
+    else if (!IsBoarded() && GetCharacterMovement()->MovementMode==MOVE_None)
+        GetCharacterMovement()->SetMovementMode(MOVE_Falling);
 }
 
 bool AJTSCharacter::CanUseNormalGameplayInput() const
@@ -2207,12 +2338,26 @@ void AJTSCharacter::UpdatePlanetGameplayFrame(float DeltaSeconds)
 
 void AJTSCharacter::AlignBodyForAction(const FVector& Forward)
 {
-	const FVector Up = GetActorUpVector();
+	AlignBodyForAction(Forward, GetActorUpVector());
+}
+
+void AJTSCharacter::AlignBodyForAction(const FVector& Forward, const FVector& Up)
+{
 	const FVector Heading = FVector::VectorPlaneProject(Forward, Up).GetSafeNormal();
 	if (Heading.IsNearlyZero()) return;
 	PlanetBodyForward = Heading;
 	TurnVelocityDegreesPerSecond = 0;
+	TurnShuffleAlpha = 0.0f;
 	SetActorRotation(FRotationMatrix::MakeFromXZ(Heading, Up).ToQuat());
+}
+
+bool AJTSCharacter::ApplyCombatFacing(const FVector& Up)
+{
+	FVector Forward;
+	const auto* Facing = FindComponentByClass<UJTSCombatFacingComponent>();
+	if (!Facing || !Facing->GetDesiredFacing(Forward)) return false;
+	AlignBodyForAction(Forward, Up);
+	return true;
 }
 
 void AJTSCharacter::UpdatePlanetBodyOrientation(const FVector& DesiredUp, float DeltaSeconds)
@@ -2236,14 +2381,9 @@ void AJTSCharacter::UpdatePlanetBodyOrientation(const FVector& DesiredUp, float 
 		LastPlanetUp = TargetUp;
 	}
 
-	FVector CombatForward;
-	const auto* CombatFacing = FindComponentByClass<UJTSCombatFacingComponent>();
-	if (CombatFacing && CombatFacing->GetDesiredFacing(CombatForward))
-	{
-		PlanetBodyForward = GetStablePlanetTangent(LastPlanetUp, CombatForward);
-		TurnShuffleAlpha = 0.0f;
-	}
-	else if (PlanetBodyFacingMode == EJTSPlanetBodyFacingMode::FaceCamera)
+	GetCharacterMovement()->bOrientRotationToMovement = false;
+	if (ApplyCombatFacing(LastPlanetUp)) return;
+	if (PlanetBodyFacingMode == EJTSPlanetBodyFacingMode::FaceCamera)
 	{
 		// Do not enable bUseControllerRotationYaw here: controller rotation also contains the
 		// gravity-relative pitch/roll used by the absolute camera. Only the local tangent yaw belongs
@@ -2265,7 +2405,6 @@ void AJTSCharacter::UpdatePlanetBodyOrientation(const FVector& DesiredUp, float 
 		}
 	}
 
-	GetCharacterMovement()->bOrientRotationToMovement = false;
 	SetActorRotation(FRotationMatrix::MakeFromXZ(PlanetBodyForward, LastPlanetUp).ToQuat());
 }
 
@@ -2335,7 +2474,7 @@ FVector AJTSCharacter::GetPlanetCameraForward(const FVector& CurrentUp) const
 bool AJTSCharacter::IsGameplayInputBlocked() const
 {
 	const AJTSPlayerController* const PlayerController = Cast<AJTSPlayerController>(GetController());
-	return !IsValid(PlayerController) || PlayerController->IsMoonShopOpen() || PlayerController->IsSpaceShopOpen() || PlayerController->IsGameMenuOpen() || PlayerController->IsStellarItemDialogOpen() || PlayerController->IsInventoryArrangementMode();
+	return bWindCarried || !IsValid(PlayerController) || PlayerController->IsMoonShopOpen() || PlayerController->IsSpaceShopOpen() || PlayerController->IsGameMenuOpen() || PlayerController->IsStellarItemDialogOpen() || PlayerController->IsInventoryArrangementMode();
 }
 
 void AJTSCharacter::ApplyCameraPitchLimits()
@@ -2405,6 +2544,7 @@ void AJTSCharacter::ApplyCameraView()
 	{
 		DebugVisual->SetOwnerNoSee(bFirstPersonView);
 	}
+	VitalsVisual->RefreshVisibility();
 }
 
 bool AJTSCharacter::BeginBoardingHold()
@@ -2640,6 +2780,7 @@ void AJTSCharacter::ApplyBoardedPresentation()
 		if (bNowBoarded) { MovementComponent->StopMovementImmediately(); MovementComponent->DisableMovement(); }
 		else { MovementComponent->SetMovementMode(MOVE_Falling); ApplyProgressionMovementSpeed(); }
 	}
+	VitalsVisual->RefreshVisibility();
 }
 
 void AJTSCharacter::UpdateAimCamera(float DeltaSeconds)
@@ -2660,6 +2801,14 @@ void AJTSCharacter::UpdateAimCamera(float DeltaSeconds)
 		CameraBoom->TargetArmLength = bFirstPersonView
 			? 0.0f
 			: FMath::Lerp(CurrentThirdPersonCameraArmLength, AimThirdPersonArmLength, AimCameraAlpha);
+
+		const UPrimitiveComponent* const Base = Cast<UPrimitiveComponent>(GetMovementBaseObject());
+		const AJTSPhysicalElevator* const Elevator = Base ? Cast<AJTSPhysicalElevator>(Base->GetOwner()) : nullptr;
+		if (!bFirstPersonView && Elevator && Base == Elevator->CabinFloor && Elevator->CabinCameraArmLimit > 0.f)
+		{
+			CameraBoom->TargetArmLength = FMath::Min(CameraBoom->TargetArmLength, Elevator->CabinCameraArmLimit);
+			CameraBoom->SocketOffset *= .45f;
+		}
 	}
 	if (FollowCamera != nullptr)
 	{
@@ -2690,6 +2839,11 @@ void AJTSCharacter::PlayUnarmedPunchPresentation(bool bUseLeftPunch, bool bIsCom
 		return;
 	}
 
+	if (const auto* Procedural = Cast<UJTSAnimInstance>(AnimInstance);
+		Procedural && Procedural->HasProceduralArms())
+	{
+		return;
+	}
 	const float BlendInTime = bIsComboContinuation
 		? FMath::Min(UnarmedPunchBlendInTime, 0.025f)
 		: UnarmedPunchBlendInTime;
@@ -2738,21 +2892,54 @@ void AJTSCharacter::HandlePlayerStateNetworkChanged()
 void AJTSCharacter::ApplyProgressionSurvivability()
 {
 	if (!HasAuthority() || !IsValid(HealthComponent)) return;
-	const AJTSPlayerState* const State = GetPlayerState<AJTSPlayerState>();
-	const int32 HealthRank = State ? State->GetAbilityRank(EJTSPlayerAbility::Health) : 0;
+	const AJTSPlayerState* const State = GetProgressionPlayerState();
 	const int32 DefenseRank = State ? State->GetAbilityRank(EJTSPlayerAbility::Defense) : 0;
-	const float PreviousMaxHealth = HealthComponent->GetMaxHealth();
-	const float NewMaxHealth = PlayerMaxHealth + FJTSPlayerProgressionRules::GetHealthBonus(HealthRank);
-	HealthComponent->SetMaxHealth(NewMaxHealth, false);
-	// Grant only the newly gained capacity. Other state notifications never refill missing health.
-	if (NewMaxHealth > PreviousMaxHealth) HealthComponent->Heal(NewMaxHealth - PreviousMaxHealth);
+	RefreshVitalsHealthCapacity(true);
 	HealthComponent->SetAbilityDefense(FJTSPlayerProgressionRules::GetDefense(DefenseRank));
+}
+
+void AJTSCharacter::RefreshVitalsHealthCapacity(bool bGrantCapacityIncrease)
+{
+	if (!HasAuthority()) return;
+	const AJTSPlayerState* const State = GetProgressionPlayerState();
+	const int32 HealthRank = State ? State->GetAbilityRank(EJTSPlayerAbility::Health) : 0;
+	const float PreviousMaxHealth = HealthComponent->GetMaxHealth();
+	const float NewMaxHealth = (PlayerMaxHealth + FJTSPlayerProgressionRules::GetHealthBonus(HealthRank))
+		* VitalsComponent->GetHealthCapacityMultiplier();
+	HealthComponent->SetMaxHealth(NewMaxHealth, false);
+	if (bGrantCapacityIncrease && NewMaxHealth > PreviousMaxHealth) HealthComponent->Heal(NewMaxHealth - PreviousMaxHealth);
+}
+
+void AJTSCharacter::UpdateDebugBodyLight()
+{
+#if !UE_BUILD_SHIPPING
+	static TAutoConsoleVariable<int32> DebugBodyFill(TEXT("jts.Debug.BodyFill"), 0,
+		TEXT("Show the development-only body fill light outside dark interiors."));
+	if (!DebugBodyLight || GetNetMode() == NM_DedicatedServer) return;
+	if (DebugBodyFill.GetValueOnGameThread() == 0)
+	{
+		if (DebugBodyLight->IsVisible()) DebugBodyLight->SetVisibility(false);
+		return;
+	}
+	const FVector Location = GetActorLocation();
+	const auto* MarsLighting = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
+	const bool bDark = PlanetGravityComponent->IsInInteriorZone()
+		|| (AJTSGreenhouseLightZone::IsInsideGreenhouse(GetWorld(), Location)
+			&& !AJTSGreenhouseLightZone::IsLitAt(GetWorld(), Location))
+		|| (MarsLighting && MarsLighting->UsesMarsLighting(this) && !MarsLighting->IsIlluminated(Location, this));
+	DebugBodyLight->SetVisibility(!bDark && !IsBoarded());
+#endif
 }
 
 void AJTSCharacter::ApplyAvatarColor()
 {
 	const AJTSPlayerState* const State = GetPlayerState<AJTSPlayerState>();
-	if (State) if (auto* Appearance = FindComponentByClass<UJTSAvatarAppearanceComponent>()) Appearance->Apply(State->GetAppearance());
+	if (State && AvatarAppearance)
+	{
+		const auto* PreviousMesh = GetMesh()->GetSkeletalMeshAsset();
+		AvatarAppearance->Apply(State->GetAppearance());
+		if (PreviousMesh != GetMesh()->GetSkeletalMeshAsset()) VitalsVisual->RefreshAttachment();
+	}
 	if (State != nullptr && DebugVisual != nullptr)
 	{
 		const FLinearColor AvatarColor = State->GetAvatarLinearColor();
@@ -2763,6 +2950,7 @@ void AJTSCharacter::ApplyAvatarColor()
 void AJTSCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AJTSCharacter, bWindCarried);
 	DOREPLIFETIME(AJTSCharacter, BoardedSpacecraft);
 	DOREPLIFETIME(AJTSCharacter, GameplayPlanet);
 	DOREPLIFETIME_CONDITION(AJTSCharacter, ReplicatedAimPitch, COND_SkipOwner);

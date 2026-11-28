@@ -67,6 +67,7 @@ public:
 	bool GetMuzzleWorldTransform(FTransform& OutTransform, bool bLeftHand = false) const;
 	/** Strike tip on a held knife, axe or tool, following the posed hand. */
 	bool GetHeldItemTipWorldLocation(FVector& OutLocation) const;
+	bool GetHandScanEmitter(FTransform& OutTransform, float& OutHalfWidth) const;
 	UFUNCTION(BlueprintPure, Category="Weapon|Presentation")
 	UStaticMeshComponent* GetStellarHeldMesh() const { return StellarHeldMesh; }
 	bool IsCorpseCarryVisible() const;
@@ -85,6 +86,8 @@ private:
 	void UpdatePalmAnchor();
 	void UpdateCorpseCarryTransform();
 	bool bTwoHandCorpseCarry = false;
+	FTransform HandScanEmitter = FTransform::Identity;
+	float HandScanEmitterHalfWidth = 0.f;
 	void UpdateHandAnchor(USceneComponent* Anchor, const FName WristBone, const FName IndexBone, const FName ForearmBone, bool bRightHand);
 	void UpdateLeftPistolAnchor();
 	void UpdateWaistLamp();

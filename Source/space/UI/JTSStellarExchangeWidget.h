@@ -11,7 +11,7 @@ class SPACE_API UJTSStellarExchangeWidget : public UUserWidget
 {
 	GENERATED_BODY()
 public:
-	void SetShip(AJTSSpacecraftActor* InShip, bool bCanClaim) { Ship = InShip; bInteractive = bCanClaim; ForceVolatile(true); }
+	void SetShip(AJTSSpacecraftActor* InShip, bool bCanClaim);
 	virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& CullingRect,
 		FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override;
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;

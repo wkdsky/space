@@ -106,7 +106,7 @@ def refine():
    stand.set_actor_location(a.get_actor_location()-a.get_actor_up_vector()*111,False,False)
   return a
  # Remove only the technical prototype geometry that is explicitly superseded.
- remove=['MC_DomeModule_0','MC_DomeModule_1']
+ remove=['MC_DomeModule_0','MC_DomeModule_1','MC_R_Hub_Bench-350','MC_R_Hub_Bench350']
  remove += [n for n in aa if n.startswith(('MC_Station_Lift_','MC_ElevatorBuilding_','MC_Noctis_Headframe_')) or n=='MC_Noctis_HeadframeTop']
  for name in remove:
   if name in aa:sub.destroy_actor(aa.pop(name))
@@ -184,7 +184,7 @@ def refine():
   light('Dome_Light_'+str(x),'Mars',(x,-3900,dz+650),3500,1500)
  sign('Dome_Entrance','Mars',(0,-2050,dz+520),'赤原生态站\nRED PLAINS / BIOREGENERATION',42,yaw=-90)
  sign('Dome_Loop','Mars',(-1150,-3900,dz+230),'水循环 → 种植 → 氧气\nH2O / FOOD / O2',24)
- readable('DomeOperations','Mars',(1050,-4400,dz+145),'生态球 · 失压后的最后一班','这是食物、水和氧气循环的中枢。破口导致整个温室失压，剩余作物已冻死。\n地下 B1 菌丝工坊、B2 授粉温室、B3 鱼菜共生池、B4 土壤工厂各有一名主管。\n先恢复地表三区供电，再到地下寻找主管工牌。种子库只要三张工牌就能开。')
+ readable('DomeOperations','Mars',(1050,-4400,dz+145),'生态球 · 失压后的最后一班','这是食物、水和氧气循环的中枢。破口导致整个温室失压，剩余作物已冻死。\n地下 B1 菌丝工坊、B2 授粉温室、B3 鱼菜共生池、B4 土壤工厂各有一名主管。\n先恢复地表三区供电，再到地下获取四区主管权限，凭通讯器刷开种子库。')
  for name,key,xyz,title,rewards in [('SeedReserve','Cargo_Crate',(-600,-2800,dz+35),'回收密封食物储备',{u.JTSResourceType.FOOD:8}),('WaterReserve','Water_Recycler',(-1350,-3100,dz+35),'抽取应急净水',{u.JTSResourceType.WATER:8}),('ServiceParts','Cargo_Crate',(1100,-3000,dz+35),'回收温室检修材料',{u.JTSResourceType.ORE:18,u.JTSResourceType.CRYSTAL:6})]:
   a=actor(u.JTSFacilityController,'Recovery_'+name,'Mars',xyz);apply(a,key)
   setp(a,completed_flag='Mars_Recovery_'+name,display_name=title,repair_seconds=2,completion_rewards=rewards,completed_prompt='储备已入飞船共享仓库 · 本次远征已领取',inactive_material=amber,active_material=green)
@@ -208,7 +208,7 @@ def refine():
  for i,y in enumerate(range(-1700,1200,400)):prop('Entry_Walk_'+str(i),'Deck_Tile','Mars',(0,y,35),0,True)
  for x in (-600,600):
   for y in (-1600,-600,400):light('LandingBeacon'+str(x)+str(y),'Mars',(x,y,140),600,350,(1,.30,.05))
- readable('Arrival','Mars',(600,-1200,105),'赤原站 · 救援指引','01 太阳能板阵 A/B/C：每区汇流箱需金属 6、晶体 2，长按 E 维修。\n02 修复后等待风扫清尘，恢复电梯供电。\n03 地下四区寻找主管工牌，任意三张开启种子库。\n04 门内有大型生物。留意承重柱和它翻滚后的硬直。',surface=True)
+ readable('Arrival','Mars',(600,-1200,105),'赤原站 · 救援指引','01 太阳能板阵 A/B/C：每区汇流箱需金属 6、晶体 2，长按 E 维修。\n02 修复后等待风扫清尘，恢复电梯供电。\n03 重启地下 B1 至 B4 四区，手持写有全部权限的通讯器刷开种子库。\n04 门内有大型生物。留意承重柱和它翻滚后的硬直。',surface=True)
  # Existing rooms and their true collision shells remain. Add human-scale fixtures
  # away from the central combat lanes, with distinctive department silhouettes.
  themed=[('B1',(-3000,0,-3200),'菌丝工坊','MYCELIUM / B1'),('B2',(3000,0,-3200),'授粉温室','POLLINATION / B2'),('B3',(0,3400,-3200),'鱼菜共生池','AQUAPONICS / B3'),('B4',(0,-3400,-3200),'土壤工厂','REGOLITH / B4')]
@@ -232,7 +232,7 @@ def refine():
   prop(name+'_Desk','Lab_Bench','Mars',(cx+300,cy+1050,z+5))
   prop(name+'_Storage','Seed_Rack','Mars',(cx-500,cy+1100,z+5))
   sign(name+'_Header','Mars',(cx,cy-1100,z+450),title+'\n'+en,42,yaw=-90)
-  text={'B1':'孢子警报：装备腰灯后进入。菌丝已经爬进过滤器。主管留下的工牌在工作台附近。',
+  text={'B1':'孢子警报：低处的雾会持续伤害。跳上箱子、工作台和高架，沿荧光线找主管工牌。重启排风可清除地面孢子雾。',
    'B2':'绒蛾追逐腰灯。关闭灯光再穿过授粉区，避免惊动整群。主管工牌在北侧。',
    'B3':'薄冰承载上限：两名乘员。第三人踏上会开裂坍塌。观察水下冰鳃鱼的预警。',
    'B4':'地面起尘时立即让开，蠕虫即将破土。塌方通道可回到太阳能板阵。'}[name]
@@ -243,10 +243,9 @@ def refine():
  # Main hub guides the player with four large direction labels and floor strips.
  for name,xyz,title,yaw in [('West',(-520,0,-2840),'B1 ← 菌丝工坊',0),('East',(520,0,-2840),'B2 → 授粉温室',180),('North',(0,520,-2840),'B3 / 鱼菜共生池',-90),('South',(0,-520,-2840),'B4 / 土壤工厂',90)]:
   sign('Hub'+name,'Mars',xyz,title,30,yaw)
- for x in (-350,350):prop('Hub_Bench'+str(x),'Bench','Mars',(x,-400,-3195))
  prop('Hub_Status','Lab_Bench','Mars',(0,400,-3195))
- readable('HubMap','Mars',(0,380,-3075),'地下设施导览','B1 西：菌丝工坊。需要腰灯过滤孢子。\nB2 东：授粉温室。绒蛾会被灯光吸引。\nB3 北：鱼菜共生池。薄冰仅承载两人。\nB4 南：土壤工厂。注意地面起尘，塌方通道可回地表。\n集齐任意三张主管工牌，可开启 B3 东侧种子库。')
- setp(aa['MC_SeedVault_Door'],locked_prompt='种子库封存 · 需要任意三张主管工牌',completed_prompt='种子库已开启')
+ readable('HubMap','Mars',(0,380,-3075),'地下设施导览','B1 西：菌丝工坊。跳上高台躲避低处孢子雾。\nB2 东：授粉温室。绒蛾会被灯光吸引。\nB3 北：鱼菜共生池。薄冰仅承载两人。\nB4 南：土壤工厂。注意地面起尘，塌方通道可回地表。\n种子库门楣从左到右显示 B1 至 B4 的重启状态。四灯全绿后，手持写有四区权限的移动通讯器刷卡。')
+ setp(aa['MC_SeedVault_Door'],locked_prompt='种子库封存 · 需要 B1 至 B4 四区权限',completed_prompt='种子库已开启')
  apply(aa['MC_SeedVault_Door'],'Vault_Door');move(aa['MC_SeedVault_Door'],'Mars',(1900,3400,-3200),False,90)
  prop('Vault_Frame','Vault_Frame','Mars',(1900,3400,-3200),90)
  for i,(x,y) in enumerate(((-3400,800),(3400,800),(500,4200),(-500,-4200)),1):
@@ -270,7 +269,9 @@ def refine():
   b=u.load_asset(BP+'/BP_Mars_'+name);c=u.get_default_object(b.generated_class());t=c.get_component_by_class(u.JTSCreatureTacticsComponent)
   setp(t,body_mesh=meshes[key],body_material=None,body_size=u.Vector(scale,scale,scale),body_offset=u.Vector(0,0,0),stunned_body_offset=u.Vector(0,0,70*scale));u.BlueprintEditorLibrary.compile_blueprint(b);save(b)
  for a in aa.values():
-  if a.get_actor_label().startswith('MC_Camera_'):apply(a,'Security_Camera')
+  if a.get_actor_label().startswith('MC_Camera_'):
+   if not isinstance(a,u.JTSBreakableObstacle) or not a.get_editor_property('break_presentation_mesh'):
+    apply(a,'Security_Camera')
  for name in ('Furnace','IceVein','Camp'):
   a=aa['MC_Nest_'+name] if 'MC_Nest_'+name in aa else None
   if a:

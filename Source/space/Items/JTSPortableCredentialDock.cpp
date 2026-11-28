@@ -14,6 +14,7 @@
 #include "space/Player/JTSPlayerState.h"
 #include "space/Ships/JTSShipDockActor.h"
 #include "space/World/JTSSurfacePlacementBounds.h"
+#include "space/World/JTSControlTerminal.h"
 
 AJTSPortableCredentialDock::AJTSPortableCredentialDock()
 {
@@ -38,7 +39,7 @@ AJTSPortableCredentialDock::AJTSPortableCredentialDock()
 void AJTSPortableCredentialDock::BeginPlay()
 {
     Super::BeginPlay(); OnRep_Available();
-    Refresh(); GetWorldTimerManager().SetTimer(RefreshTimer,this,&ThisClass::Refresh,1.f,true);
+    Refresh(); GetWorldTimerManager().SetTimer(RefreshTimer,this,&ThisClass::Refresh,HasAuthority()?.25f:1.f,true);
 }
 TArray<FName> AJTSPortableCredentialDock::EarnedPermits() const
 {
@@ -49,23 +50,44 @@ TArray<FName> AJTSPortableCredentialDock::EarnedPermits() const
 }
 void AJTSPortableCredentialDock::Refresh()
 {
-    if (auto* Material = EarnedPermits().IsEmpty()?EmptyMaterial.Get():ReadyMaterial.Get()) Status->SetMaterial(0,Material);
+    if (auto* Material = !bAvailable || EarnedPermits().IsEmpty()?EmptyMaterial.Get():ReadyMaterial.Get()) Status->SetMaterial(0,Material);
     if (!HasAuthority()) return;
-    // Taking a device removes it from the cradle. A destroyed device can be replaced at the ship.
-    bool Available = true;
+    FJTSCredentialTracking Tracking;
     for (TActorIterator<AJTSCharacter> It(GetWorld()); It; ++It)
-        if (const auto* Inventory = It->FindComponentByClass<UJTSInventoryComponent>(); Inventory && Inventory->GetItemCount(DeviceItemId)>0) { Available=false; break; }
-    if (Available) for (TActorIterator<AJTSWorldPickupActor> It(GetWorld()); It; ++It)
-        if (It->IsAvailableForShipScan() && It->GetItemInstance().ItemId == DeviceItemId) { Available=false; break; }
-    if (Available) for (TActorIterator<AJTSPlayerState> It(GetWorld()); It; ++It)
+        if (const auto* Inventory = It->FindComponentByClass<UJTSInventoryComponent>(); Inventory && Inventory->GetItemCount(DeviceItemId)>0)
+        {
+            const auto* Player=It->GetPlayerState<AJTSPlayerState>();
+            Tracking={EJTSCredentialLocation::Carried,It->GetActorLocation(),
+                Player?Player->GetPlayerName():NSLOCTEXT("JTS","CommsCrew","队员").ToString()};
+            break;
+        }
+    if (Tracking.Location==EJTSCredentialLocation::OnShip) for (TActorIterator<AJTSWorldPickupActor> It(GetWorld()); It; ++It)
+        if (!It->IsActorBeingDestroyed() && It->GetItemInstance().ItemId == DeviceItemId)
+        {
+            Tracking={EJTSCredentialLocation::Dropped,It->GetActorLocation(),FString()};
+            break;
+        }
+    if (Tracking.Location==EJTSCredentialLocation::OnShip) for (TActorIterator<AJTSControlTerminal> It(GetWorld()); It; ++It)
+        if (It->GetDockedItem().ItemId == DeviceItemId)
+        {
+            Tracking={EJTSCredentialLocation::Terminal,It->GetActorLocation()+It->GetActorUpVector()*125,It->TrackingLabel.ToString()};
+            break;
+        }
+    if (Tracking.Location==EJTSCredentialLocation::OnShip) for (TActorIterator<AJTSPlayerState> It(GetWorld()); It; ++It)
         for (const auto& Slot : It->GetShipLockerSlots())
-            if (!Slot.StandardItem.IsEmpty() && Slot.StandardItem.ItemId==DeviceItemId) { Available=false; break; }
-    if (Available)
+            if (!Slot.StandardItem.IsEmpty() && Slot.StandardItem.ItemId==DeviceItemId)
+            {
+                Tracking={EJTSCredentialLocation::Locker,GetActorLocation(),It->GetPlayerName()};
+                break;
+            }
+    const bool bNextAvailable=Tracking.Location==EJTSCredentialLocation::OnShip;
+    if (bNextAvailable)
     {
         if (DockedItem.IsEmpty()) DockedItem=UJTSItemDefinitionLibrary::MakeInstance(DeviceItemId);
         for (FName Id : EarnedPermits()) DockedItem.CredentialIds.AddUnique(Id);
     }
-    if (bAvailable != Available) { bAvailable=Available; OnRep_Available(); ForceNetUpdate(); }
+    if (bAvailable!=bNextAvailable) { bAvailable=bNextAvailable; OnRep_Available(); ForceNetUpdate(); }
+    if (auto* State=GetWorld()->GetGameState<AJTSGameState>()) State->SetCredentialTracking(Tracking);
 }
 FVector AJTSPortableCredentialDock::GetInteractionTargetWorldLocation() const
 {
@@ -83,15 +105,19 @@ bool AJTSPortableCredentialDock::CanExecuteInteraction_Implementation(APawn* Paw
 {
     if (!CanInteract_Implementation(Pawn)) return false;
     const auto* Inventory = Pawn->FindComponentByClass<UJTSInventoryComponent>();
-    return Inventory && ((!bAvailable && Inventory->GetActiveItemId()==DeviceItemId)
-        || (bAvailable && Inventory->CanAddItem(DeviceItemId)));
+    return Inventory && (!bAvailable || Inventory->CanAddItem(DeviceItemId));
+}
+float AJTSPortableCredentialDock::GetInteractionHoldDuration_Implementation(APawn* Pawn) const
+{
+    const auto* Inventory=Pawn?Pawn->FindComponentByClass<UJTSInventoryComponent>():nullptr;
+    return !bAvailable && Inventory && Inventory->GetActiveItemId()!=DeviceItemId?10.f:0.f;
 }
 FText AJTSPortableCredentialDock::GetInteractionPrompt_Implementation(APawn* Pawn) const
 {
     const auto* Inventory = Pawn?Pawn->FindComponentByClass<UJTSInventoryComponent>():nullptr;
     if (!bAvailable)
         return Inventory && Inventory->GetActiveItemId()==DeviceItemId
-            ?NSLOCTEXT("JTS","CommsReturn","[E] 放回"):FText::GetEmpty();
+            ?NSLOCTEXT("JTS","CommsReturn","[E] 放回"):NSLOCTEXT("JTS","CommsRecall","[长按 E] 强制召回 · 10 秒");
     return NSLOCTEXT("JTS","CommsTake","[E] 拿起");
 }
 FText AJTSPortableCredentialDock::GetInteractionLabel_Implementation() const
@@ -117,6 +143,11 @@ void AJTSPortableCredentialDock::Interact_Implementation(APawn* Pawn)
         if (!Inventory->TryExtractItemAtSlot(Inventory->GetSelectedQuickbarSlot(),Inventory->GetActiveItem().InstanceId,Returned)) return;
         DockedItem=MoveTemp(Returned);
     }
+    else if (!bAvailable)
+    {
+        RecallDevice();
+        return;
+    }
     else
     {
         const auto Item = DockedItem;
@@ -128,6 +159,45 @@ void AJTSPortableCredentialDock::Interact_Implementation(APawn* Pawn)
     }
     Refresh();
 }
-void AJTSPortableCredentialDock::OnRep_Available() { Device->SetVisibility(bAvailable); Device->SetCollisionEnabled(bAvailable?ECollisionEnabled::QueryAndPhysics:ECollisionEnabled::NoCollision); }
+void AJTSPortableCredentialDock::RecallDevice()
+{
+    if (!HasAuthority() || bAvailable) return;
+    for (TActorIterator<AJTSCharacter> It(GetWorld()); It; ++It)
+        if (auto* Inventory=It->FindComponentByClass<UJTSInventoryComponent>())
+            if (const int32 Count=Inventory->GetItemCount(DeviceItemId); Count>0)
+                Inventory->TryRemoveItem(DeviceItemId,Count);
+    for (TActorIterator<AJTSWorldPickupActor> It(GetWorld()); It; ++It)
+        if (It->GetItemInstance().ItemId==DeviceItemId) It->Destroy();
+    for (TActorIterator<AJTSControlTerminal> It(GetWorld()); It; ++It)
+        It->RevokeDockedItem(DeviceItemId);
+    for (TActorIterator<AJTSPlayerState> It(GetWorld()); It; ++It)
+    {
+        const auto& Slots=It->GetShipLockerSlots();
+        for (int32 Index=0; Index<Slots.Num(); ++Index)
+            if (!Slots[Index].StandardItem.IsEmpty() && Slots[Index].StandardItem.ItemId==DeviceItemId)
+                It->TryDeleteShipLockerSlot(Index,Slots[Index].SlotToken);
+    }
+    DockedItem.Clear();
+    Refresh();
+}
+void AJTSPortableCredentialDock::RecordDockedItemCredential(EJTSItemId ItemId, FName CredentialId)
+{
+    if (HasAuthority() && !DockedItem.IsEmpty() && DockedItem.ItemId == ItemId && !CredentialId.IsNone())
+        DockedItem.CredentialIds.AddUnique(CredentialId);
+}
+
+bool AJTSPortableCredentialDock::RecoverDroppedDevice(AJTSWorldPickupActor* Pickup)
+{
+    if (!HasAuthority() || !IsValid(Pickup) || Pickup->GetItemInstance().ItemId!=DeviceItemId) return false;
+    Pickup->Destroy();
+    Refresh();
+    return true;
+}
+void AJTSPortableCredentialDock::OnRep_Available()
+{
+    Device->SetVisibility(bAvailable);
+    Device->SetCollisionEnabled(bAvailable?ECollisionEnabled::QueryAndPhysics:ECollisionEnabled::NoCollision);
+    if (auto* Material=bAvailable && !EarnedPermits().IsEmpty()?ReadyMaterial.Get():EmptyMaterial.Get()) Status->SetMaterial(0,Material);
+}
 void AJTSPortableCredentialDock::EndPlay(EEndPlayReason::Type Reason) { GetWorldTimerManager().ClearTimer(RefreshTimer); Super::EndPlay(Reason); }
 void AJTSPortableCredentialDock::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const { Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(AJTSPortableCredentialDock,bAvailable); }

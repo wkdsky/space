@@ -1,4 +1,5 @@
 #include "space/Components/JTSStellarWeaponComponent.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/Weapons/JTSStellarCombat.h"
 #include "space/Components/JTSStellarAbilityComponent.h"
 #include "space/Components/JTSStellarLoadoutComponent.h"
@@ -79,7 +80,8 @@ bool UJTSStellarWeaponComponent::CanUseWeapon() const
 	const auto* Character = Cast<AJTSCharacter>(GetOwner());
 	const auto* Health = GetOwner()->FindComponentByClass<UJTSHealthComponent>();
 	const auto* Climb = GetOwner()->FindComponentByClass<UJTSWallClimbComponent>();
-	return Character && Character->CanUseCombatInput() && (!Health || !Health->IsDead()) && (!Climb || !Climb->IsClimbing());
+	return Character && Character->CanUseCombatInput() && !UJTSMarsPerceptionSubsystem::IsSubmerged(Character)
+		&& (!Health || !Health->IsDead()) && (!Climb || !Climb->IsClimbing());
 }
 
 bool UJTSStellarWeaponComponent::IsAiming() const
@@ -148,7 +150,7 @@ void UJTSStellarWeaponComponent::SetPrimary(bool bHeld)
 		CastGestureUntil = GetWorld()->GetTimeSeconds() + 0.55;
 	bLocalPrimary = bHeld;
 	if (bHeld)
-		if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->PrepareAttack(false);
+		if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->PrepareAttack();
 	SubmitLocalInput();
 }
 
@@ -157,7 +159,7 @@ void UJTSStellarWeaponComponent::SetSecondary(bool bHeld)
 	if (bHeld && (!CanUseWeapon() || !HasActiveWeapon())) return;
 	bLocalSecondary = bHeld;
 	if (bHeld)
-		if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->PrepareAttack(false);
+		if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->PrepareAttack();
 	SubmitLocalInput();
 }
 

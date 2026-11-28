@@ -42,9 +42,21 @@ bool UJTSAnimInstance::HasHeldItem() const
 	return bHasHeldItem;
 }
 
+bool UJTSAnimInstance::HasProceduralArms() const
+{
+	const USkeletalMeshComponent* Mesh = GetSkelMeshComponent();
+	return Mesh && Mesh->GetBoneIndex(TEXT("UpperArm_R")) != INDEX_NONE
+		&& Mesh->GetBoneIndex(TEXT("UpperArm_L")) != INDEX_NONE
+		&& Mesh->GetBoneIndex(TEXT("LowerArm_R")) != INDEX_NONE
+		&& Mesh->GetBoneIndex(TEXT("LowerArm_L")) != INDEX_NONE
+		&& Mesh->GetBoneIndex(TEXT("Wrist_R")) != INDEX_NONE
+		&& Mesh->GetBoneIndex(TEXT("Wrist_L")) != INDEX_NONE;
+}
+
 void UJTSAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 {
 	Super::NativeUpdateAnimation(DeltaSeconds);
+	PoseDeltaSeconds = DeltaSeconds;
 
 	const AJTSCharacter* const Character = Cast<AJTSCharacter>(TryGetPawnOwner());
 	AimYaw = 0.0f;
@@ -92,27 +104,36 @@ void UJTSAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		bMeleeHeld = bMeleeHeld && !bActiveRangedWeapon;
 
 		const UCharacterMovementComponent* const Movement = Character->GetCharacterMovement();
-		// Planet landing leaves MOVE_Falling on until the floor sweep catches up, and a
-		// standing character on that mode was holding the jump tuck. A real jump still
-		// starts on the button press, before the movement mode leaves the ground.
-		const bool bPressedJump = Character->bPressedJump;
-		const bool bAirborne = bPressedJump || (IsValid(Movement) && Movement->IsFalling() && !Character->IsSupportedByFloor());
-		if (bAirborne)
-		{
-			AirTime += DeltaSeconds;
-			// Knees come up immediately and stay tucked for the whole jump.
-			// Opening them again on the way down was cutting the pose off in midair.
-			const float Rise = FMath::Clamp(AirTime / 0.08f, 0.0f, 1.0f);
-			JumpTuckAlpha = FMath::FInterpTo(JumpTuckAlpha, Rise, DeltaSeconds, 22.0f);
-		}
-		else
-		{
-			AirTime = 0.0f;
-			JumpTuckAlpha = FMath::FInterpTo(JumpTuckAlpha, 0.0f, DeltaSeconds, 9.0f);
-		}
-
 		const UJTSWallClimbComponent* const GroundClimb = Character->FindComponentByClass<UJTSWallClimbComponent>();
 		const bool bGroundClimbing = IsValid(GroundClimb) && GroundClimb->IsClimbing();
+		const FVector GroundUp = Character->GetActorUpVector();
+		const FVector GroundVelocity = IsValid(Movement) ? Movement->Velocity : FVector::ZeroVector;
+		const float PreviousVerticalSpeed = VerticalSpeed;
+		VerticalSpeed = FVector::DotProduct(GroundVelocity, GroundUp);
+		const bool bJumpIntent = Character->bPressedJump && Character->GetLocalRole() != ROLE_SimulatedProxy;
+		const bool bOnFoot = !bGroundClimbing && !Character->IsBoarded();
+		const bool bAirborne = bOnFoot && (bJumpIntent || (IsValid(Movement) && Movement->IsFalling()
+			&& (VerticalSpeed > 0.0f || !Character->IsSupportedByFloor())));
+		if (bAirborne && !bWasAirborne)
+		{
+			bLeftJumpLead = GaitPhase >= 0.5f;
+		}
+		if (bOnFoot && !bAirborne && bWasAirborne && (PreviousVerticalSpeed < -30.0f || AirTime > 0.12f))
+		{
+			LandingTime = 0.0f;
+			LandingStrength = FMath::GetMappedRangeValueClamped(
+				FVector2D(-180.0f, -800.0f), FVector2D(0.78f, 1.0f), PreviousVerticalSpeed);
+		}
+		bWasAirborne = bAirborne;
+		AirTime = bAirborne ? AirTime + DeltaSeconds : 0.0f;
+		LandingTime = bOnFoot && !bAirborne ? LandingTime + DeltaSeconds : 1.0f;
+		AirPoseAlpha = bOnFoot ? FMath::FInterpConstantTo(AirPoseAlpha, bAirborne ? 1.0f : 0.0f,
+			DeltaSeconds, bAirborne ? 13.0f : 20.0f) : 0.0f;
+		const float Takeoff = bJumpIntent && VerticalSpeed >= 0.0f
+			? 0.65f * (1.0f - FMath::SmoothStep(0.03f, 0.13f, AirTime)) : 0.0f;
+		RisePose = bAirborne ? FMath::Max(Takeoff, FMath::SmoothStep(15.0f, 240.0f, VerticalSpeed)) : 0.0f;
+		FallPose = bAirborne ? FMath::SmoothStep(45.0f, 310.0f, -VerticalSpeed) : 1.0f;
+
 		if (bGroundClimbing || ClimbBlendAlpha > 0.02f)
 		{
 			// The selected slot stays intact, but the animation graph must see empty hands.
@@ -128,11 +149,8 @@ void UJTSAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		const AJTSPlayerState* const GroundState = Character->GetPlayerState<AJTSPlayerState>();
 		const bool bGroundDead = IsValid(GroundState)
 			&& GroundState->GetExpeditionStatus() == EJTSPlayerExpeditionStatus::Dead;
-		const float SpeedBonus = IsValid(GroundState) ? GroundState->GetRunSpeedBonus() : 0.0f;
 		const bool bGroundEligible = !bAirborne && !bGroundClimbing && ClimbBlendAlpha <= 0.02f
 			&& !Character->IsBoarded() && !bGroundDead;
-		const FVector GroundVelocity = IsValid(Movement) ? Movement->Velocity : FVector::ZeroVector;
-		const FVector GroundUp = Character->GetActorUpVector();
 		const FVector GroundPlanar = FVector::VectorPlaneProject(GroundVelocity, GroundUp);
 		const float GroundSpeed = GroundPlanar.Size();
 		const FVector CurrentFacing = FVector::VectorPlaneProject(
@@ -152,113 +170,50 @@ void UJTSAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		const float TargetLean = bGroundEligible && GroundSpeed > 60.0f
 			? -FMath::Clamp(TurnRate / 520.0f, -1.0f, 1.0f) * 7.0f : 0.0f;
 		TurnLeanDegrees = FMath::FInterpTo(TurnLeanDegrees, TargetLean, DeltaSeconds, 11.0f);
-		// A new step starts at the selected walk/run stride, rather than spending
-		// its first few frames interpolating through tiny idle strides. The pose's
-		// running phase still follows the blend space player after evaluation.
-		const bool bGroundMoving = bGroundEligible && GroundSpeed > 20.0f && JumpTuckAlpha < 0.02f;
-		// Normal movement tops out at 500 cm/s; sprint starts above it and reaches
-		// 800 cm/s. Keep the authored walk untouched until actual speed passes the
-		// normal walk band, then blend in the stylized run presentation.
-		const float TargetRun = FMath::GetMappedRangeValueClamped(
-			FVector2D(550.0f + SpeedBonus, 700.0f + SpeedBonus), FVector2D(0.0f, 1.0f), GroundSpeed);
-		if (bGroundMoving && !bGroundGaitMoving)
-		{
-			GaitBlend = 1.0f + TargetRun;
-		}
-		else
-		{
-			GaitBlend = FMath::FInterpTo(GaitBlend, bGroundMoving ? 1.0f + TargetRun : 0.0f, DeltaSeconds, 8.0f);
-		}
-		bGroundGaitMoving = bGroundMoving;
+		const float WalkLimit = Character->GetWalkSpeedLimit();
+		const float SprintLimit = Character->GetSprintSpeedLimit();
+		const float TargetRun = FMath::SmoothStep(WalkLimit * 0.90f, SprintLimit, GroundSpeed);
+		const float TravelWeight = FMath::SmoothStep(12.0f, 125.0f, GroundSpeed);
+		const float TargetGait = bGroundEligible ? TravelWeight * (1.0f + TargetRun) : 0.0f;
+		GaitBlend = FMath::FInterpTo(GaitBlend, TargetGait, DeltaSeconds, TargetGait > GaitBlend ? 16.0f : 12.0f);
+		LocomotionSpeed = bGroundEligible ? GroundSpeed : 0.0f;
+		const float TargetRate = FMath::GetMappedRangeValueClamped(FVector2D(200.0f, 800.0f),
+			FVector2D(0.86f, 1.88f), GroundSpeed) + FMath::Max(0.0f, GroundSpeed - 800.0f) / 900.0f;
+		LocomotionPlayRate = FMath::FInterpTo(LocomotionPlayRate,
+			FMath::Lerp(1.0f, TargetRate, TravelWeight), DeltaSeconds, 16.0f);
+
 		const UJTSMeleeComponent* const Melee = Character->FindComponentByClass<UJTSMeleeComponent>();
 		const auto* Mining = Character->FindComponentByClass<UJTSMiningStrikeComponent>();
-		if (bMeleeHeld && !(Mining && Mining->IsDirectedToolEquipped()))
+		if (bMeleeHeld && Melee && Melee->IsAttacking() && !(Mining && Mining->IsDirectedToolEquipped()))
 		{
-			const float ChopDelta = DeltaSeconds * (Melee ? Melee->GetHeldWeaponSwingPlayRate() : 1.0f);
-			const bool bHeld = IsValid(Melee) && Melee->IsAttackInputHeld();
-			const uint32 SwingSequence = Melee ? Melee->GetHeldWeaponSwingSequence() : 0;
-			if (SwingSequence != LastMeleeSwingSequence)
+			const uint32 Sequence = Melee->GetHeldWeaponSwingSequence();
+			if (LastMeleeSwingSequence != Sequence)
 			{
-				// Keep a newly accepted swing even when it arrives during the previous raise.
-				bMeleeChopPending = true;
-				LastMeleeSwingSequence = SwingSequence;
+				MeleeChopStartDegrees = MeleeChopDegrees;
+				LastMeleeSwingSequence = Sequence;
 			}
-			if (bHeld) bMeleeChopPending = false;
-			const bool bOweChop = bHeld || bMeleeChopPending;
-
-			// Cut, a beat on the hit, then a raise that ends on the same pose the next cut leaves.
-			const float RaisedPose = 0.34f;
-			const float CutSeconds = 0.15f;
-			const float HitSeconds = 0.07f;
-			const float RaiseSeconds = 0.30f;
-			const float Cycle = CutSeconds + HitSeconds + RaiseSeconds;
-			auto SampleChop = [&](const float Stroke)
+			const float Elapsed = Melee->GetHeldWeaponSwingElapsed();
+			const float Contact = Melee->GetHeldWeaponHitTime();
+			const float RaisedAt = Contact * 0.62f;
+			const float Recovery = FMath::Max(Contact + 0.01f, Melee->GetHeldWeaponSwingDuration());
+			const float FollowThrough = FMath::Min(Recovery, Melee->GetHeldWeaponChainTime());
+			if (Elapsed < RaisedAt)
 			{
-				if (Stroke < CutSeconds)
-				{
-					const float T = Stroke / CutSeconds;
-					const float Accelerated = T * T;
-					// Slow off the top, then the whole arc dumps into the bottom.
-					MeleeChopAlpha = FMath::Lerp(RaisedPose, 1.0f, Accelerated * Accelerated);
-				}
-				else if (Stroke < CutSeconds + HitSeconds)
-				{
-					MeleeChopAlpha = 1.0f;
-				}
-				else
-				{
-					const float T = (Stroke - CutSeconds - HitSeconds) / RaiseSeconds;
-					// Fast off the hit, easing into the top so the next cut has a beat to leave from.
-					const float EaseOut = 1.0f - (1.0f - T) * (1.0f - T) * (1.0f - T);
-					MeleeChopAlpha = FMath::Lerp(1.0f, RaisedPose, EaseOut);
-				}
-			};
-
-			if (!bMeleeChopRaised)
+				MeleeChopDegrees = FMath::Lerp(MeleeChopStartDegrees, 72.0f, FMath::SmoothStep(0.0f, RaisedAt, Elapsed));
+			}
+			else if (Elapsed < Contact)
 			{
-				if (!bOweChop)
-				{
-					MeleeChopStroke = 0.0f;
-					MeleeChopAlpha = FMath::FInterpTo(MeleeChopAlpha, 0.0f, ChopDelta, 7.0f);
-				}
-				else
-				{
-					// First press only lifts. The cut starts from that raised pose, never from the carry.
-					MeleeChopAlpha = FMath::FInterpTo(MeleeChopAlpha, RaisedPose, ChopDelta, 7.0f);
-					if (MeleeChopAlpha > RaisedPose - 0.04f)
-					{
-						bMeleeChopRaised = true;
-						bMeleeChopPending = false;
-						MeleeChopStroke = 0.0f;
-						MeleeChopAlpha = RaisedPose;
-					}
-				}
+				MeleeChopDegrees = FMath::Lerp(72.0f, -82.0f, FMath::SmoothStep(RaisedAt, Contact, Elapsed));
 			}
 			else
 			{
-				const float NextStroke = MeleeChopStroke + ChopDelta;
-				if (NextStroke >= Cycle && !bOweChop)
-				{
-					// The owed chop has come back to the top. Release settles from there to the carry.
-					bMeleeChopRaised = false;
-					MeleeChopStroke = 0.0f;
-					MeleeChopAlpha = FMath::FInterpTo(MeleeChopAlpha, 0.0f, ChopDelta, 6.0f);
-				}
-				else
-				{
-					if (NextStroke >= Cycle) bMeleeChopPending = false;
-					MeleeChopStroke = FMath::Fmod(NextStroke, Cycle);
-					SampleChop(MeleeChopStroke);
-				}
+				const float SettleAt = FMath::Max(Contact + 0.01f, FMath::Lerp(FollowThrough, Recovery, 0.62f));
+				MeleeChopDegrees = FMath::Lerp(-82.0f, 0.0f, FMath::SmoothStep(Contact, SettleAt, Elapsed));
 			}
 		}
 		else
 		{
-			bMeleeChopRaised = false;
-			bMeleeChopPending = false;
-			LastMeleeSwingSequence = Melee ? Melee->GetHeldWeaponSwingSequence() : 0;
-			MeleeChopStroke = 0.0f;
-			MeleeChopAlpha = FMath::FInterpTo(MeleeChopAlpha, 0.0f, DeltaSeconds, 8.0f);
+			MeleeChopDegrees = FMath::FInterpTo(MeleeChopDegrees, 0.0f, DeltaSeconds, 17.0f);
 		}
 
 		const UJTSWallClimbComponent* const Climb = Character->FindComponentByClass<UJTSWallClimbComponent>();
@@ -324,7 +279,7 @@ void UJTSAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 				- ClimbSwayVelocity * 2.0f * 0.42f * 13.0f;
 			ClimbSwayVelocity += SwayAcceleration * PoseDelta;
 			ClimbSwayCm = FMath::Clamp(ClimbSwayCm + ClimbSwayVelocity * PoseDelta, -8.0f, 8.0f);
-			JumpTuckAlpha = 0.0f;
+			AirPoseAlpha = 0.0f;
 			GaitBlend = 0.0f;
 		}
 		else
@@ -345,14 +300,37 @@ void UJTSAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 				: FMath::Clamp(Character->GetAimPitch(), -55.0f, 55.0f);
 			AimPitch = bClimbPoseActive ? 0.0f : FMath::FInterpTo(AimPitch, HeadPitchTarget, DeltaSeconds, 14.0f);
 		}
-		// Combat facing turns the body before an attack; free look never twists the weapon backward.
-		const bool bWholeBodyOnView = bClimbPoseActive || Character->IsFirstPersonView()
-			|| bWeaponAiming;
-		AimYaw = bWholeBodyOnView ? 0.0f : Character->GetPresentationAimYaw();
-		TurnShuffleAlpha = bWholeBodyOnView ? 0.0f : Character->GetTurnShuffleAlpha();
-		const float YawLimit = 48.0f;
-		const float DesiredUpperYaw = FMath::Clamp(AimYaw, -YawLimit, YawLimit);
-		UpperBodyYaw = DesiredUpperYaw;
+		// The authoritative capsule may snap onto a new shot heading. Only the
+		// lower body catches up visually. Transport the previous heading on the current tangent plane.
+		FVector PreviousVisual = FVector::VectorPlaneProject(VisualBodyForward, GroundUp).GetSafeNormal();
+		const FVector Location = Character->GetActorLocation();
+		if (PreviousVisual.IsNearlyZero() || bClimbPoseActive || !bOnFoot
+			|| FVector::DistSquared(Location, PreviousBodyLocation) > FMath::Square(450.0f))
+		{
+			PreviousVisual = CurrentFacing;
+		}
+		PreviousBodyLocation = Location;
+		float VisualError = FMath::RadiansToDegrees(FMath::Atan2(
+			FVector::DotProduct(FVector::CrossProduct(CurrentFacing, PreviousVisual), GroundUp),
+			FVector::DotProduct(CurrentFacing, PreviousVisual)));
+		if (FMath::IsNearlyEqual(FMath::Abs(VisualError), 180.0f, 0.01f)) VisualError = 180.0f;
+		VisualBodyYaw = FMath::FInterpConstantTo(VisualError, 0.0f, DeltaSeconds, 1650.0f);
+		VisualBodyForward = FQuat(GroundUp, FMath::DegreesToRadians(VisualBodyYaw)).RotateVector(CurrentFacing);
+		if (LocomotionSpeed > 12.0f)
+		{
+			const FVector Travel = GroundPlanar / GroundSpeed;
+			const float TravelAngle = FMath::RadiansToDegrees(FMath::Atan2(
+				FVector::DotProduct(FVector::CrossProduct(VisualBodyForward, Travel), GroundUp),
+				FVector::DotProduct(VisualBodyForward, Travel)));
+			const float DirectionError = FMath::FindDeltaAngleDegrees(LocomotionDirection, TravelAngle);
+			LocomotionDirection = FRotator::NormalizeAxis(LocomotionDirection
+				+ DirectionError * FMath::Clamp(DeltaSeconds * 23.0f, 0.0f, 1.0f));
+		}
+		AimYaw = bClimbPoseActive ? 0.0f : Character->GetPresentationAimYaw();
+		UpperBodyYaw = FMath::FInterpTo(UpperBodyYaw,
+			FMath::Clamp(FMath::FindDeltaAngleDegrees(VisualBodyYaw, AimYaw), -85.0f, 85.0f), DeltaSeconds, 26.0f);
+		TurnShuffleAlpha = bClimbPoseActive || bAirborne ? 0.0f : FMath::Max(Character->GetTurnShuffleAlpha(),
+			FMath::SmoothStep(12.0f, 95.0f, FMath::Abs(VisualBodyYaw)));
 
 		// Small alternating weight transfers accompany the capsule turn.
 		ShufflePhase += DeltaSeconds * (TurnShuffleAlpha > 0.05f ? 17.0f : 0.0f);
@@ -374,8 +352,7 @@ void UJTSAnimInstance::NativePostEvaluateAnimation()
 		const int32 PlayerIndex = GetInstanceAssetPlayerIndex(GroundPoseMachine, GroundPoseState);
 		if (PlayerIndex != INDEX_NONE)
 		{
-			// Keep the run's subtle shoulder variation and pelvis pulse on the
-			// authored locomotion clock. Walking arms stay still.
+			// The feet, pelvis and arm swing share the same authored cycle.
 			GaitPhase = FMath::Frac(GetInstanceAssetPlayerTimeFraction(PlayerIndex));
 		}
 	}
@@ -415,19 +392,17 @@ void UJTSAnimInstance::ApplyFacingPose()
 		{
 			return;
 		}
-		const FVector LocalAxis = ComponentRotation.UnrotateVector(
-			Mesh->GetOwner()->GetActorQuat().RotateVector(Axis)).GetSafeNormal();
-		if (LocalAxis.IsNearlyZero())
+		if (Axis.IsNearlyZero())
 		{
 			return;
 		}
-		Pose[BoneIndex].SetRotation(FQuat(LocalAxis, FMath::DegreesToRadians(Degrees)) * Pose[BoneIndex].GetRotation());
+		Pose[BoneIndex].SetRotation(FQuat(Axis, FMath::DegreesToRadians(Degrees)) * Pose[BoneIndex].GetRotation());
 		Pose[BoneIndex].NormalizeRotation();
 	};
 
 	// Swings a bone so the segment to its child lies along Aim, and carries the subtree.
 	// A fixed angle on the clip rotation misses because these bones do not share one axis.
-	auto AimSegment = [&](const FName BoneName, const FName ChildName, const FVector& Aim)
+	auto AimSegment = [&](const FName BoneName, const FName ChildName, const FVector& Aim, double Precision = 0.999)
 	{
 		const int32 BoneIndex = Mesh->GetBoneIndex(BoneName);
 		const int32 ChildIndex = Mesh->GetBoneIndex(ChildName);
@@ -438,7 +413,7 @@ void UJTSAnimInstance::ApplyFacingPose()
 		const FVector AimDir = Aim.GetSafeNormal();
 		const FVector Origin = Pose[BoneIndex].GetLocation();
 		const FVector Dir = (Pose[ChildIndex].GetLocation() - Origin).GetSafeNormal();
-		if (Dir.IsNearlyZero() || AimDir.IsNearlyZero() || FVector::DotProduct(Dir, AimDir) > 0.999f)
+		if (Dir.IsNearlyZero() || AimDir.IsNearlyZero() || FVector::DotProduct(Dir, AimDir) > Precision)
 		{
 			return;
 		}
@@ -469,6 +444,55 @@ void UJTSAnimInstance::ApplyFacingPose()
 	const FVector ActorForward = ComponentRotation.UnrotateVector(Mesh->GetOwner()->GetActorForwardVector());
 	const FVector ActorUp = ComponentRotation.UnrotateVector(Mesh->GetOwner()->GetActorUpVector());
 	const FVector ActorRight = ComponentRotation.UnrotateVector(Mesh->GetOwner()->GetActorRightVector());
+	auto IsUnder = [&](int32 Bone, int32 Branch)
+	{
+		if (Branch == INDEX_NONE) return false;
+		while (Bone != INDEX_NONE && Bone != Branch) Bone = Skeleton->GetParentIndex(Bone);
+		return Bone == Branch;
+	};
+	auto RotateBranch = [&](FName Name, const FVector& Pivot, const FQuat& Rotation)
+	{
+		const int32 Branch = Mesh->GetBoneIndex(Name);
+		for (int32 Bone = Branch; Bone >= 0 && Bone < Pose.Num(); ++Bone)
+		{
+			if (!IsUnder(Bone, Branch)) continue;
+			Pose[Bone].SetLocation(Pivot + Rotation.RotateVector(Pose[Bone].GetLocation() - Pivot));
+			Pose[Bone].SetRotation((Rotation * Pose[Bone].GetRotation()).GetNormalized());
+		}
+	};
+	const int32 BodyBone = Mesh->GetBoneIndex(TEXT("Body"));
+	const bool bSupportedRig = Pose.IsValidIndex(BodyBone) && HasProceduralArms();
+	const bool bWallPose = ClimbBlendAlpha > 0.02f || bWasClimbing;
+	const float FeetYaw = bSupportedRig && !bWallPose && !FMath::IsNearlyZero(VisualBodyYaw, 0.25f)
+		? VisualBodyYaw : 0.0f;
+	float ChestYaw = FeetYaw;
+	float HeadYaw = FeetYaw;
+	if (FeetYaw != 0.0f)
+	{
+		const FVector Pivot = Pose[BodyBone].GetLocation();
+		const FQuat Feet(ActorUp, FMath::DegreesToRadians(FeetYaw));
+		for (FName Bone : {FName(TEXT("Body")), FName(TEXT("Foot_L")), FName(TEXT("Foot_R")),
+			FName(TEXT("PT_L")), FName(TEXT("PT_R"))})
+		{
+			RotateBranch(Bone, Pivot, Feet);
+		}
+	}
+	if (bSupportedRig && !bWallPose)
+	{
+		for (const auto& Joint : {TPair<FName, float>(TEXT("Abdomen"), 0.28f), {TEXT("Torso"), 0.22f},
+			{TEXT("Chest"), 0.31f}, {TEXT("Neck"), 0.19f}})
+		{
+			const int32 Index = Mesh->GetBoneIndex(Joint.Key);
+			if (Pose.IsValidIndex(Index))
+			{
+				const float JointYaw = UpperBodyYaw * Joint.Value;
+				RotateBranch(Joint.Key, Pose[Index].GetLocation(),
+					FQuat(ActorUp, FMath::DegreesToRadians(JointYaw)));
+				HeadYaw += JointYaw;
+				if (Joint.Key != TEXT("Neck")) ChestYaw += JointYaw;
+			}
+		}
+	}
 	// Component-space bone locations are not actor-aligned on this mesh: the clip
 	// stores the body along component +Y. Actor axes have to be expressed in that
 	// same frame before a hinge or an aim direction will move the drawn limb.
@@ -476,21 +500,23 @@ void UJTSAnimInstance::ApplyFacingPose()
 	// are not on this skeleton, so the body axis comes from Hips to Chest.
 	const int32 SpineBone = Mesh->GetBoneIndex(TEXT("Chest"));
 	const int32 PelvisBone = Mesh->GetBoneIndex(TEXT("Hips"));
+	const FQuat ChestTurn(ActorUp, FMath::DegreesToRadians(ChestYaw));
+	const FVector ChestForward = ChestTurn.RotateVector(ActorForward);
 	FVector PoseUp = ActorUp;
-	FVector PoseForward = ActorForward;
-	FVector PoseRight = ActorRight;
+	FVector PoseForward = ChestForward;
+	FVector PoseRight = ChestTurn.RotateVector(ActorRight);
 	if (Pose.IsValidIndex(SpineBone) && Pose.IsValidIndex(PelvisBone))
 	{
 		const FVector Spine = (Pose[SpineBone].GetLocation() - Pose[PelvisBone].GetLocation()).GetSafeNormal();
 		if (!Spine.IsNearlyZero() && FVector::DotProduct(Spine, ActorUp) > 0.2f)
 		{
 			PoseUp = Spine;
-			PoseRight = FVector::CrossProduct(PoseUp, ActorForward).GetSafeNormal();
-			if (PoseRight.IsNearlyZero())
+			const FVector SpineRight = FVector::CrossProduct(Spine, ChestForward).GetSafeNormal();
+			if (!SpineRight.IsNearlyZero())
 			{
-				PoseRight = ActorRight;
+				PoseRight = SpineRight;
+				PoseForward = FVector::CrossProduct(PoseRight, PoseUp).GetSafeNormal();
 			}
-			PoseForward = FVector::CrossProduct(PoseRight, PoseUp).GetSafeNormal();
 		}
 	}
 
@@ -581,56 +607,57 @@ void UJTSAnimInstance::ApplyFacingPose()
 		const FName Index = bRightHand ? TEXT("Index1_R") : TEXT("Index1_L");
 		FVector Reach = Fallback;
 		const int32 ShoulderIndex = Mesh->GetBoneIndex(Upper);
+		const int32 ElbowIndex = Mesh->GetBoneIndex(Lower);
 		const int32 WristIndex = Mesh->GetBoneIndex(Wrist);
 		const int32 FingerIndex = Mesh->GetBoneIndex(Index);
-		if (!Pose.IsValidIndex(ShoulderIndex) || !Pose.IsValidIndex(WristIndex) || !Pose.IsValidIndex(FingerIndex)) return;
-		const FVector Target = Mesh->GetComponentTransform().InverseTransformPosition(CameraTarget);
-		const FVector ToTarget = (Target - Pose[ShoulderIndex].GetLocation()).GetSafeNormal();
-		const float TargetYaw = FMath::RadiansToDegrees(FMath::Atan2(FVector::DotProduct(ToTarget, ActorRight), FVector::DotProduct(ToTarget, ActorForward)));
-		const bool bCanConverge = bHasGunTarget && FMath::Abs(TargetYaw) <= 48.0f;
+		if (!Pose.IsValidIndex(ShoulderIndex) || !Pose.IsValidIndex(ElbowIndex)
+			|| !Pose.IsValidIndex(WristIndex) || !Pose.IsValidIndex(FingerIndex)) return;
 		const FVector MuzzleOffset = IsValid(HeldVisual) ? HeldVisual->GetMuzzleOffsetFromHand() : FVector::ZeroVector;
-		if (bCanConverge) Reach = ToTarget;
-		for (int32 Iteration = 0; Iteration < 6; ++Iteration)
+		const FVector Shoulder = Pose[ShoulderIndex].GetLocation();
+		const float ArmReach = FVector::Distance(Shoulder, Pose[ElbowIndex].GetLocation())
+			+ FVector::Distance(Pose[ElbowIndex].GetLocation(), Pose[WristIndex].GetLocation())
+			+ 1.35f * FVector::Distance(Pose[WristIndex].GetLocation(), Pose[FingerIndex].GetLocation())
+			+ MuzzleOffset.Size();
+		const FVector RawTarget = Mesh->GetComponentTransform().InverseTransformPosition(CameraTarget);
+		const float ForwardDistance = FVector::DotProduct(RawTarget - Shoulder, ActorForward);
+		const FVector Target = RawTarget + ActorForward * FMath::Max(0.0f, ArmReach + 8.0f - ForwardDistance);
+		const auto KeepForward = [&](const FVector& Direction)
+		{
+			const float Yaw = FMath::Atan2(FVector::DotProduct(Direction, ActorRight),
+				FVector::DotProduct(Direction, ActorForward));
+			const float Knee = FMath::DegreesToRadians(42.0f);
+			const float Band = FMath::DegreesToRadians(24.0f);
+			const float Excess = FMath::Max(0.0f, FMath::Abs(Yaw) - Knee);
+			const float SafeYaw = FMath::Sign(Yaw) * (FMath::Min(Knee, FMath::Abs(Yaw)) + Band * Excess / (Band + Excess));
+			const float Pitch = FMath::Asin(FMath::Clamp(FVector::DotProduct(Direction, ActorUp), -1.0, 1.0));
+			const FQuat Turn(ActorUp, SafeYaw);
+			return Turn.RotateVector(ActorForward) * FMath::Cos(Pitch) + ActorUp * FMath::Sin(Pitch);
+		};
+		if (bHasGunTarget)
+			Reach = KeepForward((Target - Shoulder).GetSafeNormal());
+		else
+			Reach = KeepForward(Fallback);
+		for (int32 Iteration = 0; Iteration < 7; ++Iteration)
 		{
 			const float Side = bRightHand ? 1.0f : -1.0f;
-			// Keep a relaxed elbow instead of locking both arm segments into a straight rod.
-			AimSegment(Upper, Lower, (Reach * 0.85f - ActorUp * 0.40f + ActorRight * Side * 0.06f).GetSafeNormal());
-			AimSegment(Lower, Wrist, Reach);
-			if (!bCanConverge) break;
+			AimSegment(Upper, Lower, (Reach * 0.85f - ActorUp * 0.40f + ActorRight * Side * 0.06f).GetSafeNormal(), 0.9999999);
+			AimSegment(Lower, Wrist, Reach, 0.9999999);
+			if (!bHasGunTarget) break;
 			const FVector Palm = Pose[WristIndex].GetLocation() + (Pose[FingerIndex].GetLocation() - Pose[WristIndex].GetLocation()) * 1.35f;
 			const FQuat PalmRotation = FRotationMatrix::MakeFromXZ(Reach, ActorUp).ToQuat();
 			const FVector Muzzle = Palm + PalmRotation.RotateVector(MuzzleOffset);
-			const FVector Desired = (Target - Muzzle).GetSafeNormal();
-			const float Pitch = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(FVector::DotProduct(Desired, ActorUp), -1.0, 1.0)));
-			if (FMath::Abs(Pitch) > 80.0f) break;
-			Reach = Desired;
+			const FVector Desired = KeepForward((Target - Muzzle).GetSafeNormal());
+			if (FVector::DotProduct(Desired, Reach) > 0.9999999f) break;
+			Reach = FMath::Lerp(Reach, Desired, 0.82f).GetSafeNormal();
 		}
 	};
 
-	// Places a root-parented foot under the knee. Foot_L/R are not children of the legs,
-	// so folding the shin leaves the skinned foot planted in the idle clip.
-	auto PlaceFoot = [&](const FName FootName, const FVector& WorldOffset)
-	{
-		const int32 FootIndex = Mesh->GetBoneIndex(FootName);
-		if (!Pose.IsValidIndex(FootIndex))
-		{
-			return;
-		}
-		const FVector Offset = ComponentRotation.UnrotateVector(WorldOffset);
-		Pose[FootIndex].SetLocation(Pose[FootIndex].GetLocation() + Offset);
-	};
-
-	// One shared yaw, split along the spine so the head ends on the camera heading.
-	// TurnBone does not carry children, so these weights have to add up to 1.
-	// Past the rear cone BodyYaw is already returning to zero.
-	const float BodyYaw = FMath::Clamp(UpperBodyYaw, -48.0f, 48.0f);
-	TurnBone(TEXT("Abdomen"), FVector::UpVector, BodyYaw * 0.28f);
-	TurnBone(TEXT("Chest"), FVector::UpVector, BodyYaw * 0.32f);
-	TurnBone(TEXT("Abdomen"), FVector::ForwardVector, TurnLeanDegrees * 0.65f);
-	TurnBone(TEXT("Chest"), FVector::ForwardVector, TurnLeanDegrees * 0.35f);
-	TurnBone(TEXT("Neck"), FVector::UpVector, BodyYaw * 0.22f);
-	TurnBone(TEXT("Head"), FVector::UpVector, BodyYaw * 0.18f);
-	TurnBone(TEXT("Head"), FVector::RightVector, -AimPitch * 0.85f);
+	const float AimYawFromChest = FMath::FindDeltaAngleDegrees(ChestYaw, FMath::Clamp(AimYaw, -48.0f, 48.0f));
+	TurnBone(TEXT("Abdomen"), PoseForward, TurnLeanDegrees * 0.65f);
+	TurnBone(TEXT("Chest"), PoseForward, TurnLeanDegrees * 0.35f);
+	const FVector HeadForward = FQuat(ActorUp, FMath::DegreesToRadians(HeadYaw)).RotateVector(ActorForward);
+	const FVector HeadRight = FVector::CrossProduct(PoseUp, HeadForward).GetSafeNormal();
+	TurnBone(TEXT("Head"), HeadRight, -AimPitch * 0.85f);
 
 	const AJTSCharacter* const PoseCharacter = Cast<AJTSCharacter>(Mesh->GetOwner());
 	const UJTSWallClimbComponent* const Climb = PoseCharacter != nullptr
@@ -902,7 +929,7 @@ void UJTSAnimInstance::ApplyFacingPose()
 	else if (bCorpseHeld && HeldVisual && HeldVisual->IsCorpseCarryVisible())
 	{
 		const bool bCradle = HeldVisual->IsTwoHandCorpseCarry();
-		const FVector Front = FQuat(PoseUp,FMath::DegreesToRadians(BodyYaw)).RotateVector(PoseForward);
+		const FVector Front = PoseForward;
 		const FVector Side = FVector::CrossProduct(PoseUp,Front).GetSafeNormal();
 		const int32 Chest = Mesh->GetBoneIndex(TEXT("Chest"));
 		if (Pose.IsValidIndex(Chest))
@@ -933,6 +960,13 @@ void UJTSAnimInstance::ApplyFacingPose()
 			};
 			CarryArm(true);
 			if (bCradle) CarryArm(false);
+			else
+			{
+				// Hang the free arm along the gravity frame. Chest lean should not move it
+				// into the support position, and a small rear angle clears the hip.
+				AimSegment(TEXT("UpperArm_L"), TEXT("LowerArm_L"), -ActorUp - ActorRight * .13f - ActorForward * .14f);
+				AimSegment(TEXT("LowerArm_L"), TEXT("Wrist_L"), -ActorUp - ActorForward * .18f);
+			}
 		}
 	}
 	else if (bTwoHandHeld)
@@ -940,7 +974,7 @@ void UJTSAnimInstance::ApplyFacingPose()
 		// Each pistol follows its own forearm and remains separated at the shoulders.
 		const AJTSCharacter* OwnerCharacter = Cast<AJTSCharacter>(Mesh->GetOwner());
 		const float Pitch = IsValid(OwnerCharacter) ? OwnerCharacter->GetAimPitch() : 0.0f;
-		const FVector Aim = FQuat(PoseUp, FMath::DegreesToRadians(BodyYaw)).RotateVector(
+		const FVector Aim = FQuat(PoseUp, FMath::DegreesToRadians(AimYawFromChest)).RotateVector(
 			FQuat(PoseRight, FMath::DegreesToRadians(-Pitch)).RotateVector(PoseForward));
 		const FVector RightAim = (Aim + PoseRight * 0.10f).GetSafeNormal();
 		const FVector LeftAim = (Aim - PoseRight * 0.10f).GetSafeNormal();
@@ -953,8 +987,8 @@ void UJTSAnimInstance::ApplyFacingPose()
 	{
 		// Raise the arm and bend the elbow to present the orb above the shoulder.
 		// Weapon presentation separately keeps the shaft on local gravity up, including on planets.
-		const FVector Forward = FQuat(PoseUp, FMath::DegreesToRadians(BodyYaw)).RotateVector(PoseForward);
-		const FVector Right = FVector::CrossProduct(PoseUp, Forward).GetSafeNormal();
+		const FVector Forward = PoseForward;
+		const FVector Right = PoseRight;
 		const float UpperPitch = FMath::Lerp(StellarCarryUpperArmDegrees, StellarCastUpperArmDegrees, StellarCastAlpha);
 		const float ForePitch = FMath::Lerp(StellarCarryForearmDegrees, StellarCastForearmDegrees, StellarCastAlpha);
 		AimSegment(TEXT("UpperArm_R"), TEXT("LowerArm_R"), FQuat(Right, FMath::DegreesToRadians(-UpperPitch)).RotateVector(Forward));
@@ -970,7 +1004,7 @@ void UJTSAnimInstance::ApplyFacingPose()
 		const AJTSCharacter* const OwnerCharacter = Cast<AJTSCharacter>(Mesh->GetOwner());
 		const float PitchDegrees = OwnerCharacter != nullptr ? OwnerCharacter->GetAimPitch() : 0.0f;
 		const FVector Pitched = FQuat(PoseRight, FMath::DegreesToRadians(-PitchDegrees)).RotateVector(PoseForward);
-		const FVector Reach = FQuat(PoseUp, FMath::DegreesToRadians(BodyYaw)).RotateVector(Pitched);
+		const FVector Reach = FQuat(PoseUp, FMath::DegreesToRadians(AimYawFromChest)).RotateVector(Pitched);
 		AimGunArm(true, Reach);
 		AimSegment(TEXT("UpperArm_L"), TEXT("LowerArm_L"), -PoseUp);
 		AimSegment(TEXT("LowerArm_L"), TEXT("Wrist_L"), -PoseUp);
@@ -981,28 +1015,20 @@ void UJTSAnimInstance::ApplyFacingPose()
 		const auto* Mining=Mesh->GetOwner()->FindComponentByClass<UJTSMiningStrikeComponent>();
 		if (!JTSMiningPose::Apply(Mining,Mesh,Pose,AimSegment,CloseGrip))
 		{
-			// Present-arms L at rest. A chop lifts the shoulder with the forearm, then the
-			// forearm runs the long arc. The blade is rigid in the hand, so the lift stays
-			// in front of the shoulder. 0 is the upright carry, 0.34 is the raised tool,
-			// 1 is the strike. The last part of the cut tips the wrist so the head bites.
-			const float Chop = FMath::Clamp(MeleeChopAlpha, 0.0f, 1.0f);
-			const float Raised = 0.34f;
-			const float ChopDegrees = Chop <= Raised
-				? FMath::Lerp(0.0f, 72.0f, Chop / Raised)
-				: FMath::Lerp(72.0f, -58.0f, (Chop - Raised) / (1.0f - Raised));
-			const float Bite = FMath::Clamp((Chop - 0.72f) / 0.28f, 0.0f, 1.0f);
-			const float SwingDegrees = ChopDegrees - Bite * Bite * 24.0f;
 			const FVector FoldR = (PoseForward * 0.90f - PoseRight * 0.28f).GetSafeNormal();
-			// Positive degrees lift the forearm. The opposite sign drove it straight down.
-			const FVector ForeAim = FQuat(PoseRight, FMath::DegreesToRadians(-SwingDegrees)).RotateVector(FoldR);
-			// The upper arm stays forward of the ribs at rest and through the cut, so the
-			// elbow and the tool clear the torso. A raise adds a little more reach.
-			const float ShoulderLift = FMath::Clamp(ChopDegrees / 72.0f, 0.0f, 1.0f);
+			const FVector ForeAim = FQuat(PoseRight, FMath::DegreesToRadians(-MeleeChopDegrees)).RotateVector(FoldR);
+			const float ShoulderLift = FMath::Clamp(MeleeChopDegrees / 72.0f, 0.0f, 1.0f);
 			const FVector UpperAim = (-PoseUp + FoldR * (0.52f + 0.20f * ShoulderLift)).GetSafeNormal();
 
-			// Only the holding hand folds into the L. The other arm hangs the way empty hands do.
-			AimSegment(TEXT("UpperArm_L"), TEXT("LowerArm_L"), -PoseUp);
-			AimSegment(TEXT("LowerArm_L"), TEXT("Wrist_L"), -PoseUp);
+			const float FollowThrough = FMath::Clamp(-MeleeChopDegrees / 82.0f, 0.0f, 1.0f);
+			const float CounterSwing = 0.11f * FMath::Clamp(GaitBlend, 0.0f, 1.0f) * FMath::Cos(TWO_PI * GaitPhase);
+			const FVector LeftUpper = (-PoseUp - PoseRight * (0.31f + 0.32f * ShoulderLift + 0.13f * FollowThrough)
+				+ PoseForward * (0.10f + CounterSwing - 0.23f * ShoulderLift + 0.22f * FollowThrough)).GetSafeNormal();
+			const FVector LeftElbowAxis = FVector::CrossProduct(LeftUpper, PoseForward).GetSafeNormal();
+			const FVector LeftFore = FQuat(LeftElbowAxis, FMath::DegreesToRadians(
+				21.0f + 16.0f * ShoulderLift + 7.0f * FollowThrough)).RotateVector(LeftUpper);
+			AimSegment(TEXT("UpperArm_L"), TEXT("LowerArm_L"), LeftUpper);
+			AimSegment(TEXT("LowerArm_L"), TEXT("Wrist_L"), LeftFore);
 			AimSegment(TEXT("UpperArm_R"), TEXT("LowerArm_R"), UpperAim);
 			AimSegment(TEXT("LowerArm_R"), TEXT("Wrist_R"), ForeAim);
 			CloseGrip(true);
@@ -1012,97 +1038,103 @@ void UJTSAnimInstance::ApplyFacingPose()
 	{
 		ApplyStiffUnarmedArms(Pose, Mesh, Skeleton, PoseUp, PoseForward, PoseRight);
 	}
-	if (!(IsValid(Climb) && Climb->IsClimbing()) && ClimbBlendAlpha <= 0.02f)
+	if (!bWallPose && bSupportedRig)
 	{
-		ApplyStylizedRunStride(Pose, Mesh, Skeleton, PoseUp, PoseForward, PoseRight);
-	}
-
-	if (JumpTuckAlpha > 0.02f && ClimbBlendAlpha < 0.5f)
-	{
-		// Kneeling tuck for the whole jump. A turn in the air must not swap this
-		// for the shuffle, or the legs snap open before the landing.
-		// Foot_L/R and PT_L/R hang off Root, so a folded ankle leaves the shoe mesh
-		// stretched to a foot that never left the ground. Each shoe bone moves with
-		// the same delta the ankle just received.
-		const float Bend = JumpTuckAlpha;
-		const int32 FootR = Mesh->GetBoneIndex(TEXT("Foot_R"));
-		const int32 FootL = Mesh->GetBoneIndex(TEXT("Foot_L"));
-		const int32 ToeR = Mesh->GetBoneIndex(TEXT("PT_R"));
-		const int32 ToeL = Mesh->GetBoneIndex(TEXT("PT_L"));
-		const int32 AnkleR = Mesh->GetBoneIndex(TEXT("LowerLeg_R_end"));
-		const int32 AnkleL = Mesh->GetBoneIndex(TEXT("LowerLeg_L_end"));
-		const FVector RestFootR = Pose.IsValidIndex(FootR) ? Pose[FootR].GetLocation() : FVector::ZeroVector;
-		const FVector RestFootL = Pose.IsValidIndex(FootL) ? Pose[FootL].GetLocation() : FVector::ZeroVector;
-		const FVector RestToeR = Pose.IsValidIndex(ToeR) ? Pose[ToeR].GetLocation() : FVector::ZeroVector;
-		const FVector RestToeL = Pose.IsValidIndex(ToeL) ? Pose[ToeL].GetLocation() : FVector::ZeroVector;
-		const FVector RestAnkleR = Pose.IsValidIndex(AnkleR) ? Pose[AnkleR].GetLocation() : FVector::ZeroVector;
-		const FVector RestAnkleL = Pose.IsValidIndex(AnkleL) ? Pose[AnkleL].GetLocation() : FVector::ZeroVector;
-
-		const FVector ThighAim = (ActorForward * Bend
-			- ActorUp * (1.0f - Bend * (1.0f - JumpThighDownBias))).GetSafeNormal();
-		AimSegment(TEXT("UpperLeg_R"), TEXT("LowerLeg_R"), ThighAim);
-		AimSegment(TEXT("UpperLeg_L"), TEXT("LowerLeg_L"), ThighAim);
-
-		auto FoldShin = [&](const FName ShinName, const FName AnkleName, FQuat& OutFold)
+		const float Run = FMath::Clamp(GaitBlend - 1.0f, 0.0f, 1.0f);
+		const float Land = LandingStrength * FMath::SmoothStep(0.0f, 0.055f, LandingTime)
+			* (1.0f - FMath::SmoothStep(0.055f, 0.18f, LandingTime));
+		const float Bounce = Run * (0.7f + 1.5f * FMath::Square(FMath::Sin(TWO_PI * GaitPhase)));
+		const float Drop = Bounce + 10.8f * Land;
+		const FVector Forward = FQuat(ActorUp, FMath::DegreesToRadians(VisualBodyYaw)).RotateVector(ActorForward);
+		const FVector Right = FVector::CrossProduct(ActorUp, Forward).GetSafeNormal();
+		struct FLeg
 		{
-			OutFold = FQuat::Identity;
-			const int32 ShinIndex = Mesh->GetBoneIndex(ShinName);
-			const int32 AnkleIndex = Mesh->GetBoneIndex(AnkleName);
-			if (!Pose.IsValidIndex(ShinIndex) || !Pose.IsValidIndex(AnkleIndex))
-			{
-				return;
-			}
-			const FVector Knee = Pose[ShinIndex].GetLocation();
-			const FVector ShinDir = (Pose[AnkleIndex].GetLocation() - Knee).GetSafeNormal();
-			if (ShinDir.IsNearlyZero())
-			{
-				return;
-			}
-			const FQuat Fold = FQuat(ActorRight, FMath::DegreesToRadians(JumpShinFoldDegrees * Bend));
-			const FVector Folded = Fold.RotateVector(ShinDir);
-			OutFold = FQuat::FindBetweenNormals(ShinDir, Folded);
-			Pose[AnkleIndex].SetLocation(Knee + OutFold.RotateVector(Pose[AnkleIndex].GetLocation() - Knee));
-			Pose[AnkleIndex].SetRotation(OutFold * Pose[AnkleIndex].GetRotation());
-			Pose[AnkleIndex].NormalizeRotation();
-			Pose[ShinIndex].SetRotation(OutFold * Pose[ShinIndex].GetRotation());
-			Pose[ShinIndex].NormalizeRotation();
+			FName Upper, Shin, Ankle, Foot, Toe;
 		};
-		FQuat FoldR = FQuat::Identity;
-		FQuat FoldL = FQuat::Identity;
-		FoldShin(TEXT("LowerLeg_R"), TEXT("LowerLeg_R_end"), FoldR);
-		FoldShin(TEXT("LowerLeg_L"), TEXT("LowerLeg_L_end"), FoldL);
-
-		// The shoe bones were recorded before the shin folded. Reattach each one
-		// with the same delta the ankle just received, so the shoe keeps its shape.
-		auto SeatShoe = [&](const int32 ShoeIndex, const int32 AnkleIndex, const FVector& RestShoe, const FVector& RestAnkle, const FQuat& Fold)
+		const FLeg Legs[] = {
+			{TEXT("UpperLeg_L"), TEXT("LowerLeg_L"), TEXT("LowerLeg_L_end"), TEXT("Foot_L"), TEXT("PT_L")},
+			{TEXT("UpperLeg_R"), TEXT("LowerLeg_R"), TEXT("LowerLeg_R_end"), TEXT("Foot_R"), TEXT("PT_R")}
+		};
+		FTransform RestAnkles[2];
+		for (int32 Side = 0; Side < 2; ++Side)
 		{
-			if (!Pose.IsValidIndex(ShoeIndex) || !Pose.IsValidIndex(AnkleIndex))
-			{
-				return;
-			}
-			Pose[ShoeIndex].SetLocation(Pose[AnkleIndex].GetLocation() + Fold.RotateVector(RestShoe - RestAnkle));
-			Pose[ShoeIndex].SetRotation(Fold * Pose[ShoeIndex].GetRotation());
-			Pose[ShoeIndex].NormalizeRotation();
-		};
-		SeatShoe(FootR, AnkleR, RestFootR, RestAnkleR, FoldR);
-		SeatShoe(FootL, AnkleL, RestFootL, RestAnkleL, FoldL);
-		SeatShoe(ToeR, AnkleR, RestToeR, RestAnkleR, FoldR);
-		SeatShoe(ToeL, AnkleL, RestToeL, RestAnkleL, FoldL);
-	}
-	else if (TurnShuffleAlpha >= 0.02f && GaitBlend <= 0.02f)
-	{
-		const AJTSCharacter* const TurningCharacter = Cast<AJTSCharacter>(Mesh->GetOwner());
-		const float TurnSign = IsValid(TurningCharacter) ? TurningCharacter->GetTurnDirectionSign() : 1.0f;
-		const auto StepLeg = [&TurnBone, TurnSign, this](const FName Thigh, const FName Shin, float LiftDegrees, float SideSign)
+			const int32 Ankle = Mesh->GetBoneIndex(Legs[Side].Ankle);
+			RestAnkles[Side] = Pose.IsValidIndex(Ankle) ? Pose[Ankle] : FTransform::Identity;
+		}
+		if (Drop > 0.01f)
 		{
-			TurnBone(Thigh, FVector::RightVector, -LiftDegrees);
-			TurnBone(Thigh, FVector::UpVector, SideSign * LiftDegrees * 0.35f * TurnSign);
-			TurnBone(Thigh, FVector::ForwardVector, SideSign * 4.0f * TurnShuffleAlpha);
-			TurnBone(Shin, FVector::RightVector, LiftDegrees * 0.85f);
-		};
-		StepLeg(TEXT("UpperLeg_L"), TEXT("LowerLeg_L"), ShuffleLeftLift, -1.0f);
-		StepLeg(TEXT("UpperLeg_R"), TEXT("LowerLeg_R"), ShuffleRightLift, 1.0f);
+			const FVector BodyOffset = Forward * (3.5f * Land) - ActorUp * Drop;
+			for (int32 Bone = BodyBone; Bone < Pose.Num(); ++Bone)
+			{
+				if (IsUnder(Bone, BodyBone)) Pose[Bone].AddToTranslation(BodyOffset);
+			}
+			TurnBone(TEXT("Hips"), Right, 8.0f * Land);
+		}
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			const FLeg& Leg = Legs[Side];
+			const int32 Hip = Mesh->GetBoneIndex(Leg.Upper);
+			const int32 Knee = Mesh->GetBoneIndex(Leg.Shin);
+			const int32 Ankle = Mesh->GetBoneIndex(Leg.Ankle);
+			if (!Pose.IsValidIndex(Hip) || !Pose.IsValidIndex(Knee) || !Pose.IsValidIndex(Ankle)) continue;
+			const FTransform& Rest = RestAnkles[Side];
+			const float SideSign = Side == 0 ? -1.0f : 1.0f;
+			// At touchdown the ankles stay on the floor while the hips absorb the impact.
+			if (AirPoseAlpha > 0.01f && LandingTime >= 0.18f)
+			{
+				const bool bLead = (Side == 0) == bLeftJumpLead;
+				const float HipPitch = FMath::Lerp(FMath::Lerp(bLead ? 15.0f : -1.0f, bLead ? 16.0f : -5.0f, FallPose),
+					bLead ? 27.0f : -10.0f, RisePose);
+				const float Flex = FMath::Lerp(FMath::Lerp(33.0f, bLead ? 28.0f : 36.0f, FallPose),
+					bLead ? 48.0f : 23.0f, RisePose);
+				const FVector Thigh = FQuat(Right, FMath::DegreesToRadians(-HipPitch)).RotateVector(-ActorUp);
+				const FVector Shin = FQuat(Right, FMath::DegreesToRadians(-HipPitch + Flex)).RotateVector(-ActorUp);
+				const float Weight = FMath::SmoothStep(0.0f, 1.0f, AirPoseAlpha);
+				AimSegment(Leg.Upper, Leg.Shin, FMath::Lerp(
+					(Pose[Knee].GetLocation() - Pose[Hip].GetLocation()).GetSafeNormal(),
+					(Thigh + Right * SideSign * (0.04f + 0.06f * FallPose)).GetSafeNormal(), Weight));
+				AimSegment(Leg.Shin, Leg.Ankle, FMath::Lerp(
+					(Pose[Ankle].GetLocation() - Pose[Knee].GetLocation()).GetSafeNormal(), Shin, Weight));
+			}
+			else if (Drop > 0.01f || TurnShuffleAlpha > 0.02f || Run > 0.01f)
+			{
+				const FVector Origin = Pose[Hip].GetLocation();
+				const float ThighLength = FVector::Distance(Origin, Pose[Knee].GetLocation());
+				const float ShinLength = FVector::Distance(Pose[Knee].GetLocation(), Pose[Ankle].GetLocation());
+				const float Shuffle = (Side == 0 ? ShuffleLeftLift : ShuffleRightLift)
+					* 0.38f * (1.0f - FMath::Min(GaitBlend * 0.72f, 1.0f));
+				const float Step = FMath::Max(0.0f, FMath::Sin(TWO_PI * GaitPhase + (Side == 0 ? 0.0f : PI))) * Run;
+				const FVector Target = Rest.GetLocation() + ActorUp * (Shuffle + 1.8f * Step) + Right * (SideSign * 2.5f * Step);
+				const FVector Axis = (Target - Origin).GetSafeNormal();
+				if (!Axis.IsNearlyZero() && ThighLength > 1.0f && ShinLength > 1.0f)
+				{
+					const float Reach = FMath::Clamp(FVector::Distance(Origin, Target),
+						FMath::Abs(ThighLength - ShinLength) + 0.01f, ThighLength + ShinLength - 0.01f);
+					const float Along = (FMath::Square(ThighLength) - FMath::Square(ShinLength) + FMath::Square(Reach)) / (2.0f * Reach);
+					const FVector AuthoredBend = FVector::VectorPlaneProject(Pose[Knee].GetLocation() - Origin, Axis).GetSafeNormal();
+					const FVector PreferredBend = FVector::VectorPlaneProject(Forward + Right * SideSign * 0.12f, Axis).GetSafeNormal();
+					const FVector Bend = (AuthoredBend + PreferredBend * (0.12f + Land)).GetSafeNormal();
+					const FVector KneeTarget = Origin + Axis * Along + Bend * FMath::Sqrt(FMath::Max(0.0f, FMath::Square(ThighLength) - FMath::Square(Along)));
+					AimSegment(Leg.Upper, Leg.Shin, KneeTarget - Origin);
+					AimSegment(Leg.Shin, Leg.Ankle, Origin + Axis * Reach - Pose[Knee].GetLocation());
+				}
+			}
+			// The two shoe roots are siblings of the leg, so move both complete branches with the ankle.
+			const FVector AnkleDelta = Pose[Ankle].GetLocation() - Rest.GetLocation();
+			Pose[Ankle].SetRotation(FQuat::Slerp(Rest.GetRotation(), Pose[Ankle].GetRotation(), 0.32f * AirPoseAlpha));
+			const FQuat AnkleRotation = (Pose[Ankle].GetRotation() * Rest.GetRotation().Inverse()).GetNormalized();
+			for (FName Shoe : {Leg.Foot, Leg.Toe})
+			{
+				const int32 Branch = Mesh->GetBoneIndex(Shoe);
+				RotateBranch(Shoe, Rest.GetLocation(), AnkleRotation);
+				for (int32 Bone = Branch; Bone >= 0 && Bone < Pose.Num(); ++Bone)
+				{
+					if (IsUnder(Bone, Branch)) Pose[Bone].AddToTranslation(AnkleDelta);
+				}
+			}
+		}
 	}
+	BlendArmTransitions(Pose, *Skeleton, *Mesh, bWallPose);
 
 	// Rebuild component space so a rotated shoulder carries the forearm and hand with it.
 	// Do not call ApplyEditedComponentSpaceTransforms here. In the editor it flips the double
@@ -1134,6 +1166,72 @@ void UJTSAnimInstance::ApplyFacingPose()
 		}
 	}
 
+}
+
+void UJTSAnimInstance::BlendArmTransitions(TArray<FTransform>& Pose, const FReferenceSkeleton& Skeleton,
+	USkeletalMeshComponent& Mesh, bool bClimbing)
+{
+	if (bClimbing || !HasProceduralArms())
+	{
+		PreviousArmPose.Reset();
+		return;
+	}
+	const auto* Mining = Mesh.GetOwner()->FindComponentByClass<UJTSMiningStrikeComponent>();
+	const auto* Gun = Mesh.GetOwner()->FindComponentByClass<UJTSRangedWeaponComponent>();
+	const auto* Visual = Mesh.GetOwner()->FindComponentByClass<UJTSWeaponVisualComponent>();
+	EArmPose ArmPose = EArmPose::Empty;
+	const bool bCarryingCorpse = bCorpseHeld && Visual && Visual->IsCorpseCarryVisible();
+	if (bCarryingCorpse) ArmPose = Visual->IsTwoHandCorpseCarry() ? EArmPose::CarryTwoHands : EArmPose::CarryOneHand;
+	else if (bStellarScepterHeld) ArmPose = EArmPose::Scepter;
+	else if (bTwoHandHeld) ArmPose = bWeaponAiming ? EArmPose::AimDual : EArmPose::Dual;
+	else if (bActiveRangedWeapon) ArmPose = bWeaponAiming ? EArmPose::AimGun : EArmPose::Gun;
+	else if (bMeleeHeld) ArmPose = Mining && Mining->IsDirectedToolEquipped() ? EArmPose::Mining : EArmPose::Melee;
+
+	const USkeletalMesh* Asset = Mesh.GetSkeletalMeshAsset();
+	constexpr float BlendDuration = 0.12f;
+	if (ArmPoseMesh.Get() != Asset || PreviousArmPose.Num() != Pose.Num())
+	{
+		ArmPoseMesh = Mesh.GetSkeletalMeshAsset();
+		PreviousArmPose.SetNum(Pose.Num());
+		ArmTransitionTime = BlendDuration;
+	}
+	else if (LastArmPose != ArmPose)
+	{
+		OutgoingArmPose = PreviousArmPose;
+		ArmTransitionTime = 0.0f;
+	}
+	LastArmPose = ArmPose;
+	ArmTransitionTime = bCarryingCorpse && PoseDeltaSeconds <= 0.0f
+		? BlendDuration : ArmTransitionTime + PoseDeltaSeconds;
+	const float Alpha = FMath::SmoothStep(0.0f, BlendDuration, ArmTransitionTime);
+	const int32 Left = Mesh.GetBoneIndex(TEXT("Shoulder_L"));
+	const int32 Right = Mesh.GetBoneIndex(TEXT("Shoulder_R"));
+	TArray<FTransform, TInlineAllocator<128>> LocalPose;
+	LocalPose.SetNum(Pose.Num());
+	for (int32 Bone = 0; Bone < Pose.Num(); ++Bone)
+	{
+		const int32 Parent = Skeleton.GetParentIndex(Bone);
+		if (Pose.IsValidIndex(Parent))
+		{
+			LocalPose[Bone] = Pose[Bone].GetRelativeTransform(Pose[Parent]);
+		}
+	}
+	for (int32 Bone = 0; Bone < Pose.Num(); ++Bone)
+	{
+		int32 Branch = Bone;
+		while (Branch != INDEX_NONE && Branch != Left && Branch != Right)
+			Branch = Skeleton.GetParentIndex(Branch);
+		if (Branch == INDEX_NONE) continue;
+		const bool bPrecisionHand = bActiveRangedWeapon && (Branch == Right || bTwoHandHeld)
+			&& (bWeaponAiming || PoseDeltaSeconds <= 0.0f || (Gun && Gun->IsFiring()));
+		FTransform Blended = LocalPose[Bone];
+		if (!bPrecisionHand && Alpha < 1.0f && OutgoingArmPose.IsValidIndex(Bone))
+		{
+			Blended.Blend(OutgoingArmPose[Bone], LocalPose[Bone], Alpha);
+		}
+		Pose[Bone] = Blended * Pose[Skeleton.GetParentIndex(Bone)];
+		PreviousArmPose[Bone] = Blended;
+	}
 }
 
 namespace
@@ -1284,249 +1382,6 @@ namespace
 	}
 }
 
-void UJTSAnimInstance::ApplyStylizedRunStride(
-	TArray<FTransform>& Pose,
-	USkeletalMeshComponent* Mesh,
-	const FReferenceSkeleton* Skeleton,
-	const FVector& PoseUp,
-	const FVector& PoseForward,
-	const FVector& PoseRight)
-{
-	const float RunAlpha = FMath::Clamp(GaitBlend - 1.0f, 0.0f, 1.0f);
-	if (RunAlpha <= 0.01f || JumpTuckAlpha > 0.02f || Skeleton == nullptr)
-	{
-		return;
-	}
-
-	const int32 LeftAnkle = Mesh->GetBoneIndex(TEXT("LowerLeg_L_end"));
-	const int32 RightAnkle = Mesh->GetBoneIndex(TEXT("LowerLeg_R_end"));
-	if (!Pose.IsValidIndex(LeftAnkle) || !Pose.IsValidIndex(RightAnkle))
-	{
-		return;
-	}
-	const FVector LeftAnkleStart = Pose[LeftAnkle].GetLocation();
-	const FVector RightAnkleStart = Pose[RightAnkle].GetLocation();
-
-	auto IsUnder = [&](const int32 BoneIndex, const int32 AncestorIndex)
-	{
-		int32 Parent = BoneIndex;
-		while (Parent >= 0 && Parent != AncestorIndex)
-		{
-			Parent = Skeleton->GetParentIndex(Parent);
-		}
-		return Parent == AncestorIndex;
-	};
-	const int32 Body = Mesh->GetBoneIndex(TEXT("Body"));
-	const int32 Hips = Mesh->GetBoneIndex(TEXT("Hips"));
-	const int32 LeftThigh = Mesh->GetBoneIndex(TEXT("UpperLeg_L"));
-	const int32 RightThigh = Mesh->GetBoneIndex(TEXT("UpperLeg_R"));
-	if (!Pose.IsValidIndex(Body) || !Pose.IsValidIndex(Hips)
-		|| !Pose.IsValidIndex(LeftThigh) || !Pose.IsValidIndex(RightThigh)
-		|| !IsUnder(Hips, Body) || !IsUnder(LeftThigh, Body) || !IsUnder(RightThigh, Body))
-	{
-		return;
-	}
-	// The butt, torso and both leg roots are children of Body. Move them as one
-	// rigid block so the upper-body length stays the same, then solve each leg
-	// back to its authored ankle target. The shoes are separate Root children.
-	const float LagPulse = 0.90f + 0.10f * FMath::Cos(GaitPhase * 2.0f * TWO_PI);
-	const FVector DesiredBodyOffset = -PoseForward * (RunPelvisBackOffsetCm * RunAlpha * LagPulse)
-		- PoseUp * (RunPelvisDropCm * RunAlpha);
-	auto CanReachAnkles = [&](const float OffsetScale)
-	{
-		const FVector Offset = DesiredBodyOffset * OffsetScale;
-		for (int32 Side = 0; Side < 2; ++Side)
-		{
-			const bool bRight = Side == 1;
-			const int32 Thigh = bRight ? RightThigh : LeftThigh;
-			const int32 Knee = Mesh->GetBoneIndex(bRight ? TEXT("LowerLeg_R") : TEXT("LowerLeg_L"));
-			const int32 Ankle = bRight ? RightAnkle : LeftAnkle;
-			if (!Pose.IsValidIndex(Knee))
-			{
-				return false;
-			}
-			const float UpperLength = FVector::Distance(Pose[Thigh].GetLocation(), Pose[Knee].GetLocation());
-			const float LowerLength = FVector::Distance(Pose[Knee].GetLocation(), Pose[Ankle].GetLocation());
-			const FVector AnkleGoal = bRight ? RightAnkleStart : LeftAnkleStart;
-			const float GoalDistance = FVector::Distance(Pose[Thigh].GetLocation() + Offset, AnkleGoal);
-			if (GoalDistance <= FMath::Abs(UpperLength - LowerLength) + 0.5f
-				|| GoalDistance >= UpperLength + LowerLength - 0.5f)
-			{
-				return false;
-			}
-		}
-		return true;
-	};
-	float BodyOffsetScale = 1.0f;
-	if (!CanReachAnkles(BodyOffsetScale))
-	{
-		float Low = 0.0f;
-		float High = 1.0f;
-		for (int32 Step = 0; Step < 8; ++Step)
-		{
-			const float Mid = 0.5f * (Low + High);
-			if (CanReachAnkles(Mid))
-			{
-				Low = Mid;
-			}
-			else
-			{
-				High = Mid;
-			}
-		}
-		BodyOffsetScale = Low;
-	}
-	const FVector BodyOffset = DesiredBodyOffset * BodyOffsetScale;
-	for (int32 Index = 0; Index < Pose.Num(); ++Index)
-	{
-		if (IsUnder(Index, Body))
-		{
-			Pose[Index].AddToTranslation(BodyOffset);
-		}
-	}
-	auto RotateBranch = [&](const int32 RootIndex, const FVector& From, const FVector& To, const FQuat& Rotation)
-	{
-		for (int32 Index = 0; Index < Pose.Num(); ++Index)
-		{
-			if (!IsUnder(Index, RootIndex))
-			{
-				continue;
-			}
-			Pose[Index].SetLocation(To + Rotation.RotateVector(Pose[Index].GetLocation() - From));
-			Pose[Index].SetRotation(Rotation * Pose[Index].GetRotation());
-			Pose[Index].NormalizeRotation();
-		}
-	};
-	auto CarryShoe = [&](const bool bRight, const int32 Thigh, const FVector& OldAnkle, const FVector& NewAnkle, const FQuat& Rotation)
-	{
-		// On Casual_2, Foot and PT are root children rather than shin children.
-		const int32 Foot = Mesh->GetBoneIndex(bRight ? TEXT("Foot_R") : TEXT("Foot_L"));
-		const int32 Toe = Mesh->GetBoneIndex(bRight ? TEXT("PT_R") : TEXT("PT_L"));
-		if (Pose.IsValidIndex(Foot) && !IsUnder(Foot, Thigh))
-		{
-			RotateBranch(Foot, OldAnkle, NewAnkle, Rotation);
-		}
-		if (Pose.IsValidIndex(Toe) && !IsUnder(Toe, Thigh) && (!Pose.IsValidIndex(Foot) || !IsUnder(Toe, Foot)))
-		{
-			RotateBranch(Toe, OldAnkle, NewAnkle, Rotation);
-		}
-	};
-	auto SolveLegToAnkle = [&](const bool bRight, const FVector& AnkleGoal, const bool bMoveShoe)
-	{
-		const int32 Thigh = bRight ? RightThigh : LeftThigh;
-		const int32 Knee = Mesh->GetBoneIndex(bRight ? TEXT("LowerLeg_R") : TEXT("LowerLeg_L"));
-		const int32 Ankle = bRight ? RightAnkle : LeftAnkle;
-		if (!Pose.IsValidIndex(Thigh) || !Pose.IsValidIndex(Knee))
-		{
-			return false;
-		}
-		const FVector HipPosition = Pose[Thigh].GetLocation();
-		const FVector KneePosition = Pose[Knee].GetLocation();
-		const FVector OldAnkle = Pose[Ankle].GetLocation();
-		const float UpperLength = FVector::Distance(HipPosition, KneePosition);
-		const float LowerLength = FVector::Distance(KneePosition, OldAnkle);
-		const FVector HipToGoal = AnkleGoal - HipPosition;
-		const float GoalDistance = HipToGoal.Size();
-		if (UpperLength < 1.0f || LowerLength < 1.0f
-			|| GoalDistance <= FMath::Abs(UpperLength - LowerLength) + 0.5f
-			|| GoalDistance >= UpperLength + LowerLength - 0.5f)
-		{
-			return false;
-		}
-		const FVector GoalDirection = HipToGoal / GoalDistance;
-		FVector KneePole = (KneePosition - HipPosition
-			- GoalDirection * FVector::DotProduct(KneePosition - HipPosition, GoalDirection)).GetSafeNormal();
-		if (KneePole.IsNearlyZero())
-		{
-			KneePole = (PoseForward - GoalDirection * FVector::DotProduct(PoseForward, GoalDirection)).GetSafeNormal();
-			if (KneePole.IsNearlyZero())
-			{
-				KneePole = (PoseRight - GoalDirection * FVector::DotProduct(PoseRight, GoalDirection)).GetSafeNormal();
-				if (KneePole.IsNearlyZero())
-				{
-					return false;
-				}
-			}
-		}
-		const float Along = (UpperLength * UpperLength + GoalDistance * GoalDistance - LowerLength * LowerLength)
-			/ (2.0f * GoalDistance);
-		const float Outward = FMath::Sqrt(FMath::Max(0.0f, UpperLength * UpperLength - Along * Along));
-		const FVector KneeGoal = HipPosition + GoalDirection * Along + KneePole * Outward;
-		const FQuat UpperTurn = FQuat::FindBetweenNormals(
-			(KneePosition - HipPosition).GetSafeNormal(), (KneeGoal - HipPosition).GetSafeNormal());
-		RotateBranch(Thigh, HipPosition, HipPosition, UpperTurn);
-		const FVector NewKnee = Pose[Knee].GetLocation();
-		const FQuat LowerTurn = FQuat::FindBetweenNormals(
-			(Pose[Ankle].GetLocation() - NewKnee).GetSafeNormal(), (AnkleGoal - NewKnee).GetSafeNormal());
-		RotateBranch(Knee, NewKnee, NewKnee, LowerTurn);
-		if (bMoveShoe)
-		{
-			// Preserve the authored shoe orientation while the contact advances.
-			CarryShoe(bRight, Thigh, OldAnkle, Pose[Ankle].GetLocation(), FQuat::Identity);
-		}
-		return true;
-	};
-	// The relocated pelvis bends both legs around the original ankle positions;
-	// grounded shoes stay on the floor and the airborne shoe keeps its height.
-	SolveLegToAnkle(false, LeftAnkleStart, false);
-	SolveLegToAnkle(true, RightAnkleStart, false);
-	auto AdvanceRearContact = [&](const bool bRight)
-	{
-		const int32 Thigh = bRight ? RightThigh : LeftThigh;
-		const int32 Ankle = bRight ? RightAnkle : LeftAnkle;
-		const FVector HipPosition = Pose[Thigh].GetLocation();
-		const FVector OldAnkle = Pose[Ankle].GetLocation();
-		// Judge the rear contact against the authored hip position. The stylized
-		// pelvis setback must not turn off this small foot placement correction.
-		const float BehindHip = FVector::DotProduct(HipPosition - BodyOffset - OldAnkle, PoseForward);
-		const float OtherFootAbove = FVector::DotProduct(
-			(bRight ? LeftAnkleStart - RightAnkleStart : RightAnkleStart - LeftAnkleStart), PoseUp);
-		// Only adjust the low foot near the end of support. The airborne rear leg
-		// keeps the authored toe-off path, and the leading foot keeps its landing.
-		const float RearWeight = StiffSmooth((BehindHip - 1.0f) / 16.0f)
-			* StiffSmooth((OtherFootAbove - 18.0f) / 20.0f);
-		const float Advance = RunRearFootAdvanceCm * RunAlpha * RearWeight;
-		if (Advance > 0.05f)
-		{
-			SolveLegToAnkle(bRight, OldAnkle + PoseForward * Advance, true);
-		}
-	};
-	auto AccentLeg = [&](const bool bRight)
-	{
-		const int32 Thigh = Mesh->GetBoneIndex(bRight ? TEXT("UpperLeg_R") : TEXT("UpperLeg_L"));
-		const int32 Knee = Mesh->GetBoneIndex(bRight ? TEXT("LowerLeg_R") : TEXT("LowerLeg_L"));
-		const int32 Ankle = bRight ? RightAnkle : LeftAnkle;
-		if (!Pose.IsValidIndex(Thigh) || !Pose.IsValidIndex(Knee))
-		{
-			return;
-		}
-		const FVector HipPosition = Pose[Thigh].GetLocation();
-		const FVector ThighDirection = (Pose[Knee].GetLocation() - HipPosition).GetSafeNormal();
-		const float ForwardSwing = FVector::DotProduct(ThighDirection, PoseForward);
-		const float HeightDifference = FVector::DotProduct(
-			(bRight ? RightAnkleStart - LeftAnkleStart : LeftAnkleStart - RightAnkleStart), PoseUp);
-		// Accent the forward swing while its foot is raised. Leave the low support
-		// foot on the authored contact path so the runner still pushes off the floor.
-		const float SwingWeight = FMath::Clamp((ForwardSwing - 0.15f) / 0.45f, 0.0f, 1.0f);
-		const float AirWeight = FMath::Clamp((HeightDifference - 2.0f) / 12.0f, 0.0f, 1.0f);
-		const float Accent = RunStrideAccentDegrees * RunAlpha * SwingWeight * AirWeight;
-		if (Accent <= 0.05f)
-		{
-			return;
-		}
-
-		const FVector OldAnklePosition = Pose[Ankle].GetLocation();
-		const FQuat Pitch(PoseRight, FMath::DegreesToRadians(-Accent));
-		RotateBranch(Thigh, HipPosition, HipPosition, Pitch);
-		const FVector NewAnklePosition = Pose[Ankle].GetLocation();
-		CarryShoe(bRight, Thigh, OldAnklePosition, NewAnklePosition, Pitch);
-	};
-	AdvanceRearContact(false);
-	AdvanceRearContact(true);
-	AccentLeg(false);
-	AccentLeg(true);
-}
-
 void UJTSAnimInstance::ApplyStiffUnarmedArms(
 	TArray<FTransform>& Pose,
 	USkeletalMeshComponent* Mesh,
@@ -1591,29 +1446,20 @@ void UJTSAnimInstance::ApplyStiffUnarmedArms(
 
 	auto PlaceArm = [&](const bool bRight)
 	{
-		// Walking holds both arms at the sides without a gait swing. Running uses a
-		// broad horizontal upper-arm silhouette with both forearms hanging down.
-		FVector WalkUpper = -PoseUp;
-		const float WalkAbduction = 12.0f + 2.0f * Walk;
-		WalkUpper = FQuat(PoseForward, FMath::DegreesToRadians(bRight ? WalkAbduction : -WalkAbduction)).RotateVector(WalkUpper).GetSafeNormal();
-		FVector BendAxis = FVector::CrossProduct(WalkUpper, PoseForward).GetSafeNormal();
-		if (BendAxis.IsNearlyZero())
-		{
-			BendAxis = PoseRight;
-		}
-		FVector WalkFore = FQuat(BendAxis, FMath::DegreesToRadians(-8.0f)).RotateVector(WalkUpper);
-		if (FVector::DotProduct(WalkFore, PoseForward) < FVector::DotProduct(WalkUpper, PoseForward))
-		{
-			WalkFore = FQuat(BendAxis, FMath::DegreesToRadians(8.0f)).RotateVector(WalkUpper);
-		}
-		const FVector Side = bRight ? PoseRight : -PoseRight;
-		const float Spread = FMath::DegreesToRadians(RunArmSpreadDegrees);
-		const FVector RunUpper = (Side * FMath::Sin(Spread)
-			- PoseUp * FMath::Cos(Spread)
-			+ PoseForward * (0.08f + (bRight ? 1.0f : -1.0f) * FMath::Cos(Phase) * 0.06f)).GetSafeNormal();
-		const FVector RunFore = -PoseUp;
-		const FVector Upper = FMath::Lerp(WalkUpper, RunUpper, Run).GetSafeNormal();
-		const FVector Fore = FMath::Lerp(WalkFore.GetSafeNormal(), RunFore, Run).GetSafeNormal();
+		const float Side = bRight ? 1.0f : -1.0f;
+		const float AirBrace = AirPoseAlpha * FMath::Lerp(0.4f, 1.0f, FallPose);
+		const float FallingBrace = AirPoseAlpha * FallPose;
+		const bool bLeadingArm = bRight == bLeftJumpLead;
+		const float Spread = FMath::Lerp(16.0f, 23.0f, Run) + 13.0f * AirBrace
+			+ FallingBrace * (bLeadingArm ? 13.0f : 17.0f);
+		const float Drive = FMath::Lerp(10.0f * Walk, 15.0f, Run) * FMath::Cos(Phase) * Side;
+		const float ShoulderPitch = Drive + AirBrace * 14.0f + FallingBrace * (bLeadingArm ? 12.0f : -8.0f);
+		const FQuat Abduct(PoseForward, FMath::DegreesToRadians(Side * Spread));
+		const FQuat ShoulderSwing(PoseRight, FMath::DegreesToRadians(-ShoulderPitch));
+		const FVector Upper = ShoulderSwing.RotateVector(Abduct.RotateVector(-PoseUp));
+		const FVector BendAxis = FVector::CrossProduct(Upper, PoseForward).GetSafeNormal();
+		const float Elbow = FMath::Lerp(18.0f, 92.0f, Run) + 9.0f * AirBrace + 13.0f * FallingBrace;
+		const FVector Fore = FQuat(BendAxis, FMath::DegreesToRadians(Elbow)).RotateVector(Upper);
 		const FString Suffix = bRight ? TEXT("_R") : TEXT("_L");
 		StiffAimSegment(Pose, Mesh, Skeleton, *FString::Printf(TEXT("UpperArm%s"), *Suffix), *FString::Printf(TEXT("LowerArm%s"), *Suffix), Upper);
 		StiffAimSegment(Pose, Mesh, Skeleton, *FString::Printf(TEXT("LowerArm%s"), *Suffix), *FString::Printf(TEXT("Wrist%s"), *Suffix), Fore.GetSafeNormal());
@@ -1621,6 +1467,8 @@ void UJTSAnimInstance::ApplyStiffUnarmedArms(
 
 	PlaceArm(false);
 	PlaceArm(true);
+	StiffCurlFingers(Pose, Mesh, Skeleton, false, Run * 0.45f);
+	StiffCurlFingers(Pose, Mesh, Skeleton, true, Run * 0.45f);
 
 	if (PunchCover > 0.01f)
 	{

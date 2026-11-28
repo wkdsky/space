@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "space/Components/JTSRangedWeaponComponent.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/Components/JTSMeleeComponent.h"
 
 #include "CollisionQueryParams.h"
@@ -42,6 +43,41 @@ namespace
 	{
 		const UJTSInventoryComponent* const Inventory = IsValid(Owner) ? Owner->FindComponentByClass<UJTSInventoryComponent>() : nullptr;
 		return IsValid(Inventory) ? FJTSWeaponProgression::Resolve(Inventory->GetActiveItem()) : FJTSResolvedWeaponStats();
+	}
+
+	bool ApplyRangedImpact(APawn& Pawn, const FHitResult& Hit, const FVector& Direction, float BaseDamage,
+		const UJTSItemDefinition& Definition, const FJTSRangedWeaponStats& Stats,
+		const FJTSResolvedWeaponStats& Upgrades, EJTSItemId ActiveItem, bool& bCritical)
+	{
+		AActor* const Target = Hit.GetActor();
+		if (AJTSMoonResourceActor* const Resource = Cast<AJTSMoonResourceActor>(Target))
+		{
+			// Mining stays one weapon-wide number per trigger pull; pellets share it.
+			Resource->ApplyMiningWork(&Pawn, ActiveItem,
+				Upgrades.ScaleDamage(Definition.MiningWork) / static_cast<float>(FMath::Max(1, Stats.Pellets)));
+			return false;
+		}
+		if (!IsValid(Target) || Target->FindComponentByClass<UJTSHealthComponent>() == nullptr) return false;
+
+		float CriticalMultiplier = 1.0f;
+		if (const IJTSCriticalHitTarget* const CriticalTarget = Cast<IJTSCriticalHitTarget>(Target))
+		{
+			CriticalMultiplier = FMath::Clamp(CriticalTarget->GetCriticalHitMultiplier(Hit), 1.0f, 5.0f);
+			if (CriticalMultiplier > 1.0f + KINDA_SMALL_NUMBER) CriticalMultiplier += Upgrades.Get(EJTSWeaponStat::WeakPoint);
+		}
+		if (CriticalMultiplier <= 1.0f + KINDA_SMALL_NUMBER)
+		{
+			const AJTSPlayerState* const PlayerState = Pawn.GetPlayerState<AJTSPlayerState>();
+			if (IsValid(PlayerState) && FMath::FRandRange(0.0f, 100.0f) < PlayerState->GetCriticalChancePercent())
+			{
+				CriticalMultiplier = FJTSPlayerProgressionRules::CriticalDamageMultiplier;
+			}
+		}
+		const bool bRolledCritical = CriticalMultiplier > 1.0f + KINDA_SMALL_NUMBER;
+		const bool bDamageable = UGameplayStatics::ApplyPointDamage(Target, BaseDamage * CriticalMultiplier, Direction, Hit,
+			Pawn.GetController(), &Pawn, bRolledCritical ? UJTSCriticalDamageType::StaticClass() : UDamageType::StaticClass()) > 0.0f;
+		bCritical = bRolledCritical && bDamageable;
+		return bDamageable;
 	}
 }
 
@@ -172,7 +208,7 @@ bool UJTSRangedWeaponComponent::CanUseWeapon() const
 	if (!IsValid(Pawn)) return false;
 	if (const AJTSCharacter* Character = Cast<AJTSCharacter>(Pawn))
 	{
-		if (Character->IsBoarded()) return false;
+		if (Character->IsBoarded() || Character->IsWindCarried() || UJTSMarsPerceptionSubsystem::IsSubmerged(Character)) return false;
 		if (const UJTSWallClimbComponent* Climb = Character->FindComponentByClass<UJTSWallClimbComponent>();
 			IsValid(Climb) && Climb->IsClimbing()) return false;
 	}
@@ -212,18 +248,20 @@ void UJTSRangedWeaponComponent::StartAim()
 		if (HasActiveRangedWeapon() || IsEmptyHanded())
 		{
 			bIsAiming = true;
-			if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->PrepareAttack(false);
+			if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->PrepareAttack();
 			ServerStartAim(Offset, Direction);
 		}
 		return;
 	}
 	bIsAiming = HasActiveRangedWeapon() || IsEmptyHanded();
 	if (bIsAiming)
-		if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->PrepareAttack(false);
+		if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->PrepareAttack();
 }
 
 void UJTSRangedWeaponComponent::StopAim()
 {
+	if (bIsAiming)
+		if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->HoldPresentationFacing();
 	bIsAiming = false;
 	if (GetOwner() != nullptr && !GetOwner()->HasAuthority()) ServerStopAim();
 }
@@ -243,9 +281,9 @@ void UJTSRangedWeaponComponent::StartFire()
 	const UJTSItemDefinition* Definition = GetActiveRangedDefinition();
 	if (!IsValid(Definition)) return;
 	bFireHeld = true;
+	bFiredDuringHold = false;
 	FVector Offset, Direction;
 	GetViewIntent(Offset, Direction);
-	if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->PrepareAttack(false);
 	if (GetOwner() != nullptr && !GetOwner()->HasAuthority())
 	{
 		TryLocalShot(Definition);
@@ -261,6 +299,8 @@ void UJTSRangedWeaponComponent::StartFire()
 
 void UJTSRangedWeaponComponent::StopFire()
 {
+	if (IsFiring())
+		if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->HoldPresentationFacing();
 	bFireHeld = false;
 	ClearFireTimer();
 	if (GetOwner() != nullptr && !GetOwner()->HasAuthority()) ServerStopFire();
@@ -273,8 +313,7 @@ void UJTSRangedWeaponComponent::ServerStartFire_Implementation(FVector_NetQuanti
 
 void UJTSRangedWeaponComponent::ServerStopFire_Implementation()
 {
-	bFireHeld = false;
-	ClearFireTimer();
+	StopFire();
 }
 
 void UJTSRangedWeaponComponent::ServerStartAim_Implementation(FVector_NetQuantize10 EyeOffset, FVector_NetQuantizeNormal Direction)
@@ -284,7 +323,7 @@ void UJTSRangedWeaponComponent::ServerStartAim_Implementation(FVector_NetQuantiz
 
 void UJTSRangedWeaponComponent::ServerStopAim_Implementation()
 {
-	bIsAiming = false;
+	StopAim();
 }
 
 float UJTSRangedWeaponComponent::ServerNow() const
@@ -527,38 +566,11 @@ void UJTSRangedWeaponComponent::FireRay(const FVector& Start, const FVector& Dir
 		Travelled += FVector::Dist(RayStart, End);
 		const FVector Normal = bHitSomething && !Hit.ImpactNormal.IsNearlyZero() ? Hit.ImpactNormal.GetSafeNormal() : -Direction;
 		AActor* const HitActor = bHitSomething ? Hit.GetActor() : nullptr;
-		bool bDamageable = false;
 		bool bCritical = false;
-		if (AJTSMoonResourceActor* const Resource = Cast<AJTSMoonResourceActor>(HitActor))
-		{
-			// Mining stays one weapon-wide number per trigger pull; pellets share it.
-			Resource->ApplyMiningWork(Pawn, Inventory->GetActiveItemId(),
-				Upgrades.ScaleDamage(Definition->MiningWork) / static_cast<float>(FMath::Max(1, Stats.Pellets)));
-		}
-		else if (IsValid(HitActor) && HitActor->FindComponentByClass<UJTSHealthComponent>() != nullptr)
-		{
-			float CriticalMultiplier = 1.0f;
-			if (const IJTSCriticalHitTarget* const CriticalTarget = Cast<IJTSCriticalHitTarget>(HitActor))
-			{
-				CriticalMultiplier = FMath::Clamp(CriticalTarget->GetCriticalHitMultiplier(Hit), 1.0f, 5.0f);
-				if (CriticalMultiplier > 1.0f + KINDA_SMALL_NUMBER) CriticalMultiplier += Upgrades.Get(EJTSWeaponStat::WeakPoint);
-			}
-			if (CriticalMultiplier <= 1.0f + KINDA_SMALL_NUMBER)
-			{
-				const AJTSPlayerState* const PlayerState = Pawn->GetPlayerState<AJTSPlayerState>();
-				if (IsValid(PlayerState) && FMath::FRandRange(0.0f, 100.0f) < PlayerState->GetCriticalChancePercent())
-				{
-					CriticalMultiplier = FJTSPlayerProgressionRules::CriticalDamageMultiplier;
-				}
-			}
-			bCritical = CriticalMultiplier > 1.0f + KINDA_SMALL_NUMBER;
-			const float BaseDamage = Stats.DamagePerPellet * Stats.FalloffMultiplier(Travelled) * PierceScale;
-			bDamageable = UGameplayStatics::ApplyPointDamage(HitActor, BaseDamage * CriticalMultiplier, Direction, Hit,
-				Pawn->GetController(), Pawn,
-				bCritical ? UJTSCriticalDamageType::StaticClass() : UDamageType::StaticClass()) > 0.f;
-			bCritical = bCritical && bDamageable;
-			if (bDamageable && Stats.ChainTargets > 0) ApplyChain(End, HitActor, BaseDamage, Stats, Definition->ItemId);
-		}
+		const float BaseDamage = Stats.DamagePerPellet * Stats.FalloffMultiplier(Travelled) * PierceScale;
+		const bool bDamageable = bHitSomething && ApplyRangedImpact(*Pawn, Hit, Direction, BaseDamage,
+			*Definition, Stats, Upgrades, Inventory->GetActiveItemId(), bCritical);
+		if (bDamageable && Stats.ChainTargets > 0) ApplyChain(End, HitActor, BaseDamage, Stats, Definition->ItemId);
 		MulticastShotTrace(RayStart, End, Normal, Definition->ItemId, bHitSomething, bDamageable, bCritical);
 		bAnyDamageable |= bDamageable;
 		bAnyCritical |= bCritical;
@@ -594,7 +606,7 @@ bool UJTSRangedWeaponComponent::FireOnce()
 		return false;
 	}
 	if (!CanShootNow(Stats)) return false;
-	if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->PrepareAttack(false);
+	if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->PrepareAttack();
 	Visual->RefreshForAttack();
 
 	const bool bLeftShot = Definition->HeldPresentation.bDualWield && bNextLeftServerShot;
@@ -604,6 +616,7 @@ bool UJTSRangedWeaponComponent::FireOnce()
 	{
 		return false;
 	}
+	bFiredDuringHold = true;
 	NextFireTimeSeconds = Now + FMath::Max(0.05f, Stats.FireInterval);
 	if (Definition->HeldPresentation.bDualWield) bNextLeftServerShot = !bNextLeftServerShot;
 
@@ -622,6 +635,21 @@ bool UJTSRangedWeaponComponent::FireOnce()
 		? Definition->RangedHipSpreadDegrees : Upgrades.ScaleSpread(bIsAiming ? Definition->RangedAimSpreadDegrees : Definition->RangedHipSpreadDegrees);
 	const FVector Forward = MuzzleTransform.GetUnitAxis(EAxis::X).GetSafeNormal();
 	const FVector MuzzleStart = MuzzleTransform.GetLocation();
+	const FVector Up = Pawn->GetActorUpVector();
+	const FVector MuzzleHeightAtBody = Pawn->GetActorLocation()
+		+ Up * FVector::DotProduct(MuzzleStart - Pawn->GetActorLocation(), Up);
+	FCollisionQueryParams BarrelQuery(SCENE_QUERY_STAT(JTSBarrelClearance), true, Pawn);
+	TArray<AActor*> Attached;
+	Pawn->GetAttachedActors(Attached, true, true);
+	BarrelQuery.AddIgnoredActors(Attached);
+	FHitResult BarrelBlock;
+	const bool bBarrelBlocked = GetWorld()->LineTraceSingleByChannel(
+		BarrelBlock, MuzzleHeightAtBody, MuzzleStart, ECC_Visibility, BarrelQuery);
+	if (auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
+	{
+		const FVector Ground = Pawn->GetActorLocation() - Pawn->GetActorUpVector() * Pawn->GetSimpleCollisionHalfHeight();
+		Perception->ReportGroundAction(Ground, Pawn, EJTSMarsVibration::Gunshot);
+	}
 	// Shotguns keep a wide pattern even when aiming; the aim bonus applies to single rays only.
 	const float PatternSpread = Stats.Pellets > 1
 		? Upgrades.ScaleSpread(bIsAiming ? Definition->RangedAimSpreadDegrees + 1.0f : Definition->RangedHipSpreadDegrees)
@@ -635,15 +663,39 @@ bool UJTSRangedWeaponComponent::FireOnce()
 		Spawn.Owner = Pawn;
 		Spawn.Instigator = Pawn;
 		Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FVector SpawnPoint = bBarrelBlocked ? MuzzleHeightAtBody : MuzzleStart;
 		if (AJTSGrenadeProjectile* const Grenade = GetWorld()->SpawnActor<AJTSGrenadeProjectile>(
-			AJTSGrenadeProjectile::StaticClass(), FTransform(Direction.Rotation(), MuzzleStart), Spawn))
+			AJTSGrenadeProjectile::StaticClass(), FTransform(Direction.Rotation(), SpawnPoint), Spawn))
 		{
 			Grenade->Launch(Direction, Stats.ProjectileSpeed, Stats.ProjectileGravityScale, Stats.DamagePerPellet,
 				Stats.BlastRadiusCm, Stats.Fragments, Stats.FragmentDamage, Upgrades.ScaleDamage(Definition->MiningWork),
 				Definition->ItemId, Definition->AccentColor);
+			if (bBarrelBlocked)
+			{
+				// Resolve the projectile's normal impact on the firing side before it can travel through cover.
+				FHitResult Impact = BarrelBlock;
+				Impact.ImpactPoint += Impact.ImpactNormal * 2.0f;
+				Grenade->DispatchBlockingHit(CastChecked<UPrimitiveComponent>(Grenade->GetRootComponent()),
+					Impact.GetComponent(), true, Impact);
+			}
 		}
-		// A short flash streak carries the muzzle sound and kick for everyone.
-		MulticastShotTrace(MuzzleStart, MuzzleStart + Direction * 60.0f, -Direction, Definition->ItemId, false, false, false);
+		MulticastShotTrace(SpawnPoint, bBarrelBlocked ? FVector(BarrelBlock.ImpactPoint) : MuzzleStart + Direction * 60.0f,
+			bBarrelBlocked ? FVector(BarrelBlock.ImpactNormal) : -Direction, Definition->ItemId, bBarrelBlocked, false, false);
+	}
+	else if (bBarrelBlocked)
+	{
+		const FVector Direction = (MuzzleStart - MuzzleHeightAtBody).GetSafeNormal();
+		const float BaseDamage = Stats.DamagePerPellet * Stats.FalloffMultiplier(BarrelBlock.Distance);
+		// Every pellet hits this first contact. No pellet starts beyond the obstructing surface.
+		for (int32 Pellet = 0; Pellet < FMath::Clamp(Stats.Pellets, 1, 14); ++Pellet)
+		{
+			bool bCritical = false;
+			bAnyDamageable |= ApplyRangedImpact(*Pawn, BarrelBlock, Direction, BaseDamage, *Definition, Stats,
+				Upgrades, ActiveItem.ItemId, bCritical);
+			bAnyCritical |= bCritical;
+		}
+		MulticastShotTrace(MuzzleHeightAtBody, BarrelBlock.ImpactPoint, BarrelBlock.ImpactNormal,
+			Definition->ItemId, true, bAnyDamageable, bAnyCritical);
 	}
 	else
 	{
@@ -652,8 +704,8 @@ bool UJTSRangedWeaponComponent::FireOnce()
 			const FVector Direction = FMath::VRandCone(Forward, FMath::DegreesToRadians(FMath::Clamp(PatternSpread, 0.0f, 12.0f)));
 			FireRay(MuzzleStart, Direction, Stats, Definition, Upgrades, bAnyDamageable, bAnyCritical);
 		}
-		if (bAnyDamageable) ClientConfirmRangedHit(bAnyCritical);
 	}
+	if (bAnyDamageable) ClientConfirmRangedHit(bAnyCritical);
 	if (Stats.HasMagazine() && Runtime.Ammo <= 0) BeginReload(Stats);
 	return true;
 }
@@ -691,6 +743,7 @@ bool UJTSRangedWeaponComponent::TryLocalShot(const UJTSItemDefinition* Definitio
 		return false;
 	}
 	if (!PlayLocalShotFeedback(Definition)) return false;
+	bFiredDuringHold = true;
 	if (Stats.HasMagazine()) PredictedAmmo = FMath::Max(0, PredictedAmmo - 1);
 	return true;
 }
@@ -702,16 +755,19 @@ void UJTSRangedWeaponComponent::ClearFireTimer()
 
 bool UJTSRangedWeaponComponent::PlayLocalShotFeedback(const UJTSItemDefinition* Definition)
 {
-	if (!IsValid(Definition) || GetWorld() == nullptr) return false;
+	APawn* Pawn = Cast<APawn>(GetOwner());
+	if (!IsValid(Definition) || !IsValid(Pawn) || GetWorld() == nullptr) return false;
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (Now + KINDA_SMALL_NUMBER < NextLocalFeedbackTimeSeconds) return false;
-	if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->PrepareAttack(false);
+	if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>())
+	{
+		if (Pawn->IsLocallyControlled() || Pawn->HasAuthority()) Facing->PrepareAttack();
+		else Facing->HoldPresentationFacing();
+	}
 	if (auto* Visual = GetOwner()->FindComponentByClass<UJTSWeaponVisualComponent>()) Visual->RefreshForAttack();
 	const FJTSResolvedWeaponStats HeldStats = ResolveHeldStats(GetOwner());
 	NextLocalFeedbackTimeSeconds = Now + FMath::Max(0.05f, ResolveActiveStats().FireInterval > 0.0f ? ResolveActiveStats().FireInterval : HeldStats.ScaleInterval(Definition->RangedFireInterval));
 	LastLocalShotSeconds = Now;
-	APawn* Pawn = Cast<APawn>(GetOwner());
-	if (!IsValid(Pawn)) return false;
 	const FLinearColor ShotColor = Definition->AccentColor;
 	const bool bLeftShot = Definition->HeldPresentation.bDualWield && bNextLeftFeedbackShot;
 	if (Definition->HeldPresentation.bDualWield) bNextLeftFeedbackShot = !bNextLeftFeedbackShot;

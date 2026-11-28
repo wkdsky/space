@@ -1,0 +1,385 @@
+{
+  "planet_id": "Titan",
+  "system": "SaturnSystem",
+  "mean_radius_m": 450.0,
+  "methane_sea_radius_m": 446.0,
+  "axes": "origin=planet centre, +Z north pole, +X = lat0/lon0, lon increases towards +Y (Blender frame)",
+  "triangles": 17134,
+  "geometry_qa": {
+    "triangles": 17134,
+    "vertices": 8569,
+    "non_manifold_edges": 0,
+    "loose_vertices": 0,
+    "degenerate_faces": 0,
+    "all_triangles": true,
+    "contiguous": true
+  },
+  "slope_stats_deg": {
+    "bowl_inner_wall_33_41": {
+      "n": 33,
+      "p50": 43.8,
+      "p95": 54.0,
+      "max": 55.1
+    },
+    "bowl_outer_wall_44_58": {
+      "n": 60,
+      "p50": 57.2,
+      "p95": 59.0,
+      "max": 59.1
+    },
+    "bowl_terraces_17_32": {
+      "n": 25,
+      "p50": 22.3,
+      "p95": 28.9,
+      "max": 31.7
+    },
+    "bowl_pool_0_13": {
+      "n": 6,
+      "p50": 5.2,
+      "p95": 39.5,
+      "max": 43.9
+    },
+    "volcano_flank_18_82": {
+      "n": 276,
+      "p50": 21.2,
+      "p95": 39.1,
+      "max": 42.6
+    },
+    "volcano_bench_82_122": {
+      "n": 443,
+      "p50": 1.2,
+      "p95": 11.1,
+      "max": 18.5
+    },
+    "tidal_shoal": {
+      "n": 557,
+      "p50": 2.0,
+      "p95": 24.3
+    },
+    "sand_sea_p95": 24.7,
+    "sand_sea_p50": 8.0,
+    "whole_planet_p95": 26.3
+  },
+  "radius_range_m": [
+    435.23,
+    488.96
+  ],
+  "landmarks": [
+    {
+      "id": "warm_island_station",
+      "type": "landing_site",
+      "unit_dir": [
+        0.69468,
+        -0.48642,
+        0.529919
+      ],
+      "lat_lon_deg": [
+        32,
+        -35
+      ],
+      "surface_radius_m": 449.978,
+      "flat_radius_m": 56.0,
+      "max_measured_slope_deg": 0.67,
+      "notes": "暖岛站海岸台地：3座温室穹顶/精炼塔/小码头/主停机坪"
+    },
+    {
+      "id": "sotera_volcano_pad",
+      "type": "landing_site",
+      "unit_dir": [
+        0.924495,
+        0.129929,
+        0.358368
+      ],
+      "lat_lon_deg": [
+        21.0,
+        8
+      ],
+      "surface_radius_m": 465.082,
+      "flat_radius_m": 30.0,
+      "max_measured_slope_deg": 0.31,
+      "notes": "索特拉冰火山山腰南侧着陆坪"
+    },
+    {
+      "id": "albatross_sandsea_pad",
+      "type": "landing_site",
+      "unit_dir": [
+        0.86273,
+        0.498097,
+        0.087156
+      ],
+      "lat_lon_deg": [
+        5,
+        30
+      ],
+      "surface_radius_m": 449.992,
+      "flat_radius_m": 36.0,
+      "max_measured_slope_deg": 0.25,
+      "notes": "香格里拉沙海丘间平地：坠毁信天翁号 + 沙海着陆区"
+    },
+    {
+      "id": "warm_bear_basin",
+      "type": "poi",
+      "unit_dir": [
+        0.700225,
+        -0.700225,
+        -0.139173
+      ],
+      "lat_lon_deg": [
+        -8,
+        -45
+      ],
+      "surface_radius_m": 448.981,
+      "flat_radius_m": 36.0,
+      "max_measured_slope_deg": 0.43,
+      "notes": "沙海丘间盆地：暖团母兽领地（略低于周边，R=449）"
+    },
+    {
+      "id": "silkwood_highland_pad",
+      "type": "landing_site",
+      "unit_dir": [
+        0.814584,
+        0.379847,
+        -0.438371
+      ],
+      "lat_lon_deg": [
+        -26,
+        25
+      ],
+      "surface_radius_m": 466.873,
+      "flat_radius_m": 31.0,
+      "max_measured_slope_deg": 0.27,
+      "notes": "丝帘林高地着陆坪"
+    },
+    {
+      "id": "flower_theater",
+      "type": "poi",
+      "unit_dir": [
+        0.717823,
+        0.19234,
+        -0.669131
+      ],
+      "lat_lon_deg": [
+        -42,
+        15
+      ],
+      "surface_radius_m": 464.516,
+      "flat_radius_m": 33.0,
+      "max_measured_slope_deg": 0.28,
+      "notes": "花之剧场圆形凹台（比高地低1.5m）：可选Boss兰后"
+    },
+    {
+      "id": "echo_bowl_center",
+      "type": "poi",
+      "unit_dir": [
+        0.469472,
+        0.0,
+        0.882948
+      ],
+      "lat_lon_deg": [
+        62,
+        0
+      ],
+      "surface_radius_m": 438.159,
+      "flat_radius_m": 0.0,
+      "max_measured_slope_deg": null,
+      "notes": "回声碗中心（深池 R≈438，直径30m；歌后盘踞）"
+    },
+    {
+      "id": "echo_bowl_battle_terrace",
+      "type": "poi",
+      "unit_dir": [
+        0.51015,
+        0.0,
+        0.860086
+      ],
+      "lat_lon_deg": [
+        59.32619695605616,
+        0
+      ],
+      "surface_radius_m": 447.708,
+      "flat_radius_m": 0.0,
+      "max_measured_slope_deg": null,
+      "notes": "深池外围双层战斗冰台（半径≈17–32m），坡度≈17–19°"
+    },
+    {
+      "id": "echo_bowl_glide_notch",
+      "type": "poi",
+      "unit_dir": [
+        0.549717,
+        0.0,
+        0.835351
+      ],
+      "lat_lon_deg": [
+        56.652393912112316,
+        0
+      ],
+      "surface_radius_m": 453.775,
+      "flat_radius_m": 0.0,
+      "max_measured_slope_deg": null,
+      "notes": "碗沿朝南（冰火山方向）的滑翔切口，R≈454"
+    },
+    {
+      "id": "sotera_volcano_summit",
+      "type": "poi",
+      "unit_dir": [
+        0.820969,
+        0.11538,
+        0.559193
+      ],
+      "lat_lon_deg": [
+        34,
+        8
+      ],
+      "surface_radius_m": 485.432,
+      "flat_radius_m": 0.0,
+      "max_measured_slope_deg": null,
+      "notes": "索特拉冰火山顶（滑翔起飞点）；顶部小火山口"
+    },
+    {
+      "id": "sotera_volcano_flank_south",
+      "type": "poi",
+      "unit_dir": [
+        0.877308,
+        0.123298,
+        0.463819
+      ],
+      "lat_lon_deg": [
+        27.633802276324186,
+        8
+      ],
+      "surface_radius_m": 478.464,
+      "flat_radius_m": 0.0,
+      "max_measured_slope_deg": null,
+      "notes": "冰火山南坡，滑翔路线沿此向北切入回声碗"
+    },
+    {
+      "id": "lake_silkwood_mist_heron",
+      "type": "poi",
+      "unit_dir": [
+        0.800222,
+        -0.37315,
+        -0.469472
+      ],
+      "lat_lon_deg": [
+        -28,
+        -25
+      ],
+      "surface_radius_m": 465.787,
+      "flat_radius_m": 22.0,
+      "max_measured_slope_deg": 2.11,
+      "notes": "丝帘林边缘浅湖凹槽（雾裙鹭），直径45m深3m"
+    },
+    {
+      "id": "dry_river_1_source",
+      "type": "poi",
+      "unit_dir": [
+        0.139088,
+        -0.989665,
+        -0.034899
+      ],
+      "lat_lon_deg": [
+        -2.0,
+        -82.0
+      ],
+      "surface_radius_m": 453.258,
+      "flat_radius_m": 0.0,
+      "max_measured_slope_deg": null,
+      "notes": "干河道1起点（沙海北缘）"
+    },
+    {
+      "id": "dry_river_1_mouth",
+      "type": "hazard",
+      "unit_dir": [
+        0.183959,
+        -0.737819,
+        0.649448
+      ],
+      "lat_lon_deg": [
+        40.5,
+        -76.0
+      ],
+      "surface_radius_m": 436.223,
+      "flat_radius_m": 0.0,
+      "max_measured_slope_deg": null,
+      "notes": "干河道1入海口：UE甲烷雨季充水，开放鲸仔航道"
+    },
+    {
+      "id": "dry_river_2_source",
+      "type": "poi",
+      "unit_dir": [
+        0.615661,
+        0.788011,
+        0.0
+      ],
+      "lat_lon_deg": [
+        0.0,
+        52.0
+      ],
+      "surface_radius_m": 450.362,
+      "flat_radius_m": 0.0,
+      "max_measured_slope_deg": null,
+      "notes": "干河道2起点（沙海北缘）"
+    },
+    {
+      "id": "dry_river_2_mouth",
+      "type": "hazard",
+      "unit_dir": [
+        0.354315,
+        0.666369,
+        0.656059
+      ],
+      "lat_lon_deg": [
+        41.0,
+        62.0
+      ],
+      "surface_radius_m": 436.09,
+      "flat_radius_m": 0.0,
+      "max_measured_slope_deg": null,
+      "notes": "干河道2入海口：UE甲烷雨季充水，开放鲸仔航道"
+    },
+    {
+      "id": "dry_river_3_source",
+      "type": "poi",
+      "unit_dir": [
+        -0.468328,
+        0.880797,
+        -0.069756
+      ],
+      "lat_lon_deg": [
+        -4.0,
+        118.0
+      ],
+      "surface_radius_m": 459.056,
+      "flat_radius_m": 0.0,
+      "max_measured_slope_deg": null,
+      "notes": "干河道3起点（沙海北缘）"
+    },
+    {
+      "id": "dry_river_3_mouth",
+      "type": "hazard",
+      "unit_dir": [
+        -0.208026,
+        0.725473,
+        0.656059
+      ],
+      "lat_lon_deg": [
+        41.0,
+        106.0
+      ],
+      "surface_radius_m": 436.218,
+      "flat_radius_m": 0.0,
+      "max_measured_slope_deg": null,
+      "notes": "干河道3入海口：UE甲烷雨季充水，开放鲸仔航道"
+    },
+    {
+      "id": "methane_sea_level",
+      "type": "ring",
+      "unit_dir": null,
+      "lat_lon_deg": null,
+      "surface_radius_m": 446.0,
+      "flat_radius_m": 0.0,
+      "max_measured_slope_deg": null,
+      "notes": "UE叠加的液态甲烷海球壳半径 R_sea=446m"
+    }
+  ]
+}

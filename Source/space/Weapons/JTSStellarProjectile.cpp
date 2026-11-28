@@ -1,4 +1,5 @@
 #include "space/Weapons/JTSStellarProjectile.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/Weapons/JTSStellarCombat.h"
 #include "space/Weapons/JTSStellarEffectActor.h"
 #include "space/Weapons/JTSStellarAreaField.h"
@@ -55,6 +56,7 @@ void AJTSStellarProjectile::Detonate(FVector Point, FVector Normal)
 	bDetonated = true; GetWorld()->GetTimerManager().ClearTimer(Timer);
 	auto* Pawn = GetInstigator(); const auto& X = CastBinding.EffectiveLevels;
 	const float Radius = Definition.AreaRadiusCentimeters + 15 * X[1];
+	if (const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>()) Perception->ReportIceBlast(Point, Radius);
 	const float Damage = Definition.BaseDamage * (1 + .05 * X[0]) * (bCharged ? 2.5f : 1.f);
 	JTSStellarCombat::DamageArea(Pawn, Point, Radius, Damage, Definition.MaximumTargets);
 	const int32 Splits = FMath::FloorToInt(X[2] / 3);

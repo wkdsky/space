@@ -14,8 +14,10 @@ public:
 	static UJTSDiscoveryComponent* Find(const UObject* Context);
 	static bool IsKnown(const UObject* Context, EJTSItemId Id, FName Species=NAME_None);
 	static FText DisplayName(const UObject* Context, EJTSItemId Id, FName Species=NAME_None);
-	static bool IsKnown(const UObject* Context, const FJTSItemInstance& Item) { return IsKnown(Context,Item.ItemId,Item.SpecimenId); }
-	static FText DisplayName(const UObject* Context, const FJTSItemInstance& Item) { return DisplayName(Context,Item.ItemId,Item.SpecimenId); }
+	static bool IsKnown(const UObject* Context, const FJTSItemInstance& Item)
+	{ return !Item.bNeedsHandScan && IsKnown(Context, Item.ItemId, Item.SpecimenId); }
+	static FText DisplayName(const UObject* Context, const FJTSItemInstance& Item)
+	{ return Item.bNeedsHandScan ? FText::FromString(TEXT("???")) : DisplayName(Context, Item.ItemId, Item.SpecimenId); }
 	static void StampPickup(const UObject* Context, FJTSItemInstance& Item, float Span, int32 Variant);
 	bool Knows(EJTSItemId Id, FName Species=NAME_None) const;
 	void SetCatalog(UJTSAnalysisCatalog* Value);

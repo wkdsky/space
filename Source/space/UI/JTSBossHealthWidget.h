@@ -12,6 +12,7 @@ class SPACE_API UJTSBossHealthWidget : public UUserWidget
 	GENERATED_BODY()
 public:
 	void SetBoss(AJTSPlanetBoss* InBoss);
+	bool IsHealthBarVisible() const;
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual void NativeTick(const FGeometry& Geometry, float DeltaSeconds) override;
@@ -20,5 +21,4 @@ private:
 	UPROPERTY() TObjectPtr<UCanvasPanel> Frame;
 	UPROPERTY() TObjectPtr<UTextBlock> NameText;
 	UPROPERTY() TObjectPtr<UProgressBar> Bar;
-	float DeathTime = 0;
 };

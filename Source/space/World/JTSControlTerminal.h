@@ -1,0 +1,112 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "space/Interaction/IInteractable.h"
+#include "space/Items/JTSItemTypes.h"
+#include "JTSControlTerminal.generated.h"
+
+class UJTSFacilityConditionComponent;
+class UJTSReadableDocumentData;
+class UJTSInventoryComponent;
+class UWidgetComponent;
+class ALight;
+
+UCLASS(Blueprintable)
+class SPACE_API AJTSControlTerminal : public AActor, public IInteractable
+{
+    GENERATED_BODY()
+public:
+    AJTSControlTerminal();
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Mesh;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> ScreenMesh;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> LeftScreen;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> RightScreen;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> CradleDeviceMesh;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> CradleTray;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> StatusLight;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> LeftClamp;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> RightClamp;
+    UPROPERTY(EditAnywhere, Category="Terminal|Cradle") bool bMechanicalCradle = false;
+    UPROPERTY(EditAnywhere, Category="Terminal|Cradle") float ClampTravel = 10.f;
+    UPROPERTY(EditAnywhere, Category="Terminal|Cradle") float DeviceLift = 14.f;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UWidgetComponent> ScreenContent;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UWidgetComponent> LeftScreenContent;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UWidgetComponent> RightScreenContent;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UJTSFacilityConditionComponent> Conditions;
+    UPROPERTY(EditAnywhere) FName CredentialId;
+    UPROPERTY(EditAnywhere) FName RestartingFlag;
+    UPROPERTY(EditAnywhere) FName RestartedFlag;
+    UPROPERTY(EditAnywhere) FName PreheatedFlag;
+    UPROPERTY(EditAnywhere, meta=(ClampMin="0.1")) float ReadSeconds = 30.f;
+    UPROPERTY(EditAnywhere) bool bPauseOnDamage = true;
+    UPROPERTY(EditAnywhere, meta=(ClampMin="0")) float DamagePauseSeconds = 3.f;
+    // Retained so older level and Blueprint instances can clear their serialized reference.
+    UPROPERTY(EditAnywhere) TObjectPtr<UJTSReadableDocumentData> SupervisorLog;
+    UPROPERTY(EditAnywhere) TObjectPtr<UMaterialInterface> IdleMaterial;
+    UPROPERTY(EditAnywhere) TObjectPtr<UMaterialInterface> ReadingMaterial;
+    UPROPERTY(EditAnywhere) TObjectPtr<UMaterialInterface> ReadyMaterial;
+    UPROPERTY(EditAnywhere) TObjectPtr<UMaterialInterface> PreheatedMaterial;
+    UPROPERTY(EditAnywhere) TObjectPtr<UMaterialInterface> PausedMaterial;
+    UPROPERTY(EditAnywhere) FText TrackingLabel;
+    UPROPERTY(EditAnywhere, Category="Terminal|Access") bool bContactlessActivation = false;
+    UPROPERTY(EditInstanceOnly, Category="Terminal|Power") TArray<TObjectPtr<ALight>> OnlineLights;
+
+    UPROPERTY(EditAnywhere, Category="Terminal|Power") FText ExternalPowerRequiredPrompt;
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly) void SetExternalSpeedMultiplier(float Multiplier);
+    void SetExternalOperatingUnits(int32 RunningUnits);
+    int32 GetExternalOperatingUnits() const { return ExternalOperatingUnits; }
+    float GetExternalSpeedMultiplier() const { return Speed; }
+    const FJTSItemInstance& GetDockedItem() const { return DockedItem; }
+    bool IsSlotLocked() const { return !DockedItem.IsEmpty() && !bRestarted; }
+    UFUNCTION(BlueprintPure) bool IsActivating() const { return bContactlessActivation ? bContactlessRead : IsSlotLocked(); }
+    UFUNCTION(BlueprintPure) bool IsOnline() const { return bRestarted; }
+    float GetReadDuration() const;
+    bool RevokeDockedItem(EJTSItemId ItemId);
+    void RecordDockedItemCredential(EJTSItemId ItemId, FName CredentialId);
+    void ApplyGrantedCompletion();
+    UPROPERTY(ReplicatedUsing=RefreshScreenContent, BlueprintReadOnly) float ElapsedSeconds = 0.f;
+
+    virtual bool CanInteract_Implementation(APawn* Pawn) const override;
+    virtual bool CanExecuteInteraction_Implementation(APawn* Pawn) const override;
+    virtual FText GetInteractionPrompt_Implementation(APawn* Pawn) const override;
+    virtual FText GetInteractionLabel_Implementation() const override;
+    virtual float GetInteractionHoldDuration_Implementation(APawn* Pawn) const override;
+    virtual void Interact_Implementation(APawn* Pawn) override;
+    virtual float TakeDamage(float Damage, const FDamageEvent& Event, AController* InstigatorController, AActor* Causer) override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+
+protected:
+    virtual void BeginPlay() override;
+    virtual void EndPlay(EEndPlayReason::Type Reason) override;
+
+private:
+    UPROPERTY(ReplicatedUsing=RefreshVisuals) FJTSItemInstance DockedItem;
+    UPROPERTY(ReplicatedUsing=RefreshVisuals) bool bRestarted = false;
+    UPROPERTY(ReplicatedUsing=RefreshVisuals) bool bPreheated = false;
+    UPROPERTY(ReplicatedUsing=RefreshVisuals) bool bReadPaused = false;
+    UPROPERTY(ReplicatedUsing=RefreshVisuals) bool bContactlessRead = false;
+    UFUNCTION() void RefreshVisuals();
+    UFUNCTION() void RefreshScreenContent();
+    void InitializeScreen();
+    void UpdateCradlePresentation();
+    double GetCradleAge() const;
+    int32 FindInsertionSlot(const UJTSInventoryComponent& Inventory) const;
+    bool HasStatusScreens() const { return bContactlessActivation || bMechanicalCradle; }
+    UPROPERTY(ReplicatedUsing=RefreshVisuals) double CradleTransitionTime = 0.;
+    FTimerHandle CradlePresentationTimer;
+    FVector LeftClampOpen, RightClampOpen, DeviceSeated, TraySeated;
+    void StartRead();
+    void CancelContactlessRead();
+    void RefreshPause();
+    bool CanPreheat(const class UJTSInventoryComponent* Inventory) const;
+    void AdvanceRead();
+    void FinishRead();
+    FTimerHandle ReadTimer;
+    double LastUpdate = 0;
+    double PausedUntil = 0;
+    TWeakObjectPtr<UJTSInventoryComponent> ReadingInventory;
+    FGuid ReadingItemId;
+    UPROPERTY(Replicated) int32 ExternalOperatingUnits = INDEX_NONE;
+    UPROPERTY(Replicated) float Speed = 1.f;
+};

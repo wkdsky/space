@@ -3,12 +3,19 @@
 #include "Components/ActorComponent.h"
 #include "JTSCreatureTacticsComponent.generated.h"
 class AJTSPlanetAnchor;
+class AJTSPlanetSurfaceCreature;
+class AJTSCharacter;
+class AJTSIcePoolGrid;
+class AJTSWindrowTurner;
+class AJTSInteriorZone;
+class UJTSMarsPerceptionSubsystem;
 class UStaticMeshComponent;
 class UInstancedStaticMeshComponent;
+class UBoxComponent;
 UENUM(BlueprintType)
-enum class EJTSCreatureTactic : uint8 { None, Roll, LightFlock, IceAmbush, BurrowBite, HeavyMiner, CeilingRunner, FeignWreck };
+enum class EJTSCreatureTactic : uint8 { None, Roll, LightFlock, IceAmbush, BurrowBite, HeavyMiner, CeilingRunner, FeignWreck, IcePatrol };
 UENUM(BlueprintType)
-enum class EJTSCreaturePosture : uint8 { Rest, Warning, Attack, Retreat, Stunned };
+enum class EJTSCreaturePosture : uint8 { Rest, Warning, Attack, Retreat, Stunned, Dispersed = 6 };
 /** Optional species mechanics layered over the existing settlement/creature lifecycle. */
 UCLASS(ClassGroup=(Creature),meta=(BlueprintSpawnableComponent))
 class SPACE_API UJTSCreatureTacticsComponent : public UActorComponent
@@ -26,12 +33,31 @@ public:
     UPROPERTY(EditAnywhere) FVector BodySize=FVector(1);
     UPROPERTY(EditAnywhere) FVector BodyOffset=FVector(0,0,45);
     UPROPERTY(EditAnywhere) FVector StunnedBodyOffset=FVector::ZeroVector;
+    UPROPERTY(EditAnywhere, Category="Roll") TObjectPtr<class UStaticMesh> StunStarMesh;
+    UPROPERTY(EditAnywhere, Category="Roll", meta=(ClampMin="0")) float RollChargeMinDistance = 380.f;
+    UPROPERTY(EditAnywhere, Category="Roll", meta=(ClampMin="0")) float RollChargeMaxDistance = 750.f;
+    UPROPERTY(EditAnywhere, Category="Roll", meta=(ClampMin="0")) float RollChargeCooldown = 4.5f;
+    UPROPERTY(EditAnywhere, Category="Roll", meta=(ClampMin="0")) float RollMeleeRange = 155.f;
+    UPROPERTY(EditAnywhere, Category="Roll", meta=(ClampMin="0")) float RollMeleeCooldown = 1.5f;
+    UPROPERTY(EditAnywhere, Category="Roll", meta=(ClampMin="0")) float RollMeleeDamageScale = .5f;
+    UPROPERTY(EditAnywhere, Category="Roll", meta=(ClampMin="0")) float RollSoloStunSeconds = 3.f;
+    UPROPERTY(EditAnywhere, Category="Roll", meta=(ClampMin="0")) float RollGroupStunSeconds = 2.5f;
+    UPROPERTY(EditAnywhere, Category="Roll", meta=(ClampMin="0")) float RollPlatformProbeSeconds = 1.85f;
+    UPROPERTY(EditAnywhere, Category="Roll", meta=(ClampMin="0")) float RollTargetIgnoreSeconds = 5.5f;
+    UPROPERTY(EditAnywhere, Category="Burrow") TObjectPtr<class UStaticMesh> BurrowDustMesh;
+    UPROPERTY(EditAnywhere, Category="Burrow") TObjectPtr<class UMaterialInterface> BurrowDustMaterial;
+    UPROPERTY(EditAnywhere, Category="Burrow") FVector BurrowHitHalfExtent = FVector(45, 45, 110);
     UPROPERTY(ReplicatedUsing=OnRep_Posture,BlueprintReadOnly) EJTSCreaturePosture Posture=EJTSCreaturePosture::Rest;
+    UFUNCTION(BlueprintPure, Category="Roll") bool IsRollMeleeAttack() const { return Posture == EJTSCreaturePosture::Attack && bRollMelee; }
     bool Update(AJTSPlanetAnchor* Planet,float Dt);
+    void RallyTo(AActor* Target, float Seconds);
     float DamageMultiplier() const;
     void RefreshPresentation();
+    bool DisperseFlock();
+    bool AllowsMovementAt(const FVector& Point) const;
 protected:
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 private:
     void SetPosture(EJTSCreaturePosture P,float Duration);
@@ -41,4 +67,69 @@ private:
     double StateUntil=0,NextHit=0;
     FVector Home=FVector::ZeroVector,LockedHeading=FVector::ForwardVector;
     bool bInitialized=false,bAwake=false,bHit=false;
+    TWeakObjectPtr<AActor> RallyTarget;
+    double RallyUntil=0;
+    double NextRallyStrike=0;
+    void UpdateRoll(AJTSPlanetSurfaceCreature& Creature, AJTSPlanetAnchor& Planet, UJTSMarsPerceptionSubsystem& Perception, float DeltaSeconds);
+    void AdvanceRoll(AJTSPlanetSurfaceCreature& Creature, AJTSPlanetAnchor& Planet, float DeltaSeconds, float Speed, bool bCharging);
+    void AdvanceRollMelee(AJTSPlanetSurfaceCreature& Creature, const FVector& Up, double Now);
+    static double RollPlayerHeight(const AJTSCharacter& Target, const FVector& Position, const FVector& Up);
+    void UpdateFlock(AJTSPlanetSurfaceCreature& Creature, AJTSPlanetAnchor& Planet, UJTSMarsPerceptionSubsystem& Perception, float DeltaSeconds);
+    void UpdateIceAmbush(AJTSPlanetSurfaceCreature& Creature, UJTSMarsPerceptionSubsystem& Perception, float DeltaSeconds);
+    void UpdateBurrowBite(AJTSPlanetSurfaceCreature& Creature, AJTSPlanetAnchor& Planet, UJTSMarsPerceptionSubsystem& Perception);
+    void CreateBurrowWarning();
+    void UpdateBurrowPose();
+    double GetBurrowTime() const;
+    UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> BurrowWarning;
+    UPROPERTY() TObjectPtr<UBoxComponent> BurrowHitBox;
+    TWeakObjectPtr<AJTSWindrowTurner> LockedTurner;
+    TWeakObjectPtr<AJTSWindrowTurner> BittenTurner;
+    TWeakObjectPtr<AJTSCharacter> BurrowTarget;
+    UPROPERTY(Replicated) double BurrowAttackStarted = 0;
+    FTimerHandle BurrowPoseTimer;
+    TMap<TWeakObjectPtr<AJTSCharacter>, double> BurrowContactCooldowns;
+    double NextBurrowSense = 0;
+    FVector RollPatrolGoal = FVector::ZeroVector;
+    FVector RollPatrolSample = FVector::ZeroVector;
+    double NextRollPatrolCheck = 0;
+    bool bHasRollPatrolGoal = false;
+    UPROPERTY(Replicated) bool bBurrowSweep = false;
+    bool bNextBurrowSweep = false;
+    TWeakObjectPtr<AJTSIcePoolGrid> IcePool;
+    int32 IceBreachCell = INDEX_NONE;
+    double NextIceSense = 0;
+    void UpdateIcePatrol(AJTSPlanetSurfaceCreature& Creature, UJTSMarsPerceptionSubsystem& Perception, float DeltaSeconds);
+    void UpdateStunEffect();
+    void UpdateRollVisual();
+    void StunRoller();
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> StunStars;
+    FTimerHandle StunEffectTimer;
+    FTimerHandle RollVisualTimer;
+    FVector LastRollVisualPosition = FVector::ZeroVector;
+    double RollVisualAngle = 0;
+    void SetObscuredPlayer(AJTSCharacter* Character);
+    void ReformFlock();
+    UFUNCTION() void OnRep_ObscuredPlayer();
+    UPROPERTY(ReplicatedUsing=OnRep_ObscuredPlayer) TObjectPtr<AJTSCharacter> ObscuredPlayer;
+    TWeakObjectPtr<AJTSCharacter> RollTarget;
+    struct FRollIgnoredPlayer { double Until; bool bElevated; };
+    TMap<TWeakObjectPtr<AJTSCharacter>, FRollIgnoredPlayer> RollIgnoredPlayers;
+    FVector RollAvoidPoint = FVector::ZeroVector;
+    FVector RollApproachSample = FVector::ZeroVector;
+    double RollAvoidUntil = 0;
+    double RollProbeStarted = -1;
+    double NextRollApproachCheck = 0;
+    bool bRollApproachBlocked = false;
+    UPROPERTY(ReplicatedUsing=OnRep_Posture) bool bRollMelee = false;
+    UPROPERTY(Replicated) double RollMeleeStartedAt = 0;
+    double NextRollMelee = 0;
+    double NextRollCharge = 0;
+    double RollChargeStarted = 0;
+    float RollDistance = 0;
+    bool bRollWindingUp = false;
+    double GreenhouseLitSince = -1;
+    double LastFlockTargetTime = -10;
+    FVector LastFlockTarget = FVector::ZeroVector;
+    TWeakObjectPtr<AJTSInteriorZone> FlockRoom;
+    FTimerHandle ReformTimer;
 };

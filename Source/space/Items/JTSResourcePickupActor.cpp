@@ -1,6 +1,8 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "space/Items/JTSResourcePickupActor.h"
+#include "space/Components/JTSCharacterVitalsComponent.h"
+#include "space/Items/JTSItemDefinitionLibrary.h"
 
 #include "Components/SceneComponent.h"
 #include "Components/SphereComponent.h"
@@ -243,6 +245,27 @@ bool AJTSResourcePickupActor::TryPickup(APawn* InteractingPawn)
 	}
 
 	Destroy();
+	return true;
+}
+
+bool AJTSResourcePickupActor::TryConsumeSupply(APawn* InteractingPawn)
+{
+	if (!HasAuthority() || !CanInteract_Implementation(InteractingPawn)) return false;
+	const EJTSItemId Item = UJTSItemDefinitionLibrary::GetItemIdForResource(ResourceType);
+	auto* Vitals = InteractingPawn->FindComponentByClass<UJTSCharacterVitalsComponent>();
+	if (!Vitals || !Vitals->CanConsumeSupply(Item)) return false;
+	bPickupConsumed = true;
+	if (!Vitals->TryConsumeSupply(Item))
+	{
+		bPickupConsumed = false;
+		return false;
+	}
+	if (--ResourceAmount <= 0) Destroy();
+	else
+	{
+		bPickupConsumed = false;
+		ForceNetUpdate();
+	}
 	return true;
 }
 

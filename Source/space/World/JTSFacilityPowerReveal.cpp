@@ -1,75 +1,219 @@
 #include "space/World/JTSFacilityPowerReveal.h"
-#include "space/World/JTSFacilityController.h"
-#include "space/Player/JTSCharacter.h"
-#include "space/Player/JTSPlayerController.h"
-#include "space/Components/JTSHealthComponent.h"
+
 #include "Camera/CameraComponent.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Math/RotationMatrix.h"
-#include "Engine/World.h"
 #include "TimerManager.h"
+#include "space/Components/JTSFacilityConditionComponent.h"
+#include "space/Components/JTSHealthComponent.h"
+#include "space/Core/JTSGameState.h"
+#include "space/Player/JTSCharacter.h"
+#include "space/Player/JTSPlayerController.h"
+#include "space/Systems/JTSExpeditionSubsystem.h"
+#include "space/World/JTSFacilityController.h"
+#include "space/World/JTSInteriorZone.h"
 
 AJTSFacilityPowerReveal::AJTSFacilityPowerReveal()
 {
-    bReplicates=true; PrimaryActorTick.bCanEverTick=false;
-    SceneRoot=CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot")); SetRootComponent(SceneRoot);
-    Camera=CreateDefaultSubobject<UCameraComponent>(TEXT("Camera")); Camera->SetupAttachment(SceneRoot);
-    Camera->SetFieldOfView(54);
+    bReplicates = true;
+    bAlwaysRelevant = true;
+    PrimaryActorTick.bCanEverTick = false;
+    SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
+    SetRootComponent(SceneRoot);
+    Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+    Camera->SetupAttachment(SceneRoot);
+    Camera->SetFieldOfView(StartFieldOfView);
+    Conditions = CreateDefaultSubobject<UJTSFacilityConditionComponent>(TEXT("Conditions"));
 }
+
 void AJTSFacilityPowerReveal::BeginPlay()
 {
     Super::BeginPlay();
-    if (Source) Source->OnRuntimeActivated.AddDynamic(this,&ThisClass::OnPowerChanged);
-    GetWorldTimerManager().SetTimerForNextTick([Weak=TWeakObjectPtr<AJTSFacilityPowerReveal>(this)](){ if (Weak.IsValid()) Weak->bInitialStateReceived=true; });
+    if (!HasAuthority()) return;
+
+    if (Conditions->Requirements.IsEmpty())
+    {
+        if (Source) Source->OnRuntimeActivated.AddDynamic(this, &ThisClass::OnPowerChanged);
+        InitialStateTimer = GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::ReceiveInitialState);
+    }
+    else
+    {
+        GetWorld()->GameStateSetEvent.AddUObject(this, &ThisClass::BindGameState);
+        BindGameState(GetWorld()->GetGameState());
+    }
 }
+
+void AJTSFacilityPowerReveal::BindGameState(AGameStateBase* NewState)
+{
+    if (auto* State = GameState.Get()) State->OnExpeditionStateChanged.RemoveAll(this);
+    GameState = Cast<AJTSGameState>(NewState);
+    bInitialStateReceived = false;
+    GetWorldTimerManager().ClearTimer(InitialStateTimer);
+    if (auto* State = GameState.Get())
+    {
+        State->OnExpeditionStateChanged.AddUniqueDynamic(this, &ThisClass::OnConditionsChanged);
+        InitialStateTimer = GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::ReceiveInitialState);
+    }
+}
+
+void AJTSFacilityPowerReveal::ReceiveInitialState()
+{
+    // GameMode hydrates the progression state during map startup. Consume completed legacy saves silently.
+    EvaluateConditions(false);
+    bInitialStateReceived = true;
+}
+
+void AJTSFacilityPowerReveal::OnConditionsChanged()
+{
+    if (bInitialStateReceived) EvaluateConditions(true);
+}
+
+void AJTSFacilityPowerReveal::EvaluateConditions(bool bPlayReveal)
+{
+    if (bRevealConsumed || CompletedFlag.IsNone() || Conditions->Requirements.IsEmpty()) return;
+    auto* Instance = GetGameInstance();
+    auto* Expedition = Instance ? Instance->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr;
+    if (!Expedition) return;
+
+    if (Expedition->GetSnapshot().FacilityFlagIds.Contains(CompletedFlag))
+    {
+        bRevealConsumed = true;
+    }
+    else if (Conditions->IsSatisfied())
+    {
+        // SetFacilityFlag synchronously broadcasts another state change and schedules a save.
+        bRevealConsumed = true;
+        if (Expedition->SetFacilityFlag(CompletedFlag) && bPlayReveal) MulticastReveal();
+    }
+}
+
 void AJTSFacilityPowerReveal::OnPowerChanged(bool bActive)
 {
     if (HasAuthority() && bInitialStateReceived && bActive) MulticastReveal();
 }
+
+bool AJTSFacilityPowerReveal::CanView(const AJTSCharacter* Pawn) const
+{
+    return IsValid(Pawn) && !Pawn->IsBoarded() && !Pawn->GetHealthComponent()->IsDead();
+}
+
 void AJTSFacilityPowerReveal::MulticastReveal_Implementation()
 {
-    if (GetNetMode()==NM_DedicatedServer || LocalController.IsValid()) return;
-    auto* PC=Cast<AJTSPlayerController>(UGameplayStatics::GetPlayerController(this,0));
-    auto* Pawn=PC?Cast<AJTSCharacter>(PC->GetPawn()):nullptr;
-    if (!Pawn || !PC->IsLocalController() || Pawn->IsBoarded() || Pawn->GetHealthComponent()->IsDead()
-        || FVector::DistSquared(Pawn->GetActorLocation(),GetActorLocation())>FMath::Square(AudienceRadius)) return;
-    PC->ClientShowExpeditionNotice(Notice);
-    if (PowerOnSound) UGameplayStatics::PlaySound2D(this,PowerOnSound);
-    LocalController=PC; PreviousView=PC->GetViewTarget(); OriginalPawn=Pawn;
-    Started=GetWorld()->GetTimeSeconds();
-    Camera->SetRelativeLocation(CameraStart);
-    const FVector Position=GetActorTransform().TransformPosition(CameraStart);
-    const FVector Target=GetActorTransform().TransformPosition(Focus);
-    Camera->SetWorldRotation(FRotationMatrix::MakeFromXZ(Target-Position,GetActorUpVector()).Rotator());
-    PC->SetIgnoreMoveInput(true); PC->SetIgnoreLookInput(true);
-    PC->SetViewTargetWithBlend(this,.55f);
-    GetWorldTimerManager().SetTimer(CameraTimer,this,&ThisClass::Advance,.02f,true);
+    if (GetNetMode() == NM_DedicatedServer || !LocalViews.IsEmpty()) return;
+
+    for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+    {
+        auto* PC = Cast<AJTSPlayerController>(It->Get());
+        if (!PC || !PC->IsLocalController() || !PC->PlayerCameraManager) continue;
+        auto* Pawn = Cast<AJTSCharacter>(PC->GetPawn());
+        if (!CanView(Pawn)) continue;
+
+        const FVector Location = Pawn->GetActorLocation();
+        if (FVector::DistSquared(Location, GetActorLocation()) > FMath::Square(AudienceRadius)
+            || (bRequireInterior && !AJTSInteriorZone::FindAt(GetWorld(), Location))) continue;
+
+        AActor* PreviousTarget = PC->GetViewTarget();
+        if (PreviousTarget && PreviousTarget->IsA<AJTSFacilityPowerReveal>()) continue;
+        LocalViews.Add({PC, Pawn, PreviousTarget});
+    }
+    if (LocalViews.IsEmpty()) return;
+
+    // The multicast and replicated lamp facts travel on separate actor channels.
+    // Capture the audience now, then wait briefly for the sign's state to catch up.
+    ReceivedAt = GetWorld()->GetTimeSeconds();
+    bWaitingForConditions = !Conditions->Requirements.IsEmpty() && !Conditions->IsSatisfied();
+    if (!bWaitingForConditions) StartLocalReveal();
+    if (!LocalViews.IsEmpty()) GetWorldTimerManager().SetTimer(CameraTimer, this, &ThisClass::Advance, .02f, true);
 }
+
+void AJTSFacilityPowerReveal::StartLocalReveal()
+{
+    bWaitingForConditions = false;
+    LocalViews.RemoveAll([this](const FLocalView& View)
+    {
+        const auto* PC = View.Controller.Get();
+        return !PC || PC->GetPawn() != View.Pawn.Get() || !CanView(View.Pawn.Get())
+            || PC->GetViewTarget() != View.PreviousTarget.Get();
+    });
+    if (LocalViews.IsEmpty()) return;
+
+    StartedAt = GetWorld()->GetTimeSeconds();
+    UpdateCamera(0.f);
+    if (PowerOnSound) UGameplayStatics::PlaySound2D(this, PowerOnSound, SoundVolume);
+    for (const FLocalView& View : LocalViews)
+    {
+        auto* PC = View.Controller.Get();
+        PC->ShowExpeditionNotice(Notice, NoticeVerticalAnchor);
+        PC->SetIgnoreMoveInput(true);
+        PC->SetIgnoreLookInput(true);
+        PC->SetViewTargetWithBlend(this, .55f, VTBlend_Cubic, 1.f, true);
+    }
+}
+
+void AJTSFacilityPowerReveal::UpdateCamera(float Alpha)
+{
+    const float Smooth = FMath::SmoothStep(0.f, 1.f, Alpha);
+    Camera->SetRelativeLocation(FMath::Lerp(CameraStart, CameraEnd, Smooth));
+    const FVector Aim = GetActorTransform().TransformPosition(Focus) - Camera->GetComponentLocation();
+    Camera->SetWorldRotation(FRotationMatrix::MakeFromXZ(Aim, GetActorUpVector()).Rotator());
+    Camera->SetFieldOfView(FMath::Lerp(StartFieldOfView, EndFieldOfView, Smooth));
+}
+
 void AJTSFacilityPowerReveal::Advance()
 {
-    auto* PC=LocalController.Get();
-    auto* Pawn=Cast<AJTSCharacter>(OriginalPawn.Get());
-    if (!PC || !Pawn || PC->GetPawn()!=Pawn || Pawn->IsBoarded() || Pawn->GetHealthComponent()->IsDead()) { Restore(); return; }
-    const float T=FMath::Clamp(float(GetWorld()->GetTimeSeconds()-Started)/FMath::Max(1.f,Duration),0.f,1.f);
-    const float Smooth=FMath::SmoothStep(0.f,1.f,T);
-    Camera->SetRelativeLocation(FMath::Lerp(CameraStart,CameraEnd,Smooth));
-    Camera->SetWorldRotation(FRotationMatrix::MakeFromXZ(GetActorTransform().TransformPosition(Focus)-Camera->GetComponentLocation(),GetActorUpVector()).Rotator());
-    Camera->SetFieldOfView(FMath::Lerp(54.f,46.f,Smooth));
-    if (T>=1) Restore();
-}
-void AJTSFacilityPowerReveal::Restore()
-{
-    GetWorldTimerManager().ClearTimer(CameraTimer);
-    if (auto* PC=LocalController.Get())
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (bWaitingForConditions)
     {
-        if (PC->GetViewTarget()==this) PC->SetViewTargetWithBlend(PC->GetPawn()!=OriginalPawn.Get()?PC->GetPawn():PreviousView.Get(),.6f);
-        PC->SetIgnoreMoveInput(false); PC->SetIgnoreLookInput(false);
+        if (Conditions->IsSatisfied()) StartLocalReveal();
+        else if (Now - ReceivedAt >= 2.0) LocalViews.Reset();
     }
-    LocalController.Reset(); PreviousView.Reset(); OriginalPawn.Reset();
+    else
+    {
+        const float Alpha = FMath::Clamp(float(Now - StartedAt) / FMath::Max(1.f, Duration), 0.f, 1.f);
+        UpdateCamera(Alpha);
+        LocalViews.RemoveAll([this, Alpha](const FLocalView& View)
+        {
+            const auto* PC = View.Controller.Get();
+            const bool bCanContinue = PC && PC->GetPawn() == View.Pawn.Get() && CanView(View.Pawn.Get())
+                && PC->GetViewTarget() == this;
+            if (bCanContinue && Alpha < 1.f) return false;
+            Restore(View, bCanContinue);
+            return true;
+        });
+    }
+
+    if (LocalViews.IsEmpty()) GetWorldTimerManager().ClearTimer(CameraTimer);
 }
+
+void AJTSFacilityPowerReveal::Restore(const FLocalView& View, bool bBlend)
+{
+    if (auto* PC = View.Controller.Get())
+    {
+        PC->SetIgnoreMoveInput(false);
+        PC->SetIgnoreLookInput(false);
+        // GetViewTarget also reports an incoming blend. Leave any newer camera selection in control.
+        if (PC->GetViewTarget() == this)
+        {
+            AActor* Target = PC->GetPawn() == View.Pawn.Get() ? View.PreviousTarget.Get() : nullptr;
+            if (!IsValid(Target)) Target = PC->GetPawn();
+            PC->SetViewTargetWithBlend(IsValid(Target) ? Target : PC, bBlend ? .6f : 0.f, VTBlend_Cubic, 1.f, true);
+        }
+    }
+}
+
 void AJTSFacilityPowerReveal::EndPlay(EEndPlayReason::Type Reason)
 {
-    Restore();
-    if (Source) Source->OnRuntimeActivated.RemoveDynamic(this,&ThisClass::OnPowerChanged);
+    if (!bWaitingForConditions)
+    {
+        for (const FLocalView& View : LocalViews) Restore(View, false);
+    }
+    LocalViews.Reset();
+    GetWorldTimerManager().ClearTimer(CameraTimer);
+    GetWorldTimerManager().ClearTimer(InitialStateTimer);
+    GetWorld()->GameStateSetEvent.RemoveAll(this);
+    if (auto* State = GameState.Get()) State->OnExpeditionStateChanged.RemoveAll(this);
+    if (Source) Source->OnRuntimeActivated.RemoveDynamic(this, &ThisClass::OnPowerChanged);
     Super::EndPlay(Reason);
 }

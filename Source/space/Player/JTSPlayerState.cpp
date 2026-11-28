@@ -320,6 +320,7 @@ bool AJTSPlayerState::TryDeleteShipLockerSlot(int32 SlotIndex, FGuid ExpectedTok
 {
 	if (!HasAuthority() || !ShipLockerSlots.IsValidIndex(SlotIndex) || ShipLockerSlots[SlotIndex].IsEmpty()
 		|| ShipLockerSlots[SlotIndex].bPendingStellarReveal
+		|| ShipLockerSlots[SlotIndex].StandardItem.ItemId == EJTSItemId::PortableCommunicator
 		|| !ExpectedToken.IsValid() || ShipLockerSlots[SlotIndex].SlotToken != ExpectedToken)
 	{
 		return false;
@@ -683,6 +684,30 @@ bool AJTSPlayerState::GrantDebugLevels()
 	++ProgressionRevision;
 	NotifyProgressionChanged();
 	return true;
+}
+
+bool AJTSPlayerState::AreAbilityRanksMaxed() const
+{
+	constexpr int32 MaxRank = FJTSPlayerProgressionRules::MaximumAbilityRank;
+	return InventorySlotAbilityRank == MaxRank && RunSpeedAbilityRank == MaxRank
+		&& StaminaAbilityRank == MaxRank && CriticalChanceAbilityRank == MaxRank
+		&& HealthAbilityRank == MaxRank && DefenseAbilityRank == MaxRank;
+}
+
+void AJTSPlayerState::MaxAbilityRanks()
+{
+	if (!HasAuthority() || AreAbilityRanksMaxed()) return;
+
+	constexpr int32 MaxRank = FJTSPlayerProgressionRules::MaximumAbilityRank;
+	InventorySlotAbilityRank = MaxRank;
+	RunSpeedAbilityRank = MaxRank;
+	StaminaAbilityRank = MaxRank;
+	CriticalChanceAbilityRank = MaxRank;
+	HealthAbilityRank = MaxRank;
+	DefenseAbilityRank = MaxRank;
+	++ProgressionRevision;
+	NotifyProgressionChanged();
+	ForceNetUpdate();
 }
 
 bool AJTSPlayerState::CommitAbilityAllocation(const FJTSAbilityAllocation& Allocation)

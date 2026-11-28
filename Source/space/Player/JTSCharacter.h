@@ -16,6 +16,8 @@ class UCameraComponent;
 class UJTSCarryComponent;
 class UJTSCombatFacingComponent;
 class UJTSHealthComponent;
+class UJTSCharacterVitalsComponent;
+class UJTSCharacterVitalsVisualComponent;
 class UJTSInventoryComponent;
 class UJTSPlanetGravityComponent;
 class UJTSRangedWeaponComponent;
@@ -23,6 +25,7 @@ class UJTSMiningStrikeComponent;
 class UJTSStaminaComponent;
 class UJTSWallClimbComponent;
 class UJTSWeaponVisualComponent;
+class UJTSHandScannerComponent;
 class UJTSAvatarAppearanceComponent;
 class UJTSAvatarCatalog;
 class UPointLightComponent;
@@ -69,7 +72,12 @@ public:
 	/** Eye height follows spherical gravity instead of APawn's fixed world-Z offset. */
 	virtual FVector GetPawnViewLocation() const override;
 	/** Shared combat gating for composed weapon systems, including phase and local UI. */
-	bool CanUseCombatInput() const { return CanUseNormalGameplayInput(); }
+    bool CanUseCombatInput() const { return CanUseNormalGameplayInput(); }
+    bool CanBeCarriedByWind() const;
+    void SetWindCarried(bool bCarried,float ImmunitySeconds=0);
+    bool IsWindCarried() const { return bWindCarried; }
+
+
 	/** Server bound for a client camera ray; derived from the Blueprint-authored camera rig. */
 	float GetMaximumGameplayCameraOffset() const
 	{
@@ -93,6 +101,11 @@ public:
 	/** Returns the reusable player health pool used by UE's standard damage path. */
 	UFUNCTION(BlueprintPure, Category = "Health")
 	UJTSHealthComponent* GetHealthComponent() const;
+
+	UFUNCTION(BlueprintPure, Category = "Vitals")
+	UJTSCharacterVitalsComponent* GetVitalsComponent() const { return VitalsComponent.Get(); }
+	void RefreshVitalsHealthCapacity(bool bGrantCapacityIncrease = false);
+	bool IsActivelySprinting() const;
 
 	UFUNCTION(BlueprintPure, Category = "Stamina")
 	UJTSStaminaComponent* GetStaminaComponent() const;
@@ -123,6 +136,8 @@ public:
 	/** Begins normal CharacterMovement falling after gravity and the local frame have been bound. */
 	UFUNCTION(BlueprintCallable, Category = "Planet")
 	void BeginPlanetFalling();
+	bool MoveToPlanetRespawnPoint(AJTSPlanetAnchor* Planet, const FTransform& Transform);
+	AJTSPlayerState* GetProgressionPlayerState() const;
 
 	UFUNCTION(BlueprintPure, Category = "Planet|Gravity")
 	bool IsPlanetGravityEnabled() const;
@@ -138,6 +153,8 @@ public:
 	/** Free look does not twist the torso. Combat turns the entire body before posing the arms. */
 	UFUNCTION(BlueprintPure, Category = "Player|Aim")
 	float GetPresentationAimYaw() const;
+	float GetWalkSpeedLimit() const;
+	float GetSprintSpeedLimit() const;
 
 	/** 0 while the feet stay planted, 1 while a large turn plays the shuffle. */
 	UFUNCTION(BlueprintPure, Category = "Player|Aim")
@@ -234,18 +251,17 @@ private:
 	void HandleInteractReleased(const FInputActionValue& Value);
 	void HandleBoardStarted(const FInputActionValue& Value);
 	void HandleEquipStarted(const FInputActionValue& Value);
+	void HandleConsumeSupply(const FInputActionValue& Value);
 	void HandleBoardTriggered(const FInputActionValue& Value);
 	void HandleBoardCompleted(const FInputActionValue& Value);
 	void HandleBoardCanceled(const FInputActionValue& Value);
 	void HandleAttackStarted(const FInputActionValue& Value);
 	void HandleAttackReleased(const FInputActionValue& Value);
 	/** Commit the body to the same direction that the selected weapon will attack. */
-	void AlignBodyToViewOnAttack();
 	/**
 	 * First person and third-person aim keep the whole body on the camera.
 	 * Ordinary third person keeps its movement heading on the ground and in the air.
 	 */
-	bool WantsContinuousViewFacing() const;
 	bool GetViewTangentForward(FVector& OutForward) const;
 	float GetViewBodyYawDeltaDegrees(const FVector& ViewForward) const;
 	bool IsMovingOnFoot() const;
@@ -287,6 +303,8 @@ private:
 	void CompleteItemDiscardHold();
 	void ApplyProgressionMovementSpeed();
 	void ApplyProgressionSurvivability();
+	bool CanSprintNow() const;
+	void UpdateDebugBodyLight();
 	UFUNCTION(Server, Reliable)
 	void ServerSetSprintIntent(bool bRequested);
 	bool CanUseNormalGameplayInput() const;
@@ -297,6 +315,8 @@ private:
 	FVector GetDesiredPlanetUp() const;
 	FVector GetStablePlanetTangent(const FVector& UpVector, const FVector& PreferredDirection) const;
 	void UpdatePlanetBodyOrientation(const FVector& DesiredUp, float DeltaSeconds);
+	void AlignBodyForAction(const FVector& Forward, const FVector& Up);
+	bool ApplyCombatFacing(const FVector& Up);
 	void UpdatePlanetCameraFrame(const FVector& CurrentUp, float DeltaSeconds);
 	FVector GetPlanetCameraForward(const FVector& CurrentUp) const;
 	void InitializeThirdPersonCameraDistance();
@@ -389,6 +409,12 @@ private:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stamina", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UJTSStaminaComponent> StaminaComponent;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Vitals", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UJTSCharacterVitalsComponent> VitalsComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Vitals", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UJTSCharacterVitalsVisualComponent> VitalsVisual;
+
 	/** One camera-agnostic Moon melee path for Punch, Knife, and Axe. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Melee", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UJTSMeleeComponent> MeleeComponent;
@@ -407,6 +433,9 @@ private:
 	/** Composed primitive mesh used as a network-safe placeholder for the active firearm. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ranged|Presentation", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UJTSWeaponVisualComponent> WeaponVisualComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Equipment", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UJTSHandScannerComponent> HandScanner;
 
 	/** Free-hand climbing on validated steep collision surfaces. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Movement|Climb", meta = (AllowPrivateAccess = "true"))
@@ -616,6 +645,8 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> EquipAction;
 
+	UPROPERTY(Transient) TObjectPtr<UInputAction> ConsumeSupplyAction;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> AttackAction;
 
@@ -660,6 +691,9 @@ private:
 	double BoardingHoldStartTime = 0.0;
 	double ItemDiscardHoldStartTime = 0.0;
 	int32 HeldItemDiscardSlotIndex = INDEX_NONE;
+    UPROPERTY(ReplicatedUsing=OnRep_WindCarried) bool bWindCarried=false;
+    UFUNCTION() void OnRep_WindCarried();
+    double WindImmuneUntil=0;
 	bool bBoardingHoldActive = false;
 	bool bInteractKeyHeld = false;
 	bool bItemDiscardHoldCompleted = false;

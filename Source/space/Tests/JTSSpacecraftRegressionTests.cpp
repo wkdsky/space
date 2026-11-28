@@ -568,8 +568,10 @@ bool FJTSShipLockerRegression::RunTest(const FString& Parameters)
 		ReplayedItem == AwardedItem && ReplayedSlot == AwardedSlot);
 	for (int32 Index = 2; Index < AJTSPlayerState::ShipLockerCapacity; ++Index)
 	{
-		LockerState->TryStoreStellarItem(TEXT("FireCore"));
+		TestTrue(TEXT("A standard item fills each remaining locker slot"),
+			LockerState->TryStorePurchasedItem(UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::RailPistol)));
 	}
+	TestFalse(TEXT("All locker slots are occupied before testing overflow"), LockerState->HasFreeShipLockerSlot());
 	TestEqual(TEXT("Full locker blocks purchase before spending"), Fixture.Ship->TryPurchase(Character, EJTSItemId::PowerHammer), EJTSShopPurchaseResult::InventoryFull);
 	TestEqual(TEXT("Full locker blocks a roll"), Fixture.Ship->TryRollStellarItem(Character, AwardedItem, AwardedSlot), EJTSStellarRollResult::InventoryFull);
 

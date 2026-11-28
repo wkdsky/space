@@ -1,4 +1,5 @@
 #include "space/Components/JTSBossPhaseComponent.h"
+#include "Algo/Count.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -25,26 +26,74 @@ float UJTSBossPhaseComponent::GetDamageMultiplier() const
 }
 bool UJTSBossPhaseComponent::CanFlip(APawn* Pawn) const
 {
-    const auto* B=Cast<AJTSPlanetBoss>(GetOwner()); const auto* C=Cast<AJTSCharacter>(Pawn);
-    return bCooperativeFlip && PhaseIndex==0 && B && C && !C->GetHealthComponent()->IsDead() && !B->Health->IsDead()
+    const auto* B=Cast<AJTSPlanetBoss>(GetOwner());
+    return bCooperativeFlip && PhaseIndex==0 && B && UJTSBossCombatComponent::IsLivingParticipant(Pawn) && !B->Health->IsDead()
+        && B->Combat->IsEncounterActive() && B->Combat->IsInEncounterArea(Pawn->GetActorLocation(), 400)
         && B->Combat->GetAction()==EJTSBossAction::Stagger && FlippedUntil<=GetWorld()->GetTimeSeconds()
-        && FVector::DistSquared(C->GetActorLocation(),B->GetActorLocation())<FMath::Square(400.f);
+        && FVector::DistSquared(Pawn->GetActorLocation(),B->GetActorLocation())<FMath::Square(400.f);
 }
-float UJTSBossPhaseComponent::FlipHoldSeconds() const { return GetWorld()->GetGameState() && GetWorld()->GetGameState()->PlayerArray.Num()>1?0:3; }
-void UJTSBossPhaseComponent::ContributeFlip(APawn* P)
+void UJTSBossPhaseComponent::SetFlipHeld(APawn* Pawn, bool bHeld)
 {
-    if (!GetOwner()->HasAuthority() || !CanFlip(P)) return;
-    const double Now=GetWorld()->GetTimeSeconds(); Contributions.Add(P,Now);
-    for (auto It=Contributions.CreateIterator();It;++It) if (Now-It.Value()>1 || !CanFlip(It.Key().Get())) It.RemoveCurrent();
-    const int32 Needed=FlipHoldSeconds()>0?1:2;
-    if (Contributions.Num()>=Needed) { FlippedUntil=Now+6; Contributions.Reset(); if (auto* B=Cast<AJTSPlanetBoss>(GetOwner())) B->Combat->HoldStagger(6); OnRep_Flip(); GetOwner()->ForceNetUpdate(); }
+    if (!GetOwner()->HasAuthority()) return;
+    if (!bHeld) { Contributions.Remove(Pawn); return; }
+    if (!CanFlip(Pawn)) return;
+    const double Now=GetWorld()->GetTimeSeconds();
+    Contributions.Add(Pawn,Now);
+    for (auto It=Contributions.CreateIterator();It;++It)
+        if (Now-It.Value()>1. || !CanFlip(It.Key().Get())) It.RemoveCurrent();
+    if (Contributions.Num()>=2) ApplyFlip(8.f);
+}
+void UJTSBossPhaseComponent::FinishSoloFlip(APawn* Pawn)
+{
+    if (GetOwner()->HasAuthority() && CanFlip(Pawn)) ApplyFlip(6.f);
+}
+void UJTSBossPhaseComponent::ApplyFlip(float Duration)
+{
+    FlippedUntil=GetWorld()->GetTimeSeconds()+Duration;
+    Contributions.Reset();
+    CastChecked<AJTSPlanetBoss>(GetOwner())->Combat->HoldStagger(Duration);
+    OnRep_Flip();
+    GetOwner()->ForceNetUpdate();
 }
 void UJTSBossPhaseComponent::BeginPlay()
 {
     Super::BeginPlay();
-    if (auto* B=Cast<AJTSPlanetBoss>(GetOwner())) RestMeshTransform=B->Mesh->GetRelativeTransform();
+    if (const auto* Boss = Cast<AJTSPlanetBoss>(GetOwner()))
+    {
+        RestMeshTransform = Boss->Mesh->GetRelativeTransform();
+        RestForm = Boss->Mesh->GetSkeletalMeshAsset();
+        RestAttacks = Boss->Combat->Attacks;
+        RestTurnSpeed = Boss->Combat->TurnSpeedDegrees;
+        RestAttackPause = Boss->Combat->AttackPause;
+    }
+    InitialArmorIntegrity = ArmorIntegrity;
     if (FlippedUntil>0) OnRep_Flip();
     if (GetOwner()->HasAuthority() && !Phases.IsEmpty()) GetWorld()->GetTimerManager().SetTimer(PhaseTimer,this,&ThisClass::Update,.15f,true);
+}
+void UJTSBossPhaseComponent::ClearPhaseSpawns()
+{
+    if (AssemblyPoint.IsValid()) AssemblyPoint->Destroy();
+    AssemblyPoint.Reset();
+    AssemblyReadyAt = 0;
+    for (const auto& Core : Cores) if (Core.IsValid()) Core->Destroy();
+    Cores.Reset();
+    for (const auto& Summon : Summons) if (Summon.IsValid()) Summon->Destroy();
+    Summons.Reset();
+    bCoresSpawned = false;
+}
+void UJTSBossPhaseComponent::ResetPhases()
+{
+    if (!GetOwner()->HasAuthority()) return;
+    if (!InitialEncounterArmor.IsSet()) InitialEncounterArmor = EncounterArmor;
+    EncounterArmor = InitialEncounterArmor.GetValue();
+    ArmorIntegrity = InitialArmorIntegrity;
+    ClearPhaseSpawns();
+    NextSummon = NextHazard = 0;
+    FlippedUntil = 0;
+    Contributions.Reset();
+    OnRep_Flip();
+    PhaseIndex = Phases.IsEmpty() ? INDEX_NONE : 0;
+    OnRep_Phase();
 }
 void UJTSBossPhaseComponent::OnRep_Flip()
 {
@@ -69,10 +118,27 @@ void UJTSBossPhaseComponent::RefreshFlipPresentation()
 void UJTSBossPhaseComponent::Update()
 {
     auto* B=Cast<AJTSPlanetBoss>(GetOwner()); if (!B) return;
-    if (B->Health->IsDead()) { if(AssemblyPoint.IsValid()) AssemblyPoint->Destroy(); for (auto& A:Cores) if (A.IsValid()) A->Destroy(); for (auto& A:Summons) if (A.IsValid()) A->Destroy(); Cores.Reset(); Summons.Reset(); return; }
-    if (!B->Combat->GetPlanet()) return;
+    if (B->Health->IsDead())
+    {
+        ClearPhaseSpawns();
+        GetWorld()->GetTimerManager().ClearTimer(PhaseTimer);
+        return;
+    }
+    if (!B->Combat->IsEncounterActive() || B->Combat->GetAction() == EJTSBossAction::Emerge) return;
     const int32 Next=SelectPhase(Phases,B->Health->GetHealthNormalized(),PhaseIndex);
-    if (Next!=PhaseIndex) { if(AssemblyPoint.IsValid()) AssemblyPoint->Destroy(); AssemblyPoint.Reset();AssemblyReadyAt=0;PhaseIndex=Next; NextSummon=0; OnRep_Phase(); B->ForceNetUpdate(); }
+    if (Next != PhaseIndex)
+    {
+        if (AssemblyPoint.IsValid()) AssemblyPoint->Destroy();
+        AssemblyPoint.Reset();
+        AssemblyReadyAt = 0;
+        PhaseIndex = Next;
+        NextSummon = 0;
+        if (FlippedUntil > 0) { FlippedUntil = 0; OnRep_Flip(); }
+        Contributions.Reset();
+        B->Combat->OnPhaseChanged();
+        OnRep_Phase();
+        B->ForceNetUpdate();
+    }
     if (Phases.IsValidIndex(PhaseIndex) && GetWorld()->GetTimeSeconds()>=NextSummon) Summon();
     if (Phases.IsValidIndex(PhaseIndex))
     {
@@ -110,8 +176,12 @@ void UJTSBossPhaseComponent::OnRep_Phase()
     auto* B=Cast<AJTSPlanetBoss>(GetOwner()); if (!B || !Phases.IsValidIndex(PhaseIndex)) return;
     const auto& P=Phases[PhaseIndex];
     if (!P.Attacks.IsEmpty()) B->Combat->Attacks=P.Attacks;
+    else if (PhaseIndex == 0) B->Combat->Attacks = RestAttacks;
     B->Combat->WalkSpeed=P.WalkSpeed; B->Combat->ChargeSpeed=P.ChargeSpeed;
+    B->Combat->TurnSpeedDegrees = P.TurnSpeedDegrees > 0 ? P.TurnSpeedDegrees : RestTurnSpeed;
+    B->Combat->AttackPause = P.AttackPause >= 0 ? P.AttackPause : RestAttackPause;
     if (P.Form) B->Mesh->SetSkeletalMeshAsset(P.Form);
+    else if (PhaseIndex == 0) B->Mesh->SetSkeletalMeshAsset(RestForm);
     OnPhaseChanged.Broadcast(PhaseIndex);
 }
 void UJTSBossPhaseComponent::Summon()
@@ -120,9 +190,15 @@ void UJTSBossPhaseComponent::Summon()
     const double Now=GetWorld()->GetTimeSeconds();
     NextSummon=Now+FMath::Max(2.f,P.SummonInterval);
     auto* B=Cast<AJTSPlanetBoss>(GetOwner());
-    Summons.RemoveAll([](const auto& A){ const auto* H=A.IsValid()?A->FindComponentByClass<UJTSHealthComponent>():nullptr; return !A.IsValid() || (H && H->IsDead()); });
+    Summons.RemoveAll([](const auto& Actor) { return !Actor.IsValid(); });
+    const int32 LiveCount = Algo::CountIf(Summons, [](const TWeakObjectPtr<AActor>& Actor)
+    {
+        const auto* Health = Actor->FindComponentByClass<UJTSHealthComponent>();
+        return !Health || !Health->IsDead();
+    });
+    const int32 Available = FMath::Clamp(P.MaxLiveSummons, 0, 24) - LiveCount;
     const auto Class=BonusSummonClass?BonusSummonClass:P.SummonClass;
-    if (!Class || Summons.Num()>=24) return;
+    if (!Class || Available <= 0) return;
     if(P.AssemblyPointClass)
     {
         if(AssemblyReadyAt==0)
@@ -140,13 +216,26 @@ void UJTSBossPhaseComponent::Summon()
         if(AssemblyPoint.IsValid()) AssemblyPoint->Destroy();AssemblyPoint.Reset();AssemblyReadyAt=0;
         if(bInterrupted) return;
     }
-    const int32 Players=GetWorld()->GetGameState()?GetWorld()->GetGameState()->PlayerArray.Num():1;
-    const int32 Count=FMath::Clamp((BonusSummonClass?BonusSummonCount:P.SummonCount)+FMath::Max(0,Players-1),0,24-Summons.Num());
+    const auto* Arena = B->Combat->GetArenaZone();
+    int32 Players = GetWorld()->GetGameState() ? GetWorld()->GetGameState()->PlayerArray.Num() : 1;
+    if (Arena)
+    {
+        Players = 0;
+        for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+        {
+            const auto* Controller = It->Get();
+            const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
+            if (UJTSBossCombatComponent::IsLivingParticipant(Pawn) && Arena->Contains(Pawn->GetActorLocation())) ++Players;
+        }
+    }
+    const int32 Count=FMath::Clamp((BonusSummonClass?BonusSummonCount:P.SummonCount)+FMath::Max(0,Players-1),0,Available);
     for (int32 I=0;I<Count;++I)
     {
         FJTSPlanetSurfaceHit Hit;
         const FVector Offset=B->GetActorForwardVector().RotateAngleAxis(360.f*I/FMath::Max(1,Count),B->GetActorUpVector())*450;
-        if (!AJTSInteriorZone::ProjectGameplayGround(B->Combat->GetPlanet(),B->GetActorLocation()+Offset,Hit)) continue;
+        const FVector Point = B->GetActorLocation() + Offset;
+        if (!AJTSInteriorZone::ProjectGameplayGround(B->Combat->GetPlanet(), Point, Hit)
+            || (Arena && !Arena->Contains(Hit.ImpactPoint))) continue;
         FActorSpawnParameters Params; Params.Owner=B; Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
         auto* A=GetWorld()->SpawnActor<AActor>(Class,Hit.ImpactPoint,B->GetActorRotation(),Params);
         if (!A) continue;
@@ -157,9 +246,7 @@ void UJTSBossPhaseComponent::Summon()
 void UJTSBossPhaseComponent::EndPlay(const EEndPlayReason::Type R)
 {
     if (auto* World=GetWorld()) { World->GetTimerManager().ClearTimer(PhaseTimer);World->GetTimerManager().ClearTimer(FlipPresentationTimer); }
-    if(GetOwner()->HasAuthority() && AssemblyPoint.IsValid()) AssemblyPoint->Destroy();
-    if (GetOwner()->HasAuthority()) for (auto& A:Summons) if (A.IsValid()) A->Destroy();
-    if (GetOwner()->HasAuthority()) for (auto& A:Cores) if (A.IsValid()) A->Destroy();
+    if (GetOwner()->HasAuthority()) ClearPhaseSpawns();
     Super::EndPlay(R);
 }
 void UJTSBossPhaseComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const { Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(UJTSBossPhaseComponent,PhaseIndex); DOREPLIFETIME(UJTSBossPhaseComponent,EncounterArmor); DOREPLIFETIME(UJTSBossPhaseComponent,FlippedUntil); }

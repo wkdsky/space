@@ -31,6 +31,7 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UJTSFacilityConditionComponent> Conditions;
 	UPROPERTY(EditAnywhere) bool bRoomTrigger=false;
 	UPROPERTY(EditInstanceOnly) TObjectPtr<AJTSInteriorZone> TriggerRoom;
+	UPROPERTY(EditAnywhere, Category="Encounter") bool bLockArenaOnEnter = true;
 	/** Zero preserves the original all-nests rule. */
 	UPROPERTY(EditAnywhere) int32 MinimumDestroyedNests=0;
 	UPROPERTY(EditInstanceOnly) TArray<TObjectPtr<AActor>> ArenaDoors;
@@ -60,6 +61,7 @@ private:
 	UFUNCTION() void OnRep_ArenaClosed();
 	bool HasLivingParticipant() const;
 	void CheckNests();
+	void RearmRoom();
 	void WakeBoss();
 	UFUNCTION() void OnBossDefeated(AController* InstigatorController, AActor* Causer);
 	void SpawnReward();

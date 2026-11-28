@@ -8,6 +8,17 @@
 #include "space/Items/JTSItemDefinition.h"
 #include "space/World/JTSSpaceWorldManager.h"
 
+namespace
+{
+bool IsInitiallyKnownWithoutCatalog(EJTSItemId Id)
+{
+	if (Id == EJTSItemId::Vermicake) return false;
+	EJTSResourceType Resource;
+	return !UJTSItemDefinitionLibrary::TryGetResourceType(Id, Resource)
+		|| Id == EJTSItemId::Fuel || Id == EJTSItemId::Water || Id == EJTSItemId::Food;
+}
+}
+
 UJTSDiscoveryComponent::UJTSDiscoveryComponent() { SetIsReplicatedByDefault(true); PrimaryComponentTick.bCanEverTick=false; }
 UJTSDiscoveryComponent* UJTSDiscoveryComponent::Find(const UObject* C)
 {
@@ -32,16 +43,13 @@ bool UJTSDiscoveryComponent::Knows(EJTSItemId Id,FName Species) const
 	if(GetRecord(Id,Species)) return true;
 	if(Catalog) if(const auto* E=Catalog->Find(Id,Species)) return E->bInitiallyKnown;
 	// Natural resources default to unidentified, even before the configured catalogue replicates.
-	EJTSResourceType Resource;
-	return !UJTSItemDefinitionLibrary::TryGetResourceType(Id,Resource)
-		|| Id==EJTSItemId::Fuel || Id==EJTSItemId::Water || Id==EJTSItemId::Food;
+	return IsInitiallyKnownWithoutCatalog(Id);
 }
 bool UJTSDiscoveryComponent::IsKnown(const UObject* C,EJTSItemId Id,FName Species)
 {
-	if(!AJTSSpaceWorldManager::FindSpaceWorldManager(C)) return true;
+	if(Id != EJTSItemId::Vermicake && !AJTSSpaceWorldManager::FindSpaceWorldManager(C)) return true;
 	if(auto* D=Find(C)) return D->Knows(Id,Species);
-	EJTSResourceType Resource;
-	return !UJTSItemDefinitionLibrary::TryGetResourceType(Id,Resource) || Id==EJTSItemId::Fuel || Id==EJTSItemId::Water || Id==EJTSItemId::Food;
+	return IsInitiallyKnownWithoutCatalog(Id);
 }
 FText UJTSDiscoveryComponent::DisplayName(const UObject* C,EJTSItemId Id,FName Species)
 {

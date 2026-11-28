@@ -41,7 +41,7 @@ AJTSPlanetBoss::AJTSPlanetBoss()
 	Mesh->SetCanEverAffectNavigation(false);
 	Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 	Mesh->bEnableUpdateRateOptimizations = false;
-	CreateDefaultSubobject<UJTSBossPhaseComponent>(TEXT("Phases"));
+	PhaseComponent = CreateDefaultSubobject<UJTSBossPhaseComponent>(TEXT("Phases"));
 	Health = CreateDefaultSubobject<UJTSHealthComponent>(TEXT("Health"));
 	Combat = CreateDefaultSubobject<UJTSBossCombatComponent>(TEXT("Combat"));
 	CreateDefaultSubobject<UJTSBossEmergenceFeedbackComponent>(TEXT("EmergenceFeedback"));
@@ -101,19 +101,39 @@ void AJTSPlanetBoss::BeginPlay()
 			}
 }
 
-void AJTSPlanetBoss::InitializeOnPlanet(AJTSPlanetAnchor* Planet)
+void AJTSPlanetBoss::InitializeOnPlanet(AJTSPlanetAnchor* Planet, AJTSInteriorZone* ArenaZone)
 {
-	if (!HasAuthority() || !Planet) return;
+	if (!HasAuthority() || !Planet || Combat->GetPlanet()) return;
 	int32 Players = 0;
 	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 		if (It->Get() && It->Get()->GetPawn()) ++Players;
 	Health->SetMaxHealth(Health->GetMaxHealth() + ExtraPlayerHealth * FMath::Clamp(Players - 1, 0, 3), true);
-	Combat->Initialize(Planet);
+	Combat->Initialize(Planet, ArenaZone);
+	PhaseComponent->ResetPhases();
+}
+
+void AJTSPlanetBoss::ResetEncounter()
+{
+	if (!HasAuthority() || Health->IsDead() || !Combat->IsEncounterActive()) return;
+	Combat->ResetCombat();
+	PhaseComponent->ResetPhases();
+	Health->RestoreAuthoritativeHealth(Health->GetMaxHealth());
+	ForceNetUpdate();
+}
+
+bool AJTSPlanetBoss::ShouldShowHealthBar(const APawn* LocalPawn) const
+{
+	return Combat->IsEncounterActive() && Combat->GetAction() != EJTSBossAction::Emerge
+		&& Combat->GetAction() != EJTSBossAction::Death && !Health->IsDead()
+		&& UJTSBossCombatComponent::IsLivingParticipant(LocalPawn)
+		&& Combat->IsInEncounterArea(LocalPawn->GetActorLocation(), HudRange);
 }
 
 float AJTSPlanetBoss::TakeDamage(float Damage, const FDamageEvent& Event, AController* EventInstigator, AActor* Causer)
 {
 	if (!HasAuthority() || Health->IsDead() || !Combat->IsDamageable() || Damage <= 0) return 0;
+	const APawn* Attacker = EventInstigator ? EventInstigator->GetPawn().Get() : Cast<APawn>(Causer);
+	if (Attacker && Combat->GetArenaZone() && !Combat->IsInEncounterArea(Attacker->GetActorLocation(), 0)) return 0;
     if (auto* P=FindComponentByClass<UJTSBossPhaseComponent>()) { if (!P->AllowsDamageFrom(Causer)) return 0; P->DamageArmor(Damage); }
 	float Multiplier = 1;
 	const UPrimitiveComponent* HitComponent = nullptr;
@@ -144,6 +164,16 @@ float AJTSPlanetBoss::TakeDamage(float Damage, const FDamageEvent& Event, AContr
 void AJTSPlanetBoss::RefreshAction()
 {
 	const auto Action = Combat->GetAction();
+	const bool bActive = Combat->IsEncounterActive();
+	Mesh->SetVisibility(bActive && !bCorpseSeparated);
+	for (UBoxComponent* Body : DamageBodies)
+		Body->SetCollisionEnabled(bActive && Action != EJTSBossAction::Death ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+	if (!bActive)
+	{
+		MotionBuffer.Reset();
+		FindComponentByClass<UJTSBossEmergenceFeedbackComponent>()->RefreshAction();
+		return;
+	}
 	if (const auto* Clip = Animations.Find(Action); Clip && *Clip)
 	{
 		const bool bLoop = Action == EJTSBossAction::Idle || Action == EJTSBossAction::Walk || Action == EJTSBossAction::TurnLeft || Action == EJTSBossAction::TurnRight;
@@ -156,7 +186,6 @@ void AJTSPlanetBoss::RefreshAction()
 	}
 	if (Action == EJTSBossAction::Death)
 	{
-		for (UBoxComponent* Body : DamageBodies) Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 		Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
 		Mesh->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
@@ -179,10 +208,22 @@ bool AJTSPlanetBoss::CanInteract_Implementation(APawn* Pawn) const
 {
     const auto* P=FindComponentByClass<UJTSBossPhaseComponent>(); return P && P->CanFlip(Pawn);
 }
-FText AJTSPlanetBoss::GetInteractionPrompt_Implementation(APawn* Pawn) const
-{ return NSLOCTEXT("JTS","FlipBoss","[E] 合力掀翻（单人长按 3 秒）"); }
-float AJTSPlanetBoss::GetInteractionHoldDuration_Implementation(APawn*) const { const auto* P=FindComponentByClass<UJTSBossPhaseComponent>(); return P?P->FlipHoldSeconds():0; }
-void AJTSPlanetBoss::Interact_Implementation(APawn* Pawn) { if (auto* P=FindComponentByClass<UJTSBossPhaseComponent>()) P->ContributeFlip(Pawn); }
+FText AJTSPlanetBoss::GetInteractionPrompt_Implementation(APawn*) const
+{
+    return NSLOCTEXT("JTS","FlipBoss","[?? E] ?? ? ???????????");
+}
+float AJTSPlanetBoss::GetInteractionHoldDuration_Implementation(APawn*) const
+{
+    return UJTSBossPhaseComponent::SoloFlipHoldSeconds;
+}
+void AJTSPlanetBoss::SetInteractionHeld_Implementation(APawn* Pawn, bool bHeld)
+{
+    if (auto* Phase=FindComponentByClass<UJTSBossPhaseComponent>()) Phase->SetFlipHeld(Pawn,bHeld);
+}
+void AJTSPlanetBoss::Interact_Implementation(APawn* Pawn)
+{
+    if (auto* Phase=FindComponentByClass<UJTSBossPhaseComponent>()) Phase->FinishSoloFlip(Pawn);
+}
 void AJTSPlanetBoss::SeparateCorpse()
 {
 	if(!HasAuthority() || bCorpseSeparated || !Health->IsDead()) return;
@@ -233,12 +274,12 @@ void AJTSPlanetBoss::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	FVector Location; FQuat Rotation;
-	if (!HasAuthority() && MotionBuffer.Sample(GetWorld()->GetTimeSeconds(), .08f, Location, Rotation))
+	if (!HasAuthority() && Combat->IsEncounterActive() && MotionBuffer.Sample(GetWorld()->GetTimeSeconds(), .08f, Location, Rotation))
 		SetActorLocationAndRotation(Location, Rotation, false);
 }
 void AJTSPlanetBoss::OnRep_ReplicatedMovement()
 {
-	if (HasAuthority() || !GetWorld()) { Super::OnRep_ReplicatedMovement(); return; }
+	if (HasAuthority() || !GetWorld() || !Combat->IsEncounterActive()) { Super::OnRep_ReplicatedMovement(); return; }
 	const FRepMovement& Snapshot = GetReplicatedMovement();
 	MotionBuffer.Push(GetWorld()->GetTimeSeconds(), FRepMovement::RebaseOntoLocalOrigin(Snapshot.Location, this), Snapshot.Rotation.Quaternion(), Snapshot.LinearVelocity);
 }

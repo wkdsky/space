@@ -2,6 +2,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
+#include "Engine/GameInstance.h"
+#include "space/Core/JTSGameState.h"
+#include "space/Systems/JTSExpeditionSubsystem.h"
 #include "Net/UnrealNetwork.h"
 #include "space/World/JTSInteriorZone.h"
 #include "space/World/JTSPlanetEnemySettlement.h"
@@ -21,6 +24,11 @@ AJTSInteriorTransit::AJTSInteriorTransit()
 bool AJTSInteriorTransit::CanInteract_Implementation(APawn* Pawn) const
 {
     auto* C=Cast<AJTSCharacter>(Pawn);
+    if (!InsideUnlockFlag.IsNone() && !bInsideEndpoint)
+    {
+        const auto* State=GetWorld()->GetGameState<AJTSGameState>();
+        if (!State || !State->FacilityFlagIds.Contains(InsideUnlockFlag)) return false;
+    }
     return C && !C->IsBoarded() && !C->GetHealthComponent()->IsDead() && IsValid(Destination)
         && !Pending.Contains(Pawn) && FVector::DistSquared(Pawn->GetActorLocation(),GetActorLocation())<FMath::Square(350.f);
 }
@@ -61,8 +69,13 @@ void AJTSInteriorTransit::CompleteTransit(TWeakObjectPtr<APawn> Weak)
     if (CanExecuteInteraction_Implementation(C))
     {
         C->GetCharacterMovement()->StopMovementImmediately();
-        C->TeleportTo(Destination->GetActorLocation(),Destination->GetActorRotation(),false,false);
-        if (auto* PC=C->GetController()) PC->SetControlRotation(Destination->GetActorRotation());
+        if (C->TeleportTo(Destination->GetActorLocation(),Destination->GetActorRotation(),false,false))
+        {
+            if (auto* PC=C->GetController()) PC->SetControlRotation(Destination->GetActorRotation());
+            if (bInsideEndpoint && !InsideUnlockFlag.IsNone() && GetGameInstance())
+                if (auto* Expedition=GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
+                    Expedition->SetFacilityFlag(InsideUnlockFlag);
+        }
     }
     if (auto* S=C->FindComponentByClass<UJTSInteriorStateComponent>()) S->ClientFade(false);
 }

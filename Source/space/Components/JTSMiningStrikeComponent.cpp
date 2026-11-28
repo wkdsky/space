@@ -1,4 +1,6 @@
 #include "JTSMiningStrikeComponent.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
+#include "space/World/JTSMarsB3Devices.h"
 #include "JTSMiningImpactComponent.h"
 #include "JTSNestBlockadeComponent.h"
 #include "JTSMeleeComponent.h"
@@ -182,8 +184,9 @@ bool UJTSMiningStrikeComponent::AcquireContact(FHitResult& OutHit) const
 	auto Accept=[&](const FHitResult& Hit, FCollisionQueryParams ContactQuery)
 	{
 		AActor* Target=Hit.GetActor();
-		if (!IsValid(Target) || !Target->Implements<UJTSMeleeTarget>()
-			|| !IJTSMeleeTarget::Execute_CanReceiveMeleeHit(Target,Pawn) || !IsReachable(Hit.ImpactPoint)) return false;
+		if (!IsValid(Target) || !IsReachable(Hit.ImpactPoint)) return false;
+		if (!Target->IsA<AJTSIcePoolGrid>() && (!Target->Implements<UJTSMeleeTarget>()
+			|| !IJTSMeleeTarget::Execute_CanReceiveMeleeHit(Target,Pawn))) return false;
         // Damage reach is an explicit gameplay rule, independent of a rendered arm pose.
         // A server never rejects a valid hit because a cosmetic IK triangle cannot close.
 		FHitResult Blocker;
@@ -352,7 +355,8 @@ void UJTSMiningStrikeComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 void UJTSMiningStrikeComponent::ResolveContact()
 {
 	const auto* Item = GetToolDefinition();
-	if (!GetOwner()->HasAuthority() || !Item || !bSwingActive || bContactResolved) return;
+	if (!GetOwner()->HasAuthority() || !Item || !bSwingActive || bContactResolved
+		|| UJTSMarsPerceptionSubsystem::IsSubmerged(GetOwner())) return;
 	const float Elapsed = GetWorld()->GetTimeSeconds() - SwingStart;
 	const float ContactTime = Item->MiningSwingDuration * Item->MiningContactFraction;
 	if (Elapsed + KINDA_SMALL_NUMBER < ContactTime) return;
@@ -368,7 +372,11 @@ void UJTSMiningStrikeComponent::ResolveContact()
 	AActor* Target = Hit.GetActor();
 	if (!IsValid(Target)) return;
 	bool bAccepted = false;
-	if (Target == ExplicitWorkTarget.Get())
+	if (auto* Pool = Cast<AJTSIcePoolGrid>(Target))
+	{
+		bAccepted = Pool->StrikeIce(Hit.ImpactPoint, Cast<AJTSCharacter>(Pawn));
+	}
+	else if (Target == ExplicitWorkTarget.Get())
 	{
 		if (auto* Work = Target->FindComponentByClass<UJTSNestBlockadeComponent>()) bAccepted = Work->ApplyStrikeWork(Pawn);
 	}
@@ -387,6 +395,9 @@ void UJTSMiningStrikeComponent::ResolveContact()
 		if (Target == ExplicitWorkTarget.Get())
 			if (auto* Impact = Target->FindComponentByClass<UJTSMiningImpactComponent>()) Impact->ConfirmImpact(Hit);
 		bContactResolved = true;
+		if (!Target->IsA<AJTSIcePoolGrid>())
+			if (auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
+				Perception->ReportGroundAction(Hit.ImpactPoint, Pawn, EJTSMarsVibration::Mining);
 		MulticastToolContact(Hit.ImpactPoint);
 		++ConfirmedImpactCount; LastImpactLocation = Hit.ImpactPoint;
 		ClientConfirmImpact();

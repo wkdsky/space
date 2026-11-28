@@ -40,6 +40,7 @@ public:
 	void ClientReceiveMaterialProcessingResult(bool bSucceeded, const FString& Message);
 	UFUNCTION(Client, Reliable) void ClientShowExpeditionNotice(const FText& Message);
 	UFUNCTION(Client, Reliable) void ClientPlayExpeditionSound(class USoundBase* Sound);
+	void ShowExpeditionNotice(const FText& Message, float VerticalAnchor = 1.f / 3.f);
 
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void StartGame();
@@ -250,7 +251,7 @@ public:
 	UFUNCTION(Server,Reliable) void ServerPlaceShipScanSample(AJTSSpacecraftActor* Ship,int32 Slot,FGuid ExpectedId);
 	UFUNCTION(Server,Reliable) void ServerRetrieveScannerCargo(AJTSSpacecraftActor* Ship,int32 Slot,FGuid ExpectedId);
 	UFUNCTION(Client,Reliable) void ClientAnalysisFeedback(const FText& Message);
-	void DropCarriedItemInSpaceShop(const FVector2D& ScreenPosition, int32 CarriedSlotIndex, FGuid ExpectedInstanceId);
+	bool TryRouteCarriedItemDrop(const FVector2D& ScreenPosition, int32 CarriedSlotIndex, FGuid ExpectedInstanceId);
 	bool IsOverCarriedQuickbar(const FVector2D& ScreenPosition) const;
 	int32 GetCarriedQuickbarSlotAtPosition(const FVector2D& ScreenPosition) const;
 
@@ -268,6 +269,12 @@ public:
 	void ServerRequestDebugPlanet(FName PlanetId, bool bSetDefault);
 	UFUNCTION(Server, Reliable)
 	void ServerRequestDebugAccessPermit(FName PermitId);
+	UFUNCTION(Server, Reliable)
+	void ServerRequestDebugStageShortcut(FName ShortcutId);
+	UFUNCTION(Server, Reliable)
+	void ServerRequestDebugMaxAbilities();
+	UFUNCTION(Server, Reliable)
+	void ServerRequestDebugReturnToShip();
 
 	/** Own-player debug intent; the server requires enabled development controls. */
 	UFUNCTION(Server, Reliable)
@@ -299,6 +306,7 @@ protected:
 
 private:
 	void ApplyDebugInvulnerability();
+	AJTSCharacter* GetDebugCharacter() const;
 	UPROPERTY(Transient, Replicated)
 	bool bDebugInvulnerable = false;
 	UPROPERTY(Transient, Replicated)

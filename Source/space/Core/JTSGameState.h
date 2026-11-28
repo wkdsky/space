@@ -15,6 +15,23 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnJTSGameplayPhaseChanged, EJTSGame
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnJTSEarthCollectionTimeChanged, float, RemainingTime);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnJTSExpeditionStateChanged);
 
+UENUM(BlueprintType)
+enum class EJTSCredentialLocation : uint8 { OnShip, Carried, Dropped, Terminal, Locker };
+
+USTRUCT(BlueprintType)
+struct FJTSCredentialTracking
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly) EJTSCredentialLocation Location=EJTSCredentialLocation::OnShip;
+	UPROPERTY(BlueprintReadOnly) FVector Position=FVector::ZeroVector;
+	UPROPERTY(BlueprintReadOnly) FString Label;
+
+	bool operator==(const FJTSCredentialTracking& Other) const
+	{
+		return Location==Other.Location && Position.Equals(Other.Position,10.) && Label==Other.Label;
+	}
+};
+
 /** Globally replicated game state. GameMode is the only writer during a live session. */
 UCLASS()
 class SPACE_API AJTSGameState : public AGameStateBase
@@ -97,6 +114,8 @@ public:
 	void SetExpeditionId(const FString& NewExpeditionId);
 	UFUNCTION(BlueprintPure, Category="Expedition") bool HasImportantItem(FName ItemId) const { return !ItemId.IsNone() && ImportantItemIds.Contains(ItemId); }
 	void SetImportantItems(const TArray<FName>& ItemIds);
+	void SetCredentialTracking(const FJTSCredentialTracking& Tracking);
+	const FJTSCredentialTracking& GetCredentialTracking() const { return CredentialTracking; }
 	UPROPERTY(ReplicatedUsing=OnRep_ExpeditionState, BlueprintReadOnly) TArray<FName> LoadedCoordinateIds;
 	UPROPERTY(ReplicatedUsing=OnRep_ExpeditionState, BlueprintReadOnly) TArray<FName> FacilityFlagIds;
 	UPROPERTY(ReplicatedUsing=OnRep_ExpeditionState, BlueprintReadOnly) TArray<FName> BlockedEntranceIds;
@@ -114,6 +133,7 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
+	UPROPERTY(Replicated) FJTSCredentialTracking CredentialTracking;
 	UPROPERTY(ReplicatedUsing=OnRep_ExpeditionState) TArray<FName> ImportantItemIds;
 	UPROPERTY(Replicated) double LaunchDeadline = 0;
 	void RefreshCachedRemainingTime();

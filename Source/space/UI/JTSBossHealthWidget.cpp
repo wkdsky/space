@@ -15,6 +15,7 @@ TSharedRef<SWidget> UJTSBossHealthWidget::RebuildWidget()
 		auto* Root = WidgetTree->ConstructWidget<UCanvasPanel>();
 		WidgetTree->RootWidget = Root;
 		Frame = WidgetTree->ConstructWidget<UCanvasPanel>();
+		Frame->SetVisibility(ESlateVisibility::Collapsed);
 		auto* FrameSlot = Root->AddChildToCanvas(Frame);
 		FrameSlot->SetAnchors(FAnchors(.5f, .13f));
 		FrameSlot->SetAlignment(FVector2D(.5f, 0));
@@ -44,10 +45,9 @@ void UJTSBossHealthWidget::NativeTick(const FGeometry& Geometry, float Dt)
 	if (!Frame) return;
 	const auto* PC = GetOwningPlayer();
 	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
-	const bool bNear = Boss.IsValid() && Pawn && FVector::DistSquared(Pawn->GetActorLocation(), Boss->GetActorLocation()) <= FMath::Square(Boss->HudRange);
-	if (Boss.IsValid() && Boss->Health->IsDead()) DeathTime += Dt;
-	Frame->SetVisibility(bNear && DeathTime < 4 ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-	if (Boss.IsValid())
+	const bool bShow = Boss.IsValid() && Boss->ShouldShowHealthBar(Pawn);
+	Frame->SetVisibility(bShow ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	if (bShow)
 	{
 		NameText->SetText(Boss->GetMeleeTargetDisplayName_Implementation());
 		Bar->SetPercent(Boss->Health->GetHealthNormalized());
@@ -55,3 +55,4 @@ void UJTSBossHealthWidget::NativeTick(const FGeometry& Geometry, float Dt)
 }
 
 void UJTSBossHealthWidget::SetBoss(AJTSPlanetBoss* InBoss) { Boss=InBoss; }
+bool UJTSBossHealthWidget::IsHealthBarVisible() const { return Frame && Frame->IsVisible(); }

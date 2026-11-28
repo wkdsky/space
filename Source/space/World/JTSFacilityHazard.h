@@ -2,11 +2,15 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "JTSFacilityHazard.generated.h"
+class AJTSCharacter;
 class UBoxComponent;
 class UStaticMeshComponent;
 class UJTSFacilityConditionComponent;
 UENUM(BlueprintType)
 enum class EJTSFacilityHazardKind : uint8 { SporeFog, IceLoad, DustSweep, Slag, FallingIce };
+// Purpose: Evaluate facility hazards such as low-lying spore fog.
+// Responsibility: Apply server damage and replicate the fog clearance.
+// Dependency: Facility progression, character collision and health.
 UCLASS(Blueprintable)
 class SPACE_API AJTSFacilityHazard : public AActor
 {
@@ -17,7 +21,12 @@ public:
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Visual;
     UPROPERTY(VisibleAnywhere,BlueprintReadOnly) TObjectPtr<UJTSFacilityConditionComponent> Conditions;
     UPROPERTY(EditAnywhere) EJTSFacilityHazardKind Kind=EJTSFacilityHazardKind::SporeFog;
-    UPROPERTY(EditAnywhere) float DamagePerSecond=4;
+    UPROPERTY(EditAnywhere) float DamagePerSecond=1.f;
+    /** Height of the visible fog surface above the bottom of Bounds, in centimetres. */
+    UPROPERTY(EditAnywhere, meta=(ClampMin="0")) float MaxFogTopHeightCm=195.f;
+    UPROPERTY(ReplicatedUsing=OnRep_FogCleared, BlueprintReadOnly) bool bFogCleared=false;
+    static FVector GetSporeSampleLocation(const AJTSCharacter& Character);
+    bool ContainsSporeFog(const FVector& Point) const;
     UPROPERTY(EditAnywhere) int32 MaximumOccupants=2;
     UPROPERTY(EditAnywhere) float WarningSeconds=1.25f;
     UPROPERTY(EditAnywhere) float RecoverySeconds=12;
@@ -36,9 +45,11 @@ protected:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 private:
     void Update();
+    UFUNCTION() void OnRep_FogCleared();
     UFUNCTION() void OnRep_Triggered();
     UFUNCTION() void OnRep_Warning();
     FTimerHandle UpdateTimer;
+    TMap<TWeakObjectPtr<AJTSCharacter>, double> NextSporeNotice;
     double TriggerAt=0,ResetAt=0;
     bool bForcedTrigger=false;
 };

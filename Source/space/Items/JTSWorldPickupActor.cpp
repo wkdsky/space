@@ -1,4 +1,5 @@
 #include "space/Items/JTSWorldPickupActor.h"
+#include "space/Components/JTSCharacterVitalsComponent.h"
 #include "space/Components/JTSStellarLoadoutComponent.h"
 #include "space/Player/JTSPlayerState.h"
 #include "Components/MaterialBillboardComponent.h"
@@ -15,26 +16,33 @@
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/TriggerBox.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PhysicsVolume.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
+#include "space/World/JTSMarsB3Devices.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Items/JTSItemDefinition.h"
+#include "space/Items/JTSPortableCredentialDock.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSResourceType.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Systems/JTSWorldPickupRegistrySubsystem.h"
 #include "space/World/JTSMoonResourceActor.h"
+#include "space/World/JTSInteriorZone.h"
 #include "space/World/JTSMoonSurfaceController.h"
 #include "space/World/JTSMoonSurfaceGameplaySettings.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSSpaceWorldManager.h"
 #include "space/World/JTSSurfacePlacementBounds.h"
 #include "UObject/ConstructorHelpers.h"
+#include "TimerManager.h"
 
 namespace
 {
@@ -532,6 +540,96 @@ AJTSWorldPickupActor* AJTSWorldPickupActor::SpawnGameplayDrop(
 		return nullptr;
 	}
 
+	if (World && World->GetNetMode() != NM_Client)
+	{
+		const auto* Perception = World->GetSubsystem<UJTSMarsPerceptionSubsystem>();
+		const auto* Pool = Perception ? Perception->FindIcePool(Origin) : nullptr;
+		if (Pool)
+		{
+			const FVector Up = Pool->GetActorUpVector();
+			const FVector Forward = FVector::VectorPlaneProject(PreferredDirection, Up).GetSafeNormal();
+			FCollisionQueryParams Query(SCENE_QUERY_STAT(B3PoolDrop), false, SourceActor);
+			Query.AddIgnoredActor(SafetyPawn);
+			const FVector Ahead = Origin + Forward * 55;
+			const FVector Start = World->LineTraceTestByChannel(Origin, Ahead, ECC_Visibility, Query) ? Origin : Ahead;
+			FHitResult Ground;
+			const bool bGrounded = World->LineTraceSingleByChannel(Ground, Start, Start - Up * 600, ECC_Visibility, Query);
+			const FVector PlannedGround = bGrounded ? FVector(Ground.ImpactPoint) : Pool->GetCellCenter(Pool->CellAt(Origin));
+			const FVector Heading = Forward.IsNearlyZero() ? Pool->GetActorForwardVector() : Forward;
+			const FTransform Pose(FRotationMatrix::MakeFromZX(Up, Heading).ToQuat(), Start);
+			auto* Pickup = World->SpawnActorDeferred<AJTSWorldPickupActor>(StaticClass(), Pose, SourceActor, SafetyPawn,
+				ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (Pickup)
+			{
+				Pickup->InitializeItemInstance(NewItem);
+				Pickup->FinishSpawning(Pose);
+				const auto* Planet = Cast<AJTSPlanetAnchor>(Pool->GetOwner());
+				const FVector Gravity = Planet ? Planet->GetGravityDirection(Start) * Planet->GetGravityStrength()
+					: -Up * FMath::Abs(World->GetGravityZ());
+				Pickup->StartDropMotion(Heading * 45, Gravity, PlannedGround, SourceActor, SafetyPawn);
+			}
+			return Pickup;
+		}
+	}
+
+	const bool bCommunicator = NewItem.ItemId == EJTSItemId::PortableCommunicator;
+	if (World && World->GetNetMode() != NM_Client && (bCommunicator || (SafetyPawn && SourceActor == SafetyPawn)))
+	{
+		if (const auto* Interior = AJTSInteriorZone::FindAt(World, Origin); Interior && Interior->Planet)
+		{
+			const FVector Up = Interior->Planet->GetRadialUpVector(Origin);
+			FVector Tangent = FVector::VectorPlaneProject(PreferredDirection, Up).GetSafeNormal();
+			if (Tangent.IsNearlyZero())
+			{
+				FVector Right;
+				Up.FindBestAxisVectors(Tangent, Right);
+			}
+			const FVector Ahead = Origin + Tangent * 75.f;
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(InteriorItemDrop), false, SourceActor);
+			Params.AddIgnoredActor(SafetyPawn);
+			FVector Ground = Origin;
+			bool bGrounded = false;
+			if (bCommunicator)
+			{
+				FHitResult Floor;
+				bGrounded = World->LineTraceSingleByChannel(Floor, Ahead, Ahead - Up * 600.f, ECC_Visibility, Params);
+				if (bGrounded) Ground = Floor.ImpactPoint;
+			}
+			else
+			{
+				// A hand drop in a pocket uses its authored floor, not the planet mesh above it.
+				const FVector Start = World->LineTraceTestByChannel(Origin, Ahead, ECC_Visibility, Params) ? Origin : Ahead;
+				FJTSPlanetSurfaceHit Floor;
+				bGrounded = AJTSInteriorZone::ProjectFloor(Interior->Planet, Start, Floor)
+					|| AJTSInteriorZone::ProjectFloor(Interior->Planet, Origin, Floor);
+				if (!bGrounded) return nullptr;
+				Ground = Floor.ImpactPoint;
+			}
+			const FTransform Pose(FRotationMatrix::MakeFromZX(Up, Tangent).ToQuat(), Ground + (bGrounded ? Up * 15.f : FVector::ZeroVector));
+			auto* Pickup=World->SpawnActorDeferred<AJTSWorldPickupActor>(StaticClass(),Pose,SourceActor,SafetyPawn,
+				ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (Pickup)
+			{
+				Pickup->InitializeItemInstance(NewItem);
+				Pickup->FinishSpawning(Pose);
+				if (!bCommunicator)
+				{
+					Pickup->SurfaceUp = Up;
+					FJTSSurfaceVisualProjectionBounds VisualBounds;
+					const UPrimitiveComponent* Visual = Pickup->OriginalCorpseVisual->IsVisible()
+						? static_cast<UPrimitiveComponent*>(Pickup->OriginalCorpseVisual) : Pickup->PickupMesh.Get();
+					if (JTSSurfacePlacementBounds::AccumulateVisualProjectionBounds(Visual, Pose.GetLocation(), Up, VisualBounds))
+						Pickup->SetActorLocation(Ground + Up * (VisualBounds.GetRootToLowestSupport()
+							+ JTSSurfacePlacementBounds::DefaultSurfaceClearance));
+				}
+				else if (!bGrounded)
+					Pickup->GetWorldTimerManager().SetTimer(Pickup->CommunicatorRecoveryWatch,Pickup,
+						&ThisClass::MarkCommunicatorUnreachable,.5f,false);
+			}
+			return Pickup;
+		}
+	}
+
 	AJTSWorldPickupActor* const Pickup = SpawnGameplayDrop(
 		World,
 		ItemIdToItemType(NewItem.ItemId),
@@ -610,6 +708,7 @@ EJTSWorldPickupItemType AJTSWorldPickupActor::GetItemType() const
 FText AJTSWorldPickupActor::GetItemDisplayName() const
 {
 	const EJTSItemId Id=ItemInstance.IsEmpty()?ItemTypeToItemId(ItemType):ItemInstance.ItemId;
+	if (ItemInstance.bNeedsHandScan) return UJTSDiscoveryComponent::DisplayName(this, ItemInstance);
 	if(!UJTSDiscoveryComponent::IsKnown(this,Id,ItemInstance.SpecimenId) || ItemInstance.CustomDisplayName.IsEmpty()) return UJTSDiscoveryComponent::DisplayName(this,Id,ItemInstance.SpecimenId);
 	return ItemInstance.CustomDisplayName;
 }
@@ -617,6 +716,13 @@ FText AJTSWorldPickupActor::GetItemDisplayName() const
 FJTSItemInstance AJTSWorldPickupActor::GetItemInstance() const
 {
 	return ItemInstance;
+}
+
+void AJTSWorldPickupActor::SetNeedsHandScan(bool bNeedsScan)
+{
+	if (!HasAuthority() || ItemInstance.bNeedsHandScan == bNeedsScan) return;
+	ItemInstance.bNeedsHandScan = bNeedsScan;
+	ForceNetUpdate();
 }
 
 FVector AJTSWorldPickupActor::GetInteractionTargetWorldLocation() const
@@ -676,6 +782,7 @@ void AJTSWorldPickupActor::InitializeItemInstance(const FJTSItemInstance& NewIte
 	ItemType = ItemIdToItemType(ItemInstance.ItemId);
 	bPickupConsumed = false;
 	ApplyItemAppearance();
+	if (HasActorBegunPlay()) StartCommunicatorRecoveryWatch();
 }
 
 bool AJTSWorldPickupActor::RecordItemCredential(EJTSItemId ItemId, FName CredentialId)
@@ -683,6 +790,64 @@ bool AJTSWorldPickupActor::RecordItemCredential(EJTSItemId ItemId, FName Credent
 	if (!HasAuthority() || bPickupConsumed || ItemInstance.IsEmpty() || ItemInstance.ItemId!=ItemId
 		|| CredentialId.IsNone() || ItemInstance.CredentialIds.Contains(CredentialId)) return false;
 	ItemInstance.CredentialIds.Add(CredentialId);ForceNetUpdate();return true;
+}
+
+void AJTSWorldPickupActor::MarkCommunicatorUnreachable()
+{
+	if (!HasAuthority() || IsActorBeingDestroyed() || bPickupConsumed || ItemInstance.ItemId!=EJTSItemId::PortableCommunicator) return;
+	for (TActorIterator<AJTSPortableCredentialDock> It(GetWorld()); It; ++It)
+		if (It->RecoverDroppedDevice(this)) return;
+	Destroy();
+}
+
+void AJTSWorldPickupActor::StartCommunicatorRecoveryWatch()
+{
+	if (!HasAuthority() || ItemInstance.ItemId!=EJTSItemId::PortableCommunicator) return;
+	if (CommunicatorRecoverySeconds>0) SetLifeSpan(CommunicatorRecoverySeconds);
+	GetWorldTimerManager().SetTimer(CommunicatorRecoveryWatch,this,&ThisClass::CheckCommunicatorReachability,.5f,true);
+}
+
+void AJTSWorldPickupActor::CheckCommunicatorReachability()
+{
+	const FVector Location=GetActorLocation();
+	if (Location.ContainsNaN() || Location.GetAbsMax()>HALF_WORLD_MAX)
+	{
+		MarkCommunicatorUnreachable();
+		return;
+	}
+	if (!CheckStillInWorld()) return;
+	if (const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
+		if (const auto* Pool = Perception->FindIcePool(Location); Pool && Pool->NeedsPickupRecovery(*this)) return;
+	if (const auto* Volume=GetPhysicsVolume(); Volume && Volume->bWaterVolume)
+	{
+		MarkCommunicatorUnreachable();
+		return;
+	}
+	for (TActorIterator<ATriggerBox> It(GetWorld()); It; ++It)
+	{
+		if (!It->ActorHasTag(TEXT("RecoverDroppedCommunicator"))) continue;
+		const auto* Box=Cast<UBoxComponent>(It->GetCollisionComponent());
+		if (!Box) continue;
+		const FVector Point=Box->GetComponentTransform().InverseTransformPosition(Location).GetAbs();
+		const FVector Extent=Box->GetUnscaledBoxExtent();
+		if (Point.X<=Extent.X && Point.Y<=Extent.Y && Point.Z<=Extent.Z)
+		{
+			MarkCommunicatorUnreachable();
+			return;
+		}
+	}
+}
+
+void AJTSWorldPickupActor::FellOutOfWorld(const UDamageType& DamageType)
+{
+	if (HasAuthority() && ItemInstance.ItemId==EJTSItemId::PortableCommunicator) MarkCommunicatorUnreachable();
+	else Super::FellOutOfWorld(DamageType);
+}
+
+void AJTSWorldPickupActor::LifeSpanExpired()
+{
+	if (HasAuthority() && ItemInstance.ItemId==EJTSItemId::PortableCommunicator) MarkCommunicatorUnreachable();
+	else Super::LifeSpanExpired();
 }
 
 FVector AJTSWorldPickupActor::GetVisualBoundsExtent() const
@@ -723,6 +888,24 @@ float AJTSWorldPickupActor::GetVisualSupportDistance(const FVector& GravityDirec
 
 void AJTSWorldPickupActor::AdjustToGround(const FVector& GroundHitLocation)
 {
+	if (HasAuthority() && !bPickupConsumed && ItemInstance.ItemId != EJTSItemId::PortableCommunicator)
+	{
+		const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
+		const auto* Pool = Perception ? Perception->FindIcePool(GetActorLocation()) : nullptr;
+		if (Pool && Pool->NeedsPickupRecovery(*this) && !Pool->IsSubmergedAt(GroundHitLocation))
+		{
+			DropVelocity = FVector::ZeroVector;
+			bIsDropping = false;
+			DropTraceIgnoredActors.Reset();
+			SetActorTickEnabled(false);
+			SurfaceUp = Pool->GetActorUpVector();
+			SetActorRotation(FRotationMatrix::MakeFromZX(SurfaceUp, GetActorForwardVector()).ToQuat(), ETeleportType::TeleportPhysics);
+			SetActorLocation(GroundHitLocation + SurfaceUp * (GetVisualSupportDistance(-SurfaceUp) + 4),
+				false, nullptr, ETeleportType::TeleportPhysics);
+			ForceNetUpdate();
+			return;
+		}
+	}
 	bUsesRealPlanetSurface = false;
 	SurfacePlanet.Reset();
 	SurfaceUp = FVector::UpVector;
@@ -888,6 +1071,26 @@ void AJTSWorldPickupActor::Interact_Implementation(APawn* InteractingPawn)
 	UE_LOG(LogTemp, Log, TEXT("JumpToSpace Pickup: Item=%s Success=false Reason=%s"), *ItemTypeToString(ItemType), *FailureReason);
 }
 
+bool AJTSWorldPickupActor::TryConsumeSupply(APawn* InteractingPawn)
+{
+	if (!HasAuthority() || !CanInteract_Implementation(InteractingPawn) || ItemInstance.IsEmpty()) return false;
+	auto* Vitals = InteractingPawn->FindComponentByClass<UJTSCharacterVitalsComponent>();
+	if (!Vitals || !Vitals->CanConsumeSupply(ItemInstance.ItemId)) return false;
+	bPickupConsumed = true;
+	if (!Vitals->TryConsumeSupply(ItemInstance.ItemId))
+	{
+		bPickupConsumed = false;
+		return false;
+	}
+	if (--ItemInstance.StackCount <= 0) Destroy();
+	else
+	{
+		bPickupConsumed = false;
+		ForceNetUpdate();
+	}
+	return true;
+}
+
 void AJTSWorldPickupActor::BeginPlay()
 {
 	Super::BeginPlay();
@@ -897,6 +1100,7 @@ void AJTSWorldPickupActor::BeginPlay()
 	}
 	ApplyItemAppearance();
 	OnRep_CollectionEffect();
+	StartCommunicatorRecoveryWatch();
 
 	if (UJTSWorldPickupRegistrySubsystem* const Registry = GetWorld() != nullptr
 		? GetWorld()->GetSubsystem<UJTSWorldPickupRegistrySubsystem>()
@@ -909,6 +1113,7 @@ void AJTSWorldPickupActor::BeginPlay()
 
 void AJTSWorldPickupActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (auto* World=GetWorld()) World->GetTimerManager().ClearTimer(CommunicatorRecoveryWatch);
 	bIsDropping = false;
 	SetActorTickEnabled(false);
 	DropTraceIgnoredActors.Reset();
@@ -995,9 +1200,49 @@ void AJTSWorldPickupActor::Tick(float DeltaSeconds)
 	SetActorLocation(NextLocation, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
+void AJTSWorldPickupActor::SetScannerCollisionSuppressed(const UObject* Scanner, bool bSuppress)
+{
+    if (!HasAuthority()) return;
+    if (bSuppress) SuppressingScanners.Add(Scanner);
+    else SuppressingScanners.Remove(Scanner);
+    const bool bSuppressed = !SuppressingScanners.IsEmpty();
+    if (bScannerCollisionSuppressed == bSuppressed) return;
+    bScannerCollisionSuppressed = bSuppressed;
+    OnRep_ScannerCollision();
+    ForceNetUpdate();
+}
+
+void AJTSWorldPickupActor::OnRep_ScannerCollision()
+{
+    if (bScannerCollisionSuppressed)
+    {
+        for (UPrimitiveComponent* Part : TInlineComponentArray<UPrimitiveComponent*>(this))
+        {
+            if (Part->GetCollisionEnabled() == ECollisionEnabled::NoCollision) continue;
+            if (!SavedPickupCollision.Contains(Part))
+                SavedPickupCollision.Add(Part, {Part->GetCollisionEnabled(), Part->GetCollisionResponseToChannels()});
+            const auto Visibility = Part->GetCollisionResponseToChannel(ECC_Visibility);
+            Part->SetCollisionResponseToAllChannels(ECR_Ignore);
+            Part->SetCollisionResponseToChannel(ECC_Visibility, Visibility);
+            Part->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        }
+        return;
+    }
+    for (const auto& Pair : SavedPickupCollision)
+    {
+        if (auto* Part = Pair.Key.Get())
+        {
+            Part->SetCollisionResponseToChannels(Pair.Value.Responses);
+            Part->SetCollisionEnabled(Pair.Value.Enabled);
+        }
+    }
+    SavedPickupCollision.Reset();
+}
+
 void AJTSWorldPickupActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AJTSWorldPickupActor, bScannerCollisionSuppressed);
 
 	DOREPLIFETIME(AJTSWorldPickupActor, ItemType);
 	DOREPLIFETIME(AJTSWorldPickupActor, ItemInstance);
@@ -1527,6 +1772,9 @@ FString AJTSWorldPickupActor::ItemTypeToString(EJTSWorldPickupItemType InItemTyp
 	case EJTSWorldPickupItemType::InorganicCarbon:
 		return TEXT("INORGANIC CARBON");
 
+	case EJTSWorldPickupItemType::Vermicake:
+		return TEXT("VERMICAKE");
+
 	case EJTSWorldPickupItemType::MoonAntCorpse:
 		return TEXT("MOON ANT CORPSE");
 
@@ -1563,6 +1811,7 @@ EJTSItemId AJTSWorldPickupActor::ItemTypeToItemId(EJTSWorldPickupItemType InItem
 {
 	switch (InItemType)
 	{
+	case EJTSWorldPickupItemType::Vermicake: return EJTSItemId::Vermicake;
 	case EJTSWorldPickupItemType::Fuel: return EJTSItemId::Fuel;
 	case EJTSWorldPickupItemType::Water: return EJTSItemId::Water;
 	case EJTSWorldPickupItemType::Food: return EJTSItemId::Food;
@@ -1587,6 +1836,7 @@ EJTSWorldPickupItemType AJTSWorldPickupActor::ItemIdToItemType(EJTSItemId ItemId
 {
 	switch (ItemId)
 	{
+	case EJTSItemId::Vermicake: return EJTSWorldPickupItemType::Vermicake;
 	case EJTSItemId::Fuel: return EJTSWorldPickupItemType::Fuel;
 	case EJTSItemId::Water: return EJTSWorldPickupItemType::Water;
 	case EJTSItemId::Food: return EJTSWorldPickupItemType::Food;

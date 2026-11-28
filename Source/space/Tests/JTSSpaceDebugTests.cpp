@@ -9,11 +9,14 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Widgets/SWidget.h"
 #include "UObject/UnrealType.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSStaminaComponent.h"
+#include "space/Core/JTSGameState.h"
 #include "space/Characters/JTSPlanetBoss.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Player/JTSCharacter.h"
@@ -23,6 +26,8 @@
 #include "space/UI/JTSPrototypeHUDWidget.h"
 #include "space/UI/JTSSpaceDebugWidget.h"
 #include "space/Items/JTSWorldPickupActor.h"
+#include "space/World/JTSControlTerminal.h"
+#include "space/World/JTSFacilityController.h"
 
 namespace
 {
@@ -140,6 +145,97 @@ bool FJTSDebugDeviceCredentialTest::RunTest(const FString& Parameters)
 	State->SetRole(ROLE_SimulatedProxy);
 	TestFalse(TEXT("Client cannot program a stored device"), State->RecordLockerItemCredential(EJTSItemId::PortableCommunicator, TEXT("ClientPermit")));
 	State->SetRole(ROLE_Authority);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSDebugMaxAbilitiesTest, "JTS.Debug.MaxAbilities",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FJTSDebugMaxAbilitiesTest::RunTest(const FString& Parameters)
+{
+	FDebugTestWorld Fixture;
+	Fixture.World->SetGameInstance(NewObject<UGameInstance>(GEngine));
+	Fixture.World->SetGameMode(FURL(nullptr, TEXT("/Temp/DebugAbilities?game=/Script/Engine.GameModeBase"), TRAVEL_Absolute));
+	auto* Controller = Fixture.World->SpawnActor<AJTSPlayerController>();
+	auto* State = Fixture.World->SpawnActor<AJTSPlayerState>();
+	FindFProperty<FObjectProperty>(Controller->GetClass(), TEXT("PlayerState"))->SetObjectPropertyValue_InContainer(Controller, State);
+	auto* Character = Fixture.World->SpawnActor<AJTSCharacter>();
+	Character->DispatchBeginPlay();
+	Controller->Possess(Character);
+	auto* Health = Character->GetHealthComponent();
+	auto* Stamina = Character->GetStaminaComponent();
+	const int32 SlotsBefore = Character->GetInventoryComponent()->GetInventoryCapacity();
+	const float SpeedBefore = Character->GetCharacterMovement()->MaxWalkSpeed;
+	const float HealthBefore = Health->GetMaxHealth();
+	Health->ApplyDamage(HealthBefore * 0.4f, nullptr, nullptr);
+	Stamina->Spend(20.f);
+	Controller->ServerRequestDebugMaxAbilities();
+	TestFalse(TEXT("Missing debug manager rejects the RPC"), State->AreAbilityRanksMaxed());
+	auto* Debug = Fixture.World->SpawnActor<AJTSSpaceDebugTravelManager>();
+	Controller->ServerRequestDebugMaxAbilities();
+	TestTrue(TEXT("All six ranks maxed through the owning controller"), State->AreAbilityRanksMaxed());
+	TestEqual(TEXT("Inventory capacity updated"), Character->GetInventoryComponent()->GetInventoryCapacity(),
+		SlotsBefore + FJTSPlayerProgressionRules::GetInventorySlotBonus(FJTSPlayerProgressionRules::MaximumAbilityRank));
+	TestTrue(TEXT("Movement speed and health capacity updated"), Character->GetCharacterMovement()->MaxWalkSpeed > SpeedBefore
+		&& Health->GetMaxHealth() > HealthBefore);
+	TestEqual(TEXT("Health refilled"), Health->GetHealth(), Health->GetMaxHealth());
+	TestEqual(TEXT("Maximum stamina updated"), Stamina->GetMaxStamina(), FJTSPlayerProgressionRules::GetMaxStamina(FJTSPlayerProgressionRules::MaximumAbilityRank));
+	TestEqual(TEXT("Stamina refilled"), Stamina->GetCurrentStamina(), Stamina->GetMaxStamina());
+	FindFProperty<FBoolProperty>(Debug->GetClass(), TEXT("bEnabled"))->SetPropertyValue_InContainer(Debug, false);
+	Health->ApplyDamage(HealthBefore * 0.4f, nullptr, nullptr, true);
+	Controller->ServerRequestDebugMaxAbilities();
+	TestTrue(TEXT("Disabled debug cannot refill health"), Health->GetHealth() < Health->GetMaxHealth());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSDebugStageShortcutTest, "JTS.Debug.StageShortcut",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FJTSDebugStageShortcutTest::RunTest(const FString& Parameters)
+{
+	auto* Game = NewObject<UGameInstance>(GEngine);
+	Game->InitializeStandalone();
+	auto* World = Game->GetWorld();
+	World->InitializeActorsForPlay(FURL());
+	auto* State = World->SpawnActor<AJTSGameState>();
+	World->SetGameState(State);
+	auto* Debug = World->SpawnActor<AJTSSpaceDebugTravelManager>();
+	auto* Controller = World->SpawnActor<AJTSPlayerController>();
+	auto* Player = World->SpawnActor<AJTSPlayerState>();
+	FindFProperty<FObjectProperty>(Controller->GetClass(), TEXT("PlayerState"))->SetObjectPropertyValue_InContainer(Controller, Player);
+	auto* Facility = World->SpawnActor<AJTSFacilityController>();
+	auto* Terminal = World->SpawnActor<AJTSControlTerminal>();
+	Facility->CompletedFlag = TEXT("TestFacilityOnline");
+	Terminal->RestartedFlag = TEXT("TestTerminalOnline");
+	FJTSDebugStageShortcut Entry;
+	Entry.Id = TEXT("TestStage");
+	Entry.FacilityFlags = {Facility->CompletedFlag, Terminal->RestartedFlag};
+	Entry.ImportantItems = {TEXT("TestBadgeOne"), TEXT("TestBadgeTwo")};
+	Entry.DeviceItemId = EJTSItemId::PortableCommunicator;
+	auto* Entries = FindFProperty<FArrayProperty>(Debug->GetClass(), TEXT("StageShortcuts"))->ContainerPtrToValuePtr<TArray<FJTSDebugStageShortcut>>(Debug);
+	Entries->Add(Entry);
+	auto* Character = World->SpawnActor<AJTSCharacter>();
+	auto* Inventory = Character->GetInventoryComponent();
+	Inventory->TryAddItemById(Entry.DeviceItemId);
+	const auto Device = Inventory->GetItemAtSlot(0);
+	auto* Pickup = World->SpawnActor<AJTSWorldPickupActor>();
+	Pickup->InitializeItemInstance(Device);
+	Player->TryStorePurchasedItem(Device);
+	*FindFProperty<FStructProperty>(Terminal->GetClass(), TEXT("DockedItem"))->ContainerPtrToValuePtr<FJTSItemInstance>(Terminal) = Device;
+	Controller->ServerRequestDebugStageShortcut(Entry.Id);
+	TestFalse(TEXT("Non-host cannot grant configured progression"), Entry.IsActive(*State));
+	Player->SetExpeditionHost(true);
+	Controller->ServerRequestDebugStageShortcut(TEXT("UnconfiguredShortcut"));
+	TestFalse(TEXT("Unknown shortcut cannot grant configured progression"), Entry.IsActive(*State));
+	Controller->ServerRequestDebugStageShortcut(Entry.Id);
+	Controller->ServerRequestDebugStageShortcut(Entry.Id);
+	TestTrue(TEXT("Both shared items activate the shortcut"), Entry.IsActive(*State));
+	TestTrue(TEXT("Facility and terminal reflect completion synchronously"), Facility->bActive && Terminal->IsOnline() && !Terminal->IsSlotLocked());
+	TestTrue(TEXT("All four physical devices receive both unique badges"), Inventory->GetItemAtSlot(0).CredentialIds == Entry.ImportantItems
+		&& Pickup->GetItemInstance().CredentialIds == Entry.ImportantItems
+		&& Player->GetShipLockerSlot(0).StandardItem.CredentialIds == Entry.ImportantItems
+		&& Terminal->GetDockedItem().CredentialIds == Entry.ImportantItems);
+	Game->Shutdown();
+	World->DestroyWorld(false);
+	GEngine->DestroyWorldContext(World);
 	return true;
 }
 

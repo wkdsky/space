@@ -54,7 +54,8 @@ enum class EJTSItemId : uint8
 	ManufacturedPart UMETA(DisplayName = "Manufactured Part"),
 	HighGradeAlloy UMETA(DisplayName = "High Grade Alloy"),
 	PortableCommunicator UMETA(DisplayName = "Portable Communicator"),
-	CombinerCoreModule UMETA(DisplayName = "Combiner Core Module")
+	CombinerCoreModule UMETA(DisplayName = "Combiner Core Module"),
+	Vermicake UMETA(DisplayName = "Vermicake")
 };
 
 /** Item behavior is composed from these capability bits instead of mutually exclusive item classes. */
@@ -198,6 +199,8 @@ struct SPACE_API FJTSItemInstance
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FName> ObservedPlanetIds;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SampleSpanCm = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 SampleVisualVariant = 0;
+	/** A partial handheld scan can leave this sample unidentified after its type is discovered. */
+	UPROPERTY() bool bNeedsHandScan = false;
 	/** Original creature geometry part. It changes presentation, never species/stack identity. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 CorpsePartIndex = INDEX_NONE;
 
@@ -205,7 +208,7 @@ struct SPACE_API FJTSItemInstance
 	bool CanStackWith(const FJTSItemInstance& Other) const
 	{
 		if (IsEmpty() || Other.IsEmpty() || ItemId != Other.ItemId || SpecimenId != Other.SpecimenId) return false;
-		if (CredentialIds != Other.CredentialIds) return false;
+		if (CredentialIds != Other.CredentialIds || bNeedsHandScan != Other.bNeedsHandScan) return false;
 		if (!IsStellar()) return true;
 		if (StellarItemId != Other.StellarItemId || StellarCoreId != Other.StellarCoreId
 			|| StellarCoreLevel != Other.StellarCoreLevel || Durability != Other.Durability) return false;
@@ -241,6 +244,7 @@ struct SPACE_API FJTSItemInstance
 		WeaponBodyLevel = 1;
 		WeaponPoints.Reset();
 		ObservedPlanetIds.Reset(); SpecimenId=NAME_None; SampleSpanCm=0; SampleVisualVariant=0;
+		bNeedsHandScan = false;
 		CorpsePartIndex=INDEX_NONE;
 		CredentialIds.Reset();
 	}

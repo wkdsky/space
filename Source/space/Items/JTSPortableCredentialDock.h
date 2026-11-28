@@ -9,6 +9,7 @@
 class UStaticMeshComponent;
 class UBoxComponent;
 class UMaterialInterface;
+class AJTSWorldPickupActor;
 
 /** Physical ship-mounted issuer. Only the server can copy earned expedition permits into an item. */
 UCLASS(Blueprintable)
@@ -22,6 +23,9 @@ public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Status;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UBoxComponent> InteractionBounds;
     UFUNCTION(BlueprintPure) FVector GetInteractionTargetWorldLocation() const;
+    const FJTSItemInstance& GetDockedItem() const { return DockedItem; }
+    void RecordDockedItemCredential(EJTSItemId ItemId, FName CredentialId);
+    bool RecoverDroppedDevice(AJTSWorldPickupActor* Pickup);
     UPROPERTY(EditDefaultsOnly) EJTSItemId DeviceItemId = EJTSItemId::PortableCommunicator;
     UPROPERTY(EditDefaultsOnly) TArray<FName> ScannablePermitIds;
     UPROPERTY(EditDefaultsOnly) TObjectPtr<UMaterialInterface> EmptyMaterial;
@@ -32,16 +36,18 @@ public:
     virtual FText GetInteractionPrompt_Implementation(APawn* Pawn) const override;
     virtual FText GetInteractionLabel_Implementation() const override;
     virtual FVector GetInteractionPromptAnchor_Implementation() const override;
-    virtual float GetInteractionHoldDuration_Implementation(APawn*) const override { return 0.f; }
+    virtual float GetInteractionHoldDuration_Implementation(APawn* Pawn) const override;
     virtual void Interact_Implementation(APawn* Pawn) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(EEndPlayReason::Type Reason) override;
 private:
+    friend class FJTSMarsV2CoreMechanics;
     UPROPERTY(Transient) FJTSItemInstance DockedItem;
     TArray<FName> EarnedPermits() const;
     void Refresh();
+    void RecallDevice();
     UFUNCTION() void OnRep_Available();
     FTimerHandle RefreshTimer;
 };

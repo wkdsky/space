@@ -2,12 +2,14 @@
 #include "space/Components/JTSCorpseMeshComponent.h"
 #include "space/Components/JTSDiscoveryComponent.h"
 #include "space/Components/JTSMiningStrikeComponent.h"
+#include "space/Components/JTSRangedWeaponComponent.h"
 #include "space/Components/JTSStellarWeaponComponent.h"
 
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
@@ -357,6 +359,10 @@ void UJTSWeaponVisualComponent::EnsureMeshComponents()
 		WaistLampLens->SetWorldScale3D(FVector(0.006f, 0.050f, 0.016f));
 		WaistLampLens->SetRelativeLocation(FVector(56.0f, 0.0f, 0.0f));
 		WaistLampLens->SetCastShadow(false);
+		WaistLampLens->SetAffectDynamicIndirectLighting(false);
+		WaistLampLens->SetAffectDistanceFieldLighting(false);
+		WaistLampLens->SetVisibleInRayTracing(false);
+		WaistLampLens->SetEmissiveLightSource(false);
 	}
 	const FLinearColor LampColor(1.0f, 0.90f, 0.66f);
 	WaistLampLight = NewObject<USpotLightComponent>(GetOwner(), TEXT("WaistLampLight"));
@@ -527,7 +533,8 @@ void UJTSWeaponVisualComponent::UpdateHandAnchor(
 	else if (bRightHand)
 	{
 		const float Swing = FVector::DotProduct(AlongForearm, Up);
-		const FVector Shaft = (Up + AlongForearm * FMath::Max(0.0f, -Swing)).GetSafeNormal();
+		const float Downstroke = FMath::SmoothStep(-0.04f, 0.72f, -Swing);
+		const FVector Shaft = (Up + AlongForearm * (0.85f * Downstroke)).GetSafeNormal();
 		const FVector Forward = FVector::VectorPlaneProject(Owner->GetActorForwardVector(), Shaft).GetSafeNormal();
 		if (!Shaft.IsNearlyZero() && !Forward.IsNearlyZero())
 		{
@@ -631,12 +638,15 @@ void UJTSWeaponVisualComponent::UpdateWaistLamp()
 		const FLinearColor Glow(1.0f, 0.90f, 0.66f, 1.0f);
 		WaistLampLensMaterial->SetVectorParameterValue(TEXT("Color"), Glow);
 		WaistLampLensMaterial->SetVectorParameterValue(TEXT("BaseColor"), Glow);
-		WaistLampLensMaterial->SetVectorParameterValue(TEXT("EmissiveColor"), Glow * 4.0f);
+		WaistLampLensMaterial->SetVectorParameterValue(TEXT("EmissiveColor"), Glow * .65f);
 	}
 	// The near ground stays a readable grey. Reach comes from the 55 m radius
 	// and the wide outer cone, not from a hot core.
-	WaistLampLight->SetIntensity(32.0f);
-	WaistLampLight->SetAttenuationRadius(5500.0f);
+	const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
+	const float Brightness = Perception && Character ? Perception->GetWaistLampMultiplier(Character) : 1.f;
+	WaistLampLight->SetIntensity(32.0f * Brightness);
+	WaistLampLight->SetAttenuationRadius(Perception && Character && Perception->UsesMarsLighting(Character)
+		? Perception->GetWaistLampRange(Character) : 5500.f);
 	WaistLampLight->SetInnerConeAngle(8.0f);
 	WaistLampLight->SetOuterConeAngle(58.0f);
 	WaistLampLight->SetVisibility(true);
@@ -785,6 +795,7 @@ void UJTSWeaponVisualComponent::SetClimbStowed(bool bStowed)
 void UJTSWeaponVisualComponent::RefreshWeaponVisual()
 {
 	EnsureMeshComponents();
+	HandScanEmitterHalfWidth = 0.f;
 	if(CorpseHeldMesh) CorpseHeldMesh->SetVisibility(false);
 	if (StellarHeldMesh) { StellarHeldMesh->SetVisibility(false); StellarHeldMesh->SetHiddenInGame(true); }
 	const auto* Stellar = GetOwner() ? GetOwner()->FindComponentByClass<UJTSStellarWeaponComponent>() : nullptr;
@@ -845,6 +856,8 @@ void UJTSWeaponVisualComponent::RefreshWeaponVisual()
 		UE_LOG(LogTemp, Log, TEXT("JTS weapon visual: hidden for %s ActiveItem=%d."), *GetNameSafe(GetOwner()), static_cast<int32>(ItemId));
 		return;
 	}
+	HandScanEmitterHalfWidth = Definition->HandScanEmitterHalfWidth;
+	HandScanEmitter = Definition->HandScanEmitterTransform;
 	bRangedVisible = Definition->IsRangedWeapon();
 	bTwoHandVisible = Definition->HeldPresentation.bDualWield;
 	// Mesh +X follows each forearm for ranged weapons.
@@ -1053,6 +1066,19 @@ bool UJTSWeaponVisualComponent::GetHeldItemTipWorldLocation(FVector& OutLocation
 	return !bRangedVisible && GetMuzzleWorldLocation(OutLocation);
 }
 
+bool UJTSWeaponVisualComponent::GetHandScanEmitter(FTransform& OutTransform, float& OutHalfWidth) const
+{
+	if (HandScanEmitterHalfWidth <= 0.f || bClimbStowed || !IsValid(WeaponBody) || !WeaponBody->IsVisible())
+	{
+		return false;
+	}
+	const FTransform& Mesh = WeaponBody->GetComponentTransform();
+	OutTransform = FTransform(Mesh.GetRotation() * HandScanEmitter.GetRotation(),
+		Mesh.TransformPosition(HandScanEmitter.GetLocation()));
+	OutHalfWidth = HandScanEmitterHalfWidth * Mesh.GetScale3D().GetAbsMax();
+	return true;
+}
+
 void UJTSWeaponVisualComponent::SetAimAlpha(float NewAimAlpha)
 {
 	AimAlpha = bClimbStowed ? 0.0f : FMath::Clamp(NewAimAlpha, 0.0f, 1.0f);
@@ -1132,17 +1158,32 @@ void UJTSWeaponVisualComponent::ApplyPresentationTransform()
 	const FVector AimOffset(-5.0f * ShotKickAlpha, 1.5f * AimAlpha, 2.0f * AimAlpha + 1.5f * ShotKickAlpha);
 	if (IsValid(WeaponPresentationRoot))
 	{
+		const bool bScanDevice = HandScanEmitterHalfWidth > 0.f && WeaponBody && WeaponBody->IsVisible();
 		// Aim and melee animation rotate the whole held item around its actual grip, not around
 		// the origin of each primitive piece.
 		WeaponPresentationRoot->SetRelativeLocation(bUprightScepter || bRangedVisible ? FVector::ZeroVector : AimOffset);
-		WeaponPresentationRoot->SetAbsolute(false, bUprightScepter, true);
+		WeaponPresentationRoot->SetAbsolute(false, bUprightScepter || bScanDevice, true);
 		// Relative to the palm frame: ranged stays forward, melee pitch stands the shaft up.
 		// The grip inverse still pins the handle on the palm, so this rotation cannot
 		// throw the item off the hand the way a world rotation on this root did.
 		// Firearms recoil through the existing camera/arm pose. Rotating only the gun
 		// pulled the handle out of the palm and sent later rounds above the reticle.
 		const FRotator Kick(bRangedVisible ? 0.0f : 4.0f * ShotKickAlpha, 0.0f, 0.0f);
-		if (bUprightScepter && GetOwner())
+		if (bScanDevice)
+		{
+			const FVector Up = GetOwner()->GetActorUpVector();
+			FVector Aim = GetOwner()->GetActorForwardVector();
+			if (const auto* View = GetOwner()->FindComponentByClass<UJTSRangedWeaponComponent>())
+			{
+				FVector Origin, Direction;
+				if (View->GetCameraRay(Origin, Direction)) Aim = Direction;
+			}
+			// Keep the screen facing the player and the authored emitter facing into the sweep.
+			const FQuat Outward = FRotationMatrix::MakeFromXZ(Aim, Up).ToQuat();
+			WeaponPresentationRoot->SetWorldRotation(
+				Outward * HandScanEmitter.GetRotation().Inverse() * DefaultGripTransform.GetRotation());
+		}
+		else if (bUprightScepter && GetOwner())
 		{
 			const FVector Up = GetOwner()->GetActorUpVector().GetSafeNormal();
 			const FVector Forward = FVector::VectorPlaneProject(GetOwner()->GetActorForwardVector(), Up).GetSafeNormal();

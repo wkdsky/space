@@ -1,4 +1,6 @@
 #include "space/Components/JTSMeleeComponent.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
+#include "space/World/JTSMarsB3Devices.h"
 #include "space/Components/JTSNestBlockadeComponent.h"
 #include "space/Components/JTSStellarWeaponComponent.h"
 #include "space/Components/JTSMiningStrikeComponent.h"
@@ -63,6 +65,12 @@ UJTSMeleeComponent::UJTSMeleeComponent()
 void UJTSMeleeComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (GetOwner()->HasAuthority() && UJTSMarsPerceptionSubsystem::IsSubmerged(GetOwner()))
+	{
+		bAttackHeld = false;
+		EndAttackState();
+		return;
+	}
 	if (bMeleeSwingClockActive)
 	{
 		MeleeSwingClockElapsed += DeltaTime;
@@ -160,6 +168,7 @@ void UJTSMeleeComponent::RefreshMeleeTarget()
 
 void UJTSMeleeComponent::AttackPressed()
 {
+	if (UJTSMarsPerceptionSubsystem::IsSubmerged(GetOwner())) return;
 	if (GetOwner() != nullptr && !GetOwner()->HasAuthority())
 	{
 		bAttackHeld = true;
@@ -167,6 +176,7 @@ void UJTSMeleeComponent::AttackPressed()
 		const auto* View=GetOwner()->FindComponentByClass<UJTSRangedWeaponComponent>();
 		if (!View) return;
 		View->GetViewIntent(Offset, Direction);
+		PredictAttackFacing();
 		ServerStartAttack(Offset, Direction);
 		return;
 	}
@@ -197,6 +207,7 @@ void UJTSMeleeComponent::AttackReleased()
 
 void UJTSMeleeComponent::StartAttack()
 {
+	if (UJTSMarsPerceptionSubsystem::IsSubmerged(GetOwner())) return;
 	const auto* Stellar = GetOwner() ? GetOwner()->FindComponentByClass<UJTSStellarWeaponComponent>() : nullptr;
 	if (Stellar && Stellar->HasActiveWeapon()) return;
 	if (GetOwner() != nullptr && !GetOwner()->HasAuthority())
@@ -205,6 +216,7 @@ void UJTSMeleeComponent::StartAttack()
 		const auto* View=GetOwner()->FindComponentByClass<UJTSRangedWeaponComponent>();
 		if (!View) return;
 		View->GetViewIntent(Offset, Direction);
+		PredictAttackFacing();
 		ServerStartAttack(Offset, Direction);
 		return;
 	}
@@ -293,21 +305,43 @@ void UJTSMeleeComponent::FinishCurrentAttack()
 	EndAttackState();
 }
 
-void UJTSMeleeComponent::BeginAttack(EJTSAttackType AttackType)
+bool UJTSMeleeComponent::CanBeginAttack() const
 {
 	const auto* Character=Cast<AJTSCharacter>(GetOwner());
 	const auto* Health=GetOwner()?GetOwner()->FindComponentByClass<UJTSHealthComponent>():nullptr;
 	const auto* Climb=GetOwner()?GetOwner()->FindComponentByClass<UJTSWallClimbComponent>():nullptr;
-	if ((Character && Character->IsBoarded()) || (Health && Health->IsDead()) || (Climb && Climb->IsClimbing()))
-	{ EndAttackState(); return; }
 	const auto* Stellar = GetOwner() ? GetOwner()->FindComponentByClass<UJTSStellarWeaponComponent>() : nullptr;
-	if (Stellar && Stellar->HasActiveWeapon()) { EndAttackState(); return; }
-	if (!IsValid(Cast<APawn>(GetOwner())))
+	return IsValid(Cast<APawn>(GetOwner())) && !(Character && Character->IsBoarded())
+		&& !(Health && Health->IsDead()) && !(Climb && Climb->IsClimbing())
+		&& !(Stellar && Stellar->HasActiveWeapon()) && !UJTSMarsPerceptionSubsystem::IsSubmerged(Character)
+		&& !GetAttackBlockerInAim();
+}
+
+void UJTSMeleeComponent::PredictAttackFacing()
+{
+	if (bIsAttacking || !CanBeginAttack()) return;
+	auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>();
+	if (!Facing) return;
+	if (ResolveAttackType() == EJTSAttackType::Punch)
+	{
+		Facing->PredictMeleeSwing(GetUnarmedPunchRecoveryDelay());
+		return;
+	}
+	const auto* Mining = GetOwner()->FindComponentByClass<UJTSMiningStrikeComponent>();
+	const auto* Tool = Mining ? Mining->GetToolDefinition() : nullptr;
+	const auto* Inventory = GetOwner()->FindComponentByClass<UJTSInventoryComponent>();
+	const auto* Item = Inventory ? UJTSItemDefinitionLibrary::GetItemDefinition(this, Inventory->GetActiveItemId()) : nullptr;
+	const float Rate = Item ? FMath::Clamp(Item->MeleeSwingPlayRate, 0.25f, 4.0f) : 1.0f;
+	Facing->PredictMeleeSwing(Tool ? Tool->MiningSwingDuration : FMath::Max(0.15f, HeldWeaponRecoveryDelay / Rate));
+}
+
+void UJTSMeleeComponent::BeginAttack(EJTSAttackType AttackType)
+{
+	if (!CanBeginAttack())
 	{
 		EndAttackState();
 		return;
 	}
-	if(GetAttackBlockerInAim()) { EndAttackState(); return; }
 
 	const bool bIsComboContinuation = bIsAttacking && AttackType == EJTSAttackType::Punch;
 	if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>())
@@ -444,8 +478,8 @@ void UJTSMeleeComponent::ScheduleHeldWeaponEvents()
 	ClearHeldWeaponTimers();
 	const auto* Mining = GetOwner()->FindComponentByClass<UJTSMiningStrikeComponent>();
 	const auto* Tool = Mining ? Mining->GetToolDefinition() : nullptr;
-	const float HitDelay = Tool ? Tool->MiningSwingDuration*Tool->MiningContactFraction : FMath::Max(0.01f, HeldWeaponHitDelay / HeldWeaponSwingPlayRate);
-	const float ChainDelay = Tool ? Tool->MiningSwingDuration : FMath::Max(HitDelay, HeldWeaponChainDelay / HeldWeaponSwingPlayRate);
+	const float HitDelay = Tool ? Tool->MiningSwingDuration*Tool->MiningContactFraction : GetHeldWeaponHitTime();
+	const float ChainDelay = Tool ? Tool->MiningSwingDuration : GetHeldWeaponChainTime();
 	const float RecoveryDelay = FMath::Max(ChainDelay + 0.01f, GetHeldWeaponSwingDuration());
 	FTimerManager& TimerManager = World->GetTimerManager();
 	TimerManager.SetTimer(HeldWeaponHitTimerHandle, this, &UJTSMeleeComponent::HandleHeldWeaponHit, HitDelay, false);
@@ -1032,6 +1066,13 @@ void UJTSMeleeComponent::SweepHeldWeaponTip()
 	const bool bBlockingHit = World->SweepSingleByChannel(Hit, SweepStart, Tip, FQuat::Identity,
 		ECC_Visibility, FCollisionShape::MakeSphere(FMath::Max(1.0f, MeleeAimAssistRadius)), QueryParams);
 	AActor* const Candidate = bBlockingHit ? Hit.GetActor() : nullptr;
+	if (auto* Pool = Cast<AJTSIcePoolGrid>(Candidate))
+	{
+		if (!HitActorsThisSwing.Contains(Pool) && IsWithinPunchRange(AttackingPawn, Hit.ImpactPoint)
+			&& HasMeleeLineOfSight(AttackingPawn, Pool, Hit.ImpactPoint) && Pool->StrikeIce(Hit.ImpactPoint, Cast<AJTSCharacter>(AttackingPawn)))
+			HitActorsThisSwing.Add(Pool);
+		return;
+	}
 	const bool bValidContact = IsValidDamageTarget(Candidate, AttackingPawn)
 		&& !HitActorsThisSwing.Contains(Candidate)
 		&& IsWithinPunchRange(AttackingPawn, Hit.ImpactPoint)
@@ -1195,7 +1236,8 @@ bool UJTSMeleeComponent::HasMeleeLineOfSight(APawn* AttackingPawn, AActor* Candi
 
 bool UJTSMeleeComponent::ApplyAttackToTarget(AActor* Target, APawn* AttackingPawn, EJTSMeleeAttackType AttackType)
 {
-	if (GetOwner() == nullptr || !GetOwner()->HasAuthority() || !IsValidDamageTarget(Target, AttackingPawn))
+	if (GetOwner() == nullptr || !GetOwner()->HasAuthority() || !IsValidDamageTarget(Target, AttackingPawn)
+		|| UJTSMarsPerceptionSubsystem::IsSubmerged(AttackingPawn))
 	{
 		return false;
 	}
@@ -1229,6 +1271,7 @@ bool UJTSMeleeComponent::ApplyAttackToTarget(AActor* Target, APawn* AttackingPaw
 
 void UJTSMeleeComponent::ServerStartAttack_Implementation(FVector_NetQuantize10 EyeOffset, FVector_NetQuantizeNormal Direction)
 {
+	if (UJTSMarsPerceptionSubsystem::IsSubmerged(GetOwner())) return;
 	auto* View = GetOwner()->FindComponentByClass<UJTSRangedWeaponComponent>();
 	if (!View || !View->AcceptViewIntent(EyeOffset, Direction)) return;
 	bAttackHeld = true;
@@ -1287,7 +1330,8 @@ void UJTSMeleeComponent::MulticastBeginAttackPresentation_Implementation(
 	bool bIsComboContinuation,
 	float SwingPlayRate, FVector_NetQuantizeNormal Forward)
 {
-	if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->BeginMeleeSwing(Forward);
+	if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>())
+		Facing->ConfirmMeleeSwing(Forward, bIsAttacking);
 	HeldWeaponSwingPlayRate = FMath::Clamp(SwingPlayRate, 0.25f, 4.0f);
 	CurrentAttackType = AttackType;
 	bCurrentPunchUsesLeft = bUseLeftPunch;
@@ -1316,6 +1360,7 @@ void UJTSMeleeComponent::MulticastBeginAttackPresentation_Implementation(
 
 void UJTSMeleeComponent::MulticastEndAttackPresentation_Implementation(EJTSAttackType AttackType)
 {
+	if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->ReleaseMeleeSwing();
 	if (auto* Mining=GetOwner()->FindComponentByClass<UJTSMiningStrikeComponent>()) Mining->CancelSwing();
 	bIsAttacking = false;
 	bAttackBuffered = false;

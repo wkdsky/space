@@ -193,7 +193,7 @@ def author():
             xx=x+(j%4-1.5)*650;yy=y+(j//4-1)*1200;p=point('Mars',xx,yy,140,True)
             block('Solar_'+str(i)+'_'+str(j),p,basis('Mars')[4],(550,1100,35),'Panel',planets['Mars'])
         box=facility('Sector_'+chr(65+i),'Mars',(x,y-2200,100),'Mars_Sector_'+chr(65+i)+'_Repaired','修复 '+chr(65+i)+' 区汇流箱')
-        setp(box,repair_costs={u.JTSResourceType.ORE:6,u.JTSResourceType.CRYSTAL:2},show_progress_on_hud=True,followup_flag='Mars_Sector_'+chr(65+i)+'_Clean')
+        setp(box,repair_costs={u.JTSResourceType.ORE:6,u.JTSResourceType.CRYSTAL:2},followup_flag='Mars_Sector_'+chr(65+i)+'_Clean')
         box.set_actor_location(point('Mars',x,y-2200,100,True),False,False)
     old=actors.get('MC_DustSweep')
     if old:sub.destroy_actor(old);actors.pop('MC_DustSweep')
@@ -239,7 +239,7 @@ def author():
     for name,xyz,dim in [('Roof',(0,-1100,520),(640,640,40)),('Back',(0,-800,250),(600,40,500)),('Left',(-300,-1100,250),(40,600,500)),('Right',(300,-1100,250),(40,600,500)),('JambL',(-250,-1400,250),(100,40,500)),('JambR',(250,-1400,250),(100,40,500)),('Header',(0,-1400,450),(400,40,100))]:
         block('ElevatorBuilding_'+name,point('Mars',*xyz),basis('Mars')[4],dim,'White',planets['Mars'])
     transit('Hub_Elevator','Mars',(-300,-300,-3100),outside,'返回赤原基地')
-    vault=facility('SeedVault_Door','Mars',(1900,3400,-3000),'Mars_SeedVault_Open','刷入主管工牌',requires=['Mars_Badge_B'+str(i) for i in range(1,5)],source='ImportantItem',n=3,hide=True,dim=(50,400,400))
+    vault=facility('SeedVault_Door','Mars',(1900,3400,-3000),'Mars_SeedVault_Open','刷入主管工牌',requires=['Mars_Badge_B'+str(i) for i in range(1,5)],source='ImportantItem',n=4,hide=True,dim=(50,400,400))
     shortcut=marker('Soil_Exit','Mars',(0,3000,150));transit('B4_Shortcut','Mars',(600,-4200,-3100),shortcut,'沿塌陷隧道返回板阵')
     badgepos=[(-3400,800,-3070),(3400,800,-3070),(500,4200,-3070),(-500,-4200,-3070)]
     for i,pos in enumerate(badgepos,1):placed(keys['Mars_Badge_B'+str(i)],'Badge_B'+str(i),'Mars',pos)
@@ -301,11 +301,11 @@ def author():
     logs=[
       ('Director','站长便笺','第 412 日：汇流箱 A、B、C 都要接回去。板上积尘等下一轮尘卷扫过，电梯才能启动。','Mars',(-600,-1500,120)),
       ('Power','电力值班记录','第 413 日：灯灭以后不要进地下。先修三只橙色汇流箱，再等风把板阵擦净。','Mars',(1600,3100,120)),
-      ('B1','菌丝工坊主管','第 414 日：工牌留在工作台旁。孢子雾里先开腰灯，别摸黑走。','Mars',(-3500,650,-3070)),
+      ('B1','菌丝工坊主管','第 414 日：工牌留在工作台旁。雾已经淹到架子下层，走高处，尽快重启排风。','Mars',(-3500,650,-3070)),
       ('B2','授粉温室主管','第 415 日：绒蛾总追着灯。关掉腰灯，等它们散开再拿工牌。','Mars',(3500,650,-3070)),
       ('B3','鱼菜共生池主管','第 416 日：冰格最多承两个人。分开走，冰下那东西会先顶出一道白纹。','Mars',(500,4000,-3070)),
       ('B4','土壤工厂主管','第 417 日：出口在南端。尘圈冒起来时往旁边让，别站在蠕虫嘴上。','Mars',(-500,-4000,-3070)),
-      ('Seal','种子库交接','第 418 日：四区主管任取三张工牌。封条从外面贴好，里面没有值班人员。','Mars',(1650,3150,-3050)),
+      ('Seal','种子库交接','第 418 日：种子库须核验 B1 至 B4 四区主管权限。封条从外面贴好，里面没有值班人员。','Mars',(1650,3150,-3050)),
       ('Matriarch','行为观察','第 410 日：团团冲起来不会转弯。引它撞加固柱，再一起掀翻；一个人要多撑三秒。','Mars',(2200,3850,-3070)),
       ('Larvae','育幼观察','第 411 日：幼体出来时先留好退路。旧壳掉下来的地方泛着浅色，那层新壳还很软。','Mars',(3000,3850,-3070)),
       ('Miner1','矿工记录 01','第 421 日：矿机这几天不听指令了。先停两座组装巢，主闸才会让我们通过。','Noctis',(-700,300,-2670)),
@@ -317,7 +317,7 @@ def author():
       ('Phobos_Rover','履带旁的便笺','第 432 日：我把徽记画大了一半。若有人从火星上看见，请来斯蒂克尼港。燃料泵还修得好。','MarI',(-600,600,130)),
       ('Phobos_Telescope','望远镜值班日志','第 433 日：小的那颗卫星又喷尘了。顺着间歇的白烟找坑口。照片里那道细亮线不是天线。','MarI',(900,-800,130)),
       ('Phobos_Fuel','港口补给说明','第 429 日：泵修好后，每次靠港只能抽一批燃料。废墟里的构件还能用采矿镐拆下来。','MarI',(650,450,130)),
-      ('DoorSkeleton','门边的遗言','第 437 日：三张工牌就够了。若有人能看见这些字，记得把灯带上。','Mars',(-500,-1200,130)),
+      ('DoorSkeleton','门边的遗言','第 437 日：种子库要四区权限齐全。若有人能看见这些字，记得把灯带上。','Mars',(-500,-1200,130)),
       ('Deimos_Wall','岩壁上的划痕','几道新划痕沿裂纹伸向墙后。这里的石面比周围薄，采矿镐也许敲得开。','MarII',(700,-300,-2070))]
     def document(name,title,body):
         path=DATA+'/Logs/DA_Log_'+name; d=u.load_asset(path)
@@ -376,15 +376,23 @@ def author():
     def phase(threshold,walk,charge,mult=1,summon=None,count=0,attacks=None,**extra):
         return setp(u.JTSBossPhase(),enter_below_health=threshold,walk_speed=walk,charge_speed=charge,damage_multiplier=mult,summon_class=summon,summon_count=count,attacks=attacks or {},**extra)
     actions=u.JTSBossAction
-    tuanph=[phase(1,120,1000,attacks={actions.CHARGE:attack(.9,1.8,1.2,22,500,170,4)}),
-            phase(.66,100,750,summon=creatures['Larva'],count=4,attacks={actions.SLAM:attack(damage=18)}),
-            phase(.33,260,1250,1.5,attacks={actions.CHARGE:attack(.6,1.3,.8,24),actions.SWEEP:attack(.7,.5,.7,18,500)})]
     def boss_config(c,name,title,hp,phases,flip=False):
         setp(c,display_name=title,specimen_id='Mars_'+name,extra_player_health=hp*.35)
         setp(c.health,max_health=hp);setp(c.get_component_by_class(u.JTSBossPhaseComponent),phases=phases,cooperative_flip=flip)
         setp(c.combat,stagger_on_charge_obstacle=flip,stagger_seconds=6 if flip else .9,leash_radius=4000,aggro_radius=5000,turn_speed_degrees=85)
         c.mesh.set_material(0,mats['Woodlouse' if flip else 'Orange'])
-    tuan=blueprint('BP_Mars_Tuantuan',u.JTSPlanetBoss,lambda c:boss_config(c,'Tuantuan','铠母 · 团团',900,tuanph,True),ROOT+'/Blueprints/Planets/Moon/EcologyV3/BP_MirrorBoss')
+    def tuantuan_config(c):
+        import json
+        root=Path(u.Paths.project_dir())
+        tune=runpy.run_path(str(root/'Tools/Editor/refine_mars_bosses.py'))['configure_tuantuan']
+        prefix=ROOT+'/Creatures/Tuantuan/SK_MP_Tuantuan'
+        base=u.load_asset(prefix)
+        forms=[u.load_asset(prefix+'_'+name) for name in ('ShedRear','Soft')]
+        manifest=json.loads((root/'SourceArt/MarsBosses/Refined/manifest.json').read_text())
+        setp(c,display_name='铠母 · 团团',specimen_id='Mars_Tuantuan')
+        setp(c.combat,leash_radius=4000,aggro_radius=5000)
+        tune(c,base,forms,manifest['Tuantuan']['flip_clearance_cm'])
+    tuan=blueprint('BP_Mars_Tuantuan',u.JTSPlanetBoss,tuantuan_config,ROOT+'/Blueprints/Planets/Moon/EcologyV3/BP_MirrorBoss')
     def core_config(c):c.mesh.set_static_mesh(sphere);c.mesh.set_relative_scale3d(u.Vector(1.2,1.2,1.2));c.mesh.set_material(0,mats['Lamp'])
     core=blueprint('BP_FabricatorCore',u.JTSBossCoreDecoy,core_config)
     def slag_config(c):setp(c,kind=u.JTSFacilityHazardKind.SLAG,damage_per_second=9);c.bounds.set_box_extent(u.Vector(220,220,150));c.visual.set_static_mesh(cylinder);c.visual.set_relative_scale3d(u.Vector(4,4,.1));c.visual.set_material(0,mats['Orange'])
@@ -398,7 +406,7 @@ def author():
            phase(.33,0,0,attacks={actions.SLAM:attack(1.5,.4,2,15,1000,350)},core_copies=True,core_class=core)]
     fab=blueprint('BP_Mars_Fabricator',u.JTSPlanetBoss,lambda c:boss_config(c,'Fabricator','母机',1500,fabph),ROOT+'/Blueprints/Planets/Moon/EcologyV3/BP_MirrorBoss')
     for name,k,xyz,zone,cls,encid,reward,req in [('Tuantuan','Mars',(2850,3400,-3200),'SeedVault',tuan,'MarsSeedVaultMatriarch','Mars_TrackingCollar','Mars_SeedVault_Open'),('Fabricator','Noctis',(8000,-3000,-4000),'FabricatorHall',fab,'MarsNoctisFabricator','Mars_LogisticsChip','Mars_Noctis_MainGate_Open')]:
-        e=placed(u.JTSNestBossEncounter,'Encounter_'+name,k,xyz,planet=planets['Mars'],room_trigger=True,trigger_room=rooms[zone],boss_class=cls,encounter_id=encid,reward_class=keys[reward],reward_forward_offset=220,wake_delay=1)
+        e=placed(u.JTSNestBossEncounter,'Encounter_'+name,k,xyz,planet=planets['Mars'],room_trigger=True,trigger_room=rooms[zone],lock_arena_on_enter=name!='Tuantuan',boss_class=cls,encounter_id=encid,reward_class=keys[reward],reward_forward_offset=220,wake_delay=1)
         conditions(e,[req])
         door=block(name+'_ArenaDoor',point(k,1900,3400,-3000) if name=='Tuantuan' else point(k,6000,-3000,-3800),basis(k)[4],(60,400,400),'White',planets['Mars'])
         setp(e,arena_doors=[door]);door.set_actor_hidden_in_game(True);door.set_actor_enable_collision(False)

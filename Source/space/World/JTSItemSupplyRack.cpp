@@ -89,10 +89,8 @@ void AJTSItemSupplyRack::Interact_Implementation(APawn* Pawn)
     if (!CanExecuteInteraction_Implementation(Pawn)) return;
     const int32 Slot=GetAimedSlot(Pawn);
     auto* Inventory=Pawn->FindComponentByClass<UJTSInventoryComponent>();
-    if (!Inventory->TryAddItemById(ItemId,1)) return;
+    if (!Inventory->TryTakeIntoQuickbar(ItemId)) return;
     Slots[Slot]=0;
-    for (int32 I=0;I<Inventory->GetItemSlots().Num();++I)
-        if (Inventory->GetItemAtSlot(I).ItemId==ItemId) { Inventory->SelectQuickbarSlot(I); break; }
     OnRep_Slots(); ForceNetUpdate(); Refresh();
 }
 void AJTSItemSupplyRack::Refresh()

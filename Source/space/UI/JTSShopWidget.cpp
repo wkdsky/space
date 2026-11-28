@@ -472,20 +472,22 @@ void UJTSShopWidget::HandleStellarItemDrop(const FVector2D& ScreenPosition, int3
 		}
 }
 
-void UJTSShopWidget::HandleCarriedItemDrop(const FVector2D& ScreenPosition,
+bool UJTSShopWidget::HandleCarriedItemDrop(const FVector2D& ScreenPosition,
 	int32 CarriedSlotIndex, FGuid ExpectedInstanceId)
 {
-	if (!IsShopOpen() || bShowingAbilityPage || bShowingMaterialPage || !ExpectedInstanceId.IsValid()) return;
+	if (!IsShopOpen() || !ShopFrame || !ShopFrame->GetCachedGeometry().IsUnderLocation(ScreenPosition))
+		return false;
+	if (bShowingAbilityPage || bShowingMaterialPage || !ExpectedInstanceId.IsValid()) return true;
 	AJTSPlayerController* const Controller = Cast<AJTSPlayerController>(GetOwningPlayer());
-	if (!IsValid(Controller)) return;
-	if (TrashImage && TrashImage->GetCachedGeometry().IsUnderLocation(ScreenPosition))
+	if (!IsValid(Controller)) return true;
+	if (TrashImage && TrashImage->IsVisible() && TrashImage->GetCachedGeometry().IsUnderLocation(ScreenPosition))
 	{
 		Controller->ServerDestroyCarriedItemAtShip(ActiveSpacecraft.Get(), CarriedSlotIndex, ExpectedInstanceId);
-		return;
+		return true;
 	}
 	for (int32 Index = 0; Index < LockerSlotBorders.Num(); ++Index)
 	{
-		if (LockerSlotBorders[Index] && LockerSlotBorders[Index]->GetCachedGeometry().IsUnderLocation(ScreenPosition))
+		if (LockerPanel && LockerPanel->IsVisible() && LockerSlotBorders[Index] && LockerSlotBorders[Index]->GetCachedGeometry().IsUnderLocation(ScreenPosition))
 		{
 			const AJTSPlayerState* const State = Controller->GetPlayerState<AJTSPlayerState>();
 			if (State && State->GetShipLockerSlot(Index).IsEmpty())
@@ -497,9 +499,10 @@ void UJTSShopWidget::HandleCarriedItemDrop(const FVector2D& ScreenPosition,
 			{
 				SetStatus(TEXT("格子已占用，请拖到空物品格"), true);
 			}
-			return;
+			return true;
 		}
 	}
+	return true;
 }
 
 void UJTSShopWidget::NotifyAbilityAllocationResult(bool bSucceeded)

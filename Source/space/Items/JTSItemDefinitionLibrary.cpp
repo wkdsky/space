@@ -58,6 +58,7 @@ namespace
 		case EJTSItemId::Water: return TEXT("/Game/Space/Data/Items/DA_Item_Water.DA_Item_Water");
 		case EJTSItemId::Food: return TEXT("/Game/Space/Data/Items/DA_Item_Food.DA_Item_Food");
 		case EJTSItemId::MoonAntCorpse: return TEXT("/Game/Space/Data/Items/DA_Item_MoonAntCorpse.DA_Item_MoonAntCorpse");
+		case EJTSItemId::Vermicake: return TEXT("/Game/Space/Data/Items/DA_Item_Vermicake.DA_Item_Vermicake");
 		case EJTSItemId::StellarText: return TEXT("/Game/Space/Data/Items/DA_Item_StellarText.DA_Item_StellarText");
 		case EJTSItemId::StellarWeapon: return TEXT("/Game/Space/Data/Items/DA_Item_StellarWeapon.DA_Item_StellarWeapon");
 		case EJTSItemId::WaistLamp: return TEXT("/Game/Space/Data/Items/DA_Item_WaistLamp.DA_Item_WaistLamp");
@@ -385,6 +386,14 @@ namespace
 			Definition->CapabilityMask |= static_cast<int32>(EJTSItemCapability::Holdable);
 			Definition->MaxStackSize = 99;
 			break;
+        case EJTSItemId::Vermicake:
+            Definition->DisplayName = NSLOCTEXT("JTS", "Vermicake", "蚓珀块");
+            Definition->Description = NSLOCTEXT("JTS", "VermicakeDescription", "用于生物电堆的燃料。");
+            Definition->PrimaryCategory = EJTSItemCategory::Utility;
+            Definition->CapabilityMask = CapabilityMask({ EJTSItemCapability::Holdable, EJTSItemCapability::StackableResource });
+            Definition->MaxStackSize = 8;
+            Definition->CombatDamage = 0;
+            break;
 		case EJTSItemId::PortableCommunicator:
 			Definition->DisplayName = NSLOCTEXT("JTS", "PortableCommunicator", "移动通讯器");
 			Definition->Description = NSLOCTEXT("JTS", "PortableCommunicatorDescription", "在飞船中心终端录入访问许可，手持设备对准基地读卡器刷开大门。");

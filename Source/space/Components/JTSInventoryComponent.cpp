@@ -8,6 +8,8 @@
 #include "space/Items/JTSItemDefinition.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSWorldPickupActor.h"
+#include "space/Player/JTSCharacter.h"
+#include "space/Player/JTSPlayerController.h"
 #include "space/Player/JTSPlayerState.h"
 #include "space/Components/JTSStellarLoadoutComponent.h"
 
@@ -34,7 +36,9 @@ int32 UJTSInventoryComponent::GetBaseInventoryCapacity() const
 int32 UJTSInventoryComponent::GetInventoryCapacity() const
 {
 	const APawn* const OwnerPawn = Cast<APawn>(GetOwner());
-	const AJTSPlayerState* const PlayerState = IsValid(OwnerPawn) ? OwnerPawn->GetPlayerState<AJTSPlayerState>() : nullptr;
+	const auto* Character = Cast<AJTSCharacter>(OwnerPawn);
+	const AJTSPlayerState* const PlayerState = Character ? Character->GetProgressionPlayerState()
+		: (IsValid(OwnerPawn) ? OwnerPawn->GetPlayerState<AJTSPlayerState>() : nullptr);
 	return GetBaseInventoryCapacity() + (IsValid(PlayerState) ? PlayerState->GetInventorySlotCapacityBonus() : 0);
 }
 
@@ -208,10 +212,7 @@ void UJTSInventoryComponent::ServerMoveInventorySlot_Implementation(int32 FromSl
 		|| !ItemSlots.IsValidIndex(FromSlot) || !ItemSlots.IsValidIndex(ToSlot)
 		|| ItemSlots[FromSlot].IsEmpty() || ItemSlots[FromSlot].InstanceId != ExpectedFromId
 		|| ItemSlots[ToSlot].InstanceId != ExpectedToId) return;
-	if (ItemSlots[FromSlot].IsStellar() && ItemSlots[ToSlot].CanStackWith(ItemSlots[FromSlot])
-		&& ItemSlots[ToSlot].StackCount<=MAX_int32-ItemSlots[FromSlot].StackCount)
-	{ ItemSlots[ToSlot].StackCount+=ItemSlots[FromSlot].StackCount; ItemSlots[FromSlot].Clear(); }
-	else ItemSlots.Swap(FromSlot, ToSlot);
+	ItemSlots.Swap(FromSlot, ToSlot);
 	if (SelectedQuickbarSlot == FromSlot) SelectedQuickbarSlot = ToSlot;
 	else if (SelectedQuickbarSlot == ToSlot) SelectedQuickbarSlot = FromSlot;
 	QuickbarPageIndex = SelectedQuickbarSlot / MaximumQuickbarSlots;
@@ -223,6 +224,13 @@ void UJTSInventoryComponent::ServerDropInventorySlot_Implementation(int32 SlotIn
 	if (!GetOwner() || !GetOwner()->HasAuthority() || !ExpectedInstanceId.IsValid()
 		|| SlotIndex < 0 || SlotIndex >= GetInventoryCapacity()
 		|| GetItemAtSlot(SlotIndex).InstanceId != ExpectedInstanceId) return;
+	if (!CanDiscardItemAtSlot(SlotIndex))
+	{
+		const auto* Pawn = Cast<APawn>(GetOwner());
+		if (auto* Controller = Pawn ? Cast<AJTSPlayerController>(Pawn->GetController()) : nullptr)
+			Controller->ClientShowExpeditionNotice(NSLOCTEXT("JTS", "InventoryDiscardRestricted", "此物品不可丢弃"));
+		return;
+	}
 	DropItemAtSlot(SlotIndex);
 }
 
@@ -296,6 +304,86 @@ bool UJTSInventoryComponent::TryAddItemById(EJTSItemId ItemId, int32 Count)
 {
 	int32 Remaining = Count;
 	return TryAddItem(UJTSItemDefinitionLibrary::MakeInstance(ItemId, Count), Remaining) && Remaining == 0;
+}
+
+bool UJTSInventoryComponent::TryTakeIntoQuickbar(EJTSItemId ItemId)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !UJTSItemDefinitionLibrary::IsGameplayItemAvailable(ItemId))
+		return false;
+
+	EnsureSlotCount();
+	const FJTSItemInstance Item = UJTSItemDefinitionLibrary::MakeInstance(ItemId);
+	if (Item.IsEmpty()) return false;
+	bool bAddedToPage = false;
+	const int32 PageStart = GetQuickbarPageStart();
+	const int32 PageEnd = PageStart + GetQuickbarSlotCount();
+	for (int32 Slot = PageStart; Slot < PageEnd; ++Slot)
+	{
+		auto& Current = ItemSlots[Slot];
+		if (Current.IsEmpty())
+			Current = Item;
+		else if (Current.CanStackWith(Item) && Current.StackCount < GetEffectiveStackLimit(ItemId))
+			++Current.StackCount;
+		else
+			continue;
+
+		SelectedQuickbarSlot = Slot;
+		bAddedToPage = true;
+		break;
+	}
+	if (!bAddedToPage)
+	{
+		// Keep the current page on screen. Exchange its selected item with the pickup's pack slot.
+		int32 StorageSlot = INDEX_NONE;
+		for (int32 Slot = 0; Slot < GetInventoryCapacity(); ++Slot)
+		{
+			auto& Current = ItemSlots[Slot];
+			if (Current.IsEmpty())
+				Current = Item;
+			else if (Current.CanStackWith(Item) && Current.StackCount < GetEffectiveStackLimit(ItemId))
+				++Current.StackCount;
+			else
+				continue;
+			StorageSlot = Slot;
+			break;
+		}
+		if (StorageSlot == INDEX_NONE) return false;
+		SelectedQuickbarSlot = FMath::Clamp(SelectedQuickbarSlot, PageStart, PageEnd - 1);
+		ItemSlots.Swap(StorageSlot, SelectedQuickbarSlot);
+	}
+	if (auto* Pawn = Cast<APawn>(GetOwner()))
+		if (auto* State = Pawn->GetPlayerState<AJTSPlayerState>())
+			State->GetStellarLoadout()->SelectWeapon(INDEX_NONE);
+	NotifyInventoryChanged();
+	return true;
+}
+
+FGuid UJTSInventoryComponent::FindCarriedItem(EJTSItemId ItemId, FGuid InstanceId) const
+{
+	for (int32 Slot = 0, End = FMath::Min(ItemSlots.Num(), GetInventoryCapacity()); Slot < End; ++Slot)
+	{
+		const auto& Item = ItemSlots[Slot];
+		if (!Item.IsEmpty() && Item.ItemId == ItemId && (!InstanceId.IsValid() || Item.InstanceId == InstanceId))
+			return Item.InstanceId;
+	}
+	return {};
+}
+
+bool UJTSInventoryComponent::RecordCarriedItemCredential(EJTSItemId ItemId, FGuid InstanceId, FName CredentialId)
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !InstanceId.IsValid() || CredentialId.IsNone() ||
+		!FindCarriedItem(ItemId, InstanceId).IsValid()) return false;
+	for (auto& Item : ItemSlots)
+	{
+		if (Item.InstanceId != InstanceId) continue;
+		if (!Item.CredentialIds.Contains(CredentialId))
+		{
+			Item.CredentialIds.Add(CredentialId);
+			NotifyInventoryChanged();
+		}
+		return true;
+	}
+	return false;
 }
 
 bool UJTSInventoryComponent::CanAddItem(EJTSItemId ItemId, int32 Count) const
@@ -530,6 +618,7 @@ void UJTSInventoryComponent::DropDeathItems()
 
 bool UJTSInventoryComponent::DropItemAtSlot(int32 SlotIndex)
 {
+	if (!CanDiscardItemAtSlot(SlotIndex)) return false;
 	if (GetOwner() != nullptr && !GetOwner()->HasAuthority())
 	{
 		ServerDropItemAtSlot(SlotIndex);
@@ -542,8 +631,15 @@ bool UJTSInventoryComponent::DropItemAtSlot(int32 SlotIndex)
 	return DropItemQuantityAtSlot(SlotIndex, ItemSlots[SlotIndex].StackCount);
 }
 
+bool UJTSInventoryComponent::CanDiscardItemAtSlot(int32 SlotIndex) const
+{
+	const FJTSItemInstance Item = GetItemAtSlot(SlotIndex);
+	return !Item.IsEmpty() && Item.ItemId != EJTSItemId::PortableCommunicator;
+}
+
 bool UJTSInventoryComponent::DropItemQuantityAtSlot(int32 SlotIndex, int32 Count)
 {
+	if (!CanDiscardItemAtSlot(SlotIndex)) return false;
 	if (GetOwner() != nullptr && !GetOwner()->HasAuthority())
 	{
 		ServerDropItemQuantityAtSlot(SlotIndex, Count);
@@ -597,6 +693,7 @@ void UJTSInventoryComponent::ServerDropItemQuantityAtSlot_Implementation(int32 S
 
 bool UJTSInventoryComponent::DestroyItemQuantityAtSlot(int32 SlotIndex, int32 Count)
 {
+	if (!CanDiscardItemAtSlot(SlotIndex)) return false;
 	if (GetOwner() != nullptr && !GetOwner()->HasAuthority())
 	{
 		ServerDestroyItemQuantityAtSlot(SlotIndex, Count);
@@ -748,10 +845,14 @@ bool UJTSInventoryComponent::InsertIntoSlots(TArray<FJTSItemInstance>& InOutSlot
 	}
 	InOutSlots.SetNum(FMath::Max(InOutSlots.Num(), Capacity));
 	const int32 StackLimit = GetEffectiveStackLimit(Item.ItemId);
+	const int32 QuickbarCapacity = FMath::Min(MaximumQuickbarSlots, Capacity);
+	const bool bStackInQuickbarFirst = Item.ItemId == EJTSItemId::Vermicake;
+	const bool bPreferQuickbar = Definition->IsHoldable()
+		&& (!Definition->IsStackable() || Item.ItemId == EJTSItemId::MoonAntCorpse || bStackInQuickbarFirst);
 
-	if (Definition->IsStackable())
+	const auto StackIntoSlotRange = [&InOutSlots, &Item, &OutRemaining, StackLimit](int32 Start, int32 End)
 	{
-		for (int32 SlotIndex = 0; SlotIndex < Capacity && OutRemaining > 0; ++SlotIndex)
+		for (int32 SlotIndex = Start; SlotIndex < End && OutRemaining > 0; ++SlotIndex)
 		{
 			FJTSItemInstance& Existing = InOutSlots[SlotIndex];
 			if (!Existing.CanStackWith(Item) || Existing.StackCount >= StackLimit)
@@ -769,10 +870,12 @@ bool UJTSInventoryComponent::InsertIntoSlots(TArray<FJTSItemInstance>& InOutSlot
 			}
 			OutRemaining -= Added;
 		}
-	}
+	};
 
-	const int32 QuickbarCapacity = FMath::Min(MaximumQuickbarSlots, Capacity);
-	const bool bPreferQuickbar = Definition->IsHoldable() && (!Definition->IsStackable() || Item.ItemId == EJTSItemId::MoonAntCorpse);
+	if (Definition->IsStackable())
+	{
+		StackIntoSlotRange(0, bStackInQuickbarFirst ? QuickbarCapacity : Capacity);
+	}
 	auto FillEmptySlotRange = [&InOutSlots, &Item, &OutRemaining, StackLimit](const int32 StartIndex, const int32 EndIndex)
 	{
 		for (int32 SlotIndex = StartIndex; SlotIndex < EndIndex && OutRemaining > 0; ++SlotIndex)
@@ -802,6 +905,10 @@ bool UJTSInventoryComponent::InsertIntoSlots(TArray<FJTSItemInstance>& InOutSlot
 		const int32 PreferredQuickbarSlot = FMath::Clamp(GetSelectedQuickbarSlot(), 0, QuickbarCapacity - 1);
 		FillEmptySlotRange(PreferredQuickbarSlot, PreferredQuickbarSlot + 1);
 		FillEmptySlotRange(0, QuickbarCapacity);
+		if (bStackInQuickbarFirst)
+		{
+			StackIntoSlotRange(QuickbarCapacity, Capacity);
+		}
 		FillEmptySlotRange(QuickbarCapacity, Capacity);
 	}
 	else

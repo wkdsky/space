@@ -27,27 +27,88 @@ float UJTSBossCombatComponent::GetActionElapsed() const { return FMath::Max(0., 
 float UJTSBossCombatComponent::GetActionDuration() const
 {
 	if (Action == EJTSBossAction::Emerge) return EmergenceDuration;
-	if (Action == EJTSBossAction::Stagger) return StaggerSeconds;
+	if (Action == EJTSBossAction::Stagger) return ActiveStaggerSeconds;
 	if (Action == EJTSBossAction::Death) return 3.2f;
 	if (const auto* Attack = Attacks.Find(Action)) return Attack->Duration();
 	return 0;
 }
-bool UJTSBossCombatComponent::IsDamageable() const { return Action != EJTSBossAction::Death && (Action != EJTSBossAction::Emerge || GetActionElapsed() >= EmergenceDuration * .8f); }
+bool UJTSBossCombatComponent::IsDamageable() const { return bEncounterActive && Action != EJTSBossAction::Death && (Action != EJTSBossAction::Emerge || GetActionElapsed() >= EmergenceDuration * .8f); }
 bool UJTSBossCombatComponent::IsVulnerable() const
 {
 	if (Action == EJTSBossAction::Stagger) return true;
 	const auto* Attack = Attacks.Find(Action);
 	return Attack && GetActionElapsed() >= Attack->Windup + Attack->Active;
 }
-void UJTSBossCombatComponent::Initialize(AJTSPlanetAnchor* InPlanet)
+bool UJTSBossCombatComponent::IsLivingParticipant(const APawn* Pawn)
+{
+	const auto* Character = Cast<AJTSCharacter>(Pawn);
+	return IsValid(Character) && !Character->IsBoarded() && !Character->GetHealthComponent()->IsDead();
+}
+bool UJTSBossCombatComponent::IsInEncounterArea(const FVector& Point, float FallbackRadius) const
+{
+	if (bArenaBound) return IsValid(ArenaZone) && ArenaZone->Contains(Point);
+	return FVector::DistSquared(Point, GetOwner()->GetActorLocation()) <= FMath::Square(FallbackRadius);
+}
+float UJTSBossCombatComponent::GetArenaInset() const
+{
+	return FMath::Max(ArenaBodyInset, CastChecked<AJTSPlanetBoss>(GetOwner())->Steering->BodyRadius);
+}
+bool UJTSBossCombatComponent::IsInsideMovementBounds(const FVector& Point) const
+{
+	return !bArenaBound || (IsValid(ArenaZone) && ArenaZone->Contains(Point, GetArenaInset()));
+}
+bool UJTSBossCombatComponent::CanTarget(const APawn* Pawn) const
+{
+	if (!IsLivingParticipant(Pawn)) return false;
+	const FVector Point = Pawn->GetActorLocation();
+	return bArenaBound ? IsInEncounterArea(Point, 0)
+		: FVector::DistSquared(Point, Home.GetLocation()) <= FMath::Square(LeashRadius);
+}
+void UJTSBossCombatComponent::Initialize(AJTSPlanetAnchor* InPlanet, AJTSInteriorZone* InArenaZone)
 {
 	Boss = Cast<AJTSPlanetBoss>(GetOwner());
 	if (!Boss.IsValid() || !Boss->HasAuthority() || !InPlanet) return;
 	Planet = InPlanet;
-	Home = Boss->GetActorLocation();
+	ArenaZone = InArenaZone;
+	bArenaBound = IsValid(ArenaZone);
+	Home = Boss->GetActorTransform();
+	Wake();
+}
+void UJTSBossCombatComponent::Wake()
+{
+	if (!GetOwner()->HasAuthority() || !Boss.IsValid() || !Planet || bEncounterActive || Boss->Health->IsDead()) return;
+	bEncounterActive = true;
+	Boss->Health->SetInvulnerable(false);
 	LastUpdate = Now();
 	BeginAction(EJTSBossAction::Emerge);
 	GetWorld()->GetTimerManager().SetTimer(UpdateTimer, this, &ThisClass::Update, .04f, true);
+}
+void UJTSBossCombatComponent::ResetCombat()
+{
+	if (!GetOwner()->HasAuthority() || !Boss.IsValid() || !bEncounterActive || Boss->Health->IsDead()) return;
+	bEncounterActive = false;
+	GetWorld()->GetTimerManager().ClearTimer(UpdateTimer);
+	Boss->Health->SetInvulnerable(true);
+	Target.Reset();
+	ReadyAt.Reset();
+	LastAttack = EJTSBossAction::Slam;
+	LastUpdate = NextDecision = NextStagger = 0;
+	ActiveStaggerSeconds = StaggerDamage = TurnVelocity = 0;
+	ComboCount = 0;
+	Boss->Steering->ResetHeading();
+	Boss->SetActorTransform(Home, false, nullptr, ETeleportType::TeleportPhysics);
+	BeginAction(EJTSBossAction::Idle);
+}
+void UJTSBossCombatComponent::OnPhaseChanged()
+{
+	if (!bEncounterActive) return;
+	ReadyAt.Reset();
+	ComboCount = 0;
+	if (!Attacks.Contains(Action)) return;
+	if (Action == EJTSBossAction::Leap)
+		Boss->SetActorLocation(LastLeapGround, false, nullptr, ETeleportType::TeleportPhysics);
+	NextDecision = Now() + .25;
+	BeginAction(EJTSBossAction::Idle);
 }
 void UJTSBossCombatComponent::BeginAction(EJTSBossAction NewAction)
 {
@@ -55,16 +116,21 @@ void UJTSBossCombatComponent::BeginAction(EJTSBossAction NewAction)
 	ActionStart = Now();
 	HitPlayers.Reset();
 	bImpactApplied = false;
+	bTravelStopped = false;
 	if (Boss.IsValid())
 	{
 		AttackOrigin = Boss->GetActorLocation();
+		LastLeapGround = AttackOrigin;
 		AttackForward = Boss->GetActorForwardVector();
 		AttackAim = Target.IsValid() ? Target->GetActorLocation() : AttackOrigin + AttackForward * 350;
-		if (Planet && (NewAction == EJTSBossAction::Leap || NewAction == EJTSBossAction::Charge))
+		if (Planet && NewAction == EJTSBossAction::Leap)
 		{
-			const FVector Offset = FVector::VectorPlaneProject(AttackAim - AttackOrigin, Planet->GetRadialUpVector(AttackOrigin)).GetClampedToMaxSize(NewAction == EJTSBossAction::Leap ? 1900 : 1500);
+			const FVector Offset = FVector::VectorPlaneProject(AttackAim - AttackOrigin, Planet->GetRadialUpVector(AttackOrigin)).GetClampedToMaxSize(1900);
+			FVector Destination = AttackOrigin + Offset;
+			if (IsValid(ArenaZone)) Destination = ArenaZone->ClampToBounds(Destination, GetArenaInset() + 1);
 			FJTSPlanetSurfaceHit Hit;
-			if (AJTSInteriorZone::ProjectGameplayGround(Planet, AttackOrigin + Offset, Hit)) AttackAim = Hit.ImpactPoint;
+			AttackAim = AJTSInteriorZone::ProjectGameplayGround(Planet, Destination, Hit) && IsInsideMovementBounds(Hit.ImpactPoint)
+				? Hit.ImpactPoint : AttackOrigin;
 		}
 		Boss->RefreshAction();
 		Boss->ForceNetUpdate();
@@ -79,8 +145,7 @@ APawn* UJTSBossCombatComponent::FindTarget() const
 	{
 		auto* PC = It->Get();
 		auto* Pawn = PC ? Cast<AJTSCharacter>(PC->GetPawn()) : nullptr;
-		if (!Pawn || !Pawn->GetHealthComponent() || Pawn->GetHealthComponent()->IsDead()) continue;
-		if (FVector::DistSquared(Pawn->GetActorLocation(), Home) > FMath::Square(LeashRadius)) continue;
+		if (!CanTarget(Pawn)) continue;
 		const float Candidate = FVector::DistSquared(Pawn->GetActorLocation(), Boss->GetActorLocation());
 		if (Candidate < Distance) { Best = Pawn; Distance = Candidate; }
 	}
@@ -104,21 +169,66 @@ float UJTSBossCombatComponent::Face(const FVector& Point, float Dt)
 void UJTSBossCombatComponent::Move(const FVector& Direction, float Speed, float Dt)
 {
 	if (!Boss.IsValid() || !Planet) return;
+	const bool bCharging = Action == EJTSBossAction::Charge;
+	const FVector Origin = Boss->GetActorLocation();
+	const FVector Step = FVector::VectorPlaneProject(Direction.GetSafeNormal() * Speed * Dt, Planet->GetRadialUpVector(Origin));
+	if (bCharging && !IsInsideMovementBounds(Origin + Step))
+	{
+		bTravelStopped = true;
+		return;
+	}
 	FVector Ground, Heading;
-	const bool bCanMove = Action == EJTSBossAction::Charge
-		? Boss->Steering->ConstrainDisplacement(Planet, Boss->GetActorLocation(), Direction.GetSafeNormal() * Speed * Dt, Ground, Heading)
-		: Boss->Steering->Advance(Planet, Boss->GetActorLocation(), Boss->GetActorForwardVector(), Speed, Dt, Ground, Heading);
+	const bool bCanMove = bCharging
+		? Boss->Steering->ConstrainDisplacement(Planet, Origin, Step, Ground, Heading)
+		: Boss->Steering->Advance(Planet, Origin, Boss->GetActorForwardVector(), Speed, Dt, Ground, Heading);
 	if (bCanMove)
 	{
 		// The steering component probes the real spherical mesh, including slope and cliff constraints.
-		Boss->SetActorLocationAndRotation(Ground, Planet->MakeSurfaceAlignedRotation(Ground, Boss->GetActorForwardVector()));
+		if (IsInsideMovementBounds(Ground))
+			Boss->SetActorLocationAndRotation(Ground, Planet->MakeSurfaceAlignedRotation(Ground, Boss->GetActorForwardVector()));
+		else if (bCharging) bTravelStopped = true;
 	}
-    else if (Action==EJTSBossAction::Charge && bStaggerOnChargeObstacle) HoldStagger(6);
+	else if (bCharging && bStaggerOnChargeObstacle) HoldStagger(ChargeObstacleStaggerSeconds);
+}
+void UJTSBossCombatComponent::MoveLeap(float Progress)
+{
+	FJTSPlanetSurfaceHit Ground;
+	if (!AJTSInteriorZone::ProjectGameplayGround(Planet, FMath::Lerp(AttackOrigin, AttackAim, Progress), Ground))
+	{
+		if (bArenaBound)
+		{
+			bTravelStopped = true;
+			Boss->SetActorLocation(LastLeapGround);
+		}
+		return;
+	}
+	const FVector Up = Planet->GetRadialUpVector(Ground.ImpactPoint);
+	const FVector Destination = Ground.ImpactPoint + Up * (Progress >= 1 ? 0 : FMath::Sin(PI * Progress) * LeapHeight);
+	if (bArenaBound)
+	{
+		const float Radius = Boss->Steering->BodyRadius;
+		const float Clearance = Radius + Boss->Steering->BodyGroundClearance;
+		const FVector Origin = Boss->GetActorLocation();
+		FCollisionQueryParams Query(SCENE_QUERY_STAT(BossLeapTraversal), true, Boss.Get());
+		Query.AddIgnoredActor(Planet->GetGameplaySurfaceActor());
+		FHitResult Blocker;
+		if (!IsInsideMovementBounds(Ground.ImpactPoint) || !IsInsideMovementBounds(Destination)
+			|| GetWorld()->SweepSingleByObjectType(Blocker, Origin + Planet->GetRadialUpVector(Origin) * Clearance,
+				Destination + Up * Clearance, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(Radius), Query))
+		{
+			bTravelStopped = true;
+			Boss->SetActorLocation(LastLeapGround);
+			return;
+		}
+	}
+	LastLeapGround = Ground.ImpactPoint;
+	Boss->SetActorLocationAndRotation(Destination, Planet->MakeSurfaceAlignedRotation(Ground.ImpactPoint, AttackForward));
 }
 void UJTSBossCombatComponent::HoldStagger(float Seconds)
 {
-    if (!GetOwner()->HasAuthority()) return;
-    StaggerSeconds=FMath::Max(.1f,Seconds); BeginAction(EJTSBossAction::Stagger);
+	if (!GetOwner()->HasAuthority() || !bEncounterActive || Boss->Health->IsDead()) return;
+	ActiveStaggerSeconds = FMath::Max(.1f, Seconds);
+	BeginAction(EJTSBossAction::Stagger);
 }
 void UJTSBossCombatComponent::ChooseAttack(APawn* Pawn)
 {
@@ -159,8 +269,9 @@ void UJTSBossCombatComponent::ApplyAttack(float Phase, const FVector& PreviousLo
 	{
 		auto* PC = It->Get();
 		auto* Pawn = PC ? Cast<AJTSCharacter>(PC->GetPawn()) : nullptr;
-		if (!Pawn || HitPlayers.Contains(Pawn) || !Pawn->GetHealthComponent() || Pawn->GetHealthComponent()->IsDead()) continue;
+		if (!IsLivingParticipant(Pawn) || HitPlayers.Contains(Pawn)) continue;
 		const FVector Point = Pawn->GetActorLocation();
+		if (bArenaBound && !IsInEncounterArea(Point, 0)) continue;
 		const FVector Delta = FVector::VectorPlaneProject(Point - Origin, Up);
 		const float Height = FMath::Abs(FVector::DotProduct(Point - Origin, Up));
 		const float BodyRadius = Pawn->GetSimpleCollisionRadius();
@@ -187,7 +298,7 @@ void UJTSBossCombatComponent::ApplyAttack(float Phase, const FVector& PreviousLo
 }
 void UJTSBossCombatComponent::Update()
 {
-	if (!Boss.IsValid() || !Planet || Boss->Health->IsDead()) return;
+	if (!bEncounterActive || !Boss.IsValid() || !Planet || Boss->Health->IsDead()) return;
 	const double Time = Now();
 	const float Dt = FMath::Clamp(float(Time - LastUpdate), .001f, .12f);
 	LastUpdate = Time;
@@ -201,7 +312,7 @@ void UJTSBossCombatComponent::Update()
 	{
 		if (Elapsed < Attack->Windup)
 		{
-			if (Elapsed < Attack->Windup * .65f && Target.IsValid()) Face(Target->GetActorLocation(), Dt);
+			if (Elapsed < Attack->Windup * .65f && CanTarget(Target.Get())) Face(Target->GetActorLocation(), Dt);
 			AttackForward = Boss->GetActorForwardVector();
 		}
 		else
@@ -210,13 +321,10 @@ void UJTSBossCombatComponent::Update()
 			const float Phase = FMath::Clamp((Elapsed - Attack->Windup) / FMath::Max(.05f, Attack->Active), 0.f, 1.f);
 			if (Action == EJTSBossAction::Leap && !bImpactApplied)
 			{
-				FJTSPlanetSurfaceHit Ground;
-				if (AJTSInteriorZone::ProjectGameplayGround(Planet, FMath::Lerp(AttackOrigin, AttackAim, Phase), Ground))
-					Boss->SetActorLocationAndRotation(Ground.ImpactPoint + Planet->GetRadialUpVector(Ground.ImpactPoint) * FMath::Sin(PI * Phase) * LeapHeight,
-						Planet->MakeSurfaceAlignedRotation(Ground.ImpactPoint, AttackForward));
-				if (Phase >= 1) { ApplyAttack(1, Previous); bImpactApplied = true; }
+				if (!bTravelStopped) MoveLeap(Phase);
+				if (Phase >= 1) { if (!bTravelStopped) ApplyAttack(1, Previous); bImpactApplied = true; }
 			}
-			else if (Elapsed <= Attack->Windup + Attack->Active)
+			else if (!bTravelStopped && Elapsed <= Attack->Windup + Attack->Active)
 			{
 				if (Action == EJTSBossAction::Charge) Move(AttackForward, ChargeSpeed, Dt);
 				ApplyAttack(Phase, Previous);
@@ -236,9 +344,9 @@ void UJTSBossCombatComponent::Update()
 	if (!Target.IsValid())
 	{
 		ComboCount = 0;
-		if (FVector::DistSquared(Home, Boss->GetActorLocation()) > FMath::Square(150.f))
+		if (FVector::DistSquared(Home.GetLocation(), Boss->GetActorLocation()) > FMath::Square(150.f))
 		{
-			const float Angle = Face(Home, Dt);
+			const float Angle = Face(Home.GetLocation(), Dt);
 			if (FMath::Abs(Angle) > 20)
 			{
 				const auto Turn = Angle > 0 ? EJTSBossAction::TurnRight : EJTSBossAction::TurnLeft;
@@ -246,7 +354,7 @@ void UJTSBossCombatComponent::Update()
 				return;
 			}
 			if (Action != EJTSBossAction::Walk) BeginAction(EJTSBossAction::Walk);
-			Move(Home - Boss->GetActorLocation(), WalkSpeed, Dt);
+			Move(Home.GetLocation() - Boss->GetActorLocation(), WalkSpeed, Dt);
 		}
 		else if (Action != EJTSBossAction::Idle) BeginAction(EJTSBossAction::Idle);
 		return;
@@ -270,13 +378,13 @@ void UJTSBossCombatComponent::Update()
 }
 void UJTSBossCombatComponent::ReactToDamage(float Damage)
 {
-	if (!GetOwner()->HasAuthority()) return;
+	if (!GetOwner()->HasAuthority() || !bEncounterActive || Boss->Health->IsDead() || StaggerThreshold <= 0) return;
 	StaggerDamage += Damage;
 	if (StaggerDamage >= StaggerThreshold && Now() >= NextStagger && (Action == EJTSBossAction::Idle || Action == EJTSBossAction::Walk || Action == EJTSBossAction::TurnLeft || Action == EJTSBossAction::TurnRight || IsVulnerable()))
 	{
 		StaggerDamage = 0;
 		NextStagger = Now() + 7;
-		BeginAction(EJTSBossAction::Stagger);
+		HoldStagger(StaggerSeconds);
 	}
 }
 void UJTSBossCombatComponent::Die()
@@ -297,6 +405,10 @@ void UJTSBossCombatComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(UJTSBossCombatComponent, ActionStart);
 	DOREPLIFETIME(UJTSBossCombatComponent, AttackAim);
 	DOREPLIFETIME(UJTSBossCombatComponent, Planet);
+	DOREPLIFETIME(UJTSBossCombatComponent, ArenaZone);
+	DOREPLIFETIME(UJTSBossCombatComponent, bArenaBound);
+	DOREPLIFETIME(UJTSBossCombatComponent, bEncounterActive);
+	DOREPLIFETIME(UJTSBossCombatComponent, ActiveStaggerSeconds);
 }
 void UJTSBossCombatComponent::EndPlay(const EEndPlayReason::Type Reason)
 {

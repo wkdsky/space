@@ -104,6 +104,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Inventory")
 	bool TryAddItemById(EJTSItemId ItemId, int32 Count = 1);
+	bool TryTakeIntoQuickbar(EJTSItemId ItemId);
+	FGuid FindCarriedItem(EJTSItemId ItemId, FGuid InstanceId = {}) const;
+	bool RecordCarriedItemCredential(EJTSItemId ItemId, FGuid InstanceId, FName CredentialId);
 
 	UFUNCTION(BlueprintPure, Category = "Inventory")
 	bool CanAddItem(EJTSItemId ItemId, int32 Count = 1) const;
@@ -137,6 +140,7 @@ public:
 	/** Drops the complete slot payload after the server successfully creates a matching world pickup. */
 	UFUNCTION(BlueprintCallable, Category = "Inventory")
 	bool DropItemAtSlot(int32 SlotIndex);
+	bool CanDiscardItemAtSlot(int32 SlotIndex) const;
 	/** Authority-only death hook; uses each definition's opt-in drop policy. */
 	void DropDeathItems();
 

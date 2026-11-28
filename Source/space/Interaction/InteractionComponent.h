@@ -31,6 +31,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Interaction")
 	bool TryInteract();
 	UFUNCTION(BlueprintCallable, Category = "Interaction")
+	void TryConsumeSupply();
+	UFUNCTION(BlueprintCallable, Category = "Interaction")
 	void CancelInteraction();
 	UFUNCTION(BlueprintPure, Category = "Interaction")
 	float GetInteractionHoldProgress() const;
@@ -38,6 +40,8 @@ public:
 	/** Client intent only; the server independently validates range, line of sight, and target state. */
 	UFUNCTION(Server, Reliable)
 	void ServerTryInteract(AActor* Target);
+	UFUNCTION(Server, Reliable)
+	void ServerTryConsumeSupply(AActor* Target);
 	UFUNCTION(Server, Reliable)
 	void ServerBeginInteractionHold(AActor* Target);
 	UFUNCTION(Server, Reliable)

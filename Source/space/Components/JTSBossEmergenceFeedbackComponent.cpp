@@ -39,7 +39,7 @@ void UJTSBossEmergenceFeedbackComponent::RefreshAction()
 {
 	if (GetNetMode() == NM_DedicatedServer) return;
 	const auto* Boss = Cast<AJTSPlanetBoss>(GetOwner());
-	if (Boss && Boss->Combat->GetAction() == EJTSBossAction::Emerge)
+	if (Boss && Boss->Combat->IsEncounterActive() && Boss->Combat->GetAction() == EJTSBossAction::Emerge)
 	{
 		GetWorld()->GetTimerManager().SetTimer(FeedbackTimer, this, &ThisClass::UpdateFeedback, .05f, true);
 		UpdateFeedback();
@@ -53,7 +53,7 @@ void UJTSBossEmergenceFeedbackComponent::RefreshAction()
 void UJTSBossEmergenceFeedbackComponent::UpdateFeedback()
 {
 	const auto* Boss = Cast<AJTSPlanetBoss>(GetOwner());
-	if (!Boss || Boss->Combat->GetAction() != EJTSBossAction::Emerge)
+	if (!Boss || !Boss->Combat->IsEncounterActive() || Boss->Combat->GetAction() != EJTSBossAction::Emerge)
 	{
 		StopFeedback(); GetWorld()->GetTimerManager().ClearTimer(FeedbackTimer); return;
 	}
@@ -71,8 +71,10 @@ void UJTSBossEmergenceFeedbackComponent::UpdateFeedback()
 		const APawn* Pawn = PC->GetPawn();
 		const float Distance = Pawn ? FVector::Dist(Pawn->GetActorLocation(), Boss->GetActorLocation()) : BIG_NUMBER;
 		FJTSPlanetSurfaceHit Ground;
-		const bool bInside = Pawn && Distance < Radius && Planet->ProjectPointToSurface(Pawn->GetActorLocation(), Ground)
-			&& FVector::Dist(Pawn->GetActorLocation(), Ground.ImpactPoint) < MaximumHeight;
+		const bool bInside = Pawn && Distance < Radius && (Boss->Combat->GetArenaZone()
+			? Boss->Combat->IsInEncounterArea(Pawn->GetActorLocation(), Radius)
+			: Planet->ProjectPointToSurface(Pawn->GetActorLocation(), Ground)
+				&& FVector::Dist(Pawn->GetActorLocation(), Ground.ImpactPoint) < MaximumHeight);
 		const float Scale = FMath::Clamp((Radius - Distance) / FMath::Max(1.f, Radius * .3f), 0.f, 1.f);
 		auto* Existing = Shakes.Find(Camera);
 		if (bInside && (!Existing || !Existing->IsValid() || Existing->Get()->IsFinished()) && ShakeClass)

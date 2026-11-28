@@ -18,9 +18,14 @@ void AJTSPlayerController::ClientPlayExpeditionSound_Implementation(USoundBase* 
 
 void AJTSPlayerController::ClientShowExpeditionNotice_Implementation(const FText& Message)
 {
+	ShowExpeditionNotice(Message);
+}
+
+void AJTSPlayerController::ShowExpeditionNotice(const FText& Message, float VerticalAnchor)
+{
 	if (!IsLocalController() || Message.IsEmpty()) return;
 	auto* Notice = CreateWidget<UJTSExpeditionNoticeWidget>(this);
-	Notice->SetMessage(Message);
+	Notice->SetMessage(Message, VerticalAnchor);
 	Notice->AddToPlayerScreen(120);
 }
 
@@ -55,6 +60,8 @@ void AJTSPlayerController::ClientShowExpeditionNotice_Implementation(const FText
 #include "space/UI/JTSShopWidget.h"
 #include "space/World/JTSSpaceWorldManager.h"
 #include "space/World/JTSSpaceDebugTravelManager.h"
+#include "space/World/JTSPlanetLandingManager.h"
+#include "space/Components/JTSStaminaComponent.h"
 #include "TimerManager.h"
 
 AJTSPlayerController::AJTSPlayerController()
@@ -978,18 +985,18 @@ void AJTSPlayerController::UpdateShipCarriedDragPreview(const FVector2D& ScreenP
 
 }
 
-void AJTSPlayerController::DropCarriedItemInSpaceShop(const FVector2D& ScreenPosition,
+bool AJTSPlayerController::TryRouteCarriedItemDrop(const FVector2D& ScreenPosition,
 	int32 CarriedSlotIndex, FGuid ExpectedInstanceId)
 {
-	if(TryPlaceInShipScanZone(ScreenPosition,CarriedSlotIndex,ExpectedInstanceId)) return;
+	if(TryPlaceInShipScanZone(ScreenPosition,CarriedSlotIndex,ExpectedInstanceId)) return true;
 	const int32 Index = GetStellarSlotAtScreenPosition(ScreenPosition);
 	if (Index != INDEX_NONE)
 	{
 		if (auto* PS = GetPlayerState<AJTSPlayerState>())
 			PS->GetStellarLoadout()->ServerExchangeInventory(CarriedSlotIndex, ExpectedInstanceId, Index, PS->GetStellarLoadout()->GetSlot(Index).InstanceId);
-		return;
+		return true;
 	}
-	if (IsValid(SpaceShopWidget) && SpaceShopWidget->IsShopOpen()) SpaceShopWidget->HandleCarriedItemDrop(ScreenPosition, CarriedSlotIndex, ExpectedInstanceId);
+	return IsValid(SpaceShopWidget) && SpaceShopWidget->HandleCarriedItemDrop(ScreenPosition, CarriedSlotIndex, ExpectedInstanceId);
 }
 
 bool AJTSPlayerController::IsOverCarriedQuickbar(const FVector2D& ScreenPosition) const
@@ -1225,6 +1232,39 @@ void AJTSPlayerController::ServerRequestDebugAccessPermit_Implementation(FName P
 	if (auto* Debug = AJTSSpaceDebugTravelManager::Find(this)) Debug->GrantAccessPermit(this,PermitId);
 }
 
+void AJTSPlayerController::ServerRequestDebugStageShortcut_Implementation(FName ShortcutId)
+{
+	if (auto* Debug = AJTSSpaceDebugTravelManager::Find(this)) Debug->ApplyStageShortcut(this, ShortcutId);
+}
+
+void AJTSPlayerController::ServerRequestDebugMaxAbilities_Implementation()
+{
+	const auto* Debug = AJTSSpaceDebugTravelManager::Find(this);
+	auto* State = GetPlayerState<AJTSPlayerState>();
+	if (!HasAuthority() || !Debug || !Debug->IsAvailable() || !State) return;
+
+	State->MaxAbilityRanks();
+	if (auto* ControlledCharacter = GetDebugCharacter(); IsValid(ControlledCharacter))
+	{
+		auto* Health = ControlledCharacter->GetHealthComponent();
+		auto* Stamina = ControlledCharacter->GetStaminaComponent();
+		if (Health) Health->Heal(Health->GetMaxHealth());
+		if (Stamina) Stamina->Restore(Stamina->GetMaxStamina());
+		ControlledCharacter->ForceNetUpdate();
+	}
+	if (auto* Game = GetGameInstance())
+		if (auto* Expedition = Game->GetSubsystem<UJTSExpeditionSubsystem>()) Expedition->RequestSave();
+}
+
+void AJTSPlayerController::ServerRequestDebugReturnToShip_Implementation()
+{
+	const auto* Debug = AJTSSpaceDebugTravelManager::Find(this);
+	if (!HasAuthority() || !Debug || !Debug->IsAvailable()) return;
+
+	if (auto* Landing = AJTSPlanetLandingManager::FindPlanetLandingManager(this))
+		Landing->ReturnPlayerToLandedSpacecraft(this);
+}
+
 void AJTSPlayerController::ServerSetDebugInvulnerable_Implementation(bool bEnabled)
 {
 	if (!HasAuthority()) return;
@@ -1250,24 +1290,24 @@ bool AJTSPlayerController::IsDebugOneHitKillEnabled() const
 	return Debug && Debug->IsAvailable();
 }
 
+AJTSCharacter* AJTSPlayerController::GetDebugCharacter() const
+{
+	if (const auto* Ship = Cast<AJTSSpacecraftActor>(GetPawn()))
+	{
+		for (const auto& Occupant : Ship->GetOccupants())
+		{
+			if (Occupant.PlayerState == GetPlayerState<AJTSPlayerState>()) return Occupant.Character;
+		}
+	}
+	return Cast<AJTSCharacter>(GetPawn());
+}
+
 void AJTSPlayerController::ApplyDebugInvulnerability()
 {
 	if (!HasAuthority()) return;
 	const auto* Debug = AJTSSpaceDebugTravelManager::Find(this);
 	if (!Debug || !Debug->IsAvailable()) bDebugInvulnerable = false;
-	AJTSCharacter* ControlledCharacter = Cast<AJTSCharacter>(GetPawn());
-	if (const auto* Ship = Cast<AJTSSpacecraftActor>(GetPawn()))
-	{
-		for (const auto& Occupant : Ship->GetOccupants())
-		{
-			if (Occupant.PlayerState == GetPlayerState<AJTSPlayerState>())
-			{
-				ControlledCharacter = Occupant.Character;
-				break;
-			}
-		}
-	}
-	if (IsValid(ControlledCharacter))
+	if (auto* ControlledCharacter = GetDebugCharacter(); IsValid(ControlledCharacter))
 	{
 		if (auto* Health = ControlledCharacter->GetHealthComponent()) Health->SetInvulnerable(bDebugInvulnerable);
 	}

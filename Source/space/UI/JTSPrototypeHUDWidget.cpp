@@ -1,11 +1,10 @@
 #include "space/UI/JTSPrototypeHUDWidget.h"
 #include "space/UI/JTSExpeditionOverlay.h"
-int32 UJTSPrototypeHUDWidget::NativePaint(const FPaintArgs& A,const FGeometry& G,const FSlateRect& C,FSlateWindowElementList& E,int32 L,const FWidgetStyle& S,bool B) const
-{ return FJTSExpeditionOverlay::Paint(this,G,E,Super::NativePaint(A,G,C,E,L,S,B)); }
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSDiscoveryComponent.h"
+#include "space/Components/JTSHandScannerComponent.h"
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "space/Ships/JTSShipDockActor.h"
@@ -32,6 +31,7 @@ int32 UJTSPrototypeHUDWidget::NativePaint(const FPaintArgs& A,const FGeometry& G
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Math/RotationMatrix.h"
+#include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Styling/SlateTypes.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -75,6 +75,7 @@ int32 UJTSPrototypeHUDWidget::NativePaint(const FPaintArgs& A,const FGeometry& G
 #include "space/UI/JTSCelestialMarkerWidget.h"
 #include "space/UI/JTSCelestialNavigationLibrary.h"
 #include "space/World/JTSMoonResourceActor.h"
+#include "space/World/JTSControlTerminal.h"
 #include "space/World/JTSPlanetSurfaceAttachment.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 #include "space/Components/JTSNestBlockadeComponent.h"
@@ -87,6 +88,35 @@ int32 UJTSPrototypeHUDWidget::NativePaint(const FPaintArgs& A,const FGeometry& G
 
 namespace
 {
+	constexpr float RevealTime = .60f;
+	constexpr float RevealSwitchTime = .28f;
+	const FLinearColor RevealColor(.46f, 1.f, .91f);
+
+	struct FDiscoveryRevealStyle
+	{
+		explicit FDiscoveryRevealStyle(float Age)
+		{
+			if (Age >= RevealTime) return;
+			bHideName = Age < RevealSwitchTime;
+			if (bHideName)
+			{
+				const float Charge = FMath::SmoothStep(0.f, RevealSwitchTime, Age);
+				Glow = .48f + .45f * Charge + .07f * FMath::Sin(Age * 54.f);
+				Scale = 1.f + .075f * Charge;
+			}
+			else
+			{
+				const float Release = (Age - RevealSwitchTime) / (RevealTime - RevealSwitchTime);
+				Glow = FMath::Square(1.f - Release);
+				Scale = 1.f + .24f * (1.f - Release) * FMath::Cos(Release * 9.f);
+			}
+		}
+
+		float Glow = 0.f;
+		float Scale = 1.f;
+		bool bHideName = false;
+	};
+
 	UCanvasPanelSlot* AddCanvasChild(
 		UCanvasPanel* Parent,
 		UWidget* Child,
@@ -425,19 +455,23 @@ FReply UJTSPrototypeHUDWidget::NativeOnMouseButtonUp(const FGeometry& InGeometry
 			Controller->UpdateShipCarriedDragPreview(InMouseEvent.GetScreenSpacePosition(), FString(), false);
 			if (bCarriedDragPreviewVisible)
 			{
-				if (Controller->IsSpaceShopOpen())
-					Controller->DropCarriedItemInSpaceShop(InMouseEvent.GetScreenSpacePosition(), DraggedCarriedSlot, DraggedCarriedInstanceId);
-				else if (Controller->TryPlaceInShipScanZone(InMouseEvent.GetScreenSpacePosition(),DraggedCarriedSlot,DraggedCarriedInstanceId)) {}
-				else if (auto* Character = Cast<AJTSCharacter>(Controller->GetPawn()))
+				const FVector2D Position = InMouseEvent.GetScreenSpacePosition();
+				auto* Character = Cast<AJTSCharacter>(Controller->GetPawn());
+				auto* Inventory = Character ? Character->GetInventoryComponent() : nullptr;
+				if (Inventory)
 				{
-					auto* Inventory = Character->GetInventoryComponent();
-					const int32 Target = GetInventorySlotAtScreenPosition(InMouseEvent.GetScreenSpacePosition());
+					const int32 Target = GetInventorySlotAtScreenPosition(Position);
 					if (Target != INDEX_NONE)
-						Inventory->ServerMoveInventorySlot(DraggedCarriedSlot, DraggedCarriedInstanceId, Target, Inventory->GetItemAtSlot(Target).InstanceId);
-					else if ((!SpaceDebugWidget || !SpaceDebugWidget->IsPointerOverPanel(InMouseEvent.GetScreenSpacePosition()))
-						&& GetStellarSlotAtScreenPosition(InMouseEvent.GetScreenSpacePosition()) == INDEX_NONE)
+					{
+						if (Target != DraggedCarriedSlot)
+							Inventory->ServerMoveInventorySlot(DraggedCarriedSlot, DraggedCarriedInstanceId, Target,
+								Inventory->GetItemAtSlot(Target).InstanceId);
+					}
+					else if (!Controller->TryRouteCarriedItemDrop(Position, DraggedCarriedSlot, DraggedCarriedInstanceId)
+						&& (!SpaceDebugWidget || !SpaceDebugWidget->IsPointerOverPanel(Position)))
+					{
 						Inventory->ServerDropInventorySlot(DraggedCarriedSlot, DraggedCarriedInstanceId);
-					else Controller->DropCarriedItemInSpaceShop(InMouseEvent.GetScreenSpacePosition(), DraggedCarriedSlot, DraggedCarriedInstanceId);
+					}
 				}
 			}
 		}
@@ -481,6 +515,7 @@ void UJTSPrototypeHUDWidget::NativeDestruct()
 void UJTSPrototypeHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
+	UpdateDiscoveryReveals();
 	UpdateShipResourcePulses(InDeltaTime);
 
 	if (!BoundGameState.IsValid())
@@ -975,7 +1010,7 @@ void UJTSPrototypeHUDWidget::BuildWidgetTree()
 				TEXT("EMPTY"),
 				15.0f,
 				FLinearColor(0.78f, 0.84f, 0.90f, 1.0f),
-				ETextJustify::Center);
+				ETextJustify::Left);
 			if (SlotBorder != nullptr)
 			{
 				auto* Overlay=WidgetTree->ConstructWidget<UOverlay>();
@@ -2152,6 +2187,41 @@ void UJTSPrototypeHUDWidget::RefreshFuelToMoonHud()
 	}
 }
 
+void UJTSPrototypeHUDWidget::UpdateDiscoveryReveals()
+{
+	const auto* Discovery = UJTSDiscoveryComponent::Find(this);
+	const int32 Count = Discovery ? Discovery->GetRecords().Num() : 0;
+	if (ObservedDiscovery.Get() != Discovery || Count < ObservedDiscoveryCount)
+	{
+		ObservedDiscovery = Discovery;
+		ObservedDiscoveryCount = Count;
+		DiscoveryRevealStarts.Reset();
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	for (int32 Index = ObservedDiscoveryCount; Index < Count; ++Index)
+	{
+		const auto& Record = Discovery->GetRecords()[Index];
+		DiscoveryRevealStarts.Add({Record.ItemId, Record.SpecimenId}, Now);
+	}
+	ObservedDiscoveryCount = Count;
+	for (auto It = DiscoveryRevealStarts.CreateIterator(); It; ++It)
+	{
+		if (Now - It.Value() >= RevealTime) It.RemoveCurrent();
+	}
+}
+
+float UJTSPrototypeHUDWidget::GetDiscoveryRevealAge(const FJTSItemInstance& Item) const
+{
+	if (!Item.IsEmpty() && !Item.bNeedsHandScan)
+	{
+		if (const double* Start = DiscoveryRevealStarts.Find({Item.ItemId, Item.SpecimenId}))
+		{
+			return float(GetWorld()->GetTimeSeconds() - *Start);
+		}
+	}
+	return RevealTime;
+}
+
 void UJTSPrototypeHUDWidget::RefreshInventorySlots()
 {
 	if (InventorySlotTexts.IsEmpty())
@@ -2205,18 +2275,24 @@ void UJTSPrototypeHUDWidget::RefreshInventorySlots()
 		const int32 InventorySlotIndex = PageStart + VisualSlotIndex;
 		const bool bSelected = bSlotVisible && (!Loadout || Loadout->GetActiveCoreSlot() == INDEX_NONE)
 			&& InventorySlotIndex == SelectedSlotIndex;
+		const FJTSItemInstance Item = bSlotVisible && Items && Items->IsValidIndex(InventorySlotIndex)
+			? (*Items)[InventorySlotIndex] : FJTSItemInstance();
+		const FDiscoveryRevealStyle Reveal(GetDiscoveryRevealAge(Item));
 		if (InventorySlotBorders.IsValidIndex(VisualSlotIndex) && InventorySlotBorders[VisualSlotIndex] != nullptr)
 		{
 			InventorySlotBorders[VisualSlotIndex]->SetVisibility(bSlotVisible
 				? ESlateVisibility::Visible
 				: ESlateVisibility::Collapsed);
+			const FLinearColor Fill = bRejectStellarDrop ? FLinearColor(0.08f, 0.08f, 0.08f, 0.70f)
+				: bSelected ? FLinearColor(0.07f, 0.27f, 0.34f, 0.40f) : FLinearColor(0.06f, 0.13f, 0.19f, 0.30f);
+			const FLinearColor Edge = bRejectStellarDrop ? FLinearColor(0.30f, 0.30f, 0.30f, 0.85f)
+				: bSelected ? FLinearColor(0.42f, 0.90f, 1.0f, 0.95f) : FLinearColor(0.38f, 0.70f, 0.82f, 0.65f);
 			InventorySlotBorders[VisualSlotIndex]->SetBrush(FSlateRoundedBoxBrush(
-				bRejectStellarDrop ? FLinearColor(0.08f, 0.08f, 0.08f, 0.70f)
-					: bSelected ? FLinearColor(0.07f, 0.27f, 0.34f, 0.40f) : FLinearColor(0.06f, 0.13f, 0.19f, 0.30f),
-				6.0f, bRejectStellarDrop ? FLinearColor(0.30f, 0.30f, 0.30f, 0.85f)
-					: bSelected ? FLinearColor(0.42f, 0.90f, 1.0f, 0.95f) : FLinearColor(0.38f, 0.70f, 0.82f, 0.65f), 1.0f));
+				FMath::Lerp(Fill, FLinearColor(.055f, .28f, .23f, .88f), Reveal.Glow), 6.f,
+				FMath::Lerp(Edge, RevealColor, Reveal.Glow), 1.f + 1.7f * Reveal.Glow));
+			InventorySlotBorders[VisualSlotIndex]->SetRenderScale(FVector2D(1.f + (Reveal.Scale - 1.f) * .44f));
 			InventorySlotBorders[VisualSlotIndex]->SetBrushColor(FLinearColor::White);
-			InventorySlotBorders[VisualSlotIndex]->SetPadding(FMargin(8, 10));
+			InventorySlotBorders[VisualSlotIndex]->SetPadding(FMargin(5.0f * Layout.StellarScale, 10.0f * Layout.StellarScale));
 			InventorySlotBorders[VisualSlotIndex]->SetClipping(EWidgetClipping::ClipToBounds);
 			if (UCanvasPanelSlot* const LayoutSlot = Cast<UCanvasPanelSlot>(InventorySlotBorders[VisualSlotIndex]->Slot))
 			{
@@ -2229,14 +2305,12 @@ void UJTSPrototypeHUDWidget::RefreshInventorySlots()
 
 		if (InventorySlotTexts.IsValidIndex(VisualSlotIndex) && InventorySlotTexts[VisualSlotIndex] != nullptr)
 		{
-			const FJTSItemInstance Item = bSlotVisible && Items != nullptr && Items->IsValidIndex(InventorySlotIndex)
-				? (*Items)[InventorySlotIndex]
-				: FJTSItemInstance();
 			FString SlotLabel = Item.IsEmpty()
 				? TEXT("空")
 				: ((!UJTSDiscoveryComponent::IsKnown(this,Item) || Item.CustomDisplayName.IsEmpty())
 					? UJTSDiscoveryComponent::DisplayName(this,Item).ToString()
 					: Item.CustomDisplayName.ToString());
+			if (Reveal.bHideName) SlotLabel = TEXT("???");
 			if (auto* Badge=Cast<UTextBlock>(GetWidgetFromName(*FString::Printf(TEXT("InventoryStellarStack%d"),VisualSlotIndex))))
 			{
 				Badge->SetText(FText::FromString(!Item.IsEmpty() && Item.IsStellar()?FJTSItemInstance::StackBadge(Item.StackCount):FString()));
@@ -2249,14 +2323,16 @@ void UJTSPrototypeHUDWidget::RefreshInventorySlots()
 			InventorySlotTexts[VisualSlotIndex]->SetText(FText::FromString(
 				FString::Printf(TEXT("%d\n%s"), VisualSlotIndex + 1, *SlotLabel)));
 			InventorySlotTexts[VisualSlotIndex]->SetFont(FCoreStyle::GetDefaultFontStyle(
-				FName(TEXT("Bold")), 18.0f * Layout.StellarScale));
+				FName(TEXT("Bold")), FMath::Max(1, FMath::RoundToInt(14.0f * Layout.StellarScale))));
 			InventorySlotBorders[VisualSlotIndex]->SetToolTipText(FText::FromString(SlotLabel));
 			InventorySlotTexts[VisualSlotIndex]->SetAutoWrapText(false);
 			InventorySlotTexts[VisualSlotIndex]->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
-			InventorySlotTexts[VisualSlotIndex]->SetColorAndOpacity(FSlateColor(bRejectStellarDrop
+			const FLinearColor TextColor = bRejectStellarDrop
 				? FLinearColor(0.40f, 0.40f, 0.40f, 1.0f) : bSelected
 				? FLinearColor(0.88f, 1.0f, 1.0f, 1.0f)
-				: FLinearColor(0.78f, 0.84f, 0.90f, 1.0f)));
+				: FLinearColor(0.78f, 0.84f, 0.90f, 1.0f);
+			InventorySlotTexts[VisualSlotIndex]->SetColorAndOpacity(FSlateColor(FMath::Lerp(TextColor, RevealColor, Reveal.Glow)));
+			InventorySlotTexts[VisualSlotIndex]->SetRenderScale(FVector2D(Reveal.Scale));
 		}
 	}
 }
@@ -2276,6 +2352,32 @@ bool UJTSPrototypeHUDWidget::ProjectWorldToViewportWidget(
 			WorldLocation,
 			OutWidgetPosition,
 			true);
+}
+
+int32 UJTSPrototypeHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Clip,
+	FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const
+{
+	const int32 LastLayer = FJTSExpeditionOverlay::Paint(this, Geometry, Elements,
+		Super::NativePaint(Args, Geometry, Clip, Elements, Layer, Style, bEnabled));
+	const auto* Controller = Cast<AJTSPlayerController>(GetOwningPlayer());
+	const auto* Character = FindPlayerCharacter();
+	const auto* Scanner = Character ? Character->FindComponentByClass<UJTSHandScannerComponent>() : nullptr;
+	if (bGameMenuOpen || (Controller && Controller->IsSpaceShopOpen()) || !Scanner || !Scanner->IsScanning()) return LastLayer;
+
+	FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 16);
+	Font.OutlineSettings.OutlineSize = 1;
+	Font.OutlineSettings.OutlineColor = FLinearColor(.025f, .12f, .15f);
+	for (const auto& WeakPickup : Scanner->GetVisibleScanPickups())
+	{
+		const auto* Pickup = WeakPickup.Get();
+		FVector2D Position;
+		if (!Pickup || Pickup == PreviousPromptPickup.Get()
+			|| !ProjectWorldToViewportWidget(Pickup->GetInteractionAnchorWorldLocation(), Position)) continue;
+		FSlateDrawElement::MakeText(Elements, LastLayer + 1,
+			Geometry.ToPaintGeometry(FVector2D(34., 20.), FSlateLayoutTransform(Position - FVector2D(13., 22.))),
+			TEXT("???"), Font, ESlateDrawEffect::None, FLinearColor(.65f, .92f, .93f));
+	}
+	return LastLayer + 1;
 }
 
 FVector2D UJTSPrototypeHUDWidget::GetViewportWidgetLocalSize() const
@@ -2309,6 +2411,12 @@ void UJTSPrototypeHUDWidget::RefreshEquipmentHint()
 			{
 				Hint = FText::FromString(TEXT("[W/A/D] 沿墙攀爬  [S] 快速下攀  [空格] 跃攀  [S]+[空格] 松手下落  [C] 松手"));
 			}
+			else if (const auto* Scanner = PlayerCharacter->FindComponentByClass<UJTSHandScannerComponent>();
+				Scanner && Scanner->CanScan())
+			{
+				Hint = Scanner->GetFeedback();
+				if (Hint.IsEmpty()) Hint = NSLOCTEXT("JTSHandScanner", "EquipmentHint", "[F] 扫描识别");
+			}
 			else if (const UJTSInventoryComponent* const Inventory = PlayerCharacter->FindComponentByClass<UJTSInventoryComponent>();
 				IsValid(Inventory) && Inventory->GetActiveItemId() == EJTSItemId::WaistLamp && Inventory->OwnsWaistLamp())
 			{
@@ -2333,6 +2441,7 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 	FText PromptText;
 	const AJTSPlanetEcologyHabitat* WorkHabitat = nullptr;
 	FText TargetName;
+	const AJTSWorldPickupActor* PromptPickup = nullptr;
 	FVector PromptAnchor = FVector::ZeroVector;
 	bool bHasPromptAnchor = false;
 	bool bUseCenteredPrompt = false;
@@ -2369,6 +2478,7 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 							if (const AJTSWorldPickupActor* const Pickup = Cast<AJTSWorldPickupActor>(Target))
 							{
 								TargetName = Pickup->GetItemDisplayName();
+								PromptPickup = Pickup;
 								const EJTSItemId ItemId = Pickup->GetItemInstance().ItemId;
 								bUseCompactPrompt = ItemId == EJTSItemId::Rock || ItemId == EJTSItemId::Ore;
 								PromptAnchor = Pickup->GetInteractionAnchorWorldLocation();
@@ -2429,6 +2539,12 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 							else if (!PromptText.IsEmpty())
 							{
 								TargetName = IInteractable::Execute_GetInteractionLabel(Target);
+								if (const auto* Terminal = Cast<AJTSControlTerminal>(Target); Terminal && Terminal->bContactlessActivation &&
+									!Terminal->CanExecuteInteraction_Implementation(PlayerCharacter))
+								{
+									TargetName = PromptText;
+									PromptText = FText::GetEmpty();
+								}
 								PromptAnchor = IInteractable::Execute_GetInteractionPromptAnchor(Target);
 								bUseCompactPrompt = true;
 								bHasPromptAnchor = !TargetName.IsEmpty();
@@ -2456,7 +2572,9 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 					// E feedback must identify the exact selected interaction target. Show melee context only without one.
 					if (const UJTSMeleeComponent* const MeleeComponent = PlayerCharacter->FindComponentByClass<UJTSMeleeComponent>())
 					{
-						if (AActor* const MeleeTarget = MeleeComponent->GetCurrentMeleeTarget())
+						// Directed mining also reports contacts without melee prompt data.
+						if (AActor* const MeleeTarget = MeleeComponent->GetCurrentMeleeTarget();
+							IsValid(MeleeTarget) && MeleeTarget->Implements<UJTSMeleeTarget>())
 						{
 							PromptText = IJTSMeleeTarget::Execute_GetMeleeTargetPrompt(MeleeTarget, PlayerCharacter);
 							TargetName = IJTSMeleeTarget::Execute_GetMeleeTargetDisplayName(MeleeTarget);
@@ -2472,6 +2590,24 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 		}
 	}
 
+	const double Now = GetWorld()->GetTimeSeconds();
+	float RevealAge = RevealTime;
+	if (PromptPickup)
+	{
+		const FJTSItemInstance Item = PromptPickup->GetItemInstance();
+		const bool bUnknown = !UJTSDiscoveryComponent::IsKnown(this, Item);
+		RevealAge = GetDiscoveryRevealAge(Item);
+		if (PreviousPromptPickup.Get() != PromptPickup) PromptRevealStartedAt = -1.;
+		else if (bPreviousPromptUnknown && !bUnknown && RevealAge >= RevealTime) PromptRevealStartedAt = Now;
+		if (!bUnknown && PromptRevealStartedAt >= 0.)
+		{
+			RevealAge = FMath::Min(RevealAge, float(Now - PromptRevealStartedAt));
+		}
+		bPreviousPromptUnknown = bUnknown;
+	}
+	PreviousPromptPickup = PromptPickup;
+	const FDiscoveryRevealStyle Reveal(RevealAge);
+	if (Reveal.bHideName) TargetName = FText::FromString(TEXT("???"));
 	const bool bWorkEnabled = WorkHabitat && WorkHabitat->IsSpeciesAnalyzed();
 	FVector2D PromptScreenPosition = FVector2D::ZeroVector;
 	const bool bProjected = bHasPromptAnchor && ProjectWorldToViewportWidget(PromptAnchor, PromptScreenPosition);
@@ -2489,9 +2625,15 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 	}
 	if (InteractionPromptText != nullptr)
 	{
-		InteractionPromptText->SetColorAndOpacity(FSlateColor(WorkHabitat
+		const FLinearColor PromptColor = WorkHabitat
 			? (bWorkEnabled ? FLinearColor(1.0f,0.78f,0.32f) : FLinearColor(0.48f,0.50f,0.54f))
-			: FLinearColor(0.90f,0.96f,1.0f)));
+			: FLinearColor(0.90f,0.96f,1.0f);
+		InteractionPromptText->SetColorAndOpacity(FSlateColor(FMath::Lerp(PromptColor, RevealColor, Reveal.Glow)));
+		InteractionPromptText->SetRenderScale(FVector2D(Reveal.Scale));
+		InteractionPromptText->SetRenderTransformPivot(FVector2D(.5, 1.));
+		InteractionPromptText->SetShadowOffset(FVector2D(2. - Reveal.Glow, 2. - Reveal.Glow));
+		InteractionPromptText->SetShadowColorAndOpacity(FMath::Lerp(
+			FLinearColor(0.f, 0.f, 0.f, .85f), FLinearColor(.10f, .83f, .66f, .93f), Reveal.Glow));
 		InteractionPromptText->SetAutoWrapText(!bUseCompactPrompt);
 		InteractionPromptText->SetText(bShowPrompt
 			? (PromptText.IsEmpty() ? TargetName

@@ -61,7 +61,8 @@ enum class EJTSRespawnTransformSource : uint8
 	LandingAreaRandom UMETA(DisplayName = "Landing Area Random"),
 	LandingAreaNearest UMETA(DisplayName = "Landing Area Nearest"),
 	SpacecraftTop UMETA(DisplayName = "Spacecraft Top"),
-	SpacecraftExit UMETA(DisplayName = "Spacecraft Exit")
+	SpacecraftExit UMETA(DisplayName = "Spacecraft Exit"),
+	RecoveryArea UMETA(DisplayName = "Scanner Recovery Area")
 };
 
 /** Legacy serialized site data. Runtime landing rules now belong to the ship's support component. */

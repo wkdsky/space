@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "space/Weapons/JTSGrenadeProjectile.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
 
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -93,6 +94,7 @@ void AJTSGrenadeProjectile::Detonate(const FVector& Location)
 {
 	if (bDetonated || !HasAuthority() || GetWorld() == nullptr) return;
 	bDetonated = true;
+	if (const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>()) Perception->ReportIceBlast(Location, BlastRadius);
 	AController* const InstigatorController = GetInstigator() != nullptr ? GetInstigator()->GetController() : nullptr;
 
 	TArray<FOverlapResult> Overlaps;

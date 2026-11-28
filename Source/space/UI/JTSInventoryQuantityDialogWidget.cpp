@@ -15,7 +15,7 @@
 #include "Components/VerticalBoxSlot.h"
 #include "InputCoreTypes.h"
 #include "Styling/CoreStyle.h"
-#include "space/Items/JTSItemDefinitionLibrary.h"
+#include "space/Components/JTSDiscoveryComponent.h"
 #include "space/Player/JTSPlayerController.h"
 
 namespace
@@ -248,7 +248,7 @@ void UJTSInventoryQuantityDialogWidget::RefreshText()
 	{
 		ItemText->SetText(FText::FromString(FString::Printf(
 			TEXT("%s  x %d"),
-			*UJTSItemDefinitionLibrary::GetItemDisplayName(ActiveItem.ItemId).ToString(),
+			*UJTSDiscoveryComponent::DisplayName(this, ActiveItem).ToString(),
 			MaximumQuantity)));
 	}
 	if (HintText != nullptr)

@@ -186,6 +186,9 @@ struct SPACE_API FJTSPlayerSnapshot
 	UPROPERTY()
 	float Health = 100.0f;
 
+	UPROPERTY() float Satiety = 100.0f;
+	UPROPERTY() float Hydration = 100.0f;
+
 	UPROPERTY()
 	TArray<FJTSResourceAmount> Inventory;
 

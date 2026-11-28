@@ -169,6 +169,13 @@ void AJTSGameState::RefreshCachedRemainingTime()
 	SetEarthCollectionRemainingTime(FMath::Max(0.0f, static_cast<float>(EarthCollectionEndTimeSeconds - GetSynchronizedServerTimeSeconds())));
 }
 
+void AJTSGameState::SetCredentialTracking(const FJTSCredentialTracking& Tracking)
+{
+	if (!HasAuthority() || CredentialTracking==Tracking) return;
+	CredentialTracking=Tracking;
+	ForceNetUpdate();
+}
+
 void AJTSGameState::OnRep_GameplayPhase() { OnGameplayPhaseChanged.Broadcast(GameplayPhase); }
 void AJTSGameState::OnRep_EarthCollectionDeadline() { OnEarthCollectionTimeChanged.Broadcast(GetEarthCollectionRemainingTime()); }
 void AJTSGameState::OnRep_ExpeditionState() { OnExpeditionStateChanged.Broadcast(); }
@@ -189,6 +196,7 @@ void AJTSGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AJTSGameState, ImportantItemIds);
 	DOREPLIFETIME(AJTSGameState, LoadedCoordinateIds);
 	DOREPLIFETIME(AJTSGameState, FacilityFlagIds);
+	DOREPLIFETIME(AJTSGameState, CredentialTracking);
 	DOREPLIFETIME(AJTSGameState, BlockedEntranceIds);
 	DOREPLIFETIME(AJTSGameState, DefeatedEncounterIds);
 }

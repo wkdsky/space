@@ -26,6 +26,7 @@
 #include "space/Components/JTSBossDeathPresentationComponent.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/World/JTSNestBossEncounter.h"
+#include "space/World/JTSInteriorZone.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 
@@ -183,6 +184,93 @@ bool FJTSBossCombatTest::RunTest(const FString&)
 	TestTrue(TEXT("Fully faded corpse is cleaned up by the server"), Boss->IsActorBeingDestroyed());
 	return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSBossRoomTraversalTest, "JTS.BossEncounter.RoomTraversal", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FJTSBossRoomTraversalTest::RunTest(const FString&)
+{
+	FJTSBossTestWorld S;
+	const FQuat Rotation = FRotationMatrix::MakeFromXZ(S.Forward, S.Up).ToQuat();
+	const FTransform Frame(Rotation, S.Origin);
+	auto* Room = S.World->SpawnActor<AJTSInteriorZone>(Frame.TransformPosition(FVector(0, 0, 380)), Rotation.Rotator());
+	Room->Bounds->SetBoxExtent(FVector(1250, 1100, 420));
+	Room->Planet = S.Planet;
+	auto SpawnBlock = [&](const FVector& Location, const FVector& Scale)
+	{
+		auto* Block = S.World->SpawnActor<AStaticMeshActor>(Frame.TransformPosition(Location), Rotation.Rotator());
+		auto* Mesh = Block->GetStaticMeshComponent();
+		Mesh->SetMobility(EComponentMobility::Movable);
+		Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+		Mesh->SetCollisionProfileName(TEXT("BlockAll"));
+		Block->SetActorScale3D(Scale);
+		return Block;
+	};
+	Room->FloorActors.Add(SpawnBlock(FVector(0, 0, -20), FVector(25, 22, .4)));
+	auto* Pillar = SpawnBlock(FVector(630, 0, 300), FVector(1, 1, 6));
+	auto* Pawn = S.World->SpawnActor<AJTSCharacter>();
+	Pawn->SetActorTickEnabled(false);
+	Pawn->GetCharacterMovement()->SetComponentTickEnabled(false);
+	auto* Controller = S.World->SpawnActor<APlayerController>();
+	Controller->Possess(Pawn);
+	Pawn->GetHealthComponent()->SetMaxHealth(1000, true);
+	auto* Boss = S.World->SpawnActor<AJTSPlanetBoss>(S.Origin, Rotation.Rotator());
+	auto* Combat = Boss->Combat.Get();
+	Combat->EmergenceDuration = .12f;
+	Combat->AttackPause = .08f;
+	Combat->ArenaBodyInset = 300;
+	Combat->bStaggerOnChargeObstacle = true;
+	FJTSBossAttack Travel;
+	Travel.Windup = .3f;
+	Travel.Active = 1.2f;
+	Travel.Recovery = .3f;
+	Travel.Cooldown = 2.f;
+	Combat->Attacks.Add(EJTSBossAction::Charge, Travel);
+	const FVector Inside = Frame.TransformPosition(FVector(1180, 0, 105));
+	const FVector Outside = Frame.TransformPosition(FVector(1310, 0, 105));
+	Pawn->SetActorLocation(Inside);
+	Boss->InitializeOnPlanet(S.Planet, Room);
+	S.Advance(1.3f);
+	TestEqual(TEXT("A straight charge into a real pillar opens the stagger window"), Combat->GetAction(), EJTSBossAction::Stagger);
+	TestEqual(TEXT("The obstacle uses the configured stagger duration"), Combat->GetActionDuration(), Combat->ChargeObstacleStaggerSeconds);
+	Pillar->Destroy();
+	Boss->ResetEncounter();
+	Combat->Wake();
+	bool bStayedInside = true;
+	bool bSawCharge = false;
+	bool bStaggeredAtBoundary = false;
+	for (int32 Step = 0; Step < 42; ++Step)
+	{
+		S.Advance(.04f);
+		bStayedInside &= Room->Contains(Boss->GetActorLocation(), Combat->GetArenaInset());
+		bSawCharge |= Combat->GetAction() == EJTSBossAction::Charge;
+		bStaggeredAtBoundary |= Combat->GetAction() == EJTSBossAction::Stagger;
+		if (Step == 24) Pawn->SetActorLocation(Outside);
+	}
+	TestTrue(TEXT("Charge approaches the room edge before the player retreats"), bSawCharge && Frame.InverseTransformPosition(Boss->GetActorLocation()).X > 600);
+	TestTrue(TEXT("Charge stays within the body inset after the player retreats"), bStayedInside);
+	TestFalse(TEXT("The invisible arena limit does not act as a stagger pillar"), bStaggeredAtBoundary);
+	TestEqual(TEXT("A charge cannot hit the player in the corridor"), Pawn->GetHealthComponent()->GetHealth(), 1000.f);
+
+	Boss->ResetEncounter();
+	Combat->Attacks.Reset();
+	Combat->Attacks.Add(EJTSBossAction::Leap, Travel);
+	Pawn->SetActorLocation(Inside);
+	Combat->Wake();
+	bool bSawAirborne = false;
+	bStayedInside = true;
+	for (int32 Step = 0; Step < 46; ++Step)
+	{
+		S.Advance(.04f);
+		bStayedInside &= Room->Contains(Boss->GetActorLocation(), Combat->GetArenaInset());
+		bSawAirborne |= Frame.InverseTransformPosition(Boss->GetActorLocation()).Z > 150;
+	}
+	TestTrue(TEXT("The leap goes airborne and stays within the inset"), bSawAirborne && bStayedInside);
+	TestTrue(TEXT("The leap lands on the room floor"), FMath::Abs(Frame.InverseTransformPosition(Boss->GetActorLocation()).Z) < 2);
+	Pawn->SetActorLocation(Outside);
+	S.Advance(.8f);
+	TestTrue(TEXT("With all targets outside the boss heads home within its inset"),
+		Combat->IsInsideMovementBounds(Boss->GetActorLocation()) && Combat->GetAction() != EJTSBossAction::Leap);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSBossSurfaceTurnTest, "JTS.Moon.Boss.GroundedTurnsAcrossWorldEulerWrap", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FJTSBossSurfaceTurnTest::RunTest(const FString&)
 {

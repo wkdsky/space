@@ -26,11 +26,11 @@
 #include "space/World/JTSNestBossEncounter.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 #include "space/World/JTSSpaceEncounterUnit.h"
-#include "space/World/JTSFacilityHazard.h"
 #include "space/World/JTSBreakableObstacle.h"
 #include "space/World/JTSInteriorTransit.h"
 #include "space/World/JTSFacilityController.h"
 #include "space/World/JTSAutomaticAccessDoor.h"
+#include "space/World/JTSMarsB3Devices.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSCreatureTacticsComponent.h"
 #include "space/Components/JTSHealthComponent.h"
@@ -38,6 +38,7 @@
 #include "space/Systems/JTSCoordinateSettings.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Systems/JTSExpeditionSaveGame.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/Player/JTSPlayerState.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Components/JTSInteriorStateComponent.h"
@@ -147,13 +148,16 @@ bool FJTSMarsBossFlip::RunTest(const FString&)
         FActorSpawnParameters Params;Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
         Players.Add(W->SpawnActor<AJTSCharacter>(FVector(120,I*65,0),FRotator::ZeroRotator,Params));States.Add(W->SpawnActor<AJTSPlayerState>());GS->AddPlayerState(States.Last());
     }
-    TestEqual(TEXT("Multiplayer uses simultaneous contributions"),Phase->FlipHoldSeconds(),0.f);
-    Phase->ContributeFlip(Players[0]);Phase->ContributeFlip(Players[0]);TestEqual(TEXT("One player cannot contribute twice"),Phase->FlippedUntil,0.);
-    Phase->ContributeFlip(Players[1]);TestTrue(TEXT("Two distinct nearby players flip a staggered boss"),Phase->FlippedUntil>W->GetTimeSeconds());TestEqual(TEXT("Flipped belly takes triple damage"),Phase->GetDamageMultiplier(),3.f);
+    TestEqual(TEXT("Solo hold is available in multiplayer"),Boss->GetInteractionHoldDuration_Implementation(Players[0]),2.8f);
+    Phase->SetFlipHeld(Players[0],true);Phase->SetFlipHeld(Players[0],true);TestEqual(TEXT("One player cannot contribute twice"),Phase->FlippedUntil,0.);
+    Phase->SetFlipHeld(Players[1],true);TestEqual(TEXT("Two nearby players flip a staggered boss for eight seconds"),Phase->FlippedUntil-W->GetTimeSeconds(),8.);TestEqual(TEXT("Flipped belly takes triple damage"),Phase->GetDamageMultiplier(),3.f);
     TestTrue(TEXT("A successful flip visibly turns the shell upside down"),Boss->Mesh->GetRelativeRotation().Quaternion().Equals(FRotator(0,0,180).Quaternion(),.01f));
-    Phase->FlippedUntil=0;Players[1]->SetActorLocation(FVector(2000,0,0));Phase->ContributeFlip(Players[1]);Phase->ContributeFlip(Players[0]);TestEqual(TEXT("A distant contributor cannot complete a flip"),Phase->FlippedUntil,0.);
-    for(int32 I=1;I<4;++I)GS->RemovePlayerState(States[I]);
-    TestEqual(TEXT("Solo alternative holds for three seconds"),Phase->FlipHoldSeconds(),3.f);Phase->ContributeFlip(Players[0]);TestTrue(TEXT("Solo completion flips the boss"),Phase->FlippedUntil>W->GetTimeSeconds());
+    Phase->FlippedUntil=0;Players[1]->SetActorLocation(FVector(2000,0,0));Phase->SetFlipHeld(Players[1],true);Phase->SetFlipHeld(Players[0],true);TestEqual(TEXT("A distant contributor cannot complete a flip"),Phase->FlippedUntil,0.);
+    Phase->FinishSoloFlip(Players[0]);TestEqual(TEXT("Solo completion flips for six seconds"),Phase->FlippedUntil-W->GetTimeSeconds(),6.);
+    Boss->ResetEncounter();
+    TestEqual(TEXT("Retreat cancels an active flip"), Phase->FlippedUntil, 0.);
+    TestTrue(TEXT("Retreat restores the upright mesh"), Boss->Mesh->GetRelativeRotation().IsNearlyZero());
+    TestFalse(TEXT("The dormant boss cannot be flipped"), Phase->CanFlip(Players[0]));
     W->DestroyWorld(false);GEngine->DestroyWorldContext(W);return true;
 }
 
@@ -183,19 +187,31 @@ bool FJTSMarsIceAmbush::RunTest(const FString&)
     auto* W=UWorld::CreateWorld(EWorldType::Game,false,NAME_None,nullptr,true,ERHIFeatureLevel::Num,&Values);GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(W);
     W->SetGameInstance(NewObject<UGameInstance>(GEngine));W->InitializeActorsForPlay(FURL());W->BeginPlay();W->GetWorldSettings()->NotifyBeginPlay();
     auto* Planet=W->SpawnActor<AJTSPlanetAnchor>();
-    auto* Ice=W->SpawnActor<AJTSFacilityHazard>(FVector(8000,0,0),FRotator::ZeroRotator);Ice->Kind=EJTSFacilityHazardKind::IceLoad;Ice->WarningSeconds=.5f;
-    auto* Floor=W->SpawnActor<AStaticMeshActor>();Ice->AffectedFloors.Add(Floor);
+    auto* Pool=W->SpawnActor<AJTSIcePoolGrid>(FVector(8000,0,0),FRotator::ZeroRotator);
+    constexpr int32 BreachCell=40;
+    constexpr int32 Neighbor=41;
+    const FVector Hole=Pool->GetCellCenter(BreachCell);
+    Pool->DamageCell(BreachCell,80);
     FActorSpawnParameters Params;Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-    auto* Player=W->SpawnActor<AJTSCharacter>(FVector(8000,100,0),FRotator::ZeroRotator,Params);
-    auto* Fish=W->SpawnActor<AJTSPlanetSurfaceCreature>(FVector(8000,0,0),FRotator::ZeroRotator,Params);
+    auto* Player=W->SpawnActor<AJTSCharacter>(Hole + FVector(0,0,105),FRotator::ZeroRotator,Params);
+    Player->GetHealthComponent()->SetMaxHealth(100, true);
+    Player->GetCharacterMovement()->DisableMovement();
+    auto* Fish=W->SpawnActor<AJTSPlanetSurfaceCreature>(Hole - FVector(0,0,60),FRotator::ZeroRotator,Params);
     auto* Tactic=Fish->FindComponentByClass<UJTSCreatureTacticsComponent>();Tactic->Tactic=EJTSCreatureTactic::IceAmbush;
-    TestFalse(TEXT("One player does not overload the ice"),Ice->bTriggered);
-    Tactic->Update(Planet,.1f);TestEqual(TEXT("Nearby player starts fish warning"),Tactic->Posture,EJTSCreaturePosture::Warning);
     const uint64 OriginalFrame=GFrameCounter;
-    for(int32 I=0;I<30;++I) { ++GFrameCounter;W->Tick(LEVELTICK_All,.05f); }
-    TestTrue(TEXT("Fish ambush breaks ice below the occupancy threshold"),Ice->bTriggered);
-    TestFalse(TEXT("Broken ice no longer blocks the pool"),Floor->GetActorEnableCollision());
-    TestTrue(TEXT("Ambush does not kill the player outright"),!Player->GetHealthComponent()->IsDead());
+    const auto Step=[&] { ++GFrameCounter;W->Tick(LEVELTICK_All,.025f); };
+    Step();
+    TestEqual(TEXT("One player does not overload the weakened ice"),Pool->GetCellState(BreachCell),EJTSIceCellState::Cracked);
+    W->GetSubsystem<UJTSMarsPerceptionSubsystem>()->ReportGroundAction(Hole,Player,EJTSMarsVibration::Run);
+    Tactic->Update(Planet,.025f);
+    TestTrue(TEXT("Nearby player movement starts a warning on the targeted cell"),
+        Tactic->Posture==EJTSCreaturePosture::Warning && Pool->IsCellWarning(BreachCell));
+    for(int32 I=0;I<65;++I) { Step();Tactic->Update(Planet,.025f); }
+    TestEqual(TEXT("Fish ambush breaks ice below the occupancy threshold"),Pool->GetCellState(BreachCell),EJTSIceCellState::Broken);
+    TestFalse(TEXT("Broken cell no longer blocks the pool"),Pool->GetCellCollision(BreachCell)->IsCollisionEnabled());
+    TestTrue(TEXT("Neighboring ice still blocks"),Pool->GetCellCollision(Neighbor)->IsCollisionEnabled());
+    TestTrue(TEXT("The bite hurts a full-health player without killing them outright"),
+        Player->GetHealthComponent()->GetHealth() < 100 && !Player->GetHealthComponent()->IsDead());
     W->EndPlay(EEndPlayReason::Quit);W->DestroyWorld(false);GEngine->DestroyWorldContext(W);GFrameCounter=OriginalFrame;return true;
 }
 

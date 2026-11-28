@@ -48,7 +48,7 @@ public:
 	void NotifyWeaponUpgradeResult(bool bUpgrade, bool bSucceeded);
 	void NotifyCarriedItemActionResult(bool bSucceeded, bool bStored);
 	void UpdateCarriedDragPreview(const FVector2D& ScreenPosition, const FString& ItemLabel, bool bVisible);
-	void HandleCarriedItemDrop(const FVector2D& ScreenPosition, int32 CarriedSlotIndex, FGuid ExpectedInstanceId);
+	bool HandleCarriedItemDrop(const FVector2D& ScreenPosition, int32 CarriedSlotIndex, FGuid ExpectedInstanceId);
 	/** Result of the irreversible server-side ability confirmation. */
 	void NotifyAbilityAllocationResult(bool bSucceeded);
 

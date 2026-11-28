@@ -6,6 +6,7 @@
 
 class AJTSPlanetBoss;
 class AJTSPlanetAnchor;
+class AJTSInteriorZone;
 class APawn;
 class UAnimSequence;
 
@@ -34,12 +35,24 @@ class SPACE_API UJTSBossCombatComponent : public UActorComponent
 	GENERATED_BODY()
 public:
 	UJTSBossCombatComponent();
-	void Initialize(AJTSPlanetAnchor* InPlanet);
+	void Initialize(AJTSPlanetAnchor* InPlanet, AJTSInteriorZone* InArenaZone);
+	void Wake();
+	void ResetCombat();
+	void OnPhaseChanged();
+	bool IsEncounterActive() const { return bEncounterActive; }
+	bool IsInEncounterArea(const FVector& Point, float FallbackRadius) const;
+	bool IsInsideMovementBounds(const FVector& Point) const;
+	static bool IsLivingParticipant(const APawn* Pawn);
+	AJTSInteriorZone* GetArenaZone() const { return ArenaZone; }
+	float GetArenaInset() const;
 	void Die();
 	void ReactToDamage(float Damage);
     void HoldStagger(float Seconds);
     UPROPERTY(EditDefaultsOnly,Category="Boss|Combat") bool bStaggerOnChargeObstacle=false;
     UPROPERTY(EditDefaultsOnly,Category="Boss|Combat") float StaggerSeconds=.9f;
+	/** Horizontal clearance from room edges for meshes that extend beyond the traversal probe. */
+	UPROPERTY(EditDefaultsOnly, Category="Boss|Combat", meta=(ClampMin="0")) float ArenaBodyInset = 0;
+	UPROPERTY(EditDefaultsOnly, Category="Boss|Combat", meta=(ClampMin="0.1")) float ChargeObstacleStaggerSeconds = 6;
 	UFUNCTION(BlueprintPure) EJTSBossAction GetAction() const { return Action; }
 	UFUNCTION(BlueprintPure) float GetActionElapsed() const;
 	float GetActionDuration() const;
@@ -56,7 +69,8 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category="Boss|Combat") float LeapHeight = 420;
 	UPROPERTY(EditDefaultsOnly, Category="Boss|Combat") float AttackPause = 1.5f;
 	UPROPERTY(EditDefaultsOnly, Category="Boss|Combat") float EmergenceDuration = 3;
-	UPROPERTY(EditDefaultsOnly, Category="Boss|Combat") float StaggerThreshold = 90;
+	/** Zero disables damage-induced staggers. */
+	UPROPERTY(EditDefaultsOnly, Category="Boss|Combat", meta=(ClampMin="0")) float StaggerThreshold = 90;
 protected:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -68,17 +82,24 @@ private:
 	APawn* FindTarget() const;
 	float Face(const FVector& Point, float Dt);
 	void Move(const FVector& Direction, float Speed, float Dt);
+	void MoveLeap(float Progress);
+	bool CanTarget(const APawn* Pawn) const;
 	void ApplyAttack(float Phase, const FVector& PreviousLocation);
 	double Now() const;
 	UPROPERTY(ReplicatedUsing=OnRep_Action) EJTSBossAction Action = EJTSBossAction::Emerge;
 	UPROPERTY(ReplicatedUsing=OnRep_Action) double ActionStart = 0;
 	UPROPERTY(Replicated) FVector AttackAim = FVector::ZeroVector;
 	UPROPERTY(Replicated) TObjectPtr<AJTSPlanetAnchor> Planet;
+	UPROPERTY(Replicated) TObjectPtr<AJTSInteriorZone> ArenaZone;
+	UPROPERTY(ReplicatedUsing=OnRep_Action) bool bEncounterActive = false;
+	UPROPERTY(Replicated) bool bArenaBound = false;
+	UPROPERTY(ReplicatedUsing=OnRep_Action) float ActiveStaggerSeconds = 0;
 	TWeakObjectPtr<AJTSPlanetBoss> Boss;
 	TWeakObjectPtr<APawn> Target;
-	FVector Home = FVector::ZeroVector;
+	FTransform Home = FTransform::Identity;
 	FVector AttackOrigin = FVector::ZeroVector;
 	FVector AttackForward = FVector::ForwardVector;
+	FVector LastLeapGround = FVector::ZeroVector;
 	TMap<EJTSBossAction, double> ReadyAt;
 	TSet<TWeakObjectPtr<APawn>> HitPlayers;
 	EJTSBossAction LastAttack = EJTSBossAction::Slam;
@@ -89,5 +110,6 @@ private:
 	float TurnVelocity = 0;
 	int32 ComboCount = 0;
 	bool bImpactApplied = false;
+	bool bTravelStopped = false;
 	FTimerHandle UpdateTimer;
 };

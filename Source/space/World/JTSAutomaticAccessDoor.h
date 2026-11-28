@@ -31,6 +31,8 @@ public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> RightLeaf;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Reader;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> StatusLight;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> ReverseStatusLight;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> ExteriorSeal;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UJTSFacilityConditionComponent> Conditions;
 
     UPROPERTY(EditAnywhere, Category="Door") FVector DetectionCenter=FVector(0,0,180);
@@ -44,7 +46,13 @@ public:
     UPROPERTY(EditAnywhere, Category="Door") FText AuthorizedPrompt;
     UPROPERTY(EditAnywhere, Category="Door|Access") bool bRequireManualActivation=false;
     UPROPERTY(EditAnywhere, Category="Door|Access") EJTSItemId RequiredHeldItem=EJTSItemId::None;
+    UPROPERTY(EditAnywhere, Category="Door|Access") EJTSItemId RequiredCarriedItem=EJTSItemId::None;
     UPROPERTY(EditAnywhere, Category="Door|Access") FName RequiredCredentialId;
+    /** When populated, the list replaces the legacy single credential. Duplicate IDs count once. */
+    UPROPERTY(EditAnywhere, Category="Door|Access") TArray<FName> RequiredCredentialIds;
+    UPROPERTY(EditAnywhere, Category="Door|Access", meta=(ClampMin="1")) int32 RequiredCredentialCount=1;
+    /** The reader faces local +X. Once latched, the safety and presence sensors remain bidirectional. */
+    UPROPERTY(EditAnywhere, Category="Door|Access") bool bSingleSidedReader=false;
     UPROPERTY(EditAnywhere, Category="Door|Access") FName UnlockedFlag;
     UPROPERTY(EditAnywhere, Category="Door|Access") FText ActivationPrompt;
     UPROPERTY(EditAnywhere, Category="Door|Access") FText MissingDevicePrompt;
@@ -65,7 +73,7 @@ public:
     virtual FText GetInteractionLabel_Implementation() const override { return DisplayName; }
     virtual FVector GetInteractionPromptAnchor_Implementation() const override;
     virtual void Interact_Implementation(APawn* Pawn) override;
-    virtual float GetInteractionHoldDuration_Implementation(APawn*) const override { return bRequireManualActivation && RequiredHeldItem==EJTSItemId::None && RequiredCredentialId.IsNone()?SwipeSeconds:0; }
+    virtual float GetInteractionHoldDuration_Implementation(APawn*) const override { return bRequireManualActivation && !UsesPhysicalItem()?SwipeSeconds:0; }
     FVector GetInteractionTargetWorldLocation() const;
 protected:
     virtual void PostInitializeComponents() override;
@@ -75,8 +83,10 @@ private:
     void InitializePresentation();
     void AdvanceSlide();
     void Refresh();
+    bool UsesPhysicalItem() const { return RequiredHeldItem!=EJTSItemId::None || !RequiredCredentialId.IsNone() || !RequiredCredentialIds.IsEmpty(); }
     bool HasHeldCredential(APawn* Pawn) const;
     bool HasRequiredDevice(APawn* Pawn) const;
+    bool HasCarriedAccess(const APawn* Pawn) const;
     void CompleteReaderScan();
     void ActivateDoor();
     void ResetReader();

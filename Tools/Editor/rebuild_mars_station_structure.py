@@ -679,7 +679,9 @@ def interior():
         corridors.append(corridor(sub,aa,p,'Hall_'+name,start,end,direction,t.rotation.get_axis_y(),600,500))
         # Move the existing vault access actor into the new hub-to-vault doorway.
         if name=='SeedVault':
-            door=aa['MC_SeedVault_Door'];attach(door,u.Transform(location=t.transform_location(u.Vector(0,-1200,0)),rotation=t.rotation.rotator(),scale=door.get_actor_scale3d()),p)
+            door=aa['MC_SeedVault_Door']
+            facing = t.rotation * u.Rotator(yaw=-90).quaternion() if isinstance(door, u.JTSAutomaticAccessDoor) else t.rotation
+            attach(door,u.Transform(location=t.transform_location(u.Vector(0,-1200,0)),rotation=facing.rotator(),scale=door.get_actor_scale3d()),p)
             if 'MC_R_Vault_Frame' in aa:attach(aa['MC_R_Vault_Frame'],u.Transform(location=t.transform_location(u.Vector(0,-1200,0)),rotation=t.rotation.rotator(),scale=aa['MC_R_Vault_Frame'].get_actor_scale3d()),p)
             # The old cube blocker has its thin dimension on X, unlike the authored vault mesh.
             arena=aa['MC_Tuantuan_ArenaDoor']

@@ -99,6 +99,8 @@ public:
 	void GrantExperience(int32 Amount);
 	/** Terminal testing action: advance ten levels and grant the matching ability points. */
 	bool GrantDebugLevels();
+	bool AreAbilityRanksMaxed() const;
+	void MaxAbilityRanks();
 
 	/** Commits client-side pending upgrades. No refund path exists after this succeeds. */
 	bool CommitAbilityAllocation(const FJTSAbilityAllocation& Allocation);

@@ -41,6 +41,8 @@ public:
 	void SetHabitat(AJTSPlanetEcologyHabitat* InHabitat, const FVector& RefugeLocation);
 	void SetFeedingTarget(AActor* Target);
 	bool BelongsToRefuge(const AJTSPlanetEcologyHabitat* RefugeOwner) const;
+    bool CanBeCarriedByWind(const AJTSPlanetAnchor* Planet) const;
+    void SetWindCarried(bool bCarried,float ImmunitySeconds=0);
 	bool IsAlive() const;
 	FName GetSpecimenId() const { return SpecimenId; }
 	/** Active mirror defence uses the creature leash or the larger mouth-centred alarm. */
@@ -141,6 +143,8 @@ private:
 	double DefenseReturnAfter = 0;
 	FVector MovementGoal = FVector::ZeroVector;
 	float MovementSpeed = 0;
+    bool bWindCarried=false;
+    double WindImmuneUntil=0;
 	bool bMovementBlocked = false;
 	bool bTemporaryEntranceDefender = false;
 	bool bDestroyAfterDefense = false;

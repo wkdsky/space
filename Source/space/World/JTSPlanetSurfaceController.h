@@ -22,6 +22,7 @@ public:
     virtual void RegisterSurfaceRuntimeActor(AActor* Actor) override;
     virtual void ShutdownSurfaceGameplay() override;
 private:
+    TArray<TWeakObjectPtr<class AJTSDustDevilSpawner>> DustSpawners;
     TArray<TWeakObjectPtr<AActor>> RuntimeActors;
     TArray<TWeakObjectPtr<AJTSPlanetEnemySettlement>> Settlements;
 };
