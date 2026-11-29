@@ -57,7 +57,7 @@ def configure():
     rotation = unreal.MathLibrary.make_rotation_from_axes(local_x, local_y, local_z)
     mesh = unreal.load_asset(MESH)
     if not mesh:
-        source = Path(unreal.Paths.project_dir()).resolve() / 'earth fragments 3d model/earth+fragments+3d+model.fbx'
+        source = Path(unreal.Paths.project_dir()).resolve() / 'SourceArt/EarthFragments/earth+fragments+3d+model.fbx'
         options = unreal.FbxImportUI()
         options.automated_import_should_detect_type = False
         options.import_as_skeletal = False

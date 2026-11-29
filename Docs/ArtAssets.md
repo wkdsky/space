@@ -2,7 +2,7 @@
 
 ## 目录职责
 
-`Content` 保存 Unreal 使用的导入资产；`SourceArt` 保存可编辑源文件、导出文件、配方、授权和精选预览。`Tools/Art` 与 `Scripts` 保存维护工具。临时摄像机位置、检查报告、逐次 QA 输出放在 Saved，不作为源美术的一部分提交。
+`Content` 保存 Unreal 使用的导入资产；`SourceArt` 保存可编辑源文件、导出文件、配方、授权和精选预览。`Tools/Art` 与 `Tools/Editor` 保存维护工具。临时摄像机位置、检查报告、逐次 QA 输出放在 Saved，不作为源美术的一部分提交。
 
 | SourceArt 目录 | 保留内容与用途 |
 | --- | --- |

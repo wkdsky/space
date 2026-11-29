@@ -20,10 +20,10 @@ REG.search_all_assets(True)
 MAPS = ['/Game/Space/Maps/L_SpaceWorld', '/Game/Space/Maps/L_SpaceWorld_Authoring']
 FOLDER = '/Game/Space/Environment/MarsSystem'
 SOURCES = {
-    'MarI': ('MarI 3d model/asteroid_rock_3d_model.fbx',
-             'MarI 3d model/asteroid_rock_3d_model.fbm/asteroid_rock_3d_model_basecolor.jpg'),
-    'MarII': ('MarII 3d model/rock_3d_model.fbx',
-              'MarII 3d model/rock_3d_model.fbm/rock_3d_model_basecolor.jpg'),
+    'MarI': ('SourceArt/MarsSystem/MarI/asteroid_rock_3d_model.fbx',
+             'SourceArt/MarsSystem/MarI/asteroid_rock_3d_model.fbm/asteroid_rock_3d_model_basecolor.jpg'),
+    'MarII': ('SourceArt/MarsSystem/MarII/rock_3d_model.fbx',
+              'SourceArt/MarsSystem/MarII/rock_3d_model.fbm/rock_3d_model_basecolor.jpg'),
 }
 LEGACY = ['/Game/ThirdParty/MarII/MarII__2_',
           '/Game/ThirdParty/Environment/UltimateSpace/Meshes/MarII']
