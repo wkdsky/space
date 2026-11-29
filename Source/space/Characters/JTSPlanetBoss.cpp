@@ -266,7 +266,10 @@ FText AJTSPlanetBoss::GetMeleeTargetPrompt_Implementation(APawn*) const { return
 FVector AJTSPlanetBoss::GetMeleeTargetAnchorWorldLocation_Implementation() const { return Mesh->GetSocketLocation(TEXT("head")); }
 void AJTSPlanetBoss::EndPlay(const EEndPlayReason::Type Reason)
 {
-	GetWorldTimerManager().ClearTimer(CorpseSeparationTimer);
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(CorpseSeparationTimer);
+	}
 	for (UJTSBossHealthWidget* Hud : HudWidgets) if (Hud) Hud->RemoveFromParent();
 	Super::EndPlay(Reason);
 }
