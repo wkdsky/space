@@ -3302,8 +3302,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSFragmentAssetFlightRegression, "JTS.Spacecr
 bool FJTSFragmentAssetFlightRegression::RunTest(const FString& Parameters)
 {
     FShipTestWorld Fixture;
-    auto* Data = LoadObject<UJTSFragmentEnvelopeData>(nullptr, TEXT("/Game/Space/Environment/EarthFragments/DA_EarthFragmentsEnvelope.DA_EarthFragmentsEnvelope"));
-    auto* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Space/Environment/EarthFragments/SM_EarthFragments.SM_EarthFragments"));
+    auto* Data = LoadObject<UJTSFragmentEnvelopeData>(nullptr, TEXT("/Game/Space/Planets/Earth/Environment/EarthFragments/DA_EarthFragmentsEnvelope.DA_EarthFragmentsEnvelope"));
+    auto* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Space/Planets/Earth/Environment/EarthFragments/SM_EarthFragments.SM_EarthFragments"));
     if (!TestNotNull(TEXT("Authored fragment wraps exist"), Data) || !TestNotNull(TEXT("Original fragment mesh exists"), Mesh)) return false;
     TestEqual(TEXT("Every fragment has its own wrap"), Data->Fragments.Num(), 67);
     Fixture.Ship->Destroy();

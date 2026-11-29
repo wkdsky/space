@@ -10,7 +10,7 @@ import math
 from pathlib import Path
 import unreal
 
-FOLDER = '/Game/Space/Environment/EarthFragments'
+FOLDER = '/Game/Space/Planets/Earth/Environment/EarthFragments'
 MESH = FOLDER + '/SM_EarthFragments'
 LABEL = 'EarthFragments_NearMoon'
 EARTH_RADIUS_KM = 6371.0
