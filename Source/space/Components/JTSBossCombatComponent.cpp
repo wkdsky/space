@@ -412,6 +412,9 @@ void UJTSBossCombatComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 }
 void UJTSBossCombatComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
-	GetWorld()->GetTimerManager().ClearTimer(UpdateTimer);
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(UpdateTimer);
+	}
 	Super::EndPlay(Reason);
 }

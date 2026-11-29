@@ -17,6 +17,7 @@
 #include "Online/OnlineSessionNames.h"
 #include "OnlineSessionSettings.h"
 #include "OnlineSubsystem.h"
+#include "space/Core/JTSMapPaths.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Systems/JTSVoiceSubsystem.h"
 #include "Widgets/SWindow.h"
@@ -895,7 +896,7 @@ void UJTSOnlineSessionSubsystem::TravelHostToPreLaunchLobby()
 	}
 
 	const FString Options = FString::Printf(TEXT("listen%s"), *MakeTravelOptions(PendingPassword));
-	const FString& Destination = PreLaunchLobbyMapPath.IsEmpty() ? FString(TEXT("/Game/Space/Maps/L_PreLaunchLobby")) : PreLaunchLobbyMapPath;
+	const FString Destination = PreLaunchLobbyMapPath.IsEmpty() ? FString(JTSMapPaths::PreLaunchLobby) : PreLaunchLobbyMapPath;
 	UGameplayStatics::OpenLevel(GetWorld(), FName(*Destination), true, Options);
 	FinishOperation(true, TEXT("Expedition created; hosting the pre-launch lobby."));
 }
