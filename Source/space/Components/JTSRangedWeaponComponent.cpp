@@ -34,7 +34,7 @@
 #include "space/Weapons/JTSGrenadeProjectile.h"
 #include "space/Weapons/JTSProjectileActor.h"
 #include "space/Weapons/JTSProjectileImpactActor.h"
-#include "space/World/JTSMoonResourceActor.h"
+#include "space/Planets/Moon/JTSMoonResourceActor.h"
 
 namespace
 {

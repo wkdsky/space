@@ -26,7 +26,7 @@
 #include "space/Components/JTSBossDeathPresentationComponent.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/World/JTSNestBossEncounter.h"
-#include "space/World/JTSInteriorZone.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 

@@ -26,8 +26,8 @@
 #include "space/UI/JTSPrototypeHUDWidget.h"
 #include "space/UI/JTSSpaceDebugWidget.h"
 #include "space/Items/JTSWorldPickupActor.h"
-#include "space/World/JTSControlTerminal.h"
-#include "space/World/JTSFacilityController.h"
+#include "space/World/Facility/JTSControlTerminal.h"
+#include "space/World/Facility/JTSFacilityController.h"
 
 namespace
 {

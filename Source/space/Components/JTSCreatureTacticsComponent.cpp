@@ -18,7 +18,7 @@
 #include "space/Player/JTSCharacter.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/World/JTSPlanetAnchor.h"
-#include "space/World/JTSInteriorZone.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 UJTSCreatureTacticsComponent::UJTSCreatureTacticsComponent()
 {
     SetIsReplicatedByDefault(true);

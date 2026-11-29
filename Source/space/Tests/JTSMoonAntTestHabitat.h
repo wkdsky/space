@@ -7,10 +7,10 @@
 #include "Components/StaticMeshComponent.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "UObject/UnrealType.h"
-#include "space/World/JTSMoonAntActor.h"
-#include "space/World/JTSMoonAntNestActor.h"
-#include "space/World/JTSMoonSurfaceController.h"
-#include "space/World/JTSMoonSurfaceGameplayData.h"
+#include "space/Planets/Moon/JTSMoonAntActor.h"
+#include "space/Planets/Moon/JTSMoonAntNestActor.h"
+#include "space/Planets/Moon/JTSMoonSurfaceController.h"
+#include "space/Planets/Moon/JTSMoonSurfaceGameplayData.h"
 #include "space/World/JTSPlanetAnchor.h"
 
 /** Real spherical collision surface and authored ant presentation, without resource/game-flow initialization. */

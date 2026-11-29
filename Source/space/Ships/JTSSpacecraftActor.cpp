@@ -54,7 +54,7 @@
 #include "space/Player/JTSPlayerController.h"
 #include "space/Player/JTSPlayerState.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
-#include "space/World/JTSMoonSurfaceController.h"
+#include "space/Planets/Moon/JTSMoonSurfaceController.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSPlanetLandingManager.h"
 #include "space/World/JTSPlanetLandingSite.h"

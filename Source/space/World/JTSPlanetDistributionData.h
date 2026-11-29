@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "space/Components/JTSPlanetSurfaceScatterComponent.h"
-#include "space/World/JTSMoonResourceActor.h"
+#include "space/Planets/Moon/JTSMoonResourceActor.h"
 #include "JTSPlanetDistributionData.generated.h"
 
 class AJTSMoonResourceSpawner;

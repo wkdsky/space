@@ -1,10 +1,10 @@
 #include "space/World/JTSPlanetSurfaceController.h"
 #include "EngineUtils.h"
-#include "space/World/JTSDustDevilSpawner.h"
+#include "space/Planets/Mars/JTSDustDevilSpawner.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 #include "space/World/JTSPlanetEnemySettlement.h"
-#include "space/World/JTSMoonResourceSpawner.h"
+#include "space/Planets/Moon/JTSMoonResourceSpawner.h"
 bool AJTSPlanetSurfaceController::InitializeSurfaceGameplay(const FJTSSurfaceGameplayContext& Context)
 {
     if (IsSurfaceGameplayInitialized()) return SupportsPlanet(Context.Planet);

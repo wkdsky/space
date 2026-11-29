@@ -21,13 +21,13 @@
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
-#include "space/World/JTSAutomaticAccessDoor.h"
-#include "space/World/JTSControlTerminal.h"
-#include "space/World/JTSFacilityHazard.h"
-#include "space/World/JTSMarsB3Devices.h"
-#include "space/World/JTSMarsB4Devices.h"
-#include "space/World/JTSMarsBioDevices.h"
-#include "space/World/JTSPhysicalElevator.h"
+#include "space/World/Facility/JTSAutomaticAccessDoor.h"
+#include "space/World/Facility/JTSControlTerminal.h"
+#include "space/World/Facility/JTSFacilityHazard.h"
+#include "space/Planets/Mars/JTSMarsB3Devices.h"
+#include "space/Planets/Mars/JTSMarsB4Devices.h"
+#include "space/Planets/Mars/JTSMarsBioDevices.h"
+#include "space/World/Facility/JTSPhysicalElevator.h"
 
 namespace
 {

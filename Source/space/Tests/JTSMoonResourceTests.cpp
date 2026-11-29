@@ -12,8 +12,8 @@
 #include "UObject/UnrealType.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Items/JTSWorldPickupActor.h"
-#include "space/World/JTSMoonResourceActor.h"
-#include "space/World/JTSMoonResourceSpawner.h"
+#include "space/Planets/Moon/JTSMoonResourceActor.h"
+#include "space/Planets/Moon/JTSMoonResourceSpawner.h"
 #include "space/World/JTSSurfacePlacementBounds.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMoonMixedResourceTest, "JTS.Moon.Resources.MixedMiningYield",

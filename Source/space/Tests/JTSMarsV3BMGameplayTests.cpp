@@ -27,9 +27,9 @@
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/UI/JTSFloatingDamageActor.h"
-#include "space/World/JTSBMControlIsland.h"
-#include "space/World/JTSBMIntakeHopper.h"
-#include "space/World/JTSMarsB4Devices.h"
+#include "space/Planets/Mars/JTSBMControlIsland.h"
+#include "space/Planets/Mars/JTSBMIntakeHopper.h"
+#include "space/Planets/Mars/JTSMarsB4Devices.h"
 #include "space/World/JTSPlanetAnchor.h"
 
 namespace

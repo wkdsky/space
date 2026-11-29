@@ -1,7 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "space/World/JTSPopulationRecovery.h"
-#include "space/World/JTSMoonResourceDistribution.h"
+#include "space/Planets/Moon/JTSMoonResourceDistribution.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSPopulationRecoveryTest, "JTS.Ecology.DepletionRecovery",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

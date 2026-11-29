@@ -52,7 +52,7 @@
 #include "space/UI/JTSCelestialMarkerWidget.h"
 #include "space/Items/JTSStellarProgression.h"
 #include "space/World/JTSPlanetAnchor.h"
-#include "space/World/JTSMoonAntNestActor.h"
+#include "space/Planets/Moon/JTSMoonAntNestActor.h"
 #include "space/World/JTSPlanetColonyNest.h"
 #include "space/World/JTSPlanetLandingManager.h"
 #include "space/World/JTSPlanetLandingSite.h"

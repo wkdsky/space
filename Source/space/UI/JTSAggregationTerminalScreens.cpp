@@ -1,4 +1,4 @@
-#include "space/World/JTSControlTerminal.h"
+#include "space/World/Facility/JTSControlTerminal.h"
 
 #include "Components/WidgetComponent.h"
 #include "Engine/World.h"

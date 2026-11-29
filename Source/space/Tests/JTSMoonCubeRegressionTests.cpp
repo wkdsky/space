@@ -19,7 +19,7 @@
 #include "space/Player/JTSCharacter.h"
 #include "space/Player/JTSPlayerState.h"
 #include "space/Systems/JTSPlanetEnemySubsystem.h"
-#include "space/World/JTSMoonCubeEnemy.h"
+#include "space/Planets/Moon/JTSMoonCubeEnemy.h"
 #include "space/World/JTSPlanetAnchor.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMoonCubeCombatRegression, "JTS.Moon.CubeCombatAndCriticalAbility",

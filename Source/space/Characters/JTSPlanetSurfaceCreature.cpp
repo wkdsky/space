@@ -1,6 +1,6 @@
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSCreatureTacticsComponent.h"
-#include "space/World/JTSInteriorZone.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 #include "space/Items/JTSWorldPickupActor.h"
 #include "space/Components/JTSDiscoveryComponent.h"
 #include "space/Components/JTSCorpseMeshComponent.h"
@@ -24,7 +24,7 @@
 #include "space/Components/JTSColonyDefenseComponent.h"
 #include "space/Components/JTSPlanetSurfaceSteeringComponent.h"
 #include "space/World/JTSPlanetAnchor.h"
-#include "space/World/JTSDustDevil.h"
+#include "space/Planets/Mars/JTSDustDevil.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 
 AJTSPlanetSurfaceCreature::AJTSPlanetSurfaceCreature()

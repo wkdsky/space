@@ -28,9 +28,9 @@
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/UI/JTSExpeditionNoticeWidget.h"
-#include "space/World/JTSBreachSwarmDirector.h"
-#include "space/World/JTSFacilityController.h"
-#include "space/World/JTSInteriorZone.h"
+#include "space/Planets/Mars/JTSBreachSwarmDirector.h"
+#include "space/World/Facility/JTSFacilityController.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSNestBossEncounter.h"
 #include "space/World/JTSPlanetAnchor.h"
 

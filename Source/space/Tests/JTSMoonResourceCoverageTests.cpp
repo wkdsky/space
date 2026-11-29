@@ -9,9 +9,9 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "UObject/UnrealType.h"
-#include "space/World/JTSMoonResourceActor.h"
-#include "space/World/JTSMoonResourceCoverage.h"
-#include "space/World/JTSMoonResourceSpawner.h"
+#include "space/Planets/Moon/JTSMoonResourceActor.h"
+#include "space/Planets/Moon/JTSMoonResourceCoverage.h"
+#include "space/Planets/Moon/JTSMoonResourceSpawner.h"
 #include "space/World/JTSPlanetAnchor.h"
 
 namespace

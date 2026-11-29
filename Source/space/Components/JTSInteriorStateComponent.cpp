@@ -6,7 +6,7 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "space/Player/JTSCharacter.h"
-#include "space/World/JTSInteriorZone.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 UJTSInteriorStateComponent::UJTSInteriorStateComponent() { PrimaryComponentTick.bCanEverTick=false; SetIsReplicatedByDefault(true); }
 void UJTSInteriorStateComponent::BeginPlay() { Super::BeginPlay(); if (GetOwner()->HasAuthority()) GetWorld()->GetTimerManager().SetTimer(ZoneTimer,this,&ThisClass::UpdateZone,.2f,true); }
 void UJTSInteriorStateComponent::UpdateZone() { const auto* C=Cast<AJTSCharacter>(GetOwner()); Zone=C && !C->IsBoarded()?AJTSInteriorZone::FindAt(GetWorld(),C->GetActorLocation()):nullptr; }

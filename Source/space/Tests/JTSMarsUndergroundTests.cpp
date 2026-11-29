@@ -14,9 +14,9 @@
 #include "space/Player/JTSCharacter.h"
 #include "space/Player/JTSPlayerState.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
-#include "space/World/JTSAutomaticAccessDoor.h"
-#include "space/World/JTSControlTerminal.h"
-#include "space/World/JTSInteriorTransit.h"
+#include "space/World/Facility/JTSAutomaticAccessDoor.h"
+#include "space/World/Facility/JTSControlTerminal.h"
+#include "space/World/Facility/JTSInteriorTransit.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsUndergroundFlow, "JTS.Mars.Underground.ControlTerminalAndGates",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

@@ -1,6 +1,6 @@
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "EngineUtils.h"
-#include "space/World/JTSInteriorZone.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/Components/JTSInteriorStateComponent.h"
 #include "space/Components/JTSSpacecraftDurabilityComponent.h"

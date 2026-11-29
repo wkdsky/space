@@ -22,7 +22,7 @@
 #include "space/Player/JTSCharacter.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
-#include "space/World/JTSMarsB3Devices.h"
+#include "space/Planets/Mars/JTSMarsB3Devices.h"
 #include "space/World/JTSPlanetAnchor.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsB3IcePool, "JTS.Mars.B3IcePool",

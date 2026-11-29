@@ -40,7 +40,7 @@
 #include "space/Weapons/JTSStellarProjectile.h"
 #include "space/Weapons/JTSStellarAreaField.h"
 #include "space/Weapons/JTSStellarDrone.h"
-#include "space/World/JTSMoonResourceActor.h"
+#include "space/Planets/Moon/JTSMoonResourceActor.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 #include "space/World/JTSPlanetSurfaceAttachment.h"
 #include "space/Components/JTSNestBlockadeComponent.h"

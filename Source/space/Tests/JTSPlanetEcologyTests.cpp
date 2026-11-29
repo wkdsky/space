@@ -34,7 +34,7 @@
 #include "space/Components/JTSMeleeComponent.h"
 #include "space/Components/JTSMiningStrikeComponent.h"
 #include "space/World/JTSPlanetDistributionData.h"
-#include "space/World/JTSMoonResourceSpawner.h"
+#include "space/Planets/Moon/JTSMoonResourceSpawner.h"
 #include "space/Systems/JTSExpeditionSaveGame.h"
 #include "Kismet/GameplayStatics.h"
 

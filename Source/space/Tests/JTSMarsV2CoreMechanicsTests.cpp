@@ -22,9 +22,9 @@
 #include "space/Items/JTSWorldPickupActor.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
-#include "space/World/JTSControlTerminal.h"
-#include "space/World/JTSFacilityController.h"
-#include "space/World/JTSHubStatusPillar.h"
+#include "space/World/Facility/JTSControlTerminal.h"
+#include "space/World/Facility/JTSFacilityController.h"
+#include "space/Planets/Mars/JTSHubStatusPillar.h"
 #include "space/World/JTSPlanetAnchor.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsV2CoreMechanics, "JTS.Mars.V2CoreMechanics",

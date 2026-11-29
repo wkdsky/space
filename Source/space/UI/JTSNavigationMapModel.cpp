@@ -1,7 +1,7 @@
 #include "space/UI/JTSNavigationMapModel.h"
 #include "EngineUtils.h"
 #include "space/Components/JTSInteriorStateComponent.h"
-#include "space/World/JTSInteriorZone.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSSurfaceWaypoint.h"
 
 #include "Engine/World.h"

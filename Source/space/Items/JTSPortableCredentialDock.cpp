@@ -14,7 +14,7 @@
 #include "space/Player/JTSPlayerState.h"
 #include "space/Ships/JTSShipDockActor.h"
 #include "space/World/JTSSurfacePlacementBounds.h"
-#include "space/World/JTSControlTerminal.h"
+#include "space/World/Facility/JTSControlTerminal.h"
 
 AJTSPortableCredentialDock::AJTSPortableCredentialDock()
 {
