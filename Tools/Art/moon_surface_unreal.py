@@ -8,10 +8,10 @@ ROOT = Path(unreal.Paths.project_dir()).resolve()
 ART = ROOT/'SourceArt/MoonSurfaceV3'
 CREATURES = ROOT/'SourceArt/MoonCreaturesV3'
 QA = ROOT/'Saved/MoonSurfaceV3'
-MESHES = '/Game/Space/Environment/MoonV3/Meshes'
-MATERIALS = '/Game/Space/Environment/MoonV3/Materials'
-SPECIES = '/Game/Space/Creatures/MoonV3'
-BPS = '/Game/Space/Blueprints/Planets/Moon/EcologyV3'
+MESHES = '/Game/Space/Planets/Moon/Environment/MoonV3/Meshes'
+MATERIALS = '/Game/Space/Planets/Moon/Environment/MoonV3/Materials'
+SPECIES = '/Game/Space/Planets/Moon/Creatures/MoonV3'
+BPS = '/Game/Space/Planets/Moon/Blueprints/EcologyV3'
 TAG = 'MoonEcologyV3'
 EA = unreal.EditorAssetLibrary
 
@@ -323,7 +323,7 @@ def author_level():
     controller.set_editor_property('moon_resource_spawner',None)
     controller.set_editor_property('corpse_surface_anchor',None)
     controller.set_editor_property('placed_corpse_landmark',preserved_corpse)
-    data=unreal.load_asset('/Game/Space/Data/Planets/Moon/PDA_MoonSurfaceGameplay')
+    data=unreal.load_asset('/Game/Space/Planets/Moon/Data/PDA_MoonSurfaceGameplay')
     data.modify();data.set_editor_property('moon_ant_nest_count',0);save(data)
     # The Moon actor/mesh is a protected source. Only independent attachments are authored.
     assert preserved_corpse.get_actor_transform()==corpse_before

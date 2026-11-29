@@ -3,8 +3,8 @@ import json
 from pathlib import Path
 import unreal
 ROOT=Path(unreal.Paths.project_dir()).resolve()
-BPS='/Game/Space/Blueprints/Planets/Moon/EcologyV3'
-MESHES='/Game/Space/Environment/MoonV3/Meshes'
+BPS='/Game/Space/Planets/Moon/Blueprints/EcologyV3'
+MESHES='/Game/Space/Planets/Moon/Environment/MoonV3/Meshes'
 
 def configure():
     assert not unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world(),'Stop PIE first'
@@ -12,7 +12,7 @@ def configure():
     assert protected.check_protected()
     ea=unreal.EditorAssetLibrary
     lib=unreal.MaterialEditingLibrary
-    path='/Game/Space/Environment/MoonV3/Materials/M_MS3_RiftSeamShadow'
+    path='/Game/Space/Planets/Moon/Environment/MoonV3/Materials/M_MS3_RiftSeamShadow'
     shadow=unreal.load_asset(path)
     if not shadow:
         shadow=unreal.AssetToolsHelpers.get_asset_tools().create_asset(path.rsplit('/',1)[1],path.rsplit('/',1)[0],unreal.Material,unreal.MaterialFactoryNew())
@@ -23,7 +23,7 @@ def configure():
     node.set_editor_property('constant',unreal.LinearColor(.001,.0013,.0015,1))
     lib.connect_material_property(node,'',unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     lib.recompile_material(shadow);assert ea.save_loaded_asset(shadow)
-    stone=unreal.load_asset('/Game/Space/Environment/MoonV3/Materials/M_MS3_PropStone');assert stone
+    stone=unreal.load_asset('/Game/Space/Planets/Moon/Environment/MoonV3/Materials/M_MS3_PropStone');assert stone
     rows=[]
     for i in range(4):
         name='SM_MS3_RiftRim_'+str(i)
@@ -81,7 +81,7 @@ def configure():
         for e in entries:
             if seam_recipe(e):e.set_editor_property('cast_shadow',False)
         scatter.set_editor_property('entries',entries)
-    distribution=unreal.load_asset('/Game/Space/Data/Planets/Moon/PDA_MoonSurfaceGameplay')
+    distribution=unreal.load_asset('/Game/Space/Planets/Moon/Data/PDA_MoonSurfaceGameplay')
     layouts=list(distribution.get_editor_property('scatter_layouts'))
     for layout in layouts:
         props=list(layout.get_editor_property('props'))

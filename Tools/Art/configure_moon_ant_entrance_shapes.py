@@ -13,9 +13,9 @@ plan = json.loads((root / "moon_ant_nest_placements.json").read_text())
 foot = json.loads((root / "moon_crater_foot.json").read_text())
 edges = {tuple(sorted(e["vertices"])): e for e in foot["edges"]}
 moon_material = actors["MoonPlanet"].static_mesh_component.get_material(0)
-void_material = unreal.load_asset("/Game/Space/Materials/Moon/M_MoonAntNestVoid")
+void_material = unreal.load_asset("/Game/Space/Planets/Moon/Materials/M_MoonAntNestVoid")
 assert moon_material and void_material
-blueprint = unreal.load_asset("/Game/Space/Blueprints/Planets/Moon/BP_MoonAntNestEntrance")
+blueprint = unreal.load_asset("/Game/Space/Planets/Moon/Blueprints/BP_MoonAntNestEntrance")
 defaults = unreal.get_default_object(blueprint.generated_class()).get_editor_property("entrance_shape")
 defaults.set_editor_property("void_material", void_material)
 defaults.set_editor_property("rim_material", moon_material)

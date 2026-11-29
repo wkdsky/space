@@ -6,9 +6,9 @@ import unreal
 ROOT=Path(unreal.Paths.project_dir()).resolve()
 ART=ROOT/'Tools/Art'
 if str(ART) not in sys.path:sys.path.insert(0,str(ART))
-BPS='/Game/Space/Blueprints/Planets/Moon/EcologyV3'
+BPS='/Game/Space/Planets/Moon/Blueprints/EcologyV3'
 PLAYER='/Game/Space/Blueprints/Player/BP_JTSPlayer_Casual_2'
-MESHES='/Game/Space/Environment/MoonV3/Meshes'
+MESHES='/Game/Space/Planets/Moon/Environment/MoonV3/Meshes'
 
 def xyz(v):return [v.x,v.y,v.z]
 def actors():return unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
@@ -41,7 +41,7 @@ def main(stage):
         import moon_surface_refinement
         return dict(protected=moon_surface_refinement.check_protected())
     if stage=='refuge_settings':
-        return {kind:{p:str(unreal.get_default_object(unreal.load_asset('/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_'+kind).generated_class()).get_editor_property(p)) for p in ('refuge_entry_distance','flee_speed','animations')} for kind in ('MirrorSkimmer','Riftlip')}
+        return {kind:{p:str(unreal.get_default_object(unreal.load_asset('/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_'+kind).generated_class()).get_editor_property(p)) for p in ('refuge_entry_distance','flee_speed','animations')} for kind in ('MirrorSkimmer','Riftlip')}
     if stage=='close':
         assert unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True,True)
         unreal.SystemLibrary.quit_editor()

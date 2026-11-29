@@ -8,9 +8,9 @@ unreal.EditorPythonScripting.set_keep_python_script_alive(True)
 ROOT = Path(unreal.Paths.project_dir()).resolve()
 OUT = ROOT / 'Saved/MirrorDefenseQA'
 OUT.mkdir(parents=True, exist_ok=True)
-BP = '/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_MirrorSkimmer'
-MATS = '/Game/Space/Environment/MoonV3/Materials'
-EFFECT = '/Game/Space/Effects/Moon'
+BP = '/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_MirrorSkimmer'
+MATS = '/Game/Space/Planets/Moon/Environment/MoonV3/Materials'
+EFFECT = '/Game/Space/Planets/Moon/Effects'
 LIB = unreal.MaterialEditingLibrary
 CUSTOM_CONNECTIONS = {}
 

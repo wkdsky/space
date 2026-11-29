@@ -91,7 +91,7 @@ def apply():
         'SpireSoldier':'盔甲很硬，职业规划很单纯：守门。',
         'MirrorBoss':'生前气势很足。身后也得一块一块搬。'}
     for species,description in descriptions.items():
-        bp=unreal.load_asset('/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_'+species)
+        bp=unreal.load_asset('/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_'+species)
         cdo=unreal.get_default_object(bp.generated_class());cdo.set_editor_property('specimen_id',species);save(bp)
         entry(unreal.JTSItemId.MOON_ANT_CORPSE,str(cdo.get_editor_property('display_name')),description,corpse_tags,False,species)
     for suffix,name,desc,tags in [('Fuel','燃料','飞船的饭。请别替它尝。',['燃料']),('Food','食物','味道不是重点，能继续出发才是。',['食物']),('Water','水','透明，平凡，离不开。',['补给'])]:
@@ -137,7 +137,7 @@ def repair_corpse_assets():
     for e in entries:
         species=str(e.specimen_id)
         if species not in ['Riftlip','MirrorSkimmer','SpireWorker','SpireSoldier','MirrorBoss']:continue
-        bp=unreal.load_asset('/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_'+species)
+        bp=unreal.load_asset('/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_'+species)
         c=unreal.get_default_object(bp.generated_class())
         mesh=next(iter(c.get_components_by_class(unreal.SkeletalMeshComponent)))
         sk=mesh.get_editor_property('skeletal_mesh_asset')
@@ -154,7 +154,7 @@ def repair_corpse_assets():
         save(sk);repaired.append(species)
     cat.set_editor_property('entries',entries);save(cat)
     habitats=[]
-    for p in unreal.EditorAssetLibrary.list_assets('/Game/Space/Blueprints/Planets/Moon/EcologyV3',True,False):
+    for p in unreal.EditorAssetLibrary.list_assets('/Game/Space/Planets/Moon/Blueprints/EcologyV3',True,False):
         bp=unreal.load_asset(p)
         if not isinstance(bp,unreal.Blueprint):continue
         c=unreal.get_default_object(bp.generated_class())

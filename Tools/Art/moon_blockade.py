@@ -3,15 +3,15 @@ import json
 import math
 import unreal
 
-DATA = '/Game/Space/Data/Planets/Moon/PDA_MoonSurfaceGameplay'
-FX = '/Game/Space/Effects/Moon/NS_EntranceCollapseDust'
+DATA = '/Game/Space/Planets/Moon/Data/PDA_MoonSurfaceGameplay'
+FX = '/Game/Space/Planets/Moon/Effects/NS_EntranceCollapseDust'
 
 
 def _presentation(rebuild_rubble=False):
-    material_path = '/Game/Space/Effects/Moon/M_EntranceDust'
+    material_path = '/Game/Space/Planets/Moon/Effects/M_EntranceDust'
     mat = unreal.load_asset(material_path)
     if not mat:
-        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset('M_EntranceDust', '/Game/Space/Effects/Moon', unreal.Material, unreal.MaterialFactoryNew())
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset('M_EntranceDust', '/Game/Space/Planets/Moon/Effects', unreal.Material, unreal.MaterialFactoryNew())
         mat.set_editor_property('blend_mode', unreal.BlendMode.BLEND_TRANSLUCENT)
         mat.set_editor_property('two_sided', True)
         lib = unreal.MaterialEditingLibrary
@@ -51,7 +51,7 @@ def _presentation(rebuild_rubble=False):
     unreal.MaterialEditingLibrary.connect_material_property(color, 'RGB', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     unreal.MaterialEditingLibrary.recompile_material(mat)
     assert unreal.EditorAssetLibrary.save_loaded_asset(mat)
-    path = '/Game/Space/Environment/MoonV3/Meshes/SM_MS3_EntranceRubble'
+    path = '/Game/Space/Planets/Moon/Environment/MoonV3/Meshes/SM_MS3_EntranceRubble'
     mesh = unreal.load_asset(path)
     if not mesh or rebuild_rubble:
         import moon_scene_polish as polish
@@ -92,7 +92,7 @@ def _presentation(rebuild_rubble=False):
         assert mesh
         mesh.set_editor_property('static_materials', [
             unreal.StaticMaterial(material_interface=unreal.load_asset(surface.MATERIALS + '/TunnelRegolith'), material_slot_name='Regolith'),
-            unreal.StaticMaterial(material_interface=unreal.load_asset('/Game/Space/Environment/MoonResources/Materials/M_MR_Fresh'), material_slot_name='Rocks')])
+            unreal.StaticMaterial(material_interface=unreal.load_asset('/Game/Space/Planets/Moon/Environment/MoonResources/Materials/M_MR_Fresh'), material_slot_name='Rocks')])
     assert unreal.EditorAssetLibrary.save_loaded_asset(mesh)
     for a in _actors():
         if a.get_actor_label().startswith('Moon_Nest_'):

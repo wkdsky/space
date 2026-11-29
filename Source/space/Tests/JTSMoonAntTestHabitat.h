@@ -47,7 +47,7 @@ struct FJTSMoonAntTestHabitat
 		FindFProperty<FObjectProperty>(Controller->GetClass(), TEXT("MoonGameplayData"))->SetObjectPropertyValue_InContainer(Controller, Data);
 		Nest = World->SpawnActor<AJTSMoonAntNestActor>(Ground(FVector::ZeroVector), FRotator::ZeroRotator);
 		Controller->RegisterSurfaceRuntimeActor(Nest);
-		AntClass = LoadClass<AJTSMoonAntActor>(nullptr, TEXT("/Game/Space/Blueprints/Planets/Moon/BP_MoonAnt.BP_MoonAnt_C"));
+		AntClass = LoadClass<AJTSMoonAntActor>(nullptr, TEXT("/Game/Space/Planets/Moon/Blueprints/BP_MoonAnt.BP_MoonAnt_C"));
 	}
 	FVector Ground(const FVector& Candidate) const
 	{

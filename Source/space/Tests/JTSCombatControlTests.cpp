@@ -59,7 +59,7 @@ namespace
 		AJTSPlanetSurfaceCreature* Mirror(FVector Location)
 		{
 			auto Class = LoadClass<AJTSPlanetSurfaceCreature>(nullptr,
-				TEXT("/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_MirrorSkimmer.BP_MirrorSkimmer_C"));
+				TEXT("/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_MirrorSkimmer.BP_MirrorSkimmer_C"));
 			auto* Creature = World->SpawnActor<AJTSPlanetSurfaceCreature>(Class, Location, FRotator::ZeroRotator);
 			if (!Creature->HasActorBegunPlay()) Creature->DispatchBeginPlay();
 			Creature->SetActorTickEnabled(false);
@@ -196,7 +196,7 @@ bool FJTSPickaxeMovingTargets::RunTest(const FString& Parameters)
 		const FVector Base=F.Player->GetActorLocation();
 		const FVector Right=F.Player->GetActorRightVector();
 		const auto Class=LoadClass<AJTSPlanetSurfaceCreature>(nullptr,*FString::Printf(
-			TEXT("/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_%s.BP_%s_C"),Kind,Kind));
+			TEXT("/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_%s.BP_%s_C"),Kind,Kind));
 		auto* Bug=F.World->SpawnActor<AJTSPlanetSurfaceCreature>(Class,Base+Forward*70-Up*55,F.Player->GetActorRotation());
 		if (!TestNotNull(TEXT("Creature Blueprint"),Bug)) return false;
 		if (!Bug->HasActorBegunPlay()) Bug->DispatchBeginPlay();

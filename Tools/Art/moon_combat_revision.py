@@ -23,7 +23,7 @@ def deaths(world):
     for i,kind in enumerate(KINDS):
         ground=f['planet'].project_point_to_surface(f['origin']+f['forward']*1150+f['right']*(i-1.5)*180)
         up=ground.impact_normal;forward=f['forward'];right=up.cross(forward);right.normalize();forward=right.cross(up)
-        cls=unreal.load_class(None,'/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_'+kind+'.BP_'+kind+'_C')
+        cls=unreal.load_class(None,'/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_'+kind+'.BP_'+kind+'_C')
         bug=spawn(world,cls,ground.impact_point,forward,up);bugs.append(bug)
         p=bug.get_actor_location();side=-1 if kind=='SpireSoldier' else 1
         point=p+forward*(100*side)-right*(110*side)+up*85
@@ -87,7 +87,7 @@ def formation(world):
     pawn.get_component_by_class(unreal.JTSHealthComponent).set_max_health(10000,True)
     camera=spawn(world,unreal.CameraActor,pawn.get_actor_location()+up*55,origin+forward*240+up*25-(pawn.get_actor_location()+up*55),up)
     pc.set_view_target_with_blend(camera,0)
-    cls=unreal.load_class(None,'/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_MirrorSkimmer.BP_MirrorSkimmer_C')
+    cls=unreal.load_class(None,'/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_MirrorSkimmer.BP_MirrorSkimmer_C')
     bugs=[]
     for i in range(3):
         a=spawn(world,cls,hit.impact_point,forward,up)
@@ -153,7 +153,7 @@ def run(stage):
         assert not unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()
         result=[]
         for k in KINDS:
-            folder='/Game/Space/Creatures/MoonV3/'+k
+            folder='/Game/Space/Planets/Moon/Creatures/MoonV3/'+k
             mesh=unreal.load_asset(folder+'/SK_'+k);skeleton=mesh.get_editor_property('skeleton')
             if k=='Riftlip':
                 materials=list(mesh.get_editor_property('materials'))
@@ -167,7 +167,7 @@ def run(stage):
             assets.import_tasks([task]);clip=unreal.load_asset(folder+'/Animations/'+name)
             assert not clip.get_editor_property('enable_root_motion')
             assert unreal.EditorAssetLibrary.save_loaded_asset(clip)
-            bp=unreal.load_asset('/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_'+k)
+            bp=unreal.load_asset('/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_'+k)
             cdo=unreal.get_default_object(bp.generated_class());rates=dict(cdo.get_editor_property('animation_play_rates'))
             rates[unreal.JTSForagerState.DEAD]=1.;cdo.set_editor_property('animation_play_rates',rates)
             unreal.BlueprintEditorLibrary.compile_blueprint(bp);assert unreal.EditorAssetLibrary.save_loaded_asset(bp)
@@ -177,5 +177,5 @@ def run(stage):
         world=unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
         cls=world.get_world_settings().get_editor_property('default_game_mode')
         cdo=unreal.get_default_object(cls)
-        return dict(mode=cls.get_path_name(),items=[str(i) for i in cdo.get_editor_property('starting_item_ids')],creatures=[dict(kind=k,clips={str(s):a.get_path_name() for s,a in unreal.get_default_object(unreal.load_asset('/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_'+k).generated_class()).get_editor_property('animations').items() if s==unreal.JTSForagerState.DEAD}) for k in KINDS])
+        return dict(mode=cls.get_path_name(),items=[str(i) for i in cdo.get_editor_property('starting_item_ids')],creatures=[dict(kind=k,clips={str(s):a.get_path_name() for s,a in unreal.get_default_object(unreal.load_asset('/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_'+k).generated_class()).get_editor_property('animations').items() if s==unreal.JTSForagerState.DEAD}) for k in KINDS])
     raise ValueError(stage)

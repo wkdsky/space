@@ -11,12 +11,12 @@ EARTHEN_SRC = ROOT / "SourceArt/MoonSurfaceV3/EarthenEntrances"
 RIFT_SRC = ROOT / "SourceArt/MoonSurfaceV3/FBX"
 TEX_SRC = ROOT / "SourceArt/MoonSurfaceV3/Textures"
 
-SPECIES_ROOT = "/Game/Space/Creatures/MoonV3"
-SPIRE_FOLDER = "/Game/Space/Environment/MoonV3/SpireColony"
-MESH_FOLDER = "/Game/Space/Environment/MoonV3/Meshes"
-MAT_FOLDER = "/Game/Space/Environment/MoonV3/Materials"
-TEX_FOLDER = "/Game/Space/Environment/MoonV3/Textures"
-BP_FOLDER = "/Game/Space/Blueprints/Planets/Moon/EcologyV3"
+SPECIES_ROOT = "/Game/Space/Planets/Moon/Creatures/MoonV3"
+SPIRE_FOLDER = "/Game/Space/Planets/Moon/Environment/MoonV3/SpireColony"
+MESH_FOLDER = "/Game/Space/Planets/Moon/Environment/MoonV3/Meshes"
+MAT_FOLDER = "/Game/Space/Planets/Moon/Environment/MoonV3/Materials"
+TEX_FOLDER = "/Game/Space/Planets/Moon/Environment/MoonV3/Textures"
+BP_FOLDER = "/Game/Space/Planets/Moon/Blueprints/EcologyV3"
 
 LIB = unreal.MaterialEditingLibrary
 EA = unreal.EditorAssetLibrary

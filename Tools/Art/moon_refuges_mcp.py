@@ -7,9 +7,9 @@ from frontend_mcp_client import UnrealMCP
 
 ROOT=Path(__file__).resolve().parents[2]
 QA=ROOT/'Saved/MoonRefuges'
-MESHES='/Game/Space/Environment/MoonV3/Meshes'
-MATERIALS='/Game/Space/Environment/MoonV3/Materials'
-BPS='/Game/Space/Blueprints/Planets/Moon/EcologyV3'
+MESHES='/Game/Space/Planets/Moon/Environment/MoonV3/Meshes'
+MATERIALS='/Game/Space/Planets/Moon/Environment/MoonV3/Materials'
+BPS='/Game/Space/Planets/Moon/Blueprints/EcologyV3'
 SCENE='editor_toolset.toolsets.scene.SceneTools'
 ACTOR='editor_toolset.toolsets.actor.ActorTools'
 OBJECT='editor_toolset.toolsets.object.ObjectTools'

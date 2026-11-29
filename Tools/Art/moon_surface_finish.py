@@ -3,7 +3,7 @@ import json
 import unreal
 import moon_surface_unreal as s
 
-TEXTURES='/Game/Space/Environment/MoonV3/Textures'
+TEXTURES='/Game/Space/Planets/Moon/Environment/MoonV3/Textures'
 KINDS=('MirrorSkimmer','Riftlip','SpireWorker','SpireSoldier')
 
 def enum(cls,name):

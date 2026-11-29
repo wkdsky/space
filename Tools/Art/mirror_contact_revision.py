@@ -42,14 +42,14 @@ def captures(world):
 def configure():
     assert not unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world(),'Stop PIE first'
     import moon_surface_unreal as assets
-    bp=unreal.load_asset('/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_MirrorSkimmer')
+    bp=unreal.load_asset('/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_MirrorSkimmer')
     cdo=unreal.get_default_object(bp.generated_class())
     cdo.set_editor_property('combat_body_bone','body')
     cdo.set_editor_property('combat_body_center',unreal.Vector(0,0,9.5))
     cdo.set_editor_property('combat_body_half_extent',unreal.Vector(27,20,9))
     unreal.BlueprintEditorLibrary.compile_blueprint(bp)
     assert unreal.EditorAssetLibrary.save_loaded_asset(bp)
-    folder='/Game/Space/Creatures/MoonV3/MirrorSkimmer'
+    folder='/Game/Space/Planets/Moon/Creatures/MoonV3/MirrorSkimmer'
     mesh=unreal.load_asset(folder+'/SK_MirrorSkimmer')
     name='A_MirrorSkimmer_Death'
     source=Path(unreal.Paths.project_dir()).resolve()/'SourceArt/MoonCreaturesV3/MirrorSkimmer'/(name+'.fbx')
@@ -121,7 +121,7 @@ def run(stage):
     if stage=='mirror_api':return {cls.__name__:{n:str(getattr(cls,n).__doc__)[:4000] for n in dir(cls) if 'hit' in n.lower() or 'tuple' in n} for cls in (unreal.HitResult,unreal.GameplayStatics,unreal.SystemLibrary,unreal.MathLibrary)}
     world=unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()
     if stage=='mirror_inspect':
-        bp=unreal.load_asset('/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_MirrorSkimmer')
+        bp=unreal.load_asset('/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_MirrorSkimmer')
         cdo=unreal.get_default_object(bp.generated_class());mesh=cdo.get_component_by_class(unreal.SkeletalMeshComponent)
         return dict(animations={str(k):v.get_path_name() if v else None for k,v in cdo.get_editor_property('animations').items()},mesh=str(mesh.get_editor_property('skeletal_mesh_asset')),mesh_transform=str(mesh.get_relative_transform()),defense=str(cdo.get_editor_property('mirror_defense').get_editor_property('body_bone')))
     assert world,'Start PIE first'
@@ -149,7 +149,7 @@ def run(stage):
                 old=inv.get_item_at_slot(0);inv.call_method('ServerDestroyItemQuantityAtSlot',(0,old.get_editor_property('stack_count')))
             assert inv.try_add_item_by_id(unreal.JTSItemId.PICKAXE,1)
         inv.select_quickbar_slot(next(i for i in range(inv.get_inventory_capacity()) if inv.get_item_at_slot(i).get_editor_property('item_id')==unreal.JTSItemId.PICKAXE))
-        cls=unreal.load_class(None,'/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_MirrorSkimmer.BP_MirrorSkimmer_C')
+        cls=unreal.load_class(None,'/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_MirrorSkimmer.BP_MirrorSkimmer_C')
         bugs=[]
         for side in (-1,1):
             hit=planet.project_point_to_surface(frame.transform_location(unreal.Vector(-95,side*45,0)))
