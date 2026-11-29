@@ -1,7 +1,7 @@
 """Import the Mars geometry POC and create a separate autoplay preview map.
 
 Run with UnrealEditor-Cmd -run=pythonscript -script=<this file> -unattended.
-This script authors /Game/Space/Environment/MarsDestructionPreview/PlateDriftV2.
+This script authors /Game/Space/Planets/Mars/Environment/MarsDestructionPreview/PlateDriftV2.
 The masked surface handoff follows the source bone pose, without a material clock.
 """
 import json
@@ -12,7 +12,7 @@ import unreal
 ROOT = Path(unreal.Paths.project_dir()).resolve()
 ART = ROOT / 'SourceArt/MarsDestruction'
 MANIFEST = json.loads((ART / 'prototype_manifest.json').read_text(encoding='utf-8'))
-FOLDER = '/Game/Space/Environment/MarsDestructionPreview/PlateDriftV2'
+FOLDER = '/Game/Space/Planets/Mars/Environment/MarsDestructionPreview/PlateDriftV2'
 EA = unreal.EditorAssetLibrary
 AT = unreal.AssetToolsHelpers.get_asset_tools()
 

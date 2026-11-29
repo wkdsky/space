@@ -207,7 +207,7 @@ bool FJTSMarsV2CoreMechanics::RunTest(const FString&)
         FMath::IsNearlyEqual(Phase->FlippedUntil-World->GetTimeSeconds(),8.,.02));
 
     if (const auto CollarClass=LoadClass<AJTSExpeditionKeyPickup>(nullptr,
-        TEXT("/Game/Space/Blueprints/Planets/Mars/Chapter/BP_Key_Mars_TrackingCollar.BP_Key_Mars_TrackingCollar_C")))
+        TEXT("/Game/Space/Planets/Mars/Blueprints/Chapter/BP_Key_Mars_TrackingCollar.BP_Key_Mars_TrackingCollar_C")))
     {
         auto* Collar=World->SpawnActor<AJTSExpeditionKeyPickup>(CollarClass,Site,FRotator::ZeroRotator);
         TestTrue(TEXT("The current collar Blueprint grants progression silently"), Collar->PickupNotice.IsEmpty());

@@ -802,10 +802,10 @@ private:
 
     void CheckPlanetSignature()
     {
-        constexpr TCHAR SurfacePackage[] = TEXT("/Game/Space/Environment/MarsSystem/Chapter/Access/SM_Mars_CentralLiftBore");
+        constexpr TCHAR SurfacePackage[] = TEXT("/Game/Space/Planets/Mars/Environment/MarsSystem/Chapter/Access/SM_Mars_CentralLiftBore");
         const FString MeshFile = FPackageName::LongPackageNameToFilename(SurfacePackage, FPackageName::GetAssetPackageExtension());
         Test.TestEqual(TEXT("Planet vertices and cooked collision match the signed-off mesh package"),
-            LexToString(FMD5Hash::HashFile(*MeshFile)).ToLower(), FString(TEXT("24e66f528d85d6e9fe31446b4d641c2a")));
+            LexToString(FMD5Hash::HashFile(*MeshFile)).ToLower(), FString(TEXT("bd9ec01d6e592a646c011aa34e9ddc3d")));
         auto* Package = LoadPackage(nullptr, Map, LOAD_None);
         auto* EditorWorld = Package ? UWorld::FindWorldInPackage(Package) : nullptr;
         const auto* Anchor = EditorWorld ? Find<AJTSPlanetAnchor>(EditorWorld, TEXT("Mars_PlanetAnchor")) : nullptr;

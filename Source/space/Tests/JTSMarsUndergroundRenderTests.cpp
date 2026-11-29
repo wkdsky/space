@@ -1334,7 +1334,7 @@ namespace
 				if (Inventory->IsWaistLampEquipped()) Inventory->RequestToggleWaistLamp();
 				Avatar->GetHealthComponent()->SetInvulnerable(true);
 				Place(Frame.TransformPositionNoScale(FVector(90, -1080, 98)), Frame.TransformPositionNoScale(FVector(90, -2110, 98)));
-				const TCHAR* Asset = TEXT("/Game/Space/Mars/RefAssets/BP_Mars_WoodlouseB1B2.BP_Mars_WoodlouseB1B2_C");
+				const TCHAR* Asset = TEXT("/Game/Space/Planets/Mars/RefAssets/BP_Mars_WoodlouseB1B2.BP_Mars_WoodlouseB1B2_C");
 				for (const FVector& Point : {FVector(90, -2110, 0), FVector(16, -2180, 0), FVector(168, -2188, 0)})
 					Round2Group.Add(SpawnReviewCreature(Asset, Frame, Point));
 				ReviewCreature = Round2Group[0];
@@ -1385,7 +1385,7 @@ namespace
 				Mesh->SetMobility(EComponentMobility::Movable);
 				Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
 				Mesh->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr,
-					TEXT("/Game/Space/Environment/MarsSystem/Chapter/Access/CentralShaft/M_CSL_LinerSteel.M_CSL_LinerSteel")));
+					TEXT("/Game/Space/Planets/Mars/Environment/MarsSystem/Chapter/Access/CentralShaft/M_CSL_LinerSteel.M_CSL_LinerSteel")));
 				Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				Mesh->SetWorldScale3D(FVector(.36, 2.6, 2.16));
 				auto* Barrier = NewObject<UBoxComponent>(Wall);
@@ -1413,7 +1413,7 @@ namespace
 			Shot(TEXT("06a_b4_worm_dust_warning"), [this, Frame, Burrow]
 			{
 				UGameplayStatics::SetGlobalTimeDilation(World, .45f);
-				const auto* Asset = TEXT("/Game/Space/Mars/RefAssets/BP_Mars_Earthworm.BP_Mars_Earthworm_C");
+				const auto* Asset = TEXT("/Game/Space/Planets/Mars/RefAssets/BP_Mars_Earthworm.BP_Mars_Earthworm_C");
 				ReviewCreature = SpawnReviewCreature(Asset, Frame, Burrow);
 				const FVector Player = Frame.TransformPositionNoScale(Burrow + FVector(178, 42, 99));
 				Place(Player, Frame.TransformPositionNoScale(Burrow));
@@ -1468,7 +1468,7 @@ namespace
 				Avatar->GetHealthComponent()->SetInvulnerable(true);
 				if (Inventory->IsWaistLampEquipped()) Inventory->RequestToggleWaistLamp();
 				Place(Frame.TransformPositionNoScale(Wearer), Frame.TransformPositionNoScale(Wearer + FVector(0, 800, 0)));
-				const auto* Asset = TEXT("/Game/Space/Mars/RefAssets/BP_Mars_MothB1B2.BP_Mars_MothB1B2_C");
+				const auto* Asset = TEXT("/Game/Space/Planets/Mars/RefAssets/BP_Mars_MothB1B2.BP_Mars_MothB1B2_C");
 				ReviewCreature = SpawnReviewCreature(Asset, Frame, Nest);
 				ReviewFill(Frame, Nest + FVector(300, -180, 460), 2550, 1550);
 				ReviewFill(Frame, FVector(120, -530, 580), 2300, 1800);

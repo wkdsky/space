@@ -138,12 +138,12 @@ def run(operation):
         c.set_editor_property('bodies', entries)
         c.capture_authored_bodies(False)
         # Reuse the existing empty surface controller through a Blueprint configuration.
-        path = '/Game/Space/Blueprints/Planets/Phobos/BP_PhobosSurfaceController'
+        path = '/Game/Space/Planets/Mars/Blueprints/Phobos/BP_PhobosSurfaceController'
         bp = unreal.load_asset(path)
         if not bp:
             factory = unreal.BlueprintFactory()
             factory.set_editor_property('parent_class', unreal.JTSPassivePlanetSurfaceController)
-            bp = unreal.AssetToolsHelpers.get_asset_tools().create_asset('BP_PhobosSurfaceController', '/Game/Space/Blueprints/Planets/Phobos', unreal.Blueprint, factory)
+            bp = unreal.AssetToolsHelpers.get_asset_tools().create_asset('BP_PhobosSurfaceController', '/Game/Space/Planets/Mars/Blueprints/Phobos', unreal.Blueprint, factory)
         unreal.get_default_object(bp.generated_class()).set_editor_property('planet_id', 'MarI')
         unreal.BlueprintEditorLibrary.compile_blueprint(bp)
         gm_bp = unreal.load_asset('/Game/Space/Blueprints/Modes/BP_SpaceWorldGameMode')

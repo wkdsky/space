@@ -422,9 +422,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsV3Step5GridBUGAssets, "JTS.Mars.V3Step5
 bool FJTSMarsV3Step5GridBUGAssets::RunTest(const FString&)
 {
     const auto DroneClass = LoadClass<AJTSPlanetSurfaceCreature>(nullptr,
-        TEXT("/Game/Space/Blueprints/Planets/Mars/Chapter/BP_Mars_GridBUG.BP_Mars_GridBUG_C"));
+        TEXT("/Game/Space/Planets/Mars/Blueprints/Chapter/BP_Mars_GridBUG.BP_Mars_GridBUG_C"));
     const auto CollarClass = LoadClass<AJTSExpeditionKeyPickup>(nullptr,
-        TEXT("/Game/Space/Blueprints/Planets/Mars/Chapter/BP_Key_Mars_TrackingCollar.BP_Key_Mars_TrackingCollar_C"));
+        TEXT("/Game/Space/Planets/Mars/Blueprints/Chapter/BP_Key_Mars_TrackingCollar.BP_Key_Mars_TrackingCollar_C"));
     if (!TestNotNull(TEXT("GridBUG Blueprint"), DroneClass) || !TestNotNull(TEXT("Tracking collar Blueprint"), CollarClass)) return false;
     const auto* Drone = GetDefault<AJTSPlanetSurfaceCreature>(DroneClass);
     const auto* Body = Drone->FindComponentByClass<USkeletalMeshComponent>();
