@@ -3,8 +3,11 @@
 import unreal
 
 
-MAP_PATH = "/Game/Space/Maps/L_PreLaunchLobby"
-EXPECTED_GAME_MODE = "/Script/space.JTSPreLaunchLobbyGameMode"
+MAP_PATH = "/Game/Space/FrontEnd/Maps/L_PreLaunchLobby"
+EXPECTED_GAME_MODES = (
+    "/Game/Space/FrontEnd/Blueprints/BP_FE_LobbyGameMode.BP_FE_LobbyGameMode_C",
+    "/Script/space.JTSPreLaunchLobbyGameMode",
+)
 WIDGET_PATHS = (
     "/Game/Space/UI/WBP_FrontEndRoot",
     "/Game/Space/UI/WBP_MainMenu",
@@ -23,7 +26,7 @@ unreal.EditorLevelLibrary.load_level(MAP_PATH)
 world = unreal.EditorLevelLibrary.get_editor_world()
 game_mode = world.get_world_settings().get_editor_property("default_game_mode")
 assert game_mode is not None, "Pre-launch map has no GameMode override"
-assert game_mode.get_path_name() == EXPECTED_GAME_MODE, "Unexpected GameMode {}".format(game_mode.get_path_name())
+assert game_mode.get_path_name() in EXPECTED_GAME_MODES, "Unexpected GameMode {}".format(game_mode.get_path_name())
 
 for path in WIDGET_PATHS:
     asset = unreal.EditorAssetLibrary.load_asset(path)

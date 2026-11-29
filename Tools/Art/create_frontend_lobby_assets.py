@@ -9,7 +9,7 @@ composition, animations and art replacement in the editor.
 import unreal
 
 
-MAP_PATH = "/Game/Space/Maps/L_PreLaunchLobby"
+MAP_PATH = "/Game/Space/FrontEnd/Maps/L_PreLaunchLobby"
 WIDGETS = (
     ("WBP_FrontEndRoot", "/Script/space.JTSFrontEndRootWidget"),
     ("WBP_MainMenu", "/Script/space.JTSMainMenuWidget"),
