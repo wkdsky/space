@@ -13,7 +13,7 @@ from toolset_registry.registration import Registration
 
 DATA = '/Game/Space/Planets/Moon/Data/PDA_MoonSurfaceGameplay'
 SPAWNER = '/Game/Space/Planets/Moon/Blueprints/BP_MoonResourceSpawner'
-ACTOR = '/Game/Space/Blueprints/Modes/Moon/BP_MoonResourceActor'
+ACTOR = '/Game/Space/Planets/Moon/Blueprints/BP_MoonResourceActor'
 FIELDS = ['small_rock', 'medium_rock', 'large_rock', 'medium_metal_rock',
           'large_metal_rock', 'medium_crystal_rock', 'large_crystal_rock']
 EA = unreal.EditorAssetLibrary

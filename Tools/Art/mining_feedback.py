@@ -287,11 +287,9 @@ def configure():
         tags=list(mesh.get_editor_property('component_tags'))
         if 'MiningSurface' not in [str(t) for t in tags]: tags.append('MiningSurface')
         mesh.set_editor_property('component_tags',tags)
-    for path,soil in [('/Game/Space/Blueprints/Modes/Moon/BP_MoonResourceActor',False),
-            ('/Game/Space/Blueprints/Modes/BP_MoonResourceActor',False),
+    for path,soil in [('/Game/Space/Planets/Moon/Blueprints/BP_MoonResourceActor',False),
             ('/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_MoonHabitat',True)]:
         cls=unreal.EditorAssetLibrary.load_blueprint_class(path)
-        if not cls and path == '/Game/Space/Blueprints/Modes/BP_MoonResourceActor': continue
         assert cls,path
         feedback(unreal.get_default_object(cls),soil)
         assert unreal.EditorAssetLibrary.save_loaded_asset(unreal.load_asset(path))

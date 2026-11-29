@@ -93,7 +93,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMoonAuthoredResourceTest, "JTS.Moon.Resourc
 bool FJTSMoonAuthoredResourceTest::RunTest(const FString& Parameters)
 {
 	UClass* ResourceClass = LoadClass<AJTSMoonResourceActor>(nullptr,
-		TEXT("/Game/Space/Blueprints/Modes/Moon/BP_MoonResourceActor.BP_MoonResourceActor_C"));
+		TEXT("/Game/Space/Planets/Moon/Blueprints/BP_MoonResourceActor.BP_MoonResourceActor_C"));
 	if (!TestNotNull(TEXT("Configured Moon resource Blueprint loads"), ResourceClass)) return false;
 	const auto Values = UWorld::InitializationValues().AllowAudioPlayback(false).CreatePhysicsScene(true)
 		.CreateNavigation(false).CreateAISystem(false).ShouldSimulatePhysics(false);

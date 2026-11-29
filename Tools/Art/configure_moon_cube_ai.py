@@ -1,13 +1,13 @@
 """Run with Unreal Editor Python after compiling the native crowd AI."""
 import unreal
 
-PATH = "/Game/Space/Blueprints/Enemies/BP_MoonCubeEnemy"
+PATH = "/Game/Space/Planets/Moon/Blueprints/BP_MoonCubeEnemy"
 bp = unreal.load_asset(PATH)
 if bp is None:
     factory = unreal.BlueprintFactory()
     factory.set_editor_property("parent_class", unreal.JTSMoonCubeEnemy)
     bp = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-        "BP_MoonCubeEnemy", "/Game/Space/Blueprints/Enemies", unreal.Blueprint, factory)
+        "BP_MoonCubeEnemy", "/Game/Space/Planets/Moon/Blueprints", unreal.Blueprint, factory)
     if bp is None:
         raise RuntimeError("Could not create the moon cube configuration Blueprint")
 unreal.BlueprintEditorLibrary.compile_blueprint(bp)

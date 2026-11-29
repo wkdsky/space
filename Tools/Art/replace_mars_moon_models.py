@@ -387,8 +387,7 @@ def apply():
         result['maps'][path] = changes
     controller_path = '/Game/Space/Planets/Mars/Blueprints/BP_MarsPassiveSurfaceController'
     bp = unreal.load_asset(controller_path)
-    if not bp:
-        bp = EA.duplicate_asset('/Game/Space/Blueprints/Planets/MarI/BP_MarIPassiveSurfaceController', controller_path)
+    assert bp, controller_path
     set_properties(unreal.get_default_object(bp.generated_class()), dict(planet_id='Mars'))
     unreal.BlueprintEditorLibrary.compile_blueprint(bp)
     save(bp)

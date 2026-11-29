@@ -110,7 +110,7 @@ def carbon_entry(count, distance=(140,460)):
 
 def configure_rock_art():
     # Only medium/large nodes carry inclusions. Loose pickups are separate pure fragments.
-    paths=['/Game/Space/Blueprints/Modes/BP_MoonResourceActor','/Game/Space/Blueprints/Modes/Moon/BP_MoonResourceActor']
+    paths=['/Game/Space/Planets/Moon/Blueprints/BP_MoonResourceActor']
     for path in paths:
         bp=unreal.load_asset(path)
         if not bp:continue
