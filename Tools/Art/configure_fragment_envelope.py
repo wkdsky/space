@@ -17,7 +17,7 @@ def configure():
     geometry = earth.get_fragment_envelope()
     root = Path(unreal.Paths.project_saved_dir()) / 'EarthFragments'
     source = root / 'envelope_hulls.json'
-    path = '/Game/Space/Environment/EarthFragments/DA_EarthFragmentsEnvelope'
+    path = '/Game/Space/Planets/Earth/Environment/EarthFragments/DA_EarthFragmentsEnvelope'
     data = unreal.load_asset(path)
     if source.exists():
         report = json.loads(source.read_text(encoding='utf-8'))
@@ -26,7 +26,7 @@ def configure():
         if not data:
             factory = unreal.DataAssetFactory()
             factory.set_editor_property('data_asset_class', unreal.JTSFragmentEnvelopeData)
-            data = unreal.AssetToolsHelpers.get_asset_tools().create_asset('DA_EarthFragmentsEnvelope', '/Game/Space/Environment/EarthFragments', unreal.JTSFragmentEnvelopeData, factory)
+            data = unreal.AssetToolsHelpers.get_asset_tools().create_asset('DA_EarthFragmentsEnvelope', '/Game/Space/Planets/Earth/Environment/EarthFragments', unreal.JTSFragmentEnvelopeData, factory)
         assert data
         data.modify()
         data.set_editor_property('region_radii', unreal.Vector(*report['region_radii']))

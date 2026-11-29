@@ -13,7 +13,7 @@
 #include "space/Player/JTSCharacter.h"
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
-#include "space/World/JTSInteriorZone.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 AJTSBreakableObstacle::AJTSBreakableObstacle() { Health=CreateDefaultSubobject<UJTSHealthComponent>(TEXT("Health")); bHideMeshWhenActive=true; }
 bool AJTSBreakableObstacle::IsNetRelevantFor(const AActor* RealViewer, const AActor* ViewTarget, const FVector& SrcLocation) const
 {

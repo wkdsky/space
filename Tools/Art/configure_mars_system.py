@@ -49,10 +49,10 @@ def inspect_scene():
 
 
 ASSETS = {
-    'Mars': ('mars planet 3d model/mars+planet+3d+model.fbx', 'mars planet 3d model/mars+planet+3d+model.fbm/mars+planet+3d+model_basecolor.jpg'),
-    'MarI': ('MarI 3d model/asteroid_rock_3d_model.fbx', 'MarI 3d model/asteroid_rock_3d_model.fbm/asteroid_rock_3d_model_basecolor.jpg'),
+    'Mars': ('SourceArt/MarsSystem/MarsPlanet/mars+planet+3d+model.fbx', 'SourceArt/MarsSystem/MarsPlanet/mars+planet+3d+model.fbm/mars+planet+3d+model_basecolor.jpg'),
+    'MarI': ('SourceArt/MarsSystem/MarI/asteroid_rock_3d_model.fbx', 'SourceArt/MarsSystem/MarI/asteroid_rock_3d_model.fbm/asteroid_rock_3d_model_basecolor.jpg'),
 }
-FOLDER = '/Game/Space/Environment/MarsSystem'
+FOLDER = '/Game/Space/Planets/Mars/Environment/MarsSystem'
 # Keep orbital distances physical; compensate only the tiny moon's raster footprint.
 # At the existing Deimos spawn, 1x is ~1 pixel at 1920px/90 FOV, 4x is ~6 pixels.
 PHOBOS_DISPLAY_RADIUS_MULTIPLIER = 4.0

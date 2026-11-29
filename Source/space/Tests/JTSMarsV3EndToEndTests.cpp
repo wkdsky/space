@@ -40,15 +40,15 @@
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/UI/JTSExpeditionNoticeWidget.h"
 #include "space/UI/JTSFloatingDamageActor.h"
-#include "space/World/JTSAutomaticAccessDoor.h"
-#include "space/World/JTSBMControlIsland.h"
-#include "space/World/JTSBMIntakeHopper.h"
-#include "space/World/JTSBreachSwarmDirector.h"
-#include "space/World/JTSControlTerminal.h"
-#include "space/World/JTSFacilityController.h"
-#include "space/World/JTSInteriorZone.h"
-#include "space/World/JTSMarsB4Devices.h"
-#include "space/World/JTSMarsUndergroundVisuals.h"
+#include "space/World/Facility/JTSAutomaticAccessDoor.h"
+#include "space/Planets/Mars/JTSBMControlIsland.h"
+#include "space/Planets/Mars/JTSBMIntakeHopper.h"
+#include "space/Planets/Mars/JTSBreachSwarmDirector.h"
+#include "space/World/Facility/JTSControlTerminal.h"
+#include "space/World/Facility/JTSFacilityController.h"
+#include "space/World/Facility/JTSInteriorZone.h"
+#include "space/Planets/Mars/JTSMarsB4Devices.h"
+#include "space/Planets/Mars/JTSMarsUndergroundVisuals.h"
 #include "space/World/JTSNestBossEncounter.h"
 #include "space/World/JTSPlanetAnchor.h"
 
@@ -802,10 +802,10 @@ private:
 
     void CheckPlanetSignature()
     {
-        constexpr TCHAR SurfacePackage[] = TEXT("/Game/Space/Environment/MarsSystem/Chapter/Access/SM_Mars_CentralLiftBore");
+        constexpr TCHAR SurfacePackage[] = TEXT("/Game/Space/Planets/Mars/Environment/MarsSystem/Chapter/Access/SM_Mars_CentralLiftBore");
         const FString MeshFile = FPackageName::LongPackageNameToFilename(SurfacePackage, FPackageName::GetAssetPackageExtension());
         Test.TestEqual(TEXT("Planet vertices and cooked collision match the signed-off mesh package"),
-            LexToString(FMD5Hash::HashFile(*MeshFile)).ToLower(), FString(TEXT("24e66f528d85d6e9fe31446b4d641c2a")));
+            LexToString(FMD5Hash::HashFile(*MeshFile)).ToLower(), FString(TEXT("bd9ec01d6e592a646c011aa34e9ddc3d")));
         auto* Package = LoadPackage(nullptr, Map, LOAD_None);
         auto* EditorWorld = Package ? UWorld::FindWorldInPackage(Package) : nullptr;
         const auto* Anchor = EditorWorld ? Find<AJTSPlanetAnchor>(EditorWorld, TEXT("Mars_PlanetAnchor")) : nullptr;

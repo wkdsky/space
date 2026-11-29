@@ -17,7 +17,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Weapons/JTSProjectileImpactActor.h"
-#include "space/World/JTSMoonResourceActor.h"
+#include "space/Planets/Moon/JTSMoonResourceActor.h"
 
 AJTSGrenadeProjectile::AJTSGrenadeProjectile()
 {

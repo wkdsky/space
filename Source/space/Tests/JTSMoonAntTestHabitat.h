@@ -7,10 +7,10 @@
 #include "Components/StaticMeshComponent.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "UObject/UnrealType.h"
-#include "space/World/JTSMoonAntActor.h"
-#include "space/World/JTSMoonAntNestActor.h"
-#include "space/World/JTSMoonSurfaceController.h"
-#include "space/World/JTSMoonSurfaceGameplayData.h"
+#include "space/Planets/Moon/JTSMoonAntActor.h"
+#include "space/Planets/Moon/JTSMoonAntNestActor.h"
+#include "space/Planets/Moon/JTSMoonSurfaceController.h"
+#include "space/Planets/Moon/JTSMoonSurfaceGameplayData.h"
 #include "space/World/JTSPlanetAnchor.h"
 
 /** Real spherical collision surface and authored ant presentation, without resource/game-flow initialization. */
@@ -47,7 +47,7 @@ struct FJTSMoonAntTestHabitat
 		FindFProperty<FObjectProperty>(Controller->GetClass(), TEXT("MoonGameplayData"))->SetObjectPropertyValue_InContainer(Controller, Data);
 		Nest = World->SpawnActor<AJTSMoonAntNestActor>(Ground(FVector::ZeroVector), FRotator::ZeroRotator);
 		Controller->RegisterSurfaceRuntimeActor(Nest);
-		AntClass = LoadClass<AJTSMoonAntActor>(nullptr, TEXT("/Game/Space/Blueprints/Planets/Moon/BP_MoonAnt.BP_MoonAnt_C"));
+		AntClass = LoadClass<AJTSMoonAntActor>(nullptr, TEXT("/Game/Space/Planets/Moon/Blueprints/BP_MoonAnt.BP_MoonAnt_C"));
 	}
 	FVector Ground(const FVector& Candidate) const
 	{

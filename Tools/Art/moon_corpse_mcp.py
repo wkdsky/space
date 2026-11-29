@@ -7,7 +7,7 @@ import toolset_registry
 from toolset_registry.registration import Registration
 
 ROOT=Path(unreal.Paths.project_dir()).resolve()/"SourceArt/SkeletonAstronaut"
-BLUEPRINT="/Game/Space/Blueprints/Planets/Moon/BP_MoonSkeletonAstronautCorpse"
+BLUEPRINT="/Game/Space/Planets/Moon/Blueprints/BP_MoonSkeletonAstronautCorpse"
 MESH="/Game/Space/Characters/SkeletonAstronaut/SM_SkeletonAstronaut_Corpse"
 SURFACE_CLEARANCE_CM=0.3
 
@@ -132,7 +132,7 @@ class MoonCorpseAuthoringTools(unreal.ToolsetDefinition):
         corpse.modify();assert corpse.snap_to_planet_surface_anchor(anchor)
         controller.modify();controller.set_editor_property("corpse_surface_anchor",anchor)
         controller.set_editor_property("placed_corpse_landmark",corpse)
-        data=controller.get_editor_property("moon_gameplay_data") or unreal.load_asset("/Game/Space/Data/Planets/Moon/PDA_MoonSurfaceGameplay")
+        data=controller.get_editor_property("moon_gameplay_data") or unreal.load_asset("/Game/Space/Planets/Moon/Data/PDA_MoonSurfaceGameplay")
         assert data
         data.modify()
         data.set_editor_property("moon_ant_nest_outer_radius_around_corpse",600.0)
@@ -175,12 +175,12 @@ class MoonCorpseAuthoringTools(unreal.ToolsetDefinition):
             factory=unreal.BlueprintFactory()
             factory.set_editor_property("parent_class",unreal.JTSMoonCorpseActor)
             bp=unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-                "BP_MoonSkeletonAstronautCorpse","/Game/Space/Blueprints/Planets/Moon",unreal.Blueprint,factory)
+                "BP_MoonSkeletonAstronautCorpse","/Game/Space/Planets/Moon/Blueprints",unreal.Blueprint,factory)
         cdo=unreal.get_default_object(bp.generated_class())
         cdo.get_editor_property("corpse_mesh").set_static_mesh(mesh)
         cdo.set_editor_property("planet_surface_clearance",SURFACE_CLEARANCE_CM)
         unreal.BlueprintEditorLibrary.compile_blueprint(bp)
-        controller_bp=unreal.load_asset("/Game/Space/Blueprints/Planets/Moon/BP_MoonSurfaceController")
+        controller_bp=unreal.load_asset("/Game/Space/Planets/Moon/Blueprints/BP_MoonSurfaceController")
         unreal.get_default_object(controller_bp.generated_class()).set_editor_property("moon_corpse_class",bp.generated_class())
         unreal.BlueprintEditorLibrary.compile_blueprint(controller_bp)
         actors=level_actors();anchor=actors["Moon_CorpseAnchor_A"]

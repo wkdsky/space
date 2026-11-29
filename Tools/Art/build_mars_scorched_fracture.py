@@ -638,8 +638,8 @@ def main():
     bpy.ops.object.delete(use_global=False)
     scene = bpy.context.scene
     scene.name = 'Mars_Scorched_Fracture_V3'
-    intact = common.source('mars planet 3d model/mars+planet+3d+model.fbx')
-    debris = common.source('asteroid 3d model/asteroid+3d+model.fbx')
+    intact = common.source('SourceArt/MarsSystem/MarsPlanet/mars+planet+3d+model.fbx')
+    debris = common.source('SourceArt/MarsSystem/MarsFragments/asteroid+3d+model.fbx')
     scene.render.fps, scene.render.fps_base = FPS, 1.
     scene.frame_start, scene.frame_end = 0, ANIM_END
     normalize(intact)

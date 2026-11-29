@@ -22,9 +22,9 @@
 #include "space/Items/JTSWorldPickupActor.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
-#include "space/World/JTSControlTerminal.h"
-#include "space/World/JTSFacilityController.h"
-#include "space/World/JTSHubStatusPillar.h"
+#include "space/World/Facility/JTSControlTerminal.h"
+#include "space/World/Facility/JTSFacilityController.h"
+#include "space/Planets/Mars/JTSHubStatusPillar.h"
 #include "space/World/JTSPlanetAnchor.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsV2CoreMechanics, "JTS.Mars.V2CoreMechanics",
@@ -207,7 +207,7 @@ bool FJTSMarsV2CoreMechanics::RunTest(const FString&)
         FMath::IsNearlyEqual(Phase->FlippedUntil-World->GetTimeSeconds(),8.,.02));
 
     if (const auto CollarClass=LoadClass<AJTSExpeditionKeyPickup>(nullptr,
-        TEXT("/Game/Space/Blueprints/Planets/Mars/Chapter/BP_Key_Mars_TrackingCollar.BP_Key_Mars_TrackingCollar_C")))
+        TEXT("/Game/Space/Planets/Mars/Blueprints/Chapter/BP_Key_Mars_TrackingCollar.BP_Key_Mars_TrackingCollar_C")))
     {
         auto* Collar=World->SpawnActor<AJTSExpeditionKeyPickup>(CollarClass,Site,FRotator::ZeroRotator);
         TestTrue(TEXT("The current collar Blueprint grants progression silently"), Collar->PickupNotice.IsEmpty());

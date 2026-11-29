@@ -1,7 +1,7 @@
 #include "space/World/JTSPlanetDistributionData.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "space/World/JTSMoonResourceSpawner.h"
+#include "space/Planets/Moon/JTSMoonResourceSpawner.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 

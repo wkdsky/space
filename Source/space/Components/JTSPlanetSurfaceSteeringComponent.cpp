@@ -1,5 +1,5 @@
 #include "space/Components/JTSPlanetSurfaceSteeringComponent.h"
-#include "space/World/JTSInteriorZone.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 
 #include "Engine/World.h"
 #include "space/World/JTSPlanetAnchor.h"

@@ -16,7 +16,7 @@
 #include "space/Components/JTSCreatureTacticsComponent.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
-#include "space/World/JTSFacilityHazard.h"
+#include "space/World/Facility/JTSFacilityHazard.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "Components/BoxComponent.h"

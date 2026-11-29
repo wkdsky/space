@@ -155,7 +155,7 @@ bool FJTSAnalysisTransactionTest::RunTest(const FString&)
 	D->RestoreState(D->GetCargo(),Legacy); W.Advance(.4f);
 	TestEqual(TEXT("An old completed table sample migrates and reaches storage exactly once"),W.Ship->GetResourceAmount(EJTSResourceType::Ore),2);
 	W.Advance(1.5f);
-	auto* CreatureClass=LoadClass<AJTSPlanetSurfaceCreature>(nullptr,TEXT("/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_MirrorSkimmer.BP_MirrorSkimmer_C"));
+	auto* CreatureClass=LoadClass<AJTSPlanetSurfaceCreature>(nullptr,TEXT("/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_MirrorSkimmer.BP_MirrorSkimmer_C"));
 	auto* Creature=W.World->SpawnActor<AJTSPlanetSurfaceCreature>(CreatureClass,D->GetGroundFrame().GetLocation()+FVector(0,0,30),FRotator::ZeroRotator);
 	Creature->DispatchBeginPlay(); Creature->FindComponentByClass<UJTSHealthComponent>()->ApplyDamage(10000,nullptr,P,true);
 	W.Advance(6.f);
@@ -372,7 +372,7 @@ bool FJTSCorpseReuseTest::RunTest(const FString&)
  auto* Loaded=Cast<UJTSExpeditionSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
  TestTrue(TEXT("Save/travel retains boss species, component and stack count"),Loaded && Loaded->Snapshot.AnalysisSample.Item.SpecimenId==Part.SpecimenId && Loaded->Snapshot.AnalysisSample.Item.CorpsePartIndex==1 && Loaded->Snapshot.AnalysisSample.Item.StackCount==2);
  Drop->Destroy();
- auto* BossClass=LoadClass<AJTSPlanetBoss>(nullptr,TEXT("/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_MirrorBoss.BP_MirrorBoss_C"));
+ auto* BossClass=LoadClass<AJTSPlanetBoss>(nullptr,TEXT("/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_MirrorBoss.BP_MirrorBoss_C"));
  auto* Boss=W.World->SpawnActor<AJTSPlanetBoss>(BossClass,FVector(3000,0,0),FRotator::ZeroRotator);
  if(!TestNotNull(TEXT("Production boss spawns for a real death/collection transaction"),Boss)) return false;
  Boss->DispatchBeginPlay(); Boss->Health->ApplyDamage(100000,nullptr,P,true);
@@ -510,7 +510,7 @@ bool FJTSCorpseCarryPickupTest::RunTest(const FString&)
  auto* Floor=W.World->SpawnActor<AStaticMeshActor>(); auto* FM=Floor->GetStaticMeshComponent(); FM->SetMobility(EComponentMobility::Movable);
  FM->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"))); FM->SetCollisionProfileName(TEXT("BlockAll"));
  Floor->SetActorLocation(FVector(0,8000,-55)); Floor->SetActorScale3D(FVector(20,20,1));
- auto* CreatureClass=LoadClass<AJTSPlanetSurfaceCreature>(nullptr,TEXT("/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_MirrorSkimmer.BP_MirrorSkimmer_C"));
+ auto* CreatureClass=LoadClass<AJTSPlanetSurfaceCreature>(nullptr,TEXT("/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_MirrorSkimmer.BP_MirrorSkimmer_C"));
  auto* Creature=W.World->SpawnActor<AJTSPlanetSurfaceCreature>(CreatureClass,FVector(0,8000,-20),FRotator::ZeroRotator); Creature->DispatchBeginPlay();
  auto* CreatureMesh=Creature->FindComponentByClass<USkeletalMeshComponent>(); CreatureMesh->SetRelativeLocation(FVector(0,0,50)); CreatureMesh->UpdateBounds();
  Creature->FindComponentByClass<UJTSHealthComponent>()->ApplyDamage(100000.f,nullptr,P,true);

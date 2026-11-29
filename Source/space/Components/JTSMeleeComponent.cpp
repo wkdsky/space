@@ -1,6 +1,6 @@
 #include "space/Components/JTSMeleeComponent.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
-#include "space/World/JTSMarsB3Devices.h"
+#include "space/Planets/Mars/JTSMarsB3Devices.h"
 #include "space/Components/JTSNestBlockadeComponent.h"
 #include "space/Components/JTSStellarWeaponComponent.h"
 #include "space/Components/JTSMiningStrikeComponent.h"
@@ -29,9 +29,9 @@
 #include "space/Items/JTSWeaponProgression.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Player/JTSPlayerState.h"
-#include "space/World/JTSMoonSurfaceController.h"
-#include "space/World/JTSMoonSurfaceGameplaySettings.h"
-#include "space/World/JTSMoonAntActor.h"
+#include "space/Planets/Moon/JTSMoonSurfaceController.h"
+#include "space/Planets/Moon/JTSMoonSurfaceGameplaySettings.h"
+#include "space/Planets/Moon/JTSMoonAntActor.h"
 #include "TimerManager.h"
 
 namespace

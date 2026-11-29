@@ -12,8 +12,8 @@
 #include "UObject/UnrealType.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Items/JTSWorldPickupActor.h"
-#include "space/World/JTSMoonResourceActor.h"
-#include "space/World/JTSMoonResourceSpawner.h"
+#include "space/Planets/Moon/JTSMoonResourceActor.h"
+#include "space/Planets/Moon/JTSMoonResourceSpawner.h"
 #include "space/World/JTSSurfacePlacementBounds.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMoonMixedResourceTest, "JTS.Moon.Resources.MixedMiningYield",
@@ -93,7 +93,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMoonAuthoredResourceTest, "JTS.Moon.Resourc
 bool FJTSMoonAuthoredResourceTest::RunTest(const FString& Parameters)
 {
 	UClass* ResourceClass = LoadClass<AJTSMoonResourceActor>(nullptr,
-		TEXT("/Game/Space/Blueprints/Modes/Moon/BP_MoonResourceActor.BP_MoonResourceActor_C"));
+		TEXT("/Game/Space/Planets/Moon/Blueprints/BP_MoonResourceActor.BP_MoonResourceActor_C"));
 	if (!TestNotNull(TEXT("Configured Moon resource Blueprint loads"), ResourceClass)) return false;
 	const auto Values = UWorld::InitializationValues().AllowAudioPlayback(false).CreatePhysicsScene(true)
 		.CreateNavigation(false).CreateAISystem(false).ShouldSimulatePhysics(false);

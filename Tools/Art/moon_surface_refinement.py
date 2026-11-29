@@ -7,8 +7,8 @@ import moon_surface_unreal as s
 
 ART = s.ROOT / 'SourceArt/MoonResources'
 QA = s.ROOT / 'Saved/MoonResources'
-MESHES = '/Game/Space/Environment/MoonResources/Meshes'
-MATERIALS = '/Game/Space/Environment/MoonResources/Materials'
+MESHES = '/Game/Space/Planets/Moon/Environment/MoonResources/Meshes'
+MATERIALS = '/Game/Space/Planets/Moon/Environment/MoonResources/Materials'
 
 def manifest(): return json.loads((ART/'manifest.json').read_text(encoding='utf-8'))
 
@@ -32,7 +32,7 @@ def import_assets(batch):
         mat.set_editor_property('two_sided',False)
         mat.set_editor_property('blend_mode',unreal.BlendMode.BLEND_MASKED if role=='CarbonMargin' else unreal.BlendMode.BLEND_OPAQUE)
         tex=lib.create_material_expression(mat,unreal.MaterialExpressionTextureSample,-650,0)
-        tex.set_editor_property('texture',unreal.load_asset('/Game/Space/Environment/MoonV3/Textures/T_MoonMineral_Detail'))
+        tex.set_editor_property('texture',unreal.load_asset('/Game/Space/Planets/Moon/Environment/MoonV3/Textures/T_MoonMineral_Detail'))
         tex.set_editor_property('sampler_type',unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
         uv=lib.create_material_expression(mat,unreal.MaterialExpressionTextureCoordinate,-850,0)
         uv.set_editor_property('u_tiling',4);uv.set_editor_property('v_tiling',4)
@@ -110,7 +110,7 @@ def carbon_entry(count, distance=(140,460)):
 
 def configure_rock_art():
     # Only medium/large nodes carry inclusions. Loose pickups are separate pure fragments.
-    paths=['/Game/Space/Blueprints/Modes/BP_MoonResourceActor','/Game/Space/Blueprints/Modes/Moon/BP_MoonResourceActor']
+    paths=['/Game/Space/Planets/Moon/Blueprints/BP_MoonResourceActor']
     for path in paths:
         bp=unreal.load_asset(path)
         if not bp:continue
@@ -178,7 +178,7 @@ def configure():
     entries.append(carbon_entry(3,(180,420)));sc.set_editor_property('entries',entries)
     unreal.BlueprintEditorLibrary.compile_blueprint(feeding);s.save(feeding)
     # Reuse the project's area-resource generator, with a zero-density winning crater region.
-    spawner_bp=unreal.load_asset('/Game/Space/Blueprints/Planets/Moon/BP_MoonResourceSpawner');assert spawner_bp
+    spawner_bp=unreal.load_asset('/Game/Space/Planets/Moon/Blueprints/BP_MoonResourceSpawner');assert spawner_bp
     defaults=unreal.get_default_object(spawner_bp.generated_class())
     defaults.set_editor_property('resource_actor_class',unreal.load_asset(paths[0]).generated_class())
     unreal.BlueprintEditorLibrary.compile_blueprint(spawner_bp);s.save(spawner_bp)
@@ -371,7 +371,7 @@ def refresh_art():
 
 def cleanup_art():
     s.editor_world();current={r['name'] for r in manifest()['assets']}
-    obsolete=[MESHES+'/'+p.stem for p in (s.ROOT/'Content/Space/Environment/MoonResources/Meshes').glob('SM_MR_Carbon_*.uasset') if p.stem not in current]
+    obsolete=[MESHES+'/'+p.stem for p in (s.ROOT/'Content/Space/Planets/Moon/Environment/MoonResources/Meshes').glob('SM_MR_Carbon_*.uasset') if p.stem not in current]
     obsolete+=legacy_candidates();packages=set(obsolete)
     refs={p:list(s.EA.find_package_referencers_for_asset(p,True) or []) for p in obsolete}
     external={p:[r for r in rows if r not in packages] for p,rows in refs.items() if any(r not in packages for r in rows)}

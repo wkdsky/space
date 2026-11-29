@@ -28,10 +28,10 @@
 #include "space/Player/JTSPlayerController.h"
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
-#include "space/World/JTSAutomaticAccessDoor.h"
-#include "space/World/JTSBMControlIsland.h"
-#include "space/World/JTSControlTerminal.h"
-#include "space/World/JTSMarsUndergroundVisuals.h"
+#include "space/World/Facility/JTSAutomaticAccessDoor.h"
+#include "space/Planets/Mars/JTSBMControlIsland.h"
+#include "space/World/Facility/JTSControlTerminal.h"
+#include "space/Planets/Mars/JTSMarsUndergroundVisuals.h"
 
 namespace
 {

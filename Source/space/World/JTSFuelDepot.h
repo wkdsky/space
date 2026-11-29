@@ -1,6 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
-#include "space/World/JTSFacilityController.h"
+#include "space/World/Facility/JTSFacilityController.h"
 #include "JTSFuelDepot.generated.h"
 class AJTSPlanetAnchor;
 UCLASS(Blueprintable)

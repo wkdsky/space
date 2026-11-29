@@ -8,7 +8,7 @@
 #include "space/Characters/JTSPlanetBoss.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/World/JTSPlanetAnchor.h"
-#include "space/World/JTSInteriorZone.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSPlanetSettlementEnemy.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/World/JTSBossCoreDecoy.h"

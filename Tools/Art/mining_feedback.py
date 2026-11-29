@@ -250,7 +250,7 @@ def configure():
         lib.connect_material_property(glow,'',unreal.MaterialProperty.MP_EMISSIVE_COLOR)
         lib.recompile_material(spark)
     dust=unreal.load_asset(FX+'/NS_MiningContactDust')
-    if not dust: dust=unreal.EditorAssetLibrary.duplicate_asset('/Game/Space/Effects/Moon/NS_EntranceCollapseDust',FX+'/NS_MiningContactDust')
+    if not dust: dust=unreal.EditorAssetLibrary.duplicate_asset('/Game/Space/Planets/Moon/Effects/NS_EntranceCollapseDust',FX+'/NS_MiningContactDust')
     item=unreal.load_asset('/Game/Space/Data/Items/DA_Item_Pickaxe')
     item.set_editor_property('directed_mining_swing',True)
     item.set_editor_property('mining_swing_duration',.32)
@@ -267,7 +267,7 @@ def configure():
         profile.set_editor_property('barrel_location',unreal.Vector(70,0,0))
         profile.set_editor_property('muzzle_transform',unreal.Transform(location=unreal.Vector(70,0,-22)))
     item.set_editor_property('held_presentation',profile)
-    chip=unreal.load_asset('/Game/Space/Environment/MoonResources/Meshes/SM_MR_Rock_Medium_01')
+    chip=unreal.load_asset('/Game/Space/Planets/Moon/Environment/MoonResources/Meshes/SM_MR_Rock_Medium_01')
     if not chip: chip=unreal.load_asset('/Engine/BasicShapes/Cube')
     def feedback(actor,soil):
         impact=actor.get_component_by_class(unreal.JTSMiningImpactComponent)
@@ -287,11 +287,9 @@ def configure():
         tags=list(mesh.get_editor_property('component_tags'))
         if 'MiningSurface' not in [str(t) for t in tags]: tags.append('MiningSurface')
         mesh.set_editor_property('component_tags',tags)
-    for path,soil in [('/Game/Space/Blueprints/Modes/Moon/BP_MoonResourceActor',False),
-            ('/Game/Space/Blueprints/Modes/BP_MoonResourceActor',False),
-            ('/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_MoonHabitat',True)]:
+    for path,soil in [('/Game/Space/Planets/Moon/Blueprints/BP_MoonResourceActor',False),
+            ('/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_MoonHabitat',True)]:
         cls=unreal.EditorAssetLibrary.load_blueprint_class(path)
-        if not cls and path == '/Game/Space/Blueprints/Modes/BP_MoonResourceActor': continue
         assert cls,path
         feedback(unreal.get_default_object(cls),soil)
         assert unreal.EditorAssetLibrary.save_loaded_asset(unreal.load_asset(path))

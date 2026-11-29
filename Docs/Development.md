@@ -35,11 +35,11 @@ PowerShell 启动：
 
 ## 工具使用
 
-优先 Unreal MCP / Blender MCP。现有 `Tools/Art`、`Tools/Editor`、`Scripts` 混有配置工具、验证工具和历史迁移脚本；文件存在不意味着可直接批量执行。先查看入口、适用资产、前置地图、输入来源与覆盖行为。
+优先 Unreal MCP / Blender MCP。现有 `Tools/Art`、`Tools/Editor` 混有配置工具、验证工具和历史迁移脚本；文件存在不意味着可直接批量执行。先查看入口、适用资产、前置地图、输入来源与覆盖行为。
 
 - `mirror_boss_editor.py` 包含当前七巢穴配置与旧数据迁移。
 - 月球 surface、cut、refinement 等历史脚本可能操作旧布局或地形。禁止用切割 / 替换原始月球 Mesh 的路径恢复生态。
-- 飞船 `SourceArt/ShipRefit`、`ShipDocks` 等目录的 Blender 生成脚本与源模型放在一起；UE 资产配置脚本位于 `Scripts`。
+- 飞船 `SourceArt/ShipRefit`、`ShipDocks` 等目录的 Blender 生成脚本与源模型放在一起；UE 资产配置脚本位于 `Tools/Art`。
 - 火星电影配置工具可能结束编辑器进程，应在独立会话运行，详见 [美术资产](ArtAssets.md)。
 
 ## 目录维护

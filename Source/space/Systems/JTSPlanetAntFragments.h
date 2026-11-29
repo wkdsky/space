@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "MassEntityTypes.h"
 #include "space/Components/JTSPlanetSurfaceSteeringComponent.h"
-#include "space/World/JTSMoonAntActor.h"
+#include "space/Planets/Moon/JTSMoonAntActor.h"
 #include "JTSPlanetAntFragments.generated.h"
 
 /** Snapshot of Blueprint/data-asset rules; no level, mesh or asset paths belong here. */

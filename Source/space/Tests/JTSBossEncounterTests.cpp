@@ -26,7 +26,7 @@
 #include "space/Components/JTSBossDeathPresentationComponent.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/World/JTSNestBossEncounter.h"
-#include "space/World/JTSInteriorZone.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 
@@ -63,7 +63,7 @@ struct FJTSBossTestWorld
 	~FJTSBossTestWorld() { World->EndPlay(EEndPlayReason::Quit); World->DestroyWorld(false); GEngine->DestroyWorldContext(World); GFrameCounter = OriginalFrame; }
 	FVector Project(FVector Position) const { FJTSPlanetSurfaceHit Hit; return Planet->ProjectPointToSurface(Position, Hit) ? Hit.ImpactPoint : Position; }
 	void Advance(float Seconds) { for (int32 I = 0; I < FMath::CeilToInt(Seconds / .04f); ++I) { ++GFrameCounter; World->Tick(LEVELTICK_All, .04f); } }
-	UClass* BossClass() const { return LoadClass<AJTSPlanetBoss>(nullptr, TEXT("/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_MirrorBoss.BP_MirrorBoss_C")); }
+	UClass* BossClass() const { return LoadClass<AJTSPlanetBoss>(nullptr, TEXT("/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_MirrorBoss.BP_MirrorBoss_C")); }
 };
 }
 

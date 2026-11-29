@@ -6,9 +6,9 @@ import unreal
 
 ROOT = Path('D:/projects/space')
 ART = ROOT/'SourceArt/MoonSurfaceV3/EarthenEntrances'
-MESHES = '/Game/Space/Environment/MoonV3/Meshes'
-TEXTURES = '/Game/Space/Environment/MoonV3/Textures'
-BPS = '/Game/Space/Blueprints/Planets/Moon/EcologyV3'
+MESHES = '/Game/Space/Planets/Moon/Environment/MoonV3/Meshes'
+TEXTURES = '/Game/Space/Planets/Moon/Environment/MoonV3/Textures'
+BPS = '/Game/Space/Planets/Moon/Blueprints/EcologyV3'
 TUNING = {'MirrorSkimmer': (140,360,.9,110), 'Riftlip': (110,300,1.0,100),
           'SpireWorker': (120,280,1.2,100), 'SpireSoldier': (150,380,1.1,140)}
 
@@ -41,7 +41,7 @@ def _material():
     normal.set_editor_property('srgb',False)
     normal.set_editor_property('compression_settings',unreal.TextureCompressionSettings.TC_NORMALMAP)
     assert unreal.EditorAssetLibrary.save_loaded_asset(normal)
-    path='/Game/Space/Environment/MoonV3/Materials/M_MS3_ExcavatedSoil'
+    path='/Game/Space/Planets/Moon/Environment/MoonV3/Materials/M_MS3_ExcavatedSoil'
     mat=unreal.load_asset(path)
     if not mat:
         mat=unreal.AssetToolsHelpers.get_asset_tools().create_asset('M_MS3_ExcavatedSoil',path.rsplit('/',1)[0],unreal.Material,unreal.MaterialFactoryNew())

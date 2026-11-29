@@ -54,7 +54,7 @@ def configure():
     for spawner in resources:
         _configure_resources(spawner)
     habitats = [a for a in actors if isinstance(a, unreal.JTSPlanetEcologyHabitat) and _configure_habitat(a)]
-    bp = unreal.load_asset('/Game/Space/Blueprints/Planets/Moon/BP_MoonResourceSpawner')
+    bp = unreal.load_asset('/Game/Space/Planets/Moon/Blueprints/BP_MoonResourceSpawner')
     _configure_resources(unreal.get_default_object(bp.generated_class()))
     unreal.BlueprintEditorLibrary.compile_blueprint(bp)
     assert unreal.EditorAssetLibrary.save_loaded_asset(bp)

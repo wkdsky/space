@@ -14,8 +14,8 @@
 #include "space/Items/JTSWorldPickupActor.h"
 #include "space/Items/JTSPortableCredentialDock.h"
 #include "space/Player/JTSCharacter.h"
-#include "space/World/JTSControlTerminal.h"
-#include "space/World/JTSFacilityController.h"
+#include "space/World/Facility/JTSControlTerminal.h"
+#include "space/World/Facility/JTSFacilityController.h"
 
 bool FJTSDebugStageShortcut::IsActive(const AJTSGameState& State) const
 {

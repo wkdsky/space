@@ -95,5 +95,10 @@ void UJTSBossEmergenceFeedbackComponent::StopFeedback()
 }
 void UJTSBossEmergenceFeedbackComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
-	StopFeedback(); GetWorld()->GetTimerManager().ClearTimer(FeedbackTimer); Super::EndPlay(Reason);
+	StopFeedback();
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(FeedbackTimer);
+	}
+	Super::EndPlay(Reason);
 }

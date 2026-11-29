@@ -3,8 +3,8 @@ import unreal, json, math, hashlib
 from pathlib import Path
 ROOT=Path(unreal.Paths.project_dir()).resolve()
 ART=ROOT/'SourceArt/MirrorBoss/MirrorBoss'
-FOLDER='/Game/Space/Creatures/MirrorBoss'
-BPS='/Game/Space/Blueprints/Planets/Moon/EcologyV3'
+FOLDER='/Game/Space/Planets/Moon/Creatures/MirrorBoss'
+BPS='/Game/Space/Planets/Moon/Blueprints/EcologyV3'
 QA=ROOT/'Saved/MirrorBoss'
 def actors(): return unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
 def xyz(v): return [v.x,v.y,v.z]
@@ -23,7 +23,7 @@ def material(name,color,roughness=.6,metallic=0,vertex=False,folder=None):
         lib.connect_material_expressions(c,'',mult,'A');lib.connect_material_expressions(v,'RGB',mult,'B');c=mult
         mat.set_editor_property('two_sided',False)
         grain=lib.create_material_expression(mat,unreal.MaterialExpressionTextureSample)
-        grain.set_editor_property('texture',unreal.load_asset('/Game/Space/Environment/MoonV3/Textures/T_MoonMineral_Detail'))
+        grain.set_editor_property('texture',unreal.load_asset('/Game/Space/Planets/Moon/Environment/MoonV3/Textures/T_MoonMineral_Detail'))
         grain.set_editor_property('sampler_type',unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
         contrast=lib.create_material_expression(mat,unreal.MaterialExpressionLinearInterpolate)
         contrast.set_editor_property('const_a',.65);contrast.set_editor_property('const_b',1.0)

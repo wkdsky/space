@@ -28,7 +28,7 @@
 #include "space/Components/JTSStellarLoadoutComponent.h"
 #include "space/Items/JTSWorldPickupActor.h"
 #include "space/Items/JTSStellarProgression.h"
-#include "space/World/JTSMoonCubeEnemy.h"
+#include "space/Planets/Moon/JTSMoonCubeEnemy.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSPlanetSurfaceAttachment.h"
 

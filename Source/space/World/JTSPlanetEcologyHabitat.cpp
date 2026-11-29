@@ -1,7 +1,7 @@
 #include "space/World/JTSPlanetEcologyHabitat.h"
 #include "Engine/GameInstance.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
-#include "space/World/JTSInteriorZone.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 #include "space/Components/JTSDiscoveryComponent.h"
 #include "space/Components/JTSColonyDefenseComponent.h"
 #include "Components/StaticMeshComponent.h"

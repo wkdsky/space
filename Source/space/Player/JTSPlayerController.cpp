@@ -54,7 +54,7 @@ void AJTSPlayerController::ShowExpeditionNotice(const FText& Message, float Vert
 #include "space/Core/JTSMapPaths.h"
 #include "space/UI/JTSPreLaunchLobbyWidget.h"
 #include "space/UI/JTSInventoryQuantityDialogWidget.h"
-#include "space/World/JTSMoonSurfaceController.h"
+#include "space/Planets/Moon/JTSMoonSurfaceController.h"
 #include "space/UI/JTSPrototypeHUD.h"
 #include "space/UI/JTSPrototypeHUDWidget.h"
 #include "space/UI/JTSShopWidget.h"

@@ -11,11 +11,11 @@
 #include "space/Core/JTSGameState.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
-#include "space/World/JTSInteriorZone.h"
-#include "space/World/JTSFacilityHazard.h"
-#include "space/World/JTSMarsB3Devices.h"
-#include "space/World/JTSMarsB4Devices.h"
-#include "space/World/JTSMarsBioDevices.h"
+#include "space/World/Facility/JTSInteriorZone.h"
+#include "space/World/Facility/JTSFacilityHazard.h"
+#include "space/Planets/Mars/JTSMarsB3Devices.h"
+#include "space/Planets/Mars/JTSMarsB4Devices.h"
+#include "space/Planets/Mars/JTSMarsBioDevices.h"
 #include "space/World/JTSPlanetAnchor.h"
 
 namespace

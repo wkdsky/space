@@ -12,7 +12,7 @@ import unreal
 ROOT = Path(unreal.Paths.project_dir()).resolve()
 ART = ROOT / 'SourceArt/MarsDestruction/ScorchedFractureV3'
 DATA = json.loads((ART / 'manifest.json').read_text())
-FOLDER = '/Game/Space/Environment/MarsDestructionPreview/ScorchedFractureV3'
+FOLDER = '/Game/Space/Planets/Mars/Environment/MarsDestructionPreview/ScorchedFractureV3'
 EA, AT, MEL = unreal.EditorAssetLibrary, unreal.AssetToolsHelpers.get_asset_tools(), unreal.MaterialEditingLibrary
 
 

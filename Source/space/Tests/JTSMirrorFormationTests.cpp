@@ -38,7 +38,7 @@ bool FJTSMirrorFormationTest::RunTest(const FString&)
 	FindFProperty<FObjectProperty>(Planet->GetClass(),TEXT("GameplaySurfaceActor"))->SetObjectPropertyValue_InContainer(Planet,Surface);
 	FindFProperty<FFloatProperty>(Planet->GetClass(),TEXT("ApproximateRadius"))->SetPropertyValue_InContainer(Planet,10000);
 	const FVector Origin=Center+Up*10000;
-	auto Class=LoadClass<AJTSPlanetSurfaceCreature>(nullptr,TEXT("/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_MirrorSkimmer.BP_MirrorSkimmer_C"));
+	auto Class=LoadClass<AJTSPlanetSurfaceCreature>(nullptr,TEXT("/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_MirrorSkimmer.BP_MirrorSkimmer_C"));
 	TArray<AJTSPlanetSurfaceCreature*> Bugs;TArray<UJTSMirrorDefenseComponent*> Mirrors;TArray<FVector> Stations;
 	for (int32 I=0;I<3;++I)
 	{

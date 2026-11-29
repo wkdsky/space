@@ -17,7 +17,7 @@
 #include "space/Components/JTSStellarTargetComponent.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Player/JTSCharacter.h"
-#include "space/World/JTSMoonCubeEnemy.h"
+#include "space/Planets/Moon/JTSMoonCubeEnemy.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/Systems/JTSPlanetEnemySubsystem.h"
 #include "space/Systems/JTSPlanetCrowdNavigation.h"

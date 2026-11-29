@@ -238,8 +238,8 @@ def main():
     scene.name = 'Mars_Internal_Explosion_POC'
     scene.render.fps = FPS
     scene.frame_start, scene.frame_end = 0, END
-    intact = source('mars planet 3d model/mars+planet+3d+model.fbx')
-    debris = source('asteroid 3d model/asteroid+3d+model.fbx')
+    intact = source('SourceArt/MarsSystem/MarsPlanet/mars+planet+3d+model.fbx')
+    debris = source('SourceArt/MarsSystem/MarsFragments/asteroid+3d+model.fbx')
     # FBX import replaces the scene timebase with the supplied source's 24 fps.
     scene.render.fps, scene.render.fps_base = FPS, 1.0
     assert len(intact) == 1 and len(debris) == 107

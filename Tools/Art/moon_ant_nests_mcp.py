@@ -6,9 +6,9 @@ import toolset_registry
 from toolset_registry.registration import Registration
 
 ROOT=Path(unreal.Paths.project_dir()).resolve()/"SourceArt/MoonAntNests"
-BP="/Game/Space/Blueprints/Planets/Moon/BP_MoonAntNestEntrance"
-MESH_FOLDER="/Game/Space/Meshes/Creatures/MoonAnt"
-VOID="/Game/Space/Materials/Moon/M_MoonAntNestVoid"
+BP="/Game/Space/Planets/Moon/Blueprints/BP_MoonAntNestEntrance"
+MESH_FOLDER="/Game/Space/Planets/Moon/Creatures/MoonAnt"
+VOID="/Game/Space/Planets/Moon/Materials/M_MoonAntNestVoid"
 
 def moon_ant_level_actors():
     return {a.get_actor_label():a for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()}
@@ -69,7 +69,7 @@ class MoonAntNestAuthoringTools(unreal.ToolsetDefinition):
             unreal.SystemLibrary.execute_console_command(editor.get_editor_world(),"Interchange.FeatureFlags.Import.FBX "+str(previous))
         bp=unreal.load_asset(BP)
         if not bp:
-            bp=unreal.EditorAssetLibrary.duplicate_asset("/Game/Space/Blueprints/Planets/Moon/BP_MoonAntNest",BP)
+            bp=unreal.EditorAssetLibrary.duplicate_asset("/Game/Space/Planets/Moon/Blueprints/BP_MoonAntNest",BP)
         assert bp
         cdo=unreal.get_default_object(bp.generated_class())
         cdo.set_editor_property("base_moon_ant_nest_mesh_scale",unreal.Vector(1,1,1))
@@ -101,7 +101,7 @@ class MoonAntNestAuthoringTools(unreal.ToolsetDefinition):
         controller=state["BP_MoonSurfaceController"]
         controller.modify();controller.set_editor_property("placed_moon_ant_nests",placed)
         controller.set_editor_property("corpse_surface_anchor",None)
-        data=unreal.load_asset("/Game/Space/Data/Planets/Moon/PDA_MoonSurfaceGameplay")
+        data=unreal.load_asset("/Game/Space/Planets/Moon/Data/PDA_MoonSurfaceGameplay")
         data.modify();data.set_editor_property("moon_ant_nest_count",7)
         assert unreal.EditorAssetLibrary.save_loaded_asset(data,only_if_is_dirty=False)
         old=state.get("Moon_CorpseAnchor_A")

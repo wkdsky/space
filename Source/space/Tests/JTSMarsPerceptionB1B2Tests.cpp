@@ -19,10 +19,10 @@
 #include "space/Player/JTSCharacter.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
-#include "space/World/JTSControlTerminal.h"
-#include "space/World/JTSFacilityHazard.h"
-#include "space/World/JTSInteriorZone.h"
-#include "space/World/JTSMarsBioDevices.h"
+#include "space/World/Facility/JTSControlTerminal.h"
+#include "space/World/Facility/JTSFacilityHazard.h"
+#include "space/World/Facility/JTSInteriorZone.h"
+#include "space/Planets/Mars/JTSMarsBioDevices.h"
 #include "space/World/JTSPlanetAnchor.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsPerceptionB1B2, "JTS.Mars.PerceptionAndB1B2",

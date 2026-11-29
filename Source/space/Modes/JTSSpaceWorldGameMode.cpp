@@ -18,7 +18,7 @@
 #include "space/UI/JTSPrototypeHUD.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSPlanetLandingManager.h"
-#include "space/World/JTSMoonSurfaceController.h"
+#include "space/Planets/Moon/JTSMoonSurfaceController.h"
 #include "space/World/JTSSpaceWorldManager.h"
 #include "space/World/JTSSpaceDebugTravelManager.h"
 

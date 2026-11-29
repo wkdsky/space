@@ -106,7 +106,7 @@ def visual(world):
                     self.index+=1
                     if self.index==4:self.finish();return
                     kind=('MirrorSkimmer','Riftlip','SpireWorker','SpireSoldier')[self.index]
-                    cls=unreal.load_class(None,'/Game/Space/Blueprints/Planets/Moon/EcologyV3/BP_'+kind+'.BP_'+kind+'_C')
+                    cls=unreal.load_class(None,'/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_'+kind+'.BP_'+kind+'_C')
                     self.target=spawn(world,cls,base+forward*75-up*65,forward,up)
                     self.target.set_actor_tick_enabled(False)
                     self.before=self.target.get_component_by_class(unreal.JTSHealthComponent).get_health()

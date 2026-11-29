@@ -8,7 +8,7 @@
 #include "space/World/JTSPlanetEcologyHabitat.h"
 #include "space/World/JTSPlanetSurfaceAttachment.h"
 #include "space/World/JTSPlanetSurfaceGameplay.h"
-#include "space/World/JTSMoonResourceCoverage.h"
+#include "space/Planets/Moon/JTSMoonResourceCoverage.h"
 
 UJTSPlanetSurfaceScatterComponent::UJTSPlanetSurfaceScatterComponent() { PrimaryComponentTick.bCanEverTick = false; }
 

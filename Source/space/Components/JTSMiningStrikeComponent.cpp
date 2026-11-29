@@ -1,6 +1,6 @@
 #include "JTSMiningStrikeComponent.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
-#include "space/World/JTSMarsB3Devices.h"
+#include "space/Planets/Mars/JTSMarsB3Devices.h"
 #include "JTSMiningImpactComponent.h"
 #include "JTSNestBlockadeComponent.h"
 #include "JTSMeleeComponent.h"

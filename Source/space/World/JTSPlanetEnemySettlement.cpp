@@ -1,5 +1,5 @@
 #include "space/World/JTSPlanetEnemySettlement.h"
-#include "space/World/JTSInteriorZone.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 
 #include "Components/SphereComponent.h"
 #include "Engine/GameInstance.h"

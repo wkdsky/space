@@ -58,6 +58,9 @@ void UJTSBossDeathPresentationComponent::UpdatePresentation()
 
 void UJTSBossDeathPresentationComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
-	GetWorld()->GetTimerManager().ClearTimer(PresentationTimer);
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(PresentationTimer);
+	}
 	Super::EndPlay(Reason);
 }

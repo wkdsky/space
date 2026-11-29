@@ -25,9 +25,9 @@
 #include "space/Player/JTSCharacter.h"
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
-#include "space/World/JTSFacilityPowerReveal.h"
-#include "space/World/JTSInteriorZone.h"
-#include "space/World/JTSMarsUndergroundVisuals.h"
+#include "space/World/Facility/JTSFacilityPowerReveal.h"
+#include "space/World/Facility/JTSInteriorZone.h"
+#include "space/Planets/Mars/JTSMarsUndergroundVisuals.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSSpaceWorldManager.h"
 

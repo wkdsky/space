@@ -6,7 +6,7 @@ import unreal
 root = Path(unreal.Paths.project_dir()).resolve() / "SourceArt/MoonAntNests"
 editor = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
 assert not editor.get_game_world(), "Stop PIE before configuring Moon ecology"
-data = unreal.load_asset("/Game/Space/Data/Planets/Moon/PDA_MoonSurfaceGameplay")
+data = unreal.load_asset("/Game/Space/Planets/Moon/Data/PDA_MoonSurfaceGameplay")
 balance = {
     "max_active_moon_ants_per_nest": 30,
     "moon_ant_spawn_interval_min": .12, "moon_ant_spawn_interval_max": 1.0,
@@ -24,11 +24,11 @@ data.modify()
 for name, value in balance.items():
     data.set_editor_property(name, value)
 assert unreal.EditorAssetLibrary.save_loaded_asset(data, only_if_is_dirty=False)
-nest_bp = unreal.load_asset("/Game/Space/Blueprints/Planets/Moon/BP_MoonAntNestEntrance")
+nest_bp = unreal.load_asset("/Game/Space/Planets/Moon/Blueprints/BP_MoonAntNestEntrance")
 unreal.get_default_object(nest_bp.generated_class()).set_editor_property("maintain_population", True)
 unreal.BlueprintEditorLibrary.compile_blueprint(nest_bp)
 assert unreal.EditorAssetLibrary.save_loaded_asset(nest_bp, only_if_is_dirty=False)
-ant_bp = unreal.load_asset("/Game/Space/Blueprints/Planets/Moon/BP_MoonAnt")
+ant_bp = unreal.load_asset("/Game/Space/Planets/Moon/Blueprints/BP_MoonAnt")
 steering = unreal.get_default_object(ant_bp.generated_class()).get_editor_property("surface_steering")
 steering.set_editor_property("max_slope_degrees", 35)
 steering.set_editor_property("probe_distance", 65)

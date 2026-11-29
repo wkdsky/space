@@ -10,7 +10,7 @@
 #include "UObject/UnrealType.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSPlanetEnemySettlement.h"
-#include "space/World/JTSMoonCubeEnemy.h"
+#include "space/Planets/Moon/JTSMoonCubeEnemy.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Core/JTSGameState.h"
 #include "space/UI/JTSFloatingDamageActor.h"

@@ -17,7 +17,7 @@
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Systems/JTSPlanetEnemySubsystem.h"
 #include "space/Systems/JTSPlanetAntFragments.h"
-#include "space/World/JTSMoonAntCorpsePickupActor.h"
+#include "space/Planets/Moon/JTSMoonAntCorpsePickupActor.h"
 #include "space/World/JTSSpaceWorldManager.h"
 #include "space/Tests/JTSMoonAntTestHabitat.h"
 
