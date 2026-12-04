@@ -1,0 +1,177 @@
+{
+  "v2_glb_sha256": "45b6bd715813c1fdd36044e4ae8ef59195a21b26d0991ad07586ecc60998541a",
+  "final_glb_sha256": "a4b9d3fd05af2bcb67f06a98134b2bee1d86e221e2aa6f4cc5aca5728bda1834",
+  "raw_accessor_comparisons": {
+    "POSITION": {
+      "v2_bytes": 85476,
+      "v3_bytes": 85476,
+      "v2_sha256": "d332687245e125ae5a76d66a2c3e386a2014bf4aad9fe47d1825f88b3e17fec4",
+      "v3_sha256": "d332687245e125ae5a76d66a2c3e386a2014bf4aad9fe47d1825f88b3e17fec4",
+      "identical": true
+    },
+    "indices": {
+      "v2_bytes": 81336,
+      "v3_bytes": 81336,
+      "v2_sha256": "23aacbe467cae93043a45f2afcdbab486b750fd47ebe9da28184c2beb58e3d6a",
+      "v3_sha256": "23aacbe467cae93043a45f2afcdbab486b750fd47ebe9da28184c2beb58e3d6a",
+      "identical": true
+    },
+    "TEXCOORD_0": {
+      "v2_bytes": 56984,
+      "v3_bytes": 56984,
+      "v2_sha256": "ea3fe53adce20fa451e3a0879b8d3edc91433a2009ae0d0b09d99644b8258469",
+      "v3_sha256": "ea3fe53adce20fa451e3a0879b8d3edc91433a2009ae0d0b09d99644b8258469",
+      "identical": true
+    }
+  },
+  "ordered_corners": {
+    "ordered_xyz": {
+      "v2_bytes": 488016,
+      "v3_bytes": 488016,
+      "v2_sha256": "c0f1920b4493a339abf3812faf49e722ac4b1a187b06047f2b54b5f1b536c6c2",
+      "v3_sha256": "c0f1920b4493a339abf3812faf49e722ac4b1a187b06047f2b54b5f1b536c6c2",
+      "identical": true
+    },
+    "ordered_uv": {
+      "v2_bytes": 325344,
+      "v3_bytes": 325344,
+      "v2_sha256": "bc5fd0c409d783c0eb9cba171a49cacf9ed253f9d5a7cb74d1de00d93dfb70d4",
+      "v3_sha256": "bc5fd0c409d783c0eb9cba171a49cacf9ed253f9d5a7cb74d1de00d93dfb70d4",
+      "identical": true
+    }
+  },
+  "ordered_triangle_count": 13556,
+  "ordered_corner_count": 40668,
+  "welded_vertices": 6780,
+  "serialized_vertices_v2": 7123,
+  "serialized_vertices_v3": 7123,
+  "shading_attribute_vertex_count_delta": 0,
+  "max_ordered_corner_position_delta_m": 0.0,
+  "max_ordered_corner_uv_delta": 0.0,
+  "max_all_corner_radius_drift_m": 0.0,
+  "max_all_whole_face_radial_slope_drift_deg": 0.0,
+  "ordered_whole_face_slope_f64_sha256": {
+    "v2_bytes": 108448,
+    "v3_bytes": 108448,
+    "v2_sha256": "fd0b64204161d82b04b241c208b3bf3de5ddc298b69c5e0891dcaa53f19edf0b",
+    "v3_sha256": "fd0b64204161d82b04b241c208b3bf3de5ddc298b69c5e0891dcaa53f19edf0b",
+    "identical": true
+  },
+  "scene_and_node_transform_literal_bytes_equal": true,
+  "scene_and_nodes_sha256": "3d6f6528e6f70ceeff02ae77e074f996b8a698622fa14c4d65dfeebf1fb19d15",
+  "identical_json_sections": {
+    "scene": true,
+    "scenes": true,
+    "nodes": true,
+    "materials": true,
+    "textures": true,
+    "samplers": true
+  },
+  "index_mapping": "V3 vertex i = V2 vertex i. Every V3 face/corner index is the corresponding V2 face/corner index.",
+  "checked_files": {
+    "Callisto_landmarks.json": {
+      "v2": "c7feb1642365c5112bcadc6a522c9128edf7b4f64ffcfd81560b91924dd9752f",
+      "delivered": "c7feb1642365c5112bcadc6a522c9128edf7b4f64ffcfd81560b91924dd9752f",
+      "raw_remeasurement": "77699b45ba2197489f890be3791322dc6733df032822f336150a072eda9e03c5",
+      "physical_values_equal": true,
+      "delivered_byte_identical_to_v2": true
+    },
+    "diagnostics/corridor_centerlines.json": {
+      "v2": "882d9b476607518a19f6e212f9b039eac746e4e5f90ae19fe92846dcfd093aa5",
+      "delivered": "882d9b476607518a19f6e212f9b039eac746e4e5f90ae19fe92846dcfd093aa5",
+      "raw_remeasurement": "ff1bd98fabc4ef2961cd155b3ddf0ef0898704a497a39925ec81ac59168ed299",
+      "physical_values_equal": true,
+      "delivered_byte_identical_to_v2": true
+    },
+    "diagnostics/antenna_footprints.csv": {
+      "v2": "24f163e78d42c29989b4f083146f53eb71af6aadb3fcfc7087b0987fbc31526b",
+      "delivered": "24f163e78d42c29989b4f083146f53eb71af6aadb3fcfc7087b0987fbc31526b",
+      "raw_remeasurement": "24f163e78d42c29989b4f083146f53eb71af6aadb3fcfc7087b0987fbc31526b",
+      "physical_values_equal": true,
+      "delivered_byte_identical_to_v2": true
+    },
+    "diagnostics/ring_sections_72_azimuths.json": {
+      "v2": "4161fc44067f6526ad31f8eed5ff195e0f4590c68884e953099a1ca0c2a0da37",
+      "delivered": "4161fc44067f6526ad31f8eed5ff195e0f4590c68884e953099a1ca0c2a0da37",
+      "raw_remeasurement": "38fd9ad7237f3fe00bc33666f93a7861256b0dadad64b26ebffdf3b877501ec6",
+      "physical_values_equal": true,
+      "delivered_byte_identical_to_v2": true
+    },
+    "diagnostics/sections.csv": {
+      "v2": "570d2bf2540a58ce9bcf370775a331988768289bd01ddc68856b20007153ad2c",
+      "delivered": "570d2bf2540a58ce9bcf370775a331988768289bd01ddc68856b20007153ad2c",
+      "raw_remeasurement": "570d2bf2540a58ce9bcf370775a331988768289bd01ddc68856b20007153ad2c",
+      "physical_values_equal": true,
+      "delivered_byte_identical_to_v2": true
+    },
+    "Callisto_validation.json": {
+      "v2": "efa3030f21021a7d7b303a09d0cdb031f424f722047d3427c44b393b7bf6391a",
+      "delivered": "9bab345c7edd314338b174a2cae9a15be4c8e36e719f0f3a0ddf444499601f3c",
+      "raw_remeasurement": "9bab345c7edd314338b174a2cae9a15be4c8e36e719f0f3a0ddf444499601f3c",
+      "physical_values_equal": true,
+      "delivered_byte_identical_to_v2": false
+    },
+    "Callisto_trough_loop_validation.json": {
+      "v2": "fbeef94a0056af26c3dfdfcae17ecd53321132634461c71830276237dcba36ba",
+      "delivered": "29848d02a813c130260b82a75217f2eeb554c31fa47e7e0c1ea8d3f0374da131",
+      "raw_remeasurement": "29848d02a813c130260b82a75217f2eeb554c31fa47e7e0c1ea8d3f0374da131",
+      "physical_values_equal": true,
+      "delivered_byte_identical_to_v2": false
+    }
+  },
+  "centreline_samples": 792,
+  "certified_widths_m": [
+    17.0,
+    17.0,
+    17.0,
+    17.0
+  ],
+  "max_whole_face_corridor_slope_deg": [
+    19.28463293,
+    19.54892762,
+    14.94643889,
+    13.20274697
+  ],
+  "pad_full_domain_max_deg": {
+    "main": 2.64870218,
+    "landing": 2.45553341,
+    "building": 1.22806634,
+    "k4": 1.06412551,
+    "secondary": 0.92177349,
+    "Antenna_1": 1.63727221,
+    "Antenna_2": 1.63713607,
+    "Antenna_3": 1.63711055,
+    "Antenna_4": 1.63719795
+  },
+  "topology": {
+    "triangles": 13556,
+    "vertices": 6780,
+    "edges": 20334,
+    "euler_characteristic": 2,
+    "nonmanifold_edges": 0,
+    "nonmanifold_vertex_fans": 0,
+    "duplicate_directed_edges": 0,
+    "exterior_facing_errors": 0,
+    "zero_area_faces": 0,
+    "edge_connected_shells": 1,
+    "min_triangle_area_m2": 2.68776077,
+    "max_triangle_area_m2": 1095.08587674,
+    "welded_only_identical_positions": true
+  },
+  "full_original_acceptance_checks": {
+    "topology": true,
+    "center_radius_348m": true,
+    "all_pads_domain_slopes": true,
+    "k4_access_within_main_pad": true,
+    "center_three_footprints_disjoint": true,
+    "all_four_routes": true,
+    "all_craters_measured_range": true,
+    "all_four_cardinal_troughs_16m_le6deg": true,
+    "k1_access_preserved": true,
+    "single_material_index": true,
+    "undisturbed_crests_4_to_5_5_on_all_sampled_sections": true,
+    "all_sampled_non_saddle_crests_including_erosion_4_to_5_5m": true,
+    "four_continuous_closed_troughs_20m_width_at_6deg": true
+  },
+  "pass": true
+}

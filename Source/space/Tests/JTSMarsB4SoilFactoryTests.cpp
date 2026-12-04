@@ -5,6 +5,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/DamageEvents.h"
@@ -20,6 +21,7 @@
 #include "space/Components/JTSHandScannerComponent.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
+#include "space/Components/JTSRangedWeaponComponent.h"
 #include "space/Core/JTSGameState.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSWorldPickupActor.h"
@@ -683,9 +685,15 @@ bool FJTSMarsHandScanner::RunTest(const FString&)
     TestEqual(TEXT("The ground prompt conceals the unscanned item"), Sample->GetItemDisplayName().ToString(), FString(TEXT("???")));
     TestFalse(TEXT("No active communicator prevents scanning"), Scanner->CanScan());
     Inventory->RestoreItems({Communicator}, 0);
-    TestTrue(TEXT("The held communicator enables ground scanning"), Scanner->CanScan());
-
+    TestTrue(TEXT("The held communicator can enter scanner aim"), Scanner->CanUseScanner());
+    TestFalse(TEXT("A lowered communicator cannot scan"), Scanner->CanScan());
+    Scanner->RequestScan();
+    TestFalse(TEXT("Requesting a scan with the communicator lowered leaves the scanner idle"), Scanner->IsScanning());
+    auto* Ranged = Player->FindComponentByClass<UJTSRangedWeaponComponent>();
     Aim(Center);
+    Ranged->StartAim();
+    TestTrue(TEXT("Secondary aim raises the communicator"), Ranged->IsAiming());
+
     Scanner->RequestScan();
     TestTrue(TEXT("The server starts a timed sweep"), Scanner->IsScanning());
     HoldAim(Center, .20f);
@@ -728,6 +736,59 @@ bool FJTSMarsHandScanner::RunTest(const FString&)
     HoldAim(Center, 1.5f);
     CheckCoverage(Partial, 1.f, true);
     TestTrue(TEXT("A later complete sweep identifies the individual sample"), Partial->GetItemDisplayName().ToString() != TEXT("???"));
+
+    UClass* WormClass = LoadClass<AJTSPlanetSurfaceCreature>(nullptr,
+        TEXT("/Game/Space/Planets/Mars/RefAssets/BP_Mars_Earthworm.BP_Mars_Earthworm_C"));
+    if (!TestNotNull(TEXT("BM worm Blueprint"), WormClass)) return false;
+    auto* Catalog = LoadObject<UJTSAnalysisCatalog>(nullptr, TEXT("/Game/Space/Ships/Analysis/DA_AnalysisCatalog.DA_AnalysisCatalog"));
+    if (!TestNotNull(TEXT("Expedition analysis catalogue"), Catalog)) return false;
+    Discovery->SetCatalog(Catalog);
+    FTransform HatchlingPose = Test.At(FVector(190, -100, 25));
+    HatchlingPose.SetScale3D(FVector(.42));
+    auto* Worm = Test.World->SpawnActorDeferred<AJTSPlanetSurfaceCreature>(WormClass, HatchlingPose,
+        nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+    if (!TestNotNull(TEXT("BM hatchling spawns"), Worm)) return false;
+    Worm->FinishSpawning(HatchlingPose);
+    const FVector EggExit = Test.Point(190, -100, 0);
+    auto* Tactics = Worm->FindComponentByClass<UJTSCreatureTacticsComponent>();
+    if (!TestTrue(TEXT("The hatchling emerges into the room"), Tactics && Tactics->ConfigureRoomWorm(
+        AJTSInteriorZone::FindAt(Test.World, EggExit), &EggExit))) return false;
+    FJTSItemInstance WormSample;
+    const UPrimitiveComponent* WormVisual = nullptr;
+    TestTrue(TEXT("The hatchling has a scannable live body"), Worm->GetHandScanSample(WormSample, WormVisual));
+    auto* Health = Worm->FindComponentByClass<UJTSHealthComponent>();
+    Health->ApplyDamage(Health->GetMaxHealth() + 1.f, Controller, Player);
+    Test.Advance(.9f);
+    if (!TestTrue(TEXT("The scanner uses the hatchling's curled death visual"),
+        Worm->GetHandScanSample(WormSample, WormVisual) && Cast<USkeletalMeshComponent>(WormVisual))) return false;
+    const FName WormSpecies = Worm->GetSpecimenId();
+    const FVector Corpse = WormVisual->Bounds.Origin;
+    const FVector CorpseInRoom = RoomPose.InverseTransformPosition(Corpse);
+    TestTrue(TEXT("The field sample stays on the original creature actor"),
+        !Worm->IsAlive() && Worm->CanInteract_Implementation(Player) && !WormSpecies.IsNone());
+    TestTrue(FString::Printf(TEXT("The hatchling sample center is above the test floor: %s"), *CorpseInRoom.ToString()), CorpseInRoom.Z > 0);
+    auto* CorpseWall = AddBlocker(FVector(106, -53, 65), FVector(10, 55, 65));
+    Aim(Corpse);
+    Scanner->RequestScan();
+    HoldAim(Corpse, 1.5f);
+    TestFalse(TEXT("A worm hidden by a wall is not identified"), Discovery->Knows(EJTSItemId::MoonAntCorpse, WormSpecies));
+    CorpseWall->Destroy();
+    Aim(Corpse);
+    Scanner->RequestScan();
+    HoldAim(Corpse, 1.5f);
+    const TArray<FJTSHandScanResult> ScanResults = Scanner->GetLastScanResults();
+    const auto* WormResult = ScanResults.FindByPredicate([Worm](const FJTSHandScanResult& Result) { return Result.Creature == Worm; });
+    TestTrue(FString::Printf(TEXT("The handheld scanner identifies the floor-level worm sample in place (center %s; coverage %.2f)"),
+        *CorpseInRoom.ToString(), WormResult ? WormResult->Coverage : -1.f),
+        Discovery->Knows(EJTSItemId::MoonAntCorpse, WormSpecies));
+    TestTrue(TEXT("The result references the creature and preserves the carry action"),
+        WormResult && WormResult->bIdentified && Worm->CanInteract_Implementation(Player));
+    Scanner->RequestScan();
+    TestTrue(TEXT("The raised communicator can start another scan"), Scanner->IsScanning());
+    Ranged->StopAim();
+    TestFalse(TEXT("Releasing aim lowers the communicator and removes scan availability"), Scanner->CanScan());
+    Test.Step();
+    TestFalse(TEXT("Releasing aim ends the active sweep on the server"), Scanner->IsScanning());
     return true;
 }
 

@@ -78,7 +78,7 @@ void AJTSPlanetEcologyHabitat::BeginPlay()
 void AJTSPlanetEcologyHabitat::ApplyCollapsed()
 {
 	RefugeMesh->SetVisibility(!bCollapsed && !bEntranceManaged && !bEntrancePlacementRejected);
-	EntranceBlocker->SetVisibility(bCollapsed && bCanBlockEntrance && bRubbleVisible);
+	EntranceBlocker->SetVisibility(bCollapsed && (bCanBlockEntrance ? bRubbleVisible : bDestructibleEntrance && EntranceBlocker->GetStaticMesh()));
 	// The private presentation mesh also supplies the authored small entrance's pawn collision.
 	RefugeMesh->SetCollisionResponseToChannel(ECC_Pawn, bCanBlockEntrance ? ECR_Block : ECR_Ignore);
 	RefugeMesh->SetCollisionEnabled(bCanBlockEntrance && !bCollapsed && !bEntrancePlacementRejected

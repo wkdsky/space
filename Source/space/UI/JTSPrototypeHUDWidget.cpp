@@ -1977,11 +1977,13 @@ void UJTSPrototypeHUDWidget::RefreshGameplayHud()
 		&& (CrosshairItem->CombatDamage > 0 || CrosshairItem->RangedDamage > 0);
 	const bool bEmptyHandAiming = CrosshairInventory && CrosshairInventory->GetActiveItemId() == EJTSItemId::None
 		&& CrosshairRanged && CrosshairRanged->IsAiming();
+	const auto* Scanner = PlayerCharacter ? PlayerCharacter->FindComponentByClass<UJTSHandScannerComponent>() : nullptr;
+	const bool bScannerReticle = Scanner && Scanner->CanScan();
 	const bool bShowGameplayAiming = (bEarthCollection || bMoonExploration || bSpaceWorldSurfaceActive)
 		&& !bGameMenuOpen
 		&& PlayerCharacter != nullptr
 		&& !PlayerCharacter->IsBoarded()
-		&& (bHasDamagingHeldItem || bEmptyHandAiming
+		&& (bHasDamagingHeldItem || bEmptyHandAiming || bScannerReticle
 			|| (CrosshairStellar && CrosshairStellar->HasActiveWeapon()));
 	const bool bShowPunchHit = !bGameMenuOpen && PlayerCharacter != nullptr
 		&& !PlayerCharacter->IsBoarded() && PunchHitFeedback > 0.0f;
@@ -1997,7 +1999,7 @@ void UJTSPrototypeHUDWidget::RefreshGameplayHud()
 			&& CrosshairMelee && IsValid(CrosshairMelee->GetCurrentMeleeTarget());
 		CrosshairText->SetText(FText::FromString(MiningFeedback > 0.f ? TEXT("\u00D7") : TEXT("+")));
 		CrosshairText->SetRenderScale(FVector2D(1.0f + 0.22f * ReticleKick + (bCriticalHit ? 0.20f : 0.0f)));
-		CrosshairText->SetColorAndOpacity(FSlateColor(bCriticalHit
+		CrosshairText->SetColorAndOpacity(FSlateColor(bScannerReticle ? FLinearColor(.42f, .92f, 1.f) : bCriticalHit
 			? FLinearColor(1.0f, 0.78f, 0.20f)
 			: (bShowPunchHit || MiningFeedback > 0 || (bEquippedRanged && Ranged->HasRecentConfirmedHit())
 				? FLinearColor(1.0f, 0.56f, 0.24f)
@@ -2363,17 +2365,27 @@ int32 UJTSPrototypeHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometr
 	const auto* Controller = Cast<AJTSPlayerController>(GetOwningPlayer());
 	const auto* Character = FindPlayerCharacter();
 	const auto* Scanner = Character ? Character->FindComponentByClass<UJTSHandScannerComponent>() : nullptr;
-	if (bGameMenuOpen || (Controller && Controller->IsSpaceShopOpen()) || !Scanner || !Scanner->IsScanning()) return LastLayer;
+	if (bGameMenuOpen || (Controller && Controller->IsSpaceShopOpen())
+		|| !Scanner || !Scanner->IsScanning() || !Scanner->CanScan()) return LastLayer;
 
 	FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 16);
 	Font.OutlineSettings.OutlineSize = 1;
 	Font.OutlineSettings.OutlineColor = FLinearColor(.025f, .12f, .15f);
-	for (const auto& WeakPickup : Scanner->GetVisibleScanPickups())
+	const auto* Interaction = Character->FindComponentByClass<UInteractionComponent>();
+	for (const auto& WeakTarget : Scanner->GetVisibleScanTargets())
 	{
-		const auto* Pickup = WeakPickup.Get();
+		const AActor* Target = WeakTarget.Get();
+		if (!Target || Target == PreviousPromptPickup.Get() || (Interaction && Interaction->GetCurrentInteractable() == Target)) continue;
+		const auto* Pickup = Cast<AJTSWorldPickupActor>(Target);
+		const auto* Creature = Cast<AJTSPlanetSurfaceCreature>(Target);
+		if (!Pickup && !Creature) continue;
+		FJTSItemInstance Sample;
+		const UPrimitiveComponent* Body = nullptr;
+		if (Creature && !Creature->GetHandScanSample(Sample, Body)) continue;
+		const FVector Anchor = Pickup ? Pickup->GetInteractionAnchorWorldLocation()
+			: Body->Bounds.Origin + Creature->GetActorUpVector() * Body->Bounds.BoxExtent.GetMin();
 		FVector2D Position;
-		if (!Pickup || Pickup == PreviousPromptPickup.Get()
-			|| !ProjectWorldToViewportWidget(Pickup->GetInteractionAnchorWorldLocation(), Position)) continue;
+		if (!ProjectWorldToViewportWidget(Anchor, Position)) continue;
 		FSlateDrawElement::MakeText(Elements, LastLayer + 1,
 			Geometry.ToPaintGeometry(FVector2D(34., 20.), FSlateLayoutTransform(Position - FVector2D(13., 22.))),
 			TEXT("???"), Font, ESlateDrawEffect::None, FLinearColor(.65f, .92f, .93f));
@@ -2408,6 +2420,7 @@ void UJTSPrototypeHUDWidget::RefreshEquipmentHint()
 			IsValid(PlayerCharacter) && !PlayerCharacter->IsBoarded())
 		{
 			const auto* Interaction = PlayerCharacter->FindComponentByClass<UInteractionComponent>();
+			const auto* Scanner = PlayerCharacter->FindComponentByClass<UJTSHandScannerComponent>();
 			const auto* Target = Interaction ? Cast<IInteractable>(Interaction->GetCurrentInteractable()) : nullptr;
 			const bool bSecondaryInteractionReady = Target && Target->CanExecuteSecondaryInteraction(PlayerCharacter);
 			if (const UJTSWallClimbComponent* const Climb = PlayerCharacter->FindComponentByClass<UJTSWallClimbComponent>();
@@ -2415,11 +2428,17 @@ void UJTSPrototypeHUDWidget::RefreshEquipmentHint()
 			{
 				Hint = FText::FromString(TEXT("[W/A/D] 沿墙攀爬  [S] 快速下攀  [空格] 跃攀  [S]+[空格] 松手下落  [C] 松手"));
 			}
-			else if (const auto* Scanner = PlayerCharacter->FindComponentByClass<UJTSHandScannerComponent>();
-				!bSecondaryInteractionReady && Scanner && Scanner->CanScan())
+			else if (!bSecondaryInteractionReady && Scanner && Scanner->CanUseScanner())
 			{
-				Hint = Scanner->GetFeedback();
-				if (Hint.IsEmpty()) Hint = NSLOCTEXT("JTSHandScanner", "EquipmentHint", "[F] 扫描识别");
+				if (Scanner->CanScan())
+				{
+					Hint = Scanner->GetFeedback();
+					if (Hint.IsEmpty()) Hint = NSLOCTEXT("JTSHandScanner", "ScanHint", "[F] 扫描");
+				}
+				else
+				{
+					Hint = NSLOCTEXT("JTSHandScanner", "AimHint", "[右键] 瞄准");
+				}
 			}
 			else if (const UJTSInventoryComponent* const Inventory = PlayerCharacter->FindComponentByClass<UJTSInventoryComponent>();
 				!bSecondaryInteractionReady && IsValid(Inventory) && Inventory->GetActiveItemId() == EJTSItemId::WaistLamp && Inventory->OwnsWaistLamp())

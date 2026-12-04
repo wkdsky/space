@@ -1,0 +1,13 @@
+{
+  "corrected_shadows_default": true,
+  "legacy_toggle_and_return": true,
+  "optional_shadow_diagnostic_toggle": true,
+  "source_glb_sha256": "cd22613c07f2cac2951425320b23223032aca36971b747c2a0cf5d9f3958fce5",
+  "glb_embedded_byte_identical": true,
+  "external_asset_urls": 0,
+  "camera_matrices_tested": 29,
+  "max_abs_float32_view_projection_error": 0.000029619489055221493,
+  "drag_zoom_reset_albedo_state_checks": true,
+  "indexed_draw_parameters_match_glb": true,
+  "renderer_parity": "Reference camera views rendered using real Mesa EGL GLES3 with the same GLSL and final model. Viewer JS/interaction tests ran under Node VM with a recording WebGL2 interface; browser/device presentation is not covered by this test."
+}

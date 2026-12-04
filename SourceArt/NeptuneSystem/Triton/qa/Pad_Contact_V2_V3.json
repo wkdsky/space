@@ -1,0 +1,23 @@
+{
+  "v2_glb_sha256": "4c42be6a2d4e74bd1c61a6c5d78149601861d8bc0c12bf4d49b99db1aa5ddb6f",
+  "v3_glb_sha256": "cd22613c07f2cac2951425320b23223032aca36971b747c2a0cf5d9f3958fce5",
+  "definition": "Pad-centered geodesic rays at 120 azimuths, sampled every 0.5m. Define outer-shoulder dark depression as the mean of outer-rock L* at 49\u201353m minus the average at 38\u201342m. Positive is darker just outside the pad, negative is lighter. Measure actual base color, including the natural variability of other formations and the entrance route.",
+  "V2": {
+    "surrounding_rock_minus_shoulder_Lstar_P10_P50_P90": [
+      -4.913558485106106,
+      -0.30016413098438477,
+      3.0814566896906355
+    ],
+    "directions_with_outer_shoulder_darker_by_over_6_Lstar": 0,
+    "directions_tested": 120
+  },
+  "V3": {
+    "surrounding_rock_minus_shoulder_Lstar_P10_P50_P90": [
+      -5.064584487066723,
+      -0.5062988762049585,
+      3.4087799164658388
+    ],
+    "directions_with_outer_shoulder_darker_by_over_6_Lstar": 2,
+    "directions_tested": 120
+  }
+}

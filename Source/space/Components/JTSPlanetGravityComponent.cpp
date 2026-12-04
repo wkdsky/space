@@ -129,7 +129,9 @@ void UJTSPlanetGravityComponent::UpdatePlanetGravity()
 		return;
 	}
 
-	const FVector GravityDirection = IsValid(Planet)
+	const FVector GravityDirection = Interior && Interior->bUseDeckGravity
+		? -Interior->GetGravityUp(CharacterLocation)
+		: IsValid(Planet)
 		? (Planet->GetPlanetCenter() - CharacterLocation).GetSafeNormal()
 		: MovementComponent->GetGravityDirection();
 	if (GravityDirection.IsNearlyZero())

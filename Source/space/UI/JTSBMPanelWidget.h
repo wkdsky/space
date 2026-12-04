@@ -8,6 +8,7 @@
 class SProgressBar;
 class STextBlock;
 class SBox;
+class SJTSPowerReserveGauge;
 
 enum class EJTSBMPanel : uint8 { Main, Upgrades, Stats };
 
@@ -30,6 +31,8 @@ private:
     TSharedRef<SWidget> BuildStats();
     EJTSBMPanel Panel = EJTSBMPanel::Main;
     TSharedPtr<SBox> Content;
+    TSharedPtr<SWidget> UpgradeCards;
+    TSharedPtr<SJTSPowerReserveGauge> ChargeGauge;
     TArray<TSharedPtr<STextBlock>> Labels;
     TArray<TSharedPtr<SProgressBar>> Bars;
 };

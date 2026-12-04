@@ -1,0 +1,1025 @@
+{
+  "v2_glb_sha256": "4c42be6a2d4e74bd1c61a6c5d78149601861d8bc0c12bf4d49b99db1aa5ddb6f",
+  "v3_glb_sha256": "cd22613c07f2cac2951425320b23223032aca36971b747c2a0cf5d9f3958fce5",
+  "method": "Frozen GLB and camera are used for a separate frontmost-surface GL ID pass. Each material uses the same triangle positions and depth testing. The exact class ID pixels are eroded by two native pixels to exclude antialias/filter boundaries. Colour statistics come from the unlit official release PNGs. All fully/mostly occluded or out-of-view zones (<30 interior pixels) are recorded with their support and no estimate.",
+  "zones": "Basin floor r<16m, slope 20<r<35.5m, shoulder 39.5<r<51m and connecting bedrock within 10m of the entire frozen route outside the shoulder/pad transitions, including the 37.5–48m pad shoulder, pad interior r<33m. Maze samples are 4m spherical neighborhoods around 23 design floor sites, 62 registered saddles and the measured left/right ridge hits of all 23 frozen cross-sections; the closest marked site wins. All definitions independent of colour and camera.",
+  "luma": "Encoded 8-bit Y-prime, Rec.709 coefficients in sRGB code space. R minus B refers to encoded warmth.",
+  "cameras": [
+    {
+      "camera_id": "Walk_Entrance",
+      "zones": [
+        {
+          "zone": "basin_floor",
+          "interior_pixels": 431699,
+          "V2": {
+            "RGB_sRGB_median": [
+              180.0,
+              179.0,
+              166.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              168.925,
+              178.274,
+              186.342
+            ],
+            "thermal_hue_R_minus_B_median": 14.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              99.0,
+              123.0,
+              131.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              109.688,
+              118.475,
+              126.616
+            ],
+            "thermal_hue_R_minus_B_median": -31.0
+          }
+        },
+        {
+          "zone": "basin_slope",
+          "interior_pixels": 222696,
+          "V2": {
+            "RGB_sRGB_median": [
+              179.0,
+              173.0,
+              160.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              157.195,
+              173.405,
+              192.908
+            ],
+            "thermal_hue_R_minus_B_median": 18.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              185.0,
+              167.0,
+              148.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              144.531,
+              169.455,
+              189.664
+            ],
+            "thermal_hue_R_minus_B_median": 37.0
+          }
+        },
+        {
+          "zone": "outer_shoulder",
+          "interior_pixels": 0
+        },
+        {
+          "zone": "main_landing_pad",
+          "interior_pixels": 0
+        }
+      ]
+    },
+    {
+      "camera_id": "Walk_Entrance_Rim",
+      "zones": [
+        {
+          "zone": "basin_floor",
+          "interior_pixels": 88882,
+          "V2": {
+            "RGB_sRGB_median": [
+              181.0,
+              182.0,
+              171.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              168.079,
+              181.134,
+              193.917
+            ],
+            "thermal_hue_R_minus_B_median": 10.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              104.0,
+              127.0,
+              135.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              105.973,
+              123.19,
+              184.997
+            ],
+            "thermal_hue_R_minus_B_median": -30.0
+          }
+        },
+        {
+          "zone": "basin_slope",
+          "interior_pixels": 574701,
+          "V2": {
+            "RGB_sRGB_median": [
+              172.0,
+              163.0,
+              152.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              153.195,
+              164.332,
+              183.179
+            ],
+            "thermal_hue_R_minus_B_median": 19.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              180.0,
+              162.0,
+              144.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              141.531,
+              164.455,
+              185.664
+            ],
+            "thermal_hue_R_minus_B_median": 36.0
+          }
+        },
+        {
+          "zone": "outer_shoulder",
+          "interior_pixels": 0
+        },
+        {
+          "zone": "main_landing_pad",
+          "interior_pixels": 0
+        }
+      ]
+    },
+    {
+      "camera_id": "Walk_Entrance_Main",
+      "zones": [
+        {
+          "zone": "basin_floor",
+          "interior_pixels": 0
+        },
+        {
+          "zone": "basin_slope",
+          "interior_pixels": 683325,
+          "V2": {
+            "RGB_sRGB_median": [
+              173.0,
+              164.0,
+              152.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              155.069,
+              165.472,
+              167.762
+            ],
+            "thermal_hue_R_minus_B_median": 21.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              201.0,
+              180.0,
+              159.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              158.812,
+              182.948,
+              188.804
+            ],
+            "thermal_hue_R_minus_B_median": 42.0
+          }
+        },
+        {
+          "zone": "outer_shoulder",
+          "interior_pixels": 0
+        },
+        {
+          "zone": "main_landing_pad",
+          "interior_pixels": 0
+        }
+      ]
+    },
+    {
+      "camera_id": "Walk_Main_Route",
+      "zones": [
+        {
+          "zone": "basin_floor",
+          "interior_pixels": 0
+        },
+        {
+          "zone": "basin_slope",
+          "interior_pixels": 0
+        },
+        {
+          "zone": "outer_shoulder",
+          "interior_pixels": 0
+        },
+        {
+          "zone": "main_landing_pad",
+          "interior_pixels": 633547,
+          "V2": {
+            "RGB_sRGB_median": [
+              160.0,
+              165.0,
+              157.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              160.504,
+              163.219,
+              178.13
+            ],
+            "thermal_hue_R_minus_B_median": 3.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              188.0,
+              187.0,
+              173.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              177.559,
+              186.202,
+              195.342
+            ],
+            "thermal_hue_R_minus_B_median": 15.0
+          }
+        }
+      ]
+    },
+    {
+      "camera_id": "Walk_Maze_Floor",
+      "zones": [
+        {
+          "zone": "maze_floor",
+          "interior_pixels": 266582,
+          "V2": {
+            "RGB_sRGB_median": [
+              159.0,
+              171.0,
+              162.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              157.016,
+              167.799,
+              175.442
+            ],
+            "thermal_hue_R_minus_B_median": -3.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              87.0,
+              106.0,
+              114.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              92.61,
+              102.538,
+              113.253
+            ],
+            "thermal_hue_R_minus_B_median": -27.0
+          }
+        },
+        {
+          "zone": "maze_saddle",
+          "interior_pixels": 5246,
+          "V2": {
+            "RGB_sRGB_median": [
+              144.0,
+              153.0,
+              145.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              142.943,
+              150.509,
+              162.442
+            ],
+            "thermal_hue_R_minus_B_median": -2.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              134.0,
+              149.0,
+              146.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              142.522,
+              145.594,
+              154.45
+            ],
+            "thermal_hue_R_minus_B_median": -12.0
+          }
+        },
+        {
+          "zone": "maze_divide",
+          "interior_pixels": 29897,
+          "V2": {
+            "RGB_sRGB_median": [
+              148.0,
+              156.0,
+              147.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              144.572,
+              153.649,
+              167.148
+            ],
+            "thermal_hue_R_minus_B_median": 2.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              166.0,
+              164.0,
+              148.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              135.739,
+              162.555,
+              175.787
+            ],
+            "thermal_hue_R_minus_B_median": 19.0
+          }
+        }
+      ]
+    },
+    {
+      "camera_id": "Walk_Maze_Saddle",
+      "zones": [
+        {
+          "zone": "maze_floor",
+          "interior_pixels": 65209,
+          "V2": {
+            "RGB_sRGB_median": [
+              160.0,
+              173.0,
+              163.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              157.731,
+              169.514,
+              175.655
+            ],
+            "thermal_hue_R_minus_B_median": -3.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              89.0,
+              109.0,
+              116.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              95.61,
+              105.326,
+              112.326
+            ],
+            "thermal_hue_R_minus_B_median": -27.0
+          }
+        },
+        {
+          "zone": "maze_saddle",
+          "interior_pixels": 12475,
+          "V2": {
+            "RGB_sRGB_median": [
+              137.0,
+              148.0,
+              141.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              141.228,
+              145.156,
+              154.871
+            ],
+            "thermal_hue_R_minus_B_median": -3.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              139.0,
+              154.0,
+              149.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              140.594,
+              150.45,
+              158.228
+            ],
+            "thermal_hue_R_minus_B_median": -11.0
+          }
+        },
+        {
+          "zone": "maze_divide",
+          "interior_pixels": 37273,
+          "V2": {
+            "RGB_sRGB_median": [
+              156.0,
+              161.0,
+              149.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              142.644,
+              158.858,
+              173.641
+            ],
+            "thermal_hue_R_minus_B_median": 6.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              170.0,
+              163.0,
+              146.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              148.346,
+              163.193,
+              177.542
+            ],
+            "thermal_hue_R_minus_B_median": 24.0
+          }
+        }
+      ]
+    },
+    {
+      "camera_id": "Walk_Maze_Wall",
+      "zones": [
+        {
+          "zone": "maze_floor",
+          "interior_pixels": 0
+        },
+        {
+          "zone": "maze_saddle",
+          "interior_pixels": 18818,
+          "V2": {
+            "RGB_sRGB_median": [
+              144.0,
+              155.0,
+              146.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              143.441,
+              151.659,
+              163.935
+            ],
+            "thermal_hue_R_minus_B_median": -2.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              110.0,
+              125.0,
+              125.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              112.955,
+              121.883,
+              141.382
+            ],
+            "thermal_hue_R_minus_B_median": -16.0
+          }
+        },
+        {
+          "zone": "maze_divide",
+          "interior_pixels": 20781,
+          "V2": {
+            "RGB_sRGB_median": [
+              148.0,
+              151.0,
+              141.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              142.069,
+              149.5,
+              162.283
+            ],
+            "thermal_hue_R_minus_B_median": 6.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              171.0,
+              162.0,
+              146.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              155.83,
+              162.758,
+              169.686
+            ],
+            "thermal_hue_R_minus_B_median": 26.0
+          }
+        }
+      ]
+    },
+    {
+      "camera_id": "Holdout_Entrance",
+      "zones": [
+        {
+          "zone": "basin_floor",
+          "interior_pixels": 147192,
+          "V2": {
+            "RGB_sRGB_median": [
+              179.0,
+              183.0,
+              173.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              168.291,
+              181.428,
+              194.057
+            ],
+            "thermal_hue_R_minus_B_median": 7.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              101.0,
+              124.0,
+              132.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              104.76,
+              119.828,
+              134.263
+            ],
+            "thermal_hue_R_minus_B_median": -31.0
+          }
+        },
+        {
+          "zone": "basin_slope",
+          "interior_pixels": 336912,
+          "V2": {
+            "RGB_sRGB_median": [
+              186.0,
+              184.0,
+              170.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              168.55,
+              183.274,
+              197.691
+            ],
+            "thermal_hue_R_minus_B_median": 16.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              196.0,
+              178.0,
+              157.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              167.595,
+              180.523,
+              193.778
+            ],
+            "thermal_hue_R_minus_B_median": 40.0
+          }
+        },
+        {
+          "zone": "outer_shoulder",
+          "interior_pixels": 0
+        },
+        {
+          "zone": "main_landing_pad",
+          "interior_pixels": 0
+        }
+      ]
+    },
+    {
+      "camera_id": "Holdout_Maze",
+      "zones": [
+        {
+          "zone": "maze_floor",
+          "interior_pixels": 41562,
+          "V2": {
+            "RGB_sRGB_median": [
+              151.0,
+              167.0,
+              162.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              153.522,
+              163.237,
+              171.021
+            ],
+            "thermal_hue_R_minus_B_median": -10.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              103.0,
+              124.0,
+              131.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              113.113,
+              120.041,
+              125.969
+            ],
+            "thermal_hue_R_minus_B_median": -29.0
+          }
+        },
+        {
+          "zone": "maze_saddle",
+          "interior_pixels": 51126,
+          "V2": {
+            "RGB_sRGB_median": [
+              161.0,
+              170.0,
+              157.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              159.365,
+              167.148,
+              168.501
+            ],
+            "thermal_hue_R_minus_B_median": 4.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              139.0,
+              154.0,
+              150.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              146.594,
+              150.31,
+              152.663
+            ],
+            "thermal_hue_R_minus_B_median": -11.0
+          }
+        },
+        {
+          "zone": "maze_divide",
+          "interior_pixels": 50521,
+          "V2": {
+            "RGB_sRGB_median": [
+              146.0,
+              153.0,
+              144.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              143.934,
+              150.862,
+              158.577
+            ],
+            "thermal_hue_R_minus_B_median": 1.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              142.0,
+              154.0,
+              146.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              112.955,
+              151.31,
+              181.112
+            ],
+            "thermal_hue_R_minus_B_median": -4.0
+          }
+        }
+      ]
+    },
+    {
+      "camera_id": "Holdout_South",
+      "zones": []
+    },
+    {
+      "camera_id": "Thermal_Basin",
+      "zones": [
+        {
+          "zone": "basin_floor",
+          "interior_pixels": 48800,
+          "V2": {
+            "RGB_sRGB_median": [
+              182.0,
+              184.0,
+              174.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              168.925,
+              182.568,
+              194.925
+            ],
+            "thermal_hue_R_minus_B_median": 8.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              103.0,
+              126.0,
+              133.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              103.76,
+              121.403,
+              186.785
+            ],
+            "thermal_hue_R_minus_B_median": -30.0
+          }
+        },
+        {
+          "zone": "basin_slope",
+          "interior_pixels": 196112,
+          "V2": {
+            "RGB_sRGB_median": [
+              184.0,
+              177.0,
+              164.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              156.119,
+              177.826,
+              200.706
+            ],
+            "thermal_hue_R_minus_B_median": 15.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              187.0,
+              174.0,
+              155.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              148.531,
+              175.736,
+              200.77
+            ],
+            "thermal_hue_R_minus_B_median": 29.0
+          }
+        },
+        {
+          "zone": "outer_shoulder",
+          "interior_pixels": 268347,
+          "V2": {
+            "RGB_sRGB_median": [
+              176.0,
+              175.0,
+              159.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              155.418,
+              173.836,
+              217.135
+            ],
+            "thermal_hue_R_minus_B_median": 9.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              166.0,
+              170.0,
+              160.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              132.236,
+              168.563,
+              217.135
+            ],
+            "thermal_hue_R_minus_B_median": 4.0
+          }
+        },
+        {
+          "zone": "main_landing_pad",
+          "interior_pixels": 11431,
+          "V2": {
+            "RGB_sRGB_median": [
+              168.0,
+              171.0,
+              160.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              160.504,
+              169.487,
+              181.573
+            ],
+            "thermal_hue_R_minus_B_median": 10.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              192.0,
+              190.0,
+              175.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              176.559,
+              189.342,
+              203.479
+            ],
+            "thermal_hue_R_minus_B_median": 17.0
+          }
+        }
+      ]
+    },
+    {
+      "camera_id": "Pad_Main",
+      "zones": [
+        {
+          "zone": "basin_floor",
+          "interior_pixels": 3267,
+          "V2": {
+            "RGB_sRGB_median": [
+              181.0,
+              183.0,
+              173.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              168.504,
+              181.712,
+              193.777
+            ],
+            "thermal_hue_R_minus_B_median": 9.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              102.0,
+              125.0,
+              132.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              103.9,
+              120.475,
+              181.529
+            ],
+            "thermal_hue_R_minus_B_median": -30.0
+          }
+        },
+        {
+          "zone": "basin_slope",
+          "interior_pixels": 10554,
+          "V2": {
+            "RGB_sRGB_median": [
+              185.0,
+              179.0,
+              167.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              157.472,
+              179.626,
+              201.625
+            ],
+            "thermal_hue_R_minus_B_median": 15.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              189.0,
+              176.0,
+              159.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              148.459,
+              178.523,
+              201.565
+            ],
+            "thermal_hue_R_minus_B_median": 26.0
+          }
+        },
+        {
+          "zone": "outer_shoulder",
+          "interior_pixels": 236143,
+          "V2": {
+            "RGB_sRGB_median": [
+              156.0,
+              162.0,
+              154.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              149.87,
+              159.947,
+              173.143
+            ],
+            "thermal_hue_R_minus_B_median": 0.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              154.0,
+              161.0,
+              154.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              148.667,
+              158.807,
+              172.858
+            ],
+            "thermal_hue_R_minus_B_median": -3.0
+          }
+        },
+        {
+          "zone": "main_landing_pad",
+          "interior_pixels": 282291,
+          "V2": {
+            "RGB_sRGB_median": [
+              162.0,
+              169.0,
+              161.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              157.304,
+              166.3,
+              179.446
+            ],
+            "thermal_hue_R_minus_B_median": 1.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              193.0,
+              191.0,
+              176.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              176.699,
+              190.414,
+              204.338
+            ],
+            "thermal_hue_R_minus_B_median": 17.0
+          }
+        }
+      ]
+    },
+    {
+      "camera_id": "Maze_Oblique",
+      "zones": [
+        {
+          "zone": "maze_floor",
+          "interior_pixels": 27829,
+          "V2": {
+            "RGB_sRGB_median": [
+              156.0,
+              170.0,
+              163.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              154.169,
+              166.527,
+              184.076
+            ],
+            "thermal_hue_R_minus_B_median": -6.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              102.0,
+              122.0,
+              129.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              99.819,
+              118.466,
+              137.892
+            ],
+            "thermal_hue_R_minus_B_median": -28.0
+          }
+        },
+        {
+          "zone": "maze_saddle",
+          "interior_pixels": 79882,
+          "V2": {
+            "RGB_sRGB_median": [
+              149.0,
+              158.0,
+              149.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              143.441,
+              155.577,
+              170.148
+            ],
+            "thermal_hue_R_minus_B_median": 1.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              131.0,
+              146.0,
+              143.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              123.811,
+              142.594,
+              163.165
+            ],
+            "thermal_hue_R_minus_B_median": -12.0
+          }
+        },
+        {
+          "zone": "maze_divide",
+          "interior_pixels": 51190,
+          "V2": {
+            "RGB_sRGB_median": [
+              154.0,
+              160.0,
+              149.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              146.075,
+              158.215,
+              171.501
+            ],
+            "thermal_hue_R_minus_B_median": 5.0
+          },
+          "V3": {
+            "RGB_sRGB_median": [
+              168.0,
+              166.0,
+              151.0
+            ],
+            "Yprime_P10_P50_P90_sRGB_codes": [
+              136.563,
+              165.518,
+              191.551
+            ],
+            "thermal_hue_R_minus_B_median": 20.0
+          }
+        }
+      ]
+    }
+  ]
+}

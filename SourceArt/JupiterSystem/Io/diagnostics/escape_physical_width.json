@@ -1,0 +1,787 @@
+{
+  "glb_sha256": "fd68297bd242d38768298dfe9409edfda03f68f3fb185113987eb0037870ac0b",
+  "reference_radius_m": 250,
+  "method": "For each square-ended great-circle strip the per-station lateral cross-plane is spanned by the center ray and the constant normal to the centerline plane. Intersect this plane with both side-edge great circles and raycast both points onto the GLB. Transverse physical span excludes radial differences between sides. The continuous lower bound is 2*r_min*sin(width_m/500) using the exact clipped-footprint minimum radius; the angular width of the two great-circle rails is smallest at the two symmetrically constructed end cross-sections.",
+  "escapes": [
+    {
+      "id": "P1-E1",
+      "reference_sphere_full_width_m": 7.2,
+      "certified_continuous_lower_bound_physical_transverse_width_m": 7.078974422101101,
+      "161_section_physical_transverse_width_m": {
+        "n": 161,
+        "minimum": 7.080218920257151,
+        "maximum": 7.218421469970105,
+        "mean": 7.168110151880378,
+        "p95": 7.217373742352605,
+        "minimum_at": {
+          "xyz_blender_m": [
+            245.1913566854958,
+            18.428884154677235,
+            -2.4398236510972717
+          ],
+          "direction_blender_xyz": [
+            0.9971382182909614,
+            0.07494613578347406,
+            -0.009922215208914807
+          ],
+          "longitude_deg": 4.29833939151609,
+          "latitude_deg": -0.568510383493035,
+          "radius_m": 245.89505465525124,
+          "triangle": 730
+        },
+        "maximum_at": {
+          "xyz_blender_m": [
+            249.94759638484615,
+            12.232119105506902,
+            10.859861930622738
+          ],
+          "direction_blender_xyz": [
+            0.9978654655096127,
+            0.048834273271394016,
+            0.04335581272838352
+          ],
+          "longitude_deg": 2.8017476507855528,
+          "latitude_deg": 2.4848839854207196,
+          "radius_m": 250.48225940678006,
+          "triangle": 806
+        }
+      },
+      "narrowest_sample_edges": [
+        {
+          "xyz_blender_m": [
+            245.36774938309986,
+            15.253731113997105,
+            -3.99685113248634
+          ],
+          "direction_blender_xyz": [
+            0.9979413487426249,
+            0.06203883370789917,
+            -0.016255693830607508
+          ],
+          "longitude_deg": 3.557318081664411,
+          "latitude_deg": -0.931423673697917,
+          "radius_m": 245.87391803361552,
+          "triangle": 763
+        },
+        {
+          "xyz_blender_m": [
+            244.87319003223047,
+            21.592746216159714,
+            -0.8816952030525305
+          ],
+          "direction_blender_xyz": [
+            0.996128324831255,
+            0.08783789729687655,
+            -0.0035866791522292415
+          ],
+          "longitude_deg": 5.039267548925767,
+          "latitude_deg": -0.2055020184973858,
+          "radius_m": 245.8249443651873,
+          "triangle": 1855
+        }
+      ]
+    },
+    {
+      "id": "P1-E2",
+      "reference_sphere_full_width_m": 7.2,
+      "certified_continuous_lower_bound_physical_transverse_width_m": 7.081745423622509,
+      "161_section_physical_transverse_width_m": {
+        "n": 161,
+        "minimum": 7.083743686235444,
+        "maximum": 7.218579606073771,
+        "mean": 7.170664820399788,
+        "p95": 7.2176363390450184,
+        "minimum_at": {
+          "xyz_blender_m": [
+            244.32638345859507,
+            22.285921618898787,
+            -16.79870751505717
+          ],
+          "direction_blender_xyz": [
+            0.9935395391772811,
+            0.09062445071198791,
+            -0.06831100222179748
+          ],
+          "longitude_deg": 5.211740092758471,
+          "latitude_deg": -3.916982522360148,
+          "radius_m": 245.91510838201174,
+          "triangle": 902
+        },
+        "maximum_at": {
+          "xyz_blender_m": [
+            247.2748759774344,
+            24.161993607577372,
+            -31.54126714684656
+          ],
+          "direction_blender_xyz": [
+            0.9873355832849999,
+            0.09647561628559012,
+            -0.12594007083364858
+          ],
+          "longitude_deg": 5.580831336695598,
+          "latitude_deg": -7.235046915372982,
+          "radius_m": 250.44663654754262,
+          "triangle": 1046
+        }
+      },
+      "narrowest_sample_edges": [
+        {
+          "xyz_blender_m": [
+            243.99810809693028,
+            25.790117131320162,
+            -16.40861893994153
+          ],
+          "direction_blender_xyz": [
+            0.9922439301171259,
+            0.10487821967208147,
+            -0.06672737207574572
+          ],
+          "longitude_deg": 6.033647605700501,
+          "latitude_deg": -3.826039655208376,
+          "radius_m": 245.9053673103633,
+          "triangle": 918
+        },
+        {
+          "xyz_blender_m": [
+            244.7168397058569,
+            18.785487658065026,
+            -17.193269992078804
+          ],
+          "direction_blender_xyz": [
+            0.9946291314385998,
+            0.07635189019051625,
+            -0.0698804676431975
+          ],
+          "longitude_deg": 4.389654704985306,
+          "latitude_deg": -4.007121706113161,
+          "radius_m": 246.0382789632416,
+          "triangle": 715
+        }
+      ]
+    },
+    {
+      "id": "P2-E1",
+      "reference_sphere_full_width_m": 7.2,
+      "certified_continuous_lower_bound_physical_transverse_width_m": 7.08179204795673,
+      "161_section_physical_transverse_width_m": {
+        "n": 161,
+        "minimum": 7.08459185476131,
+        "maximum": 7.21981994133971,
+        "mean": 7.171822309743663,
+        "p95": 7.2187177728088585,
+        "minimum_at": {
+          "xyz_blender_m": [
+            -243.37121904811906,
+            -20.99635405120555,
+            -28.34290341789397
+          ],
+          "direction_blender_xyz": [
+            -0.9896596978430752,
+            -0.08538086585338533,
+            -0.11525532617315128
+          ],
+          "longitude_deg": -175.06913316516722,
+          "latitude_deg": -6.618352085321659,
+          "radius_m": 245.914044573642,
+          "triangle": 2741
+        },
+        "maximum_at": {
+          "xyz_blender_m": [
+            -246.77558373003112,
+            -13.236984691300975,
+            -40.922498851750625
+          ],
+          "direction_blender_xyz": [
+            -0.985149282310934,
+            -0.05284317747926793,
+            -0.1633661230370178
+          ],
+          "longitude_deg": -176.92961024261035,
+          "latitude_deg": -9.402332370526691,
+          "radius_m": 250.49562351723208,
+          "triangle": 2515
+        }
+      },
+      "narrowest_sample_edges": [
+        {
+          "xyz_blender_m": [
+            -243.0502667885514,
+            -23.939118631761424,
+            -30.297423423028498
+          ],
+          "direction_blender_xyz": [
+            -0.9876139653262588,
+            -0.09727456048792653,
+            -0.12311098803284794
+          ],
+          "longitude_deg": -174.37482331593628,
+          "latitude_deg": -7.071680777486645,
+          "radius_m": 246.09845073247786,
+          "triangle": 2854
+        },
+        {
+          "xyz_blender_m": [
+            -243.8139669589852,
+            -18.0664430129011,
+            -26.404140751450587
+          ],
+          "direction_blender_xyz": [
+            -0.9915002180710517,
+            -0.0734694669484337,
+            -0.10737576538199715
+          ],
+          "longitude_deg": -175.76216804835573,
+          "latitude_deg": -6.164061918055226,
+          "radius_m": 245.90409816885514,
+          "triangle": 2538
+        }
+      ]
+    },
+    {
+      "id": "P2-E2",
+      "reference_sphere_full_width_m": 7.2,
+      "certified_continuous_lower_bound_physical_transverse_width_m": 7.0813093074925355,
+      "161_section_physical_transverse_width_m": {
+        "n": 161,
+        "minimum": 7.08167765378616,
+        "maximum": 7.2195698452669905,
+        "mean": 7.170205105816317,
+        "p95": 7.2183744818107805,
+        "minimum_at": {
+          "xyz_blender_m": [
+            -243.03105556936654,
+            -32.621634273239074,
+            -18.28158954699995
+          ],
+          "direction_blender_xyz": [
+            -0.9883682581197907,
+            -0.13266694566308015,
+            -0.0743482876042236
+          ],
+          "longitude_deg": -172.354983005407,
+          "latitude_deg": -4.263777387619781,
+          "radius_m": 245.89119852118023,
+          "triangle": 2892
+        },
+        "maximum_at": {
+          "xyz_blender_m": [
+            -245.82167417767815,
+            -46.41958194259916,
+            -12.616226588100462
+          ],
+          "direction_blender_xyz": [
+            -0.9813866694268965,
+            -0.18531953730780087,
+            -0.050367391864241336
+          ],
+          "longitude_deg": -169.3065051676881,
+          "latitude_deg": -2.8870605423365627,
+          "radius_m": 250.4840159702102,
+          "triangle": 2992
+        }
+      },
+      "narrowest_sample_edges": [
+        {
+          "xyz_blender_m": [
+            -243.45864091885227,
+            -31.211873940768296,
+            -15.061557705825026
+          ],
+          "direction_blender_xyz": [
+            -0.9900199094575449,
+            -0.12692248874887627,
+            -0.06124753650120218
+          ],
+          "longitude_deg": -172.69441928860218,
+          "latitude_deg": -3.5114230622131677,
+          "radius_m": 245.91287366357002,
+          "triangle": 2909
+        },
+        {
+          "xyz_blender_m": [
+            -242.57068232475274,
+            -34.02684092663235,
+            -21.498816673854073
+          ],
+          "direction_blender_xyz": [
+            -0.9865116622815103,
+            -0.1383838932347977,
+            -0.08743362211272888
+          ],
+          "longitude_deg": -172.01488149912396,
+          "latitude_deg": -5.015982326895735,
+          "radius_m": 245.8872931757931,
+          "triangle": 2913
+        }
+      ]
+    },
+    {
+      "id": "P3-E1",
+      "reference_sphere_full_width_m": 7.2,
+      "certified_continuous_lower_bound_physical_transverse_width_m": 7.0811127425753195,
+      "161_section_physical_transverse_width_m": {
+        "n": 161,
+        "minimum": 7.081351288223024,
+        "maximum": 7.219489899326596,
+        "mean": 7.168876948166003,
+        "p95": 7.218209882012963,
+        "minimum_at": {
+          "xyz_blender_m": [
+            47.32764396548318,
+            235.44253707214853,
+            52.838560163856215
+          ],
+          "direction_blender_xyz": [
+            0.1924699038626827,
+            0.9574869712194408,
+            0.21488144650507018
+          ],
+          "longitude_deg": 78.63412199923764,
+          "latitude_deg": 12.408572127302216,
+          "radius_m": 245.89633504077085,
+          "triangle": 4252
+        },
+        "maximum_at": {
+          "xyz_blender_m": [
+            41.72372515451012,
+            237.79541440149947,
+            66.8987219310461
+          ],
+          "direction_blender_xyz": [
+            0.16654490141778108,
+            0.9491869123008347,
+            0.2670337082252894
+          ],
+          "longitude_deg": 80.04815047099356,
+          "latitude_deg": 15.48783116609863,
+          "radius_m": 250.52538264047695,
+          "triangle": 4353
+        }
+      },
+      "narrowest_sample_edges": [
+        {
+          "xyz_blender_m": [
+            50.43705454824644,
+            234.478944185451,
+            54.23172132535155
+          ],
+          "direction_blender_xyz": [
+            0.20511452995342924,
+            0.9535655650662355,
+            0.22054646386168855
+          ],
+          "longitude_deg": 77.86049552352246,
+          "latitude_deg": 12.741131463630294,
+          "radius_m": 245.89703401167168,
+          "triangle": 4161
+        },
+        {
+          "xyz_blender_m": [
+            44.20571035787553,
+            236.3427241750328,
+            51.431277756509346
+          ],
+          "direction_blender_xyz": [
+            0.17978536790232108,
+            0.9612098363051195,
+            0.20917187210165836
+          ],
+          "longitude_deg": 79.40576862068836,
+          "latitude_deg": 12.073826258752492,
+          "radius_m": 245.8804677691728,
+          "triangle": 4376
+        }
+      ]
+    },
+    {
+      "id": "P3-E2",
+      "reference_sphere_full_width_m": 7.2,
+      "certified_continuous_lower_bound_physical_transverse_width_m": 7.081146024108146,
+      "161_section_physical_transverse_width_m": {
+        "n": 161,
+        "minimum": 7.081516450619268,
+        "maximum": 7.21882509734526,
+        "mean": 7.168868878930451,
+        "p95": 7.217388740163594,
+        "minimum_at": {
+          "xyz_blender_m": [
+            56.361902988751694,
+            235.38900868798237,
+            43.354702457468214
+          ],
+          "direction_blender_xyz": [
+            0.22921139596467816,
+            0.9572750459983921,
+            0.17631398772842685
+          ],
+          "longitude_deg": 76.53452614315745,
+          "latitude_deg": 10.155133142413707,
+          "radius_m": 245.89485505963742,
+          "triangle": 4211
+        },
+        "maximum_at": {
+          "xyz_blender_m": [
+            69.84069001620962,
+            237.69326135034504,
+            36.788018969342666
+          ],
+          "direction_blender_xyz": [
+            0.27885199884355444,
+            0.9490347392587846,
+            0.146883036532355
+          ],
+          "longitude_deg": 73.62578960752845,
+          "latitude_deg": 8.44633690935319,
+          "radius_m": 250.4579142550549,
+          "triangle": 3926
+        }
+      },
+      "narrowest_sample_edges": [
+        {
+          "xyz_blender_m": [
+            54.730708781660915,
+            236.2991173856454,
+            40.346673728548716
+          ],
+          "direction_blender_xyz": [
+            0.22258450450271025,
+            0.9610056790518965,
+            0.16408602373537542
+          ],
+          "longitude_deg": 76.95931647006489,
+          "latitude_deg": 9.444143854038883,
+          "radius_m": 245.8873267208702,
+          "triangle": 4127
+        },
+        {
+          "xyz_blender_m": [
+            57.98133552308132,
+            234.42932901860954,
+            46.353785968501015
+          ],
+          "direction_blender_xyz": [
+            0.23579075897287904,
+            0.9533459158214153,
+            0.18850539188474352
+          ],
+          "longitude_deg": 76.10784388235894,
+          "latitude_deg": 10.865573415810928,
+          "radius_m": 245.9016450672285,
+          "triangle": 4086
+        }
+      ]
+    },
+    {
+      "id": "P4-E1",
+      "reference_sphere_full_width_m": 7.2,
+      "certified_continuous_lower_bound_physical_transverse_width_m": 7.082430896595559,
+      "161_section_physical_transverse_width_m": {
+        "n": 161,
+        "minimum": 7.09049697771937,
+        "maximum": 7.219472105917039,
+        "mean": 7.173866328226273,
+        "p95": 7.218460703639283,
+        "minimum_at": {
+          "xyz_blender_m": [
+            -16.987858343724024,
+            -224.1829253194417,
+            -99.66603234703672
+          ],
+          "direction_blender_xyz": [
+            -0.06907694734877047,
+            -0.9115847221851541,
+            -0.4052674050840881
+          ],
+          "longitude_deg": -94.333407550021,
+          "latitude_deg": -23.907885202602113,
+          "radius_m": 245.92659339666662,
+          "triangle": 6004
+        },
+        "maximum_at": {
+          "xyz_blender_m": [
+            -31.546278391873074,
+            -227.1001573362937,
+            -100.63818591046193
+          ],
+          "direction_blender_xyz": [
+            -0.12598601784172075,
+            -0.906967348687278,
+            -0.4019175931998439
+          ],
+          "longitude_deg": -97.90829877755483,
+          "latitude_deg": -23.698111343471293,
+          "radius_m": 250.39507504321168,
+          "triangle": 5916
+        }
+      },
+      "narrowest_sample_edges": [
+        {
+          "xyz_blender_m": [
+            -17.085669562059667,
+            -223.06060182336097,
+            -103.04763135701224
+          ],
+          "direction_blender_xyz": [
+            -0.06936758560448285,
+            -0.9056230038727363,
+            -0.4183719791333147
+          ],
+          "longitude_deg": -94.38010556671153,
+          "latitude_deg": -24.731846322480017,
+          "radius_m": 246.306245390722,
+          "triangle": 6170
+        },
+        {
+          "xyz_blender_m": [
+            -16.925225485248266,
+            -225.76752757257105,
+            -96.4930993593444
+          ],
+          "direction_blender_xyz": [
+            -0.06877198554476932,
+            -0.9173574175559301,
+            -0.39207879623787967
+          ],
+          "longitude_deg": -94.28730121390879,
+          "latitude_deg": -23.08391016018506,
+          "radius_m": 246.10639566644838,
+          "triangle": 6177
+        }
+      ]
+    },
+    {
+      "id": "P4-E2",
+      "reference_sphere_full_width_m": 7.2,
+      "certified_continuous_lower_bound_physical_transverse_width_m": 7.081792088496494,
+      "161_section_physical_transverse_width_m": {
+        "n": 161,
+        "minimum": 7.083858774750778,
+        "maximum": 7.21976328134379,
+        "mean": 7.171869550839979,
+        "p95": 7.218841439307369,
+        "minimum_at": {
+          "xyz_blender_m": [
+            -0.5347436762433069,
+            -223.63955987315063,
+            -102.2760814936445
+          ],
+          "direction_blender_xyz": [
+            -0.0021744854902542216,
+            -0.9094094976632144,
+            -0.41589618557134256
+          ],
+          "longitude_deg": -90.1369994530363,
+          "latitude_deg": -24.57576624258678,
+          "radius_m": 245.91733476261982,
+          "triangle": 6318
+        },
+        "maximum_at": {
+          "xyz_blender_m": [
+            13.310798578553026,
+            -225.5347847700156,
+            -108.17771294902583
+          ],
+          "direction_blender_xyz": [
+            0.053138917307125916,
+            -0.9003722960006743,
+            -0.43186338587787293
+          ],
+          "longitude_deg": -86.62238828823043,
+          "latitude_deg": -25.585873535976717,
+          "radius_m": 250.4905868070453,
+          "triangle": 6392
+        }
+      },
+      "narrowest_sample_edges": [
+        {
+          "xyz_blender_m": [
+            0.5767833143671373,
+            -225.13172149211826,
+            -99.2594522185641
+          ],
+          "direction_blender_xyz": [
+            0.00234423967993136,
+            -0.9150103714635979,
+            -0.4034235053320164
+          ],
+          "longitude_deg": -89.85320959177393,
+          "latitude_deg": -23.792373536354294,
+          "radius_m": 246.04280838042362,
+          "triangle": 6342
+        },
+        {
+          "xyz_blender_m": [
+            -1.6458087266149164,
+            -222.20815013019276,
+            -105.3184799146327
+          ],
+          "direction_blender_xyz": [
+            -0.006692759766920026,
+            -0.9036200519679516,
+            -0.42828262706784953
+          ],
+          "longitude_deg": -90.42435963575541,
+          "latitude_deg": -25.358620621360295,
+          "radius_m": 245.90883042740816,
+          "triangle": 6272
+        }
+      ]
+    },
+    {
+      "id": "P5-E1",
+      "reference_sphere_full_width_m": 7.2,
+      "certified_continuous_lower_bound_physical_transverse_width_m": 7.08199803291841,
+      "161_section_physical_transverse_width_m": {
+        "n": 161,
+        "minimum": 7.08979358417901,
+        "maximum": 7.218119889029234,
+        "mean": 7.173257697746881,
+        "p95": 7.217077463906572,
+        "minimum_at": {
+          "xyz_blender_m": [
+            34.42388636530724,
+            80.51363227271798,
+            229.79693756125846
+          ],
+          "direction_blender_xyz": [
+            0.13998298790867372,
+            0.32740460194738075,
+            0.934457591183162
+          ],
+          "longitude_deg": 66.85069987408433,
+          "latitude_deg": 69.14069100485747,
+          "radius_m": 245.9147849291924,
+          "triangle": 7653
+        },
+        "maximum_at": {
+          "xyz_blender_m": [
+            20.73209255622516,
+            80.4415711061825,
+            236.27089880855792
+          ],
+          "direction_blender_xyz": [
+            0.08277976252361562,
+            0.3211896790030907,
+            0.9433900047267966
+          ],
+          "longitude_deg": 75.54775283741311,
+          "latitude_deg": 70.6288869834935,
+          "radius_m": 250.44880444433093,
+          "triangle": 7640
+        }
+      },
+      "narrowest_sample_edges": [
+        {
+          "xyz_blender_m": [
+            35.018270190106115,
+            77.32446582652655,
+            231.3002116803081
+          ],
+          "direction_blender_xyz": [
+            0.14212875641328487,
+            0.3138370373117639,
+            0.9387788507480277
+          ],
+          "longitude_deg": 65.63544547874034,
+          "latitude_deg": 69.84748128784784,
+          "radius_m": 246.38413135959118,
+          "triangle": 7718
+        },
+        {
+          "xyz_blender_m": [
+            33.89801263783536,
+            83.85551860419537,
+            228.74695731415332
+          ],
+          "direction_blender_xyz": [
+            0.13780819303327063,
+            0.3409042771378797,
+            0.9299425658404956
+          ],
+          "longitude_deg": 67.98931983413345,
+          "latitude_deg": 68.4258638230549,
+          "radius_m": 245.97966123575438,
+          "triangle": 7728
+        }
+      ]
+    },
+    {
+      "id": "P5-E2",
+      "reference_sphere_full_width_m": 7.2,
+      "certified_continuous_lower_bound_physical_transverse_width_m": 7.081778190768916,
+      "161_section_physical_transverse_width_m": {
+        "n": 161,
+        "minimum": 7.0819858285347586,
+        "maximum": 7.2185842276690675,
+        "mean": 7.169135710424234,
+        "p95": 7.217597397137111,
+        "minimum_at": {
+          "xyz_blender_m": [
+            50.326752254343134,
+            80.29858361067312,
+            226.93121612221933
+          ],
+          "direction_blender_xyz": [
+            0.20464384243811304,
+            0.32651840137385624,
+            0.9227711695303588
+          ],
+          "longitude_deg": 57.92276818777756,
+          "latitude_deg": 67.33463060660884,
+          "radius_m": 245.9236088159486,
+          "triangle": 8001
+        },
+        "maximum_at": {
+          "xyz_blender_m": [
+            65.65716616830214,
+            79.4343474931352,
+            228.3105544606784
+          ],
+          "direction_blender_xyz": [
+            0.2621125211727632,
+            0.31711294142315316,
+            0.9114474250478816
+          ],
+          "longitude_deg": 50.42426375311198,
+          "latitude_deg": 65.7061475820741,
+          "radius_m": 250.49229191544913,
+          "triangle": 8591
+        }
+      },
+      "narrowest_sample_edges": [
+        {
+          "xyz_blender_m": [
+            50.61787662898843,
+            83.5936314136818,
+            225.66700073725337
+          ],
+          "direction_blender_xyz": [
+            0.20583234177147472,
+            0.3399248261078923,
+            0.9176514369173024
+          ],
+          "longitude_deg": 58.80412537299294,
+          "latitude_deg": 66.58511761695969,
+          "radius_m": 245.91799419542585,
+          "triangle": 8007
+        },
+        {
+          "xyz_blender_m": [
+            50.01996137694626,
+            76.97870517548702,
+            228.12463768711942
+          ],
+          "direction_blender_xyz": [
+            0.20341290889085428,
+            0.31304427095407783,
+            0.9276995596201342
+          ],
+          "longitude_deg": 56.98460814752122,
+          "latitude_deg": 68.07901154142229,
+          "radius_m": 245.9035744077854,
+          "triangle": 8018
+        }
+      ]
+    }
+  ]
+}

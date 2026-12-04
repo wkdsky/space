@@ -113,7 +113,9 @@ void AJTSAutomaticAccessDoor::Refresh()
     if (bOpenRequested || (bOpen && Occupied)) LastPresenceTime=Now;
     // The safety volume holds an already open door; it never authorizes a closed door.
     const bool ProtectPassage=bOpen || (RequiredCarriedItem!=EJTSItemId::None && OpenFraction>.4f && Occupied);
-    const bool Open=bOpenRequested || (ProtectPassage && (Occupied || Now-LastPresenceTime<FMath::Max(0.f,CloseDelay)));
+    if (!bOpenRequested) RequestSince = -1.;
+    else if (RequestSince < 0.) RequestSince = Now;
+    const bool Open=(bOpenRequested && Now - RequestSince >= OpeningDelay) || (ProtectPassage && (Occupied || Now-LastPresenceTime<FMath::Max(0.f,CloseDelay)));
     const bool bUpdateSeal = SealTearSeconds > 0.f && Latched != (SealTearStartTime != 0.);
     if (bUpdateSeal) SealTearStartTime = Latched ? -1. : 0.;
     if (bAuthorized!=Authorized || bOpen!=Open || bUpdateSeal)
@@ -211,6 +213,9 @@ FVector AJTSAutomaticAccessDoor::GetInteractionPromptAnchor_Implementation() con
 
 bool AJTSAutomaticAccessDoor::CanInteract_Implementation(APawn* Pawn) const
 {
+    // A silent proximity door must leave focus available for the controls behind it.
+    if (!bRequireManualActivation && RequiredCarriedItem == EJTSItemId::None
+        && DisplayName.IsEmpty() && LockedPrompt.IsEmpty() && AuthorizedPrompt.IsEmpty()) return false;
     const auto* Character=Cast<AJTSCharacter>(Pawn);
     if (!Character || Character->IsBoarded() || Character->GetHealthComponent()->IsDead()) return false;
     const FVector Local=GetActorTransform().InverseTransformPosition(Character->GetActorLocation())-DetectionCenter;

@@ -133,6 +133,15 @@ private:
 	TObjectPtr<USpotLightComponent> WaistLampLight;
 
 	UPROPERTY(Transient)
+	TObjectPtr<USpotLightComponent> HeadlampBeam;
+
+	UPROPERTY(EditDefaultsOnly, Category="Equipment|Headlamp", meta=(ClampMin="100", Units="cm"))
+	float HeadlampFocusDistance = 620.f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Equipment|Headlamp", meta=(ClampMin="100", Units="cm"))
+	float HeadlampMaxRange = 750.f;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> LeftPistolMaterial;
 
 	UPROPERTY(Transient)

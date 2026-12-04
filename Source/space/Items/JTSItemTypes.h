@@ -55,7 +55,8 @@ enum class EJTSItemId : uint8
 	HighGradeAlloy UMETA(DisplayName = "High Grade Alloy"),
 	PortableCommunicator UMETA(DisplayName = "Portable Communicator"),
 	CombinerCoreModule UMETA(DisplayName = "Combiner Core Module"),
-	Vermicake UMETA(DisplayName = "Vermicake")
+	Vermicake UMETA(DisplayName = "Vermicake"),
+	ClimbingRope UMETA(DisplayName = "Climbing Rope")
 };
 
 /** Item behavior is composed from these capability bits instead of mutually exclusive item classes. */

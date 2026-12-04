@@ -1,0 +1,1827 @@
+{
+  "glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+  "baseline_sha256": "87cc5afd81e1b4b87f6cf3f89feb51b089dcc19c5053037d4ba62aeaeb911c2b",
+  "rig": "Europa_camera_rig.json",
+  "rig_sha256": "abad4042eba33fa3865cd630d1b113f56a4235cb67c5f6b5bfd0593529503f91",
+  "original_rig_sha256": "eaa4e99d07352cb5eae7d764b84eacb22b81c46324024e5721186f4b6f418875",
+  "render_script_byte_identical_to_V1": true,
+  "render_settings": {
+    "engine": "Blender Cycles CPU",
+    "color_transform": "Standard / sRGB",
+    "camera_clip_m": [
+      0.05,
+      4000
+    ],
+    "orbital_resolution_px": [
+      960,
+      960
+    ],
+    "terrain_resolution_px": [
+      1280,
+      800
+    ],
+    "samples": 48,
+    "denoise": false,
+    "lighting": "one Sun per view for inspection, neutral world illumination, dark camera-ray background",
+    "sun_strength": 2.15,
+    "sun_angle_deg": 6,
+    "ambient_strength": 0.34
+  },
+  "views": {
+    "front": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "front",
+        "title": "主正面 · +X",
+        "group": "orbit",
+        "eye_m": [
+          950.0,
+          0.0,
+          0.0
+        ],
+        "target_m": [
+          0,
+          0,
+          0
+        ],
+        "up": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "sun_from": [
+          0.5753600609710516,
+          -0.6865091636586411,
+          0.44459641075035805
+        ],
+        "ortho_width_m": 605,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "074ee4f4099bffeef12194a7ad1dfd9c52e1c44663a51ec4d06f53c8d001273f",
+      "resolution": [
+        960,
+        960
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/front.png",
+      "annotated_sha256": "1fb304149373f24747e9b56c5530919e34c1c5fbcbdf75f24e2b1cd2cc1ff498",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "d306325ea5eca3beded326644e867add236b32599955063d7699193b0520cc1b"
+    },
+    "back": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "back",
+        "title": "背面 · −X",
+        "group": "orbit",
+        "eye_m": [
+          -950.0,
+          1.1634144591899854e-13,
+          0.0
+        ],
+        "target_m": [
+          0,
+          0,
+          0
+        ],
+        "up": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "sun_from": [
+          -0.5753600609710515,
+          0.6865091636586411,
+          0.44459641075035805
+        ],
+        "ortho_width_m": 605,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "016cd66f26fb492b8e3eda3634b469d1007c66113c1c8bbe7218532df5c4db7f",
+      "resolution": [
+        960,
+        960
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/back.png",
+      "annotated_sha256": "e8cb83f69944b1fd2c95a3cdba7dd5a512fbfc9c122dccbfd3f69b7ee3140805",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "5aa9e95c819b20541b3226dcd374f68ffeac495fb9b5083d541bad2b1b3cfd9d"
+    },
+    "east": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "east",
+        "title": "东侧 · +Y",
+        "group": "orbit",
+        "eye_m": [
+          5.817072295949927e-14,
+          950.0,
+          0.0
+        ],
+        "target_m": [
+          0,
+          0,
+          0
+        ],
+        "up": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "sun_from": [
+          0.6865091636586411,
+          0.5753600609710515,
+          0.44459641075035805
+        ],
+        "ortho_width_m": 605,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "7bead6fd2913a5968b0f22b4efc53efade9fbc975adb6f5accf2ffe85ec0a52a",
+      "resolution": [
+        960,
+        960
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/east.png",
+      "annotated_sha256": "99834e403368dad19b874ff8c74ad6a76c9434a910072a360f944cb0005aa897",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "d771feb5376bef63b45fd1b178f693c5cc445cd456a14345c71f36abefb227c7"
+    },
+    "west": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "west",
+        "title": "西侧 · −Y",
+        "group": "orbit",
+        "eye_m": [
+          5.817072295949927e-14,
+          -950.0,
+          0.0
+        ],
+        "target_m": [
+          0,
+          0,
+          0
+        ],
+        "up": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "sun_from": [
+          -0.686509163658641,
+          -0.5753600609710516,
+          0.444596410750358
+        ],
+        "ortho_width_m": 605,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "2a58cfc3eed124f8cd94b3b950c63251a89a74448d76d690c180b1ff08cf22c8",
+      "resolution": [
+        960,
+        960
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/west.png",
+      "annotated_sha256": "585939bfe059d2eeff511488c52d848f049c08600cd21ed066e737a1998a9f82",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "361b1647fdc11296e1fe9349528ca95dc734265e424fa93ccfb0c350b31dfaab"
+    },
+    "north": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "north",
+        "title": "北极 · +Z",
+        "group": "orbit",
+        "eye_m": [
+          5.817072295949927e-14,
+          0.0,
+          950.0
+        ],
+        "target_m": [
+          0,
+          0,
+          0
+        ],
+        "up": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "sun_from": [
+          0.44459641075035805,
+          0.6865091636586411,
+          0.5753600609710516
+        ],
+        "ortho_width_m": 605,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "d8493d8b5ebf34bb3b5a7ae3cab5765534a2d33ace8932c2f14062dd17c21c02",
+      "resolution": [
+        960,
+        960
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/north.png",
+      "annotated_sha256": "7b1a871a3fc16056ffaa8758d14440a00f889030650f01033d042b8fbe356129",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "efa2617b46e4caf0442e0e5b1559abf0789b5c8f61a7b21dcbe8da0a1ea0caa6"
+    },
+    "south": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "south",
+        "title": "南极 · −Z",
+        "group": "orbit",
+        "eye_m": [
+          5.817072295949927e-14,
+          0.0,
+          -950.0
+        ],
+        "target_m": [
+          0,
+          0,
+          0
+        ],
+        "up": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "sun_from": [
+          0.44459641075035805,
+          -0.6865091636586411,
+          -0.5753600609710516
+        ],
+        "ortho_width_m": 605,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "a7585e77754047b6335184b2702e47223752c864076412d9bba8fbe6d29f7df2",
+      "resolution": [
+        960,
+        960
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/south.png",
+      "annotated_sha256": "dfe5cebd05ad5e27ca1c8aa4ecbb3363bb0dce6c4c3bc911b80d1bddc08ba4da",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "434102eaa1775d6b783e2bfb29c4130afa742d53c051c0a1d47a4f6c5cdfd262"
+    },
+    "main_pad": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "main_pad",
+        "title": "主冰钻坪 · 坪缘与裂带",
+        "group": "terrain",
+        "eye_m": [
+          624.6255061395653,
+          -141.01576440893655,
+          -75.64743273768303
+        ],
+        "target_m": [
+          256.05001808303325,
+          0.0,
+          45.14852659892912
+        ],
+        "up": [
+          0.9848077530122081,
+          0.0,
+          0.17364817766693036
+        ],
+        "sun_from": [
+          0.6084238974622368,
+          0.7557334657749306,
+          -0.2422545968700563
+        ],
+        "ortho_width_m": 159,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "a46f68920a22f7e439d6e095d2ed26bc861e6fb4ced144f23aab2c3b235c3831",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/main_pad.png",
+      "annotated_sha256": "6c16cba1a63b48bd990de7945aaa558b2115a2be87032aef1d0ebaab2907a471",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "065a26886c29df13cdd02a9510d8c056244e7aad735f30876ee6317a6531047c"
+    },
+    "backup_pad": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "backup_pad",
+        "title": "备用承载坪 · 球面地基",
+        "group": "terrain",
+        "eye_m": [
+          130.00502159518555,
+          -539.557183769579,
+          -152.28261509090547
+        ],
+        "target_m": [
+          -7.691325862902469,
+          -242.16777131037182,
+          -94.22012070882516
+        ],
+        "up": [
+          -0.029586001805926736,
+          -0.93153979522357,
+          -0.3624338262524198
+        ],
+        "sun_from": [
+          -0.47192930089316765,
+          -0.7581472949982584,
+          0.4499949044659395
+        ],
+        "ortho_width_m": 164,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "c066e57e91ad77464c265a20b7ac36ef38d643ceb29cb0f711ed643a27fe30a8",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/backup_pad.png",
+      "annotated_sha256": "1970a79fddf2a8710b326d0471295838052c2eede1be77158157fddc6cbae03b",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "7430e2953a534f06f7f2d578157a0bc90ed9f64fb0cb77c12d855fc4b7526440"
+    },
+    "junction": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "junction",
+        "title": "主裂带近主坪交汇区",
+        "group": "terrain",
+        "eye_m": [
+          565.4944802138398,
+          250.99310394046674,
+          47.01318219313932
+        ],
+        "target_m": [
+          233.5160780559782,
+          45.39092744114864,
+          100.97692483073314
+        ],
+        "up": [
+          0.9035925866444238,
+          0.17564060632649375,
+          0.39073112848927377
+        ],
+        "sun_from": [
+          0.15923658343880803,
+          0.5872128723285686,
+          0.7936149904496309
+        ],
+        "ortho_width_m": 130,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "9849c7a5909a57abeeb6077cdb0b9e02bf785f87d6e13bcc29238f246568bdd5",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/junction.png",
+      "annotated_sha256": "92636399c02db2ffbd7dfeac3f5d20d7973f21c70d7ee602fc9689e7a2cda86c",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "bd033b2e548158d3964a6ef252c67b59b398021631e82f099e997961e1ca181f"
+    },
+    "ridge_oblique": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "ridge_oblique",
+        "title": "双脊与中央槽 · 斜近景",
+        "group": "terrain",
+        "eye_m": [
+          244.18316750342169,
+          -186.09499953199295,
+          136.2434625147916
+        ],
+        "target_m": [
+          232.99735966199756,
+          -38.95600378920975,
+          104.8429269343279
+        ],
+        "up": [
+          0.9015115352527858,
+          -0.15072826075913626,
+          0.4056574210028594
+        ],
+        "sun_from": [
+          -0.11341887636276127,
+          -0.007377746823087367,
+          0.9935198676103176
+        ],
+        "ortho_width_m": 68,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "f41340bc80d615bead38b7f269e1aa90327eafaf4226847fc7533a66f4ae3994",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/ridge_oblique.png",
+      "annotated_sha256": "1530d9e4d65890b5742bbbc49b9f686900d212f2008b8c917f0171c110395e09",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "dbe980992edfe8bd2d40a5c198845133856f444fbfe9d790b8af849cf51ee0a1"
+    },
+    "walk_lineae": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "walk_lineae",
+        "title": "主裂带脊侧 · 1.70 m",
+        "group": "walk",
+        "eye_m": [
+          237.40964278685436,
+          -39.098134966823906,
+          102.65171170727747
+        ],
+        "target_m": [
+          232.7371771963962,
+          -16.268795431694947,
+          108.39534485153227
+        ],
+        "up": [
+          0.9075635869821885,
+          -0.14946336298000287,
+          0.39241437118272265
+        ],
+        "sun_from": [
+          0.6880795597780742,
+          -0.12544121097884248,
+          -0.7147104462674191
+        ],
+        "ortho_width_m": null,
+        "horizontal_fov_deg": 72,
+        "details": {
+          "ground_hit_m": [
+            235.86678468898464,
+            -38.8440472497579,
+            101.98460727626684
+          ],
+          "eye_height_radial_m": 1.7,
+          "look_pitch_deg": -13
+        }
+      },
+      "render_file_sha256": "d97fb5d49b50f6b0815909f54d6b83b0cf91bf4c450f806da48633ba0e3d7ad7",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/walk_lineae.png",
+      "annotated_sha256": "a0c0cd025a4e5a2b66f70e872cfd18ae838f4f16efffb02e933fb8277eb7ac18",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "7f4fbd07ca265023198b3af0831f54b5343390c3797812085a54483565753bcb"
+    },
+    "vent_1": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "vent_1",
+        "title": "冰喷泉附着点 01 · 槽底",
+        "group": "terrain",
+        "eye_m": [
+          228.65651259343176,
+          -134.9476939652011,
+          176.05593487344782
+        ],
+        "target_m": [
+          199.78312507823932,
+          -142.42779611381997,
+          81.27526403153111
+        ],
+        "up": [
+          0.7729572578042071,
+          -0.5510505388086264,
+          0.31445251038356037
+        ],
+        "sun_from": [
+          -0.041802259764803194,
+          -0.5466158758785532,
+          0.8363394378576667
+        ],
+        "ortho_width_m": 45,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "5327ad91c314a91a1a0eaa90d64b941a0f7dc47177db7c36a8cc948b8382b543",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/vent_1.png",
+      "annotated_sha256": "37f3119b474aa5022577641e23f89c1e95f02d92fb78e1eae9b43c5c5ac2d2f4",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "8b5702edf88bd1b6d66575abb6f0041e506fbe0461ad0f8a3fbdbc8e6279ab07"
+    },
+    "walk_trough": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "walk_trough",
+        "title": "主裂带槽底 · 1.70 m",
+        "group": "walk",
+        "eye_m": [
+          201.09715241650647,
+          -143.36458202979463,
+          81.80983329918315
+        ],
+        "target_m": [
+          209.78939697777022,
+          -121.54439241005343,
+          86.7417912720089
+        ],
+        "up": [
+          0.7729572578042071,
+          -0.5510505388086264,
+          0.31445251038356037
+        ],
+        "sun_from": [
+          0.7269162221162592,
+          -0.1188099080880447,
+          -0.6763704693171751
+        ],
+        "ortho_width_m": null,
+        "horizontal_fov_deg": 72,
+        "details": {
+          "ground_hit_m": [
+            199.78312507823932,
+            -142.42779611381997,
+            81.27526403153111
+          ],
+          "eye_height_radial_m": 1.7,
+          "look_pitch_deg": -9
+        }
+      },
+      "render_file_sha256": "ba3d6f3b7f3c121119e85536438025eeba1f390bc0806e4522b9c83765efc61b",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/walk_trough.png",
+      "annotated_sha256": "1ea4962c57fc34a196fbb1d5d8542be087238ca9f4f54ac8644c2e4c7b9b98c4",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "a04422f7e4dacf7b434f5468f980b02b2e29df925f8d0956ffc5cfabba0d96fe"
+    },
+    "vent_2": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "vent_2",
+        "title": "冰喷泉附着点 02 · 槽底",
+        "group": "terrain",
+        "eye_m": [
+          183.74550259196403,
+          206.79935525511627,
+          157.98323333548348
+        ],
+        "target_m": [
+          196.6245463933678,
+          148.03952886261726,
+          78.89838628445287
+        ],
+        "up": [
+          0.7607525639042441,
+          0.5727741180193316,
+          0.305262749513097
+        ],
+        "sun_from": [
+          0.2891504878441318,
+          0.03472210633411392,
+          0.95665373605669
+        ],
+        "ortho_width_m": 45,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "ba634250339c23f069ecb7804534fdbf6ddef4c50a75d52d7403dc5ae57eb4af",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/vent_2.png",
+      "annotated_sha256": "8ecd17480009497bea8e37896bfb2bd57c7aa49a75c48cd65a66cfcbb1d0c1f4",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "a8fa33bfe68c23b28866dd86e448a7328d1d576945ed2fd79a4301622310b7a0"
+    },
+    "vent_3": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "vent_3",
+        "title": "冰喷泉附着点 03 · 槽底",
+        "group": "terrain",
+        "eye_m": [
+          289.25899025120657,
+          64.31921302951767,
+          -116.97796499197275
+        ],
+        "target_m": [
+          201.15928694784927,
+          110.21915045314273,
+          -119.13157181953514
+        ],
+        "up": [
+          0.7782757281729809,
+          0.42643265881015857,
+          -0.46091439382700483
+        ],
+        "sun_from": [
+          0.5903032237682309,
+          -0.5080273139788528,
+          -0.627256209423443
+        ],
+        "ortho_width_m": 45,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "ee116d03911389e1852cda9bc55f624869e066193be7993a4b7811975f699cef",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/vent_3.png",
+      "annotated_sha256": "47e9cbc08a7914e675f40373da49e762816a7080cecc5364f6cc2708c89ec2e3",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "d4e521161806b9b85a4eb4d81290ddc882333be36b5eea6905cc7e0e54f895b9"
+    },
+    "vent_4": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "vent_4",
+        "title": "冰喷泉附着点 04 · 槽底",
+        "group": "terrain",
+        "eye_m": [
+          170.33993171189013,
+          -108.16523789427656,
+          246.52349656207429
+        ],
+        "target_m": [
+          183.346224447482,
+          -37.03867292812224,
+          178.37037407020662
+        ],
+        "up": [
+          0.7093682392643132,
+          -0.14330296835337802,
+          0.6901166281029307
+        ],
+        "sun_from": [
+          0.3644878619037244,
+          -0.9077794742891293,
+          0.20756932476694054
+        ],
+        "ortho_width_m": 45,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "3aec2595a1f1953f22ea5792e75d7b55c3339ceff3a2895e64f7a29f3406436f",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/vent_4.png",
+      "annotated_sha256": "581ca152b301cfaf773ef9889a9fa3f7e586b2d88281ca875f1a82a3e2af65a0",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "ce3dc67a55b1e66b3f882095e33f302b5aefa3b4f588ee3130d0b578b1d1514d"
+    },
+    "chaos_1_top": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "chaos_1_top",
+        "title": "混沌区 01 · 俯视",
+        "group": "terrain",
+        "eye_m": [
+          306.8678915763601,
+          438.2527676879339,
+          -249.478254013134
+        ],
+        "target_m": [
+          135.3217506368842,
+          193.2594884409196,
+          -110.01422763870322
+        ],
+        "up": [
+          0.2424038765061041,
+          0.34618861305875415,
+          0.90630778703665
+        ],
+        "sun_from": [
+          0.9980818999158767,
+          -0.05505627700765186,
+          0.02830772725547946
+        ],
+        "ortho_width_m": 115,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "f5e16c10bc8565fb2b8a0c2d5ac7b8d187cfc2399a94b8993301244d73538de4",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/chaos_1_top.png",
+      "annotated_sha256": "dc4549c4b632f6eb3213b0f2ba405c40c4fbbb6234f894f90b269224105516e0",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "a515e83a704a57d1206776c67dd453fffb997b8d7b8382b30dda0f6f22994b54"
+    },
+    "chaos_1_oblique": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "chaos_1_oblique",
+        "title": "混沌区 01 · 冰块与冻缝",
+        "group": "terrain",
+        "eye_m": [
+          40.68308153961604,
+          290.6026530167219,
+          -239.98665018235687
+        ],
+        "target_m": [
+          135.3217506368842,
+          193.2594884409196,
+          -110.01422763870322
+        ],
+        "up": [
+          0.5198367907256846,
+          0.7424038765061041,
+          -0.42261826174069944
+        ],
+        "sun_from": [
+          0.9973043076540324,
+          -0.06981379244669704,
+          0.02258655172709456
+        ],
+        "ortho_width_m": 84,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "5fa004aad2f5d2915fcdbdfbc88d947a39bf795768444aa515746c0458ead9e4",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/chaos_1_oblique.png",
+      "annotated_sha256": "1a58ad1c8a118c1f2812ab474b06b683e5b0d24fe3b34957e8f00de556524b9e",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "e5492c3d39590146e34af2ac67258149ec3cb5ab47d7894b6846156dc5f35701"
+    },
+    "walk_chaos": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "walk_chaos",
+        "title": "混沌冰缝通道 · 1.70 m",
+        "group": "walk",
+        "eye_m": [
+          149.2818172805399,
+          178.21073160099897,
+          -119.07051166725626
+        ],
+        "target_m": [
+          129.62084495905907,
+          191.13367489113796,
+          -114.33303300304937
+        ],
+        "up": [
+          0.5715378122076702,
+          0.682294558752272,
+          -0.4558713242943808
+        ],
+        "sun_from": [
+          0.654058232548696,
+          0.400671848916484,
+          0.6416150698987068
+        ],
+        "ortho_width_m": null,
+        "horizontal_fov_deg": 72,
+        "details": {
+          "ground_hit_m": [
+            148.31020299978687,
+            177.0508308511201,
+            -118.29553041595581
+          ],
+          "eye_height_radial_m": 1.7,
+          "look_pitch_deg": -11
+        }
+      },
+      "render_file_sha256": "5341fa578cff4ee5a8d382c82e280bd36823f6f991f295130e85b44dfccdc455",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/walk_chaos.png",
+      "annotated_sha256": "e5afb8e2044e577e8ce34876fe45cfca7f2dc23573c40d20f6ed9369aed8e8da",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "a58ce863b11784287f753c08e10f0c70ade8a6f030e560d723101ed7723dc7bb"
+    },
+    "chaos_2_top": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "chaos_2_top",
+        "title": "混沌区 02 · 俯视",
+        "group": "terrain",
+        "eye_m": [
+          -174.54854076637366,
+          -479.5681743543663,
+          294.6482801223916
+        ],
+        "target_m": [
+          -76.80315696678579,
+          -211.01493950907295,
+          129.64828012239167
+        ],
+        "up": [
+          0.17101007166283436,
+          0.46984631039295416,
+          0.8660254037844388
+        ],
+        "sun_from": [
+          -0.8934763145846731,
+          0.027971195186070254,
+          0.44823842708546635
+        ],
+        "ortho_width_m": 115,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "5cc156b97dd049a9e34226a44950e36a5ac0bb96951395493a88d2061eaf4325",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/chaos_2_top.png",
+      "annotated_sha256": "7f15f86a7545bfb46a8f655a877091860348e033557f0be970f2f9beffa67609",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "a0a672c0a090248acb63816d7b11a04e37719bf196d999079e6e95015a366dfb"
+    },
+    "chaos_2_oblique": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "chaos_2_oblique",
+        "title": "混沌区 02 · 冰块与冻缝",
+        "group": "terrain",
+        "eye_m": [
+          -237.08905535351147,
+          -286.8246654093992,
+          67.30795419063489
+        ],
+        "target_m": [
+          -76.80315696678579,
+          -211.01493950907295,
+          129.64828012239167
+        ],
+        "up": [
+          -0.29619813272602386,
+          -0.8137976813493738,
+          0.49999999999999994
+        ],
+        "sun_from": [
+          -0.8999757486607737,
+          0.03300050885949312,
+          0.4346891052666198
+        ],
+        "ortho_width_m": 84,
+        "horizontal_fov_deg": 63,
+        "details": {}
+      },
+      "render_file_sha256": "6a08a18ed78d7cdcd4a691db6d98f526ee02246d96a46ca6a5f492d09e335c2a",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/chaos_2_oblique.png",
+      "annotated_sha256": "2381449880daa5eeb987041704787e902157654c81de1f55c13043cac87a20c5",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "c2e3da84f32c30e18226398aee8caacf1670eeac223ebd029a3f3196b24dc821"
+    },
+    "walk_pad": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "walk_pad",
+        "title": "主坪边缘 · 1.70 m",
+        "group": "walk",
+        "eye_m": [
+          248.55460128756735,
+          25.692178132811023,
+          77.67587026204889
+        ],
+        "target_m": [
+          239.15098822359496,
+          39.82689801706954,
+          94.64000169093833
+        ],
+        "up": [
+          0.9498654040772639,
+          0.09818410537293994,
+          0.2968427118681739
+        ],
+        "sun_from": [
+          0.5294734135649847,
+          0.7913188801463444,
+          -0.30573245534581095
+        ],
+        "ortho_width_m": null,
+        "horizontal_fov_deg": 72,
+        "details": {
+          "ground_hit_m": [
+            246.93983010063602,
+            25.525265153677026,
+            77.171237651873
+          ],
+          "eye_height_radial_m": 1.7,
+          "look_pitch_deg": -6
+        }
+      },
+      "render_file_sha256": "348daa09f03e87ec680c7521453be5678bdc99d11833aea4d71dff4aaaa41fa9",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/walk_pad.png",
+      "annotated_sha256": "ce059a55e9059441a7c6fae4819dbf1cb4ad97908130e76ad2b85dfb329a9d0d",
+      "bottom_caption_height_px": 60,
+      "same_V1_camera_lighting_and_frame": true,
+      "V1_reference_file_sha256": "80d5cfa18403df920a6d79b25ecd5ae29b867853324c31996c1101a2da1af4ea"
+    },
+    "walk_new_L1": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "walk_new_L1",
+        "title": "L1 西段 · 外肩 · 1.70 m",
+        "group": "walk",
+        "eye_m": [
+          172.69342960483914,
+          -189.67170674600177,
+          60.02079527075449
+        ],
+        "target_m": [
+          187.02570146558142,
+          -171.03446053204732,
+          64.84148369360614
+        ],
+        "up": [
+          0.6555311720185723,
+          -0.7199794254273436,
+          0.22783439045339307
+        ],
+        "sun_from": [
+          0.8740363970844869,
+          -0.11056723464431166,
+          -0.4731123156235513
+        ],
+        "ortho_width_m": null,
+        "horizontal_fov_deg": 72,
+        "details": {
+          "ground_hit_m": [
+            171.57902661240757,
+            -188.4477417227753,
+            59.63347680698372
+          ],
+          "eye_height_radial_m": 1.7,
+          "look_pitch_deg": -7,
+          "reference": "L1",
+          "reference_fraction": 0.145,
+          "reference_station_m": 83.98349620273005,
+          "lateral_offset_m": 10.0,
+          "ground_face_index": 4168,
+          "ground_lat_lon_deg": [
+            13.169606710795726,
+            -47.68257790478241
+          ],
+          "nearest_V1_walk_station_m": 58.15918483805103
+        }
+      },
+      "render_file_sha256": "90f9ebb94968f1b7b205b70a9faead5644c81f7a820a0bfd13ad5de983970114",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/walk_new_L1.png",
+      "annotated_sha256": "c70d6195a85461bea5277a9f3e853b9abbe9c4a397f6bf97a5cf9d1b210ec5fc",
+      "bottom_caption_height_px": 60
+    },
+    "walk_new_L2": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "walk_new_L2",
+        "title": "L2 南段 · 内坡 · 1.70 m",
+        "group": "walk",
+        "eye_m": [
+          243.0000263012426,
+          89.67029882706571,
+          -38.59797021521266
+        ],
+        "target_m": [
+          246.64128409048018,
+          77.63830188179605,
+          -18.153599566514806
+        ],
+        "up": [
+          0.9279165368827555,
+          0.3424137619051243,
+          -0.14738967479947443
+        ],
+        "sun_from": [
+          0.31323573661574416,
+          0.8875523322510702,
+          0.3378375805360885
+        ],
+        "ortho_width_m": null,
+        "horizontal_fov_deg": 72,
+        "details": {
+          "ground_hit_m": [
+            241.42256818854193,
+            89.088195431827,
+            -38.34740776805356
+          ],
+          "eye_height_radial_m": 1.7,
+          "look_pitch_deg": -9,
+          "reference": "L2",
+          "reference_fraction": 0.365,
+          "reference_station_m": 214.02232968371072,
+          "lateral_offset_m": -4.6,
+          "ground_face_index": 8390,
+          "ground_lat_lon_deg": [
+            -8.475684557540495,
+            20.25474339891945
+          ],
+          "nearest_V1_walk_station_m": 133.38646094980166
+        }
+      },
+      "render_file_sha256": "3c3e17f4bbef2c46164171ed5096874bcffca5000fde388fd2cf4ec8a03f96fa",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/walk_new_L2.png",
+      "annotated_sha256": "eea09b4621090408c3ad96a3ccdbfc08703f12076d184fdab67c06433d961a11",
+      "bottom_caption_height_px": 60
+    },
+    "walk_new_main_trough": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "walk_new_main_trough",
+        "title": "主坪至槽底 · 坪内过渡 · 1.70 m",
+        "group": "walk",
+        "eye_m": [
+          253.67514827548305,
+          0.8731808969479046,
+          64.10275699034277
+        ],
+        "target_m": [
+          245.7932469023607,
+          0.2876817034628686,
+          86.76401956414479
+        ],
+        "up": [
+          0.9695189055732277,
+          0.0033372026914399947,
+          0.24499378525645743
+        ],
+        "sun_from": [
+          0.49442183025591646,
+          0.830755960752933,
+          0.25571778866528033
+        ],
+        "ortho_width_m": null,
+        "horizontal_fov_deg": 72,
+        "details": {
+          "ground_hit_m": [
+            252.02696613600858,
+            0.8675076523724566,
+            63.68626755540679
+          ],
+          "eye_height_radial_m": 1.7,
+          "look_pitch_deg": -5,
+          "reference": "main_pad_to_trough",
+          "reference_fraction": 0.29,
+          "reference_station_m": 18.99505108350827,
+          "lateral_offset_m": 0,
+          "ground_face_index": 5165,
+          "ground_lat_lon_deg": [
+            14.181466456968575,
+            0.19721830420183195
+          ],
+          "nearest_V1_walk_station_m": 28.579508518072796
+        }
+      },
+      "render_file_sha256": "90b1bd684b983bcce8e16f8282434660f076b70870b06838453e384da8094713",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/walk_new_main_trough.png",
+      "annotated_sha256": "73a59d4a0186fdce104358e0a0998099cbf0259682d29b375b65b140a1d9d7a3",
+      "bottom_caption_height_px": 60
+    },
+    "walk_new_main_chaos": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "walk_new_main_chaos",
+        "title": "主坪至混沌区 · 路线中段 · 1.70 m",
+        "group": "walk",
+        "eye_m": [
+          216.14574244842478,
+          146.37203751207315,
+          -18.20548187741438
+        ],
+        "target_m": [
+          201.18995829862732,
+          162.8553249950795,
+          -27.184666373638578
+        ],
+        "up": [
+          0.825999999055524,
+          0.5593600941530305,
+          -0.06957216849708633
+        ],
+        "sun_from": [
+          0.4947379073173943,
+          0.1366023834340539,
+          -0.8582390062816656
+        ],
+        "ortho_width_m": null,
+        "horizontal_fov_deg": 72,
+        "details": {
+          "ground_hit_m": [
+            214.7415424500304,
+            145.421125352013,
+            -18.087209190969332
+          ],
+          "eye_height_radial_m": 1.7,
+          "look_pitch_deg": -6,
+          "reference": "main_pad_to_chaos",
+          "reference_fraction": 0.56,
+          "reference_station_m": 166.71566127737424,
+          "lateral_offset_m": 0,
+          "ground_face_index": 4702,
+          "ground_lat_lon_deg": [
+            -3.9894143692908206,
+            34.10551936989478
+          ],
+          "nearest_V1_walk_station_m": 125.66453869199718
+        }
+      },
+      "render_file_sha256": "870689385fda520d0e13b706f878790b0f67e428f656746af05e602bc0d8c064",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/walk_new_main_chaos.png",
+      "annotated_sha256": "5b7d8eee7d5407b9660a88ca64b66903bf212fac653cef22a2a12a68fd4f3b83",
+      "bottom_caption_height_px": 60
+    },
+    "walk_new_backup": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "walk_new_backup",
+        "title": "备坪至槽底 · 路线中段 · 1.70 m",
+        "group": "walk",
+        "eye_m": [
+          94.58716550812521,
+          -243.97123656388825,
+          -2.6008676958086756
+        ],
+        "target_m": [
+          112.91730528919783,
+          -234.3029652576961,
+          9.5041108484185
+        ],
+        "up": [
+          0.3614637333543619,
+          -0.9323331926241921,
+          -0.009939185112878795
+        ],
+        "sun_from": [
+          0.7149637746340416,
+          -0.30039098579462575,
+          -0.6313414738589382
+        ],
+        "ortho_width_m": null,
+        "horizontal_fov_deg": 72,
+        "details": {
+          "ground_hit_m": [
+            93.9726771614228,
+            -242.38627013642713,
+            -2.5839710811167818
+          ],
+          "eye_height_radial_m": 1.7,
+          "look_pitch_deg": -6,
+          "reference": "backup_pad_to_trough",
+          "reference_fraction": 0.49,
+          "reference_station_m": 134.4335986964339,
+          "lateral_offset_m": 0,
+          "ground_face_index": 3613,
+          "ground_lat_lon_deg": [
+            -0.5694827353161953,
+            -68.80878663145735
+          ],
+          "nearest_V1_walk_station_m": 171.58257405803073
+        }
+      },
+      "render_file_sha256": "5060ecba7c876bf4d4f9e02523dc36ba365dbc712eac792aad57d6f7494ad42f",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/walk_new_backup.png",
+      "annotated_sha256": "a8fd0fb3e248e2d5888500645f77a8e86aa56273b8f92e777d2df38f96227b0a",
+      "bottom_caption_height_px": 60
+    },
+    "walk_new_chaosB": {
+      "source_glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+      "camera": {
+        "id": "walk_new_chaosB",
+        "title": "混沌区 B · 冻缝对侧 · 1.70 m",
+        "group": "walk",
+        "eye_m": [
+          -72.64490125170134,
+          -213.58686437588025,
+          130.06683417196862
+        ],
+        "target_m": [
+          -53.16532630423603,
+          -207.45389870440636,
+          142.67369309632423
+        ],
+        "up": [
+          -0.2789622385713344,
+          -0.8201906643011938,
+          0.4994670596189865
+        ],
+        "sun_from": [
+          0.28076381829398533,
+          -0.9220192186924628,
+          -0.266556258037065
+        ],
+        "ortho_width_m": null,
+        "horizontal_fov_deg": 72,
+        "details": {
+          "ground_hit_m": [
+            -72.17066544613009,
+            -212.19254024656826,
+            129.21774017061637
+          ],
+          "eye_height_radial_m": 1.7,
+          "look_pitch_deg": -10,
+          "reference": "chaos_B_crossing",
+          "reference_fraction": 0.56,
+          "reference_station_m": 37.406740633108875,
+          "lateral_offset_m": 0,
+          "ground_face_index": 8117,
+          "ground_lat_lon_deg": [
+            29.96474720741861,
+            -108.78413279222991
+          ],
+          "nearest_V1_walk_station_m": 303.28225799357455
+        }
+      },
+      "render_file_sha256": "50ac4ec876791b4a9aa87dce49d58aca34efc66e9ac7fd978bfa91d643eb12d7",
+      "resolution": [
+        1280,
+        800
+      ],
+      "percentage": 100,
+      "samples": 48,
+      "engine": "CYCLES",
+      "Blender": "4.3.2",
+      "annotated_png": "renders/walk_new_chaosB.png",
+      "annotated_sha256": "18f4b263d1e987e9382e0847fb082929b97f0929f4c7796b0dde1de47b565b42",
+      "bottom_caption_height_px": 60
+    }
+  },
+  "plates": {
+    "Europa_Chaos_1p70m_V1_V2.png": {
+      "size": [
+        2632,
+        997
+      ],
+      "sha256": "6b8906668533645271754ac224f0ca8112402bf5f5f85cc3ccc9c923eac38cf1",
+      "camera": "walk_chaos",
+      "paired_v1": true
+    },
+    "Europa_Chaos_V1_V2.png": {
+      "size": [
+        1448,
+        2058
+      ],
+      "sha256": "33963f2c7ae2fd5b7f84d982c43c69a6ab23bc52279737f0e05b05e42860d22a",
+      "camera": "chaos_1_top,chaos_1_oblique,chaos_2_top,chaos_2_oblique",
+      "paired_v1": true
+    },
+    "Europa_Lineae_1p70m_V1_V2.png": {
+      "size": [
+        2632,
+        997
+      ],
+      "sha256": "1bc76e5c6824f89822235d526c164f8e388805f8e7ee632264d4ae0796337509",
+      "camera": "walk_lineae",
+      "paired_v1": true
+    },
+    "Europa_Lineae_Section.png": {
+      "size": [
+        1380,
+        1048
+      ],
+      "sha256": "6e9d863a89140fe4a68b7a3ecf96b5e1497bd0868ace5496fc5f83cf819c8272",
+      "camera": "ridge_oblique + L1_regular_1",
+      "paired_v1": false
+    },
+    "Europa_Lineae_V1_V2.png": {
+      "size": [
+        1448,
+        2058
+      ],
+      "sha256": "4790190f18851d09e276d7699ed1ab019fe7edc757244ccb7e242aecfee85cea",
+      "camera": "junction,ridge_oblique,main_pad,backup_pad",
+      "paired_v1": true
+    },
+    "Europa_New_Walk_Stations.png": {
+      "size": [
+        1444,
+        1590
+      ],
+      "sha256": "c964531510b653aa47bf9db0fbf8b7fad561615ab40cf91412e88125d8d4febd",
+      "camera": "walk_new_L1,walk_new_L2,walk_new_main_trough,walk_new_main_chaos,walk_new_backup,walk_new_chaosB",
+      "paired_v1": false
+    },
+    "Europa_Orbit_Overview.png": {
+      "size": [
+        1310,
+        1081
+      ],
+      "sha256": "0faa29fde1a4be2d572c3a2af70ab94692e9e901a31fd4d9255613a394b2af1e",
+      "camera": "front; back; east; west; north; south",
+      "paired_v1": false
+    },
+    "Europa_Orbit_V1_V2.png": {
+      "size": [
+        1712,
+        1491
+      ],
+      "sha256": "085d0dfbd7928f07ffd09e4fd029040f55de5baeeb5ad7e560febd06deb7bec5",
+      "camera": "front,back,east,west,north,south",
+      "paired_v1": true
+    },
+    "Europa_Pads.png": {
+      "size": [
+        1468,
+        642
+      ],
+      "sha256": "2335400db84af826aa86f5a8bf1aeac29e2be44d8d797b6055962f1463deb526",
+      "camera": "main_pad; backup_pad",
+      "paired_v1": false
+    },
+    "Europa_Surface_Overview.png": {
+      "size": [
+        1340,
+        1967
+      ],
+      "sha256": "3851c2520d56f85777c9d8cc5d1503dd2efc10da514dd54e6ca208774e2c8ac9",
+      "camera": "main_pad; backup_pad; junction; ridge_oblique; chaos_1_oblique; chaos_2_oblique; walk_lineae; walk_chaos",
+      "paired_v1": false
+    },
+    "Europa_Three_Measured_Sections.png": {
+      "size": [
+        1540,
+        1165
+      ],
+      "sha256": "4e90294534fe2559d6895ceafef11e6b7e5036ed7f99fba8d9b3984bce39ee89",
+      "camera": "L1_regular_1,L2_junction_3,L1_vent_4",
+      "paired_v1": false
+    },
+    "Europa_Vents.png": {
+      "size": [
+        1348,
+        1061
+      ],
+      "sha256": "36149604ac2337b448f1a60b1818a517a67d4a2bbe89aec361bc4431c67fde69",
+      "camera": "vent_1; vent_2; vent_3; vent_4",
+      "paired_v1": false
+    },
+    "Europa_Walk_V1_V2.png": {
+      "size": [
+        1448,
+        2058
+      ],
+      "sha256": "7636199254d1bf4c2fbd20897a434c29434df670d618fb8883f818eafd661b0e",
+      "camera": "walk_lineae,walk_trough,walk_chaos,walk_pad",
+      "paired_v1": true
+    },
+    "Europa_vent_1_clearance.png": {
+      "size": [
+        1280,
+        886
+      ],
+      "sha256": "4f5dc1dd5d171fb43a17e093a4c8e4cc92edd386e8a58ed4600c55834acf903d",
+      "camera": "vent_1",
+      "paired_v1": false
+    },
+    "Europa_vent_2_clearance.png": {
+      "size": [
+        1280,
+        886
+      ],
+      "sha256": "c0cad02990cb49094346ef53b0b31b74c967126e581ba735d887a08b1b552249",
+      "camera": "vent_2",
+      "paired_v1": false
+    },
+    "Europa_vent_3_clearance.png": {
+      "size": [
+        1280,
+        886
+      ],
+      "sha256": "c6567c3bda797035bc96797a516d3a5da065467fe5b26cc097fd421dcccbd4ea",
+      "camera": "vent_3",
+      "paired_v1": false
+    },
+    "Europa_vent_4_clearance.png": {
+      "size": [
+        1280,
+        886
+      ],
+      "sha256": "7c3d4a1b3527636871da88113f2be70067b4e9b547f5c2fc8df26bc74690df2b",
+      "camera": "vent_4",
+      "paired_v1": false
+    },
+    "back.png": {
+      "size": [
+        960,
+        1020
+      ],
+      "sha256": "e8cb83f69944b1fd2c95a3cdba7dd5a512fbfc9c122dccbfd3f69b7ee3140805",
+      "camera": "back",
+      "paired_v1": false
+    },
+    "backup_pad.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "1970a79fddf2a8710b326d0471295838052c2eede1be77158157fddc6cbae03b",
+      "camera": "backup_pad",
+      "paired_v1": false
+    },
+    "chaos_1_oblique.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "1a58ad1c8a118c1f2812ab474b06b683e5b0d24fe3b34957e8f00de556524b9e",
+      "camera": "chaos_1_oblique",
+      "paired_v1": false
+    },
+    "chaos_1_top.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "dc4549c4b632f6eb3213b0f2ba405c40c4fbbb6234f894f90b269224105516e0",
+      "camera": "chaos_1_top",
+      "paired_v1": false
+    },
+    "chaos_2_oblique.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "2381449880daa5eeb987041704787e902157654c81de1f55c13043cac87a20c5",
+      "camera": "chaos_2_oblique",
+      "paired_v1": false
+    },
+    "chaos_2_top.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "7f15f86a7545bfb46a8f655a877091860348e033557f0be970f2f9beffa67609",
+      "camera": "chaos_2_top",
+      "paired_v1": false
+    },
+    "east.png": {
+      "size": [
+        960,
+        1020
+      ],
+      "sha256": "99834e403368dad19b874ff8c74ad6a76c9434a910072a360f944cb0005aa897",
+      "camera": "east",
+      "paired_v1": false
+    },
+    "front.png": {
+      "size": [
+        960,
+        1020
+      ],
+      "sha256": "1fb304149373f24747e9b56c5530919e34c1c5fbcbdf75f24e2b1cd2cc1ff498",
+      "camera": "front",
+      "paired_v1": false
+    },
+    "junction.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "92636399c02db2ffbd7dfeac3f5d20d7973f21c70d7ee602fc9689e7a2cda86c",
+      "camera": "junction",
+      "paired_v1": false
+    },
+    "main_pad.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "6c16cba1a63b48bd990de7945aaa558b2115a2be87032aef1d0ebaab2907a471",
+      "camera": "main_pad",
+      "paired_v1": false
+    },
+    "north.png": {
+      "size": [
+        960,
+        1020
+      ],
+      "sha256": "7b1a871a3fc16056ffaa8758d14440a00f889030650f01033d042b8fbe356129",
+      "camera": "north",
+      "paired_v1": false
+    },
+    "ridge_oblique.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "1530d9e4d65890b5742bbbc49b9f686900d212f2008b8c917f0171c110395e09",
+      "camera": "ridge_oblique",
+      "paired_v1": false
+    },
+    "south.png": {
+      "size": [
+        960,
+        1020
+      ],
+      "sha256": "dfe5cebd05ad5e27ca1c8aa4ecbb3363bb0dce6c4c3bc911b80d1bddc08ba4da",
+      "camera": "south",
+      "paired_v1": false
+    },
+    "vent_1.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "37f3119b474aa5022577641e23f89c1e95f02d92fb78e1eae9b43c5c5ac2d2f4",
+      "camera": "vent_1",
+      "paired_v1": false
+    },
+    "vent_2.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "8ecd17480009497bea8e37896bfb2bd57c7aa49a75c48cd65a66cfcbb1d0c1f4",
+      "camera": "vent_2",
+      "paired_v1": false
+    },
+    "vent_3.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "47e9cbc08a7914e675f40373da49e762816a7080cecc5364f6cc2708c89ec2e3",
+      "camera": "vent_3",
+      "paired_v1": false
+    },
+    "vent_4.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "581ca152b301cfaf773ef9889a9fa3f7e586b2d88281ca875f1a82a3e2af65a0",
+      "camera": "vent_4",
+      "paired_v1": false
+    },
+    "walk_chaos.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "e5afb8e2044e577e8ce34876fe45cfca7f2dc23573c40d20f6ed9369aed8e8da",
+      "camera": "walk_chaos",
+      "paired_v1": false
+    },
+    "walk_lineae.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "a0c0cd025a4e5a2b66f70e872cfd18ae838f4f16efffb02e933fb8277eb7ac18",
+      "camera": "walk_lineae",
+      "paired_v1": false
+    },
+    "walk_new_L1.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "c70d6195a85461bea5277a9f3e853b9abbe9c4a397f6bf97a5cf9d1b210ec5fc",
+      "camera": "walk_new_L1",
+      "paired_v1": false
+    },
+    "walk_new_L2.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "eea09b4621090408c3ad96a3ccdbfc08703f12076d184fdab67c06433d961a11",
+      "camera": "walk_new_L2",
+      "paired_v1": false
+    },
+    "walk_new_backup.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "a8fd0fb3e248e2d5888500645f77a8e86aa56273b8f92e777d2df38f96227b0a",
+      "camera": "walk_new_backup",
+      "paired_v1": false
+    },
+    "walk_new_chaosB.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "18f4b263d1e987e9382e0847fb082929b97f0929f4c7796b0dde1de47b565b42",
+      "camera": "walk_new_chaosB",
+      "paired_v1": false
+    },
+    "walk_new_main_chaos.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "5b7d8eee7d5407b9660a88ca64b66903bf212fac653cef22a2a12a68fd4f3b83",
+      "camera": "walk_new_main_chaos",
+      "paired_v1": false
+    },
+    "walk_new_main_trough.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "73a59d4a0186fdce104358e0a0998099cbf0259682d29b375b65b140a1d9d7a3",
+      "camera": "walk_new_main_trough",
+      "paired_v1": false
+    },
+    "walk_pad.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "ce059a55e9059441a7c6fae4819dbf1cb4ad97908130e76ad2b85dfb329a9d0d",
+      "camera": "walk_pad",
+      "paired_v1": false
+    },
+    "walk_trough.png": {
+      "size": [
+        1280,
+        860
+      ],
+      "sha256": "1ea4962c57fc34a196fbb1d5d8542be087238ca9f4f54ac8644c2e4c7b9b98c4",
+      "camera": "walk_trough",
+      "paired_v1": false
+    },
+    "west.png": {
+      "size": [
+        960,
+        1020
+      ],
+      "sha256": "585939bfe059d2eeff511488c52d848f049c08600cd21ed066e737a1998a9f82",
+      "camera": "west",
+      "paired_v1": false
+    }
+  }
+}

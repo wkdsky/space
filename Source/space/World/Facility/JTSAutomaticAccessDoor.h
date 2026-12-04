@@ -105,6 +105,8 @@ private:
     FVector LeftClosed, RightClosed;
     FTransform IntactSealTransform;
     float OpenFraction=0;
+    UPROPERTY(EditAnywhere, Category="Door", meta=(ClampMin="0")) float OpeningDelay = 0.f;
+    double RequestSince = -1.;
     double LastPresenceTime=0;
     double LastSlideTime=0;
     bool bPresentationReady=false;

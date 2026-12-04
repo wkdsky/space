@@ -37,6 +37,13 @@ public:
 	bool IsClimbPoseActive() const { return ClimbBlendAlpha > 0.02f; }
 	bool HasProceduralArms() const;
 
+	UPROPERTY(BlueprintReadOnly, Category="Windrow Push") bool bIsPushingWindrowTurner = false;
+	UPROPERTY(BlueprintReadOnly, Category="Windrow Push") float PushSpeedRatio = 0.f;
+	UPROPERTY(BlueprintReadOnly, Category="Windrow Push") FTransform LeftHandIKTarget;
+	UPROPERTY(BlueprintReadOnly, Category="Windrow Push") FTransform RightHandIKTarget;
+	UPROPERTY(BlueprintReadOnly, Category="Windrow Push") float HandIKAlpha = 0.f;
+	UPROPERTY(BlueprintReadOnly, Category="Windrow Push") float PushForwardLeanAngle = 0.f;
+
 protected:
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
 	virtual void NativePostEvaluateAnimation() override;

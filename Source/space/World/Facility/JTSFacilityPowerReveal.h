@@ -35,6 +35,8 @@ public:
     UPROPERTY(EditAnywhere) float Duration=4.f;
     UPROPERTY(EditAnywhere) float AudienceRadius=18000;
     UPROPERTY(EditAnywhere) bool bRequireInterior=false;
+    /** Condition reveals can wait until an expedition member returns to this authored room. */
+    UPROPERTY(EditInstanceOnly) TObjectPtr<class AJTSInteriorZone> AudienceZone;
     UPROPERTY(EditAnywhere) FText Notice;
     UPROPERTY(EditAnywhere, meta=(ClampMin="0", ClampMax="1")) float NoticeVerticalAnchor=1.f / 3.f;
     UPROPERTY(EditAnywhere) TObjectPtr<class USoundBase> PowerOnSound;
@@ -52,10 +54,13 @@ private:
 
     UFUNCTION() void OnPowerChanged(bool bActive);
     UFUNCTION() void OnConditionsChanged();
-    UFUNCTION(NetMulticast, Reliable) void MulticastReveal();
+    TArray<AJTSCharacter*> GetAudience() const;
+    UFUNCTION(NetMulticast, Reliable) void MulticastReveal(const TArray<AJTSCharacter*>& Audience);
     void BindGameState(AGameStateBase* NewState);
     void ReceiveInitialState();
     void EvaluateConditions(bool bPlayReveal);
+    void CheckPendingAudience();
+    bool IsInAudience(const AJTSCharacter* Pawn) const;
     bool CanView(const AJTSCharacter* Pawn) const;
     void StartLocalReveal();
     void UpdateCamera(float Alpha);
@@ -64,6 +69,7 @@ private:
 
     TWeakObjectPtr<AJTSGameState> GameState;
     FTimerHandle InitialStateTimer;
+    FTimerHandle AudienceTimer;
     FTimerHandle CameraTimer;
     double ReceivedAt=0;
     double StartedAt=0;

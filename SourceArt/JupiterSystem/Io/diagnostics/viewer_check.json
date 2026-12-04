@@ -1,0 +1,16 @@
+{
+  "sha256_embedded_glb": "2681aadf2a34998a0193fca71fc9fb33e99d06c82bbff89b6fd7a02698cdf593",
+  "byte_identical_to_SM_Io_glb": true,
+  "offline_file_protocol": true,
+  "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) QtWebEngine/5.15.2 Chrome/83.0.4103.122 Safari/537.36",
+  "webgl2": true,
+  "drag_rotates": true,
+  "wheel_zooms": true,
+  "clay_switch_changes_pixels": true,
+  "local_preset_changes_pixels": true,
+  "external_loaded_resources": [],
+  "two_player_eye_presets_change_pixels": true,
+  "in_page_web_crypto_sha256": "2681aadf2a34998a0193fca71fc9fb33e99d06c82bbff89b6fd7a02698cdf593",
+  "download_attribute_filename": "SM_Io.glb",
+  "download_button_blob_sha256": "2681aadf2a34998a0193fca71fc9fb33e99d06c82bbff89b6fd7a02698cdf593"
+}

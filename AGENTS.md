@@ -11,6 +11,7 @@
 - 优先使用unreal mcp和blender mcp等工具，如果用不了你自己尝试打开对应的软件，我已设置开软件自动启动mcp服务了，此外不要默认使用computer use
 - 优先使用 Composition、Component、Subsystem、Interface。
 - 游戏怪物如果是以聚居地为主的随机分布，那么已有通用模板，请复用该模板
+- 除 Boss 外，所有怪物统一复用项目现有的「聚居地模板 + 通用生物基类 + 组件组合（Composition/Component）」架构：生成与聚居地复用 `AJTSPlanetEnemySettlement` / `AJTSPlanetEcologyHabitat` / `AJTSPlanetColonyNest` 与 `IJTSPlanetSettlementEnemy` 接口，怪物实体统一使用 `AJTSPlanetSurfaceCreature` 搭配功能组件（`UJTSCreatureTacticsComponent`、`UJTSPlanetSurfaceSteeringComponent`、`UJTSHealthComponent`、`UJTSMirrorDefenseComponent` 等）和 Blueprint 配置扩展物种行为，不另起独立怪物继承体系；仅 Boss 使用独立的 `AJTSPlanetBoss`（`UJTSBossCombatComponent` / `UJTSBossPhaseComponent` 等）架构。
 - 游戏资源如果是以范围为划定的随机分布，那也有一个模板了，可以复用该模板
 
 # C++ and Blueprint Rules

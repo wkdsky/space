@@ -14,6 +14,28 @@ class ALight;
 class AJTSGameState;
 class AGameStateBase;
 
+USTRUCT(BlueprintType)
+struct FJTSFacilityPlanOutline
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere) TArray<FVector2D> Points;
+    UPROPERTY(EditAnywhere) FText Label;
+    UPROPERTY(EditAnywhere) FVector2D LabelLocation = FVector2D::ZeroVector;
+    UPROPERTY(EditAnywhere) int32 SourceIndex = INDEX_NONE;
+    UPROPERTY(EditAnywhere) bool bDestination = false;
+    UPROPERTY(EditAnywhere) bool bElevatorShaft = false;
+};
+
+USTRUCT(BlueprintType)
+struct FJTSFacilityPlanRoute
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere) int32 SourceIndex = INDEX_NONE;
+    UPROPERTY(EditAnywhere) TArray<FVector2D> Points;
+};
+
 UCLASS(Blueprintable)
 class SPACE_API AJTSControlTerminal : public AActor, public IInteractable
 {
@@ -37,6 +59,9 @@ public:
     UPROPERTY(EditAnywhere, Category="Terminal|Aggregation") TArray<FText> AggregationSourceLabels;
     UPROPERTY(EditAnywhere, Category="Terminal|Aggregation") FName AggregationGrantFlag;
     UPROPERTY(EditAnywhere, Category="Terminal|Aggregation") TObjectPtr<UMaterialInterface> AggregationOffMaterial;
+    // Orthographic projection in centimeters, authored from the facility geometry in the level.
+    UPROPERTY(EditInstanceOnly, Category="Terminal|Aggregation") TArray<FJTSFacilityPlanOutline> AggregationPlanOutlines;
+    UPROPERTY(EditInstanceOnly, Category="Terminal|Aggregation") TArray<FJTSFacilityPlanRoute> AggregationPlanRoutes;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UWidgetComponent> ScreenContent;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UWidgetComponent> LeftScreenContent;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UWidgetComponent> RightScreenContent;
@@ -60,6 +85,7 @@ public:
     UPROPERTY(EditInstanceOnly, Category="Terminal|Power") TArray<TObjectPtr<ALight>> OnlineLights;
 
     UPROPERTY(EditAnywhere, Category="Terminal|Power") FText ExternalPowerRequiredPrompt;
+    UPROPERTY(EditInstanceOnly, Category="Terminal|Power") bool bRequiresMediumBMBattery = false;
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly) void SetExternalSpeedMultiplier(float Multiplier);
     void SetExternalOperatingUnits(int32 RunningUnits);
     int32 GetExternalOperatingUnits() const { return ExternalOperatingUnits; }
@@ -79,11 +105,14 @@ public:
     virtual bool CanExecuteSecondaryInteraction(APawn* Pawn) const override;
     virtual void ExecuteSecondaryInteraction(APawn* Pawn) override;
     UFUNCTION(BlueprintPure, Category="Terminal|Aggregation") bool IsAggregationScreenOn() const;
+    bool HasAggregationOverlay() const;
+    FVector GetCommunicatorDockLocation() const;
     UFUNCTION(BlueprintPure, Category="Terminal|Aggregation") bool IsAggregationAuthorized() const;
     UFUNCTION(BlueprintPure, Category="Terminal|Aggregation") bool HasAggregationSource(int32 Index) const;
     UFUNCTION(BlueprintPure, Category="Terminal|Aggregation") int32 GetAggregationSourceCount() const;
     virtual FText GetInteractionPrompt_Implementation(APawn* Pawn) const override;
     virtual FText GetInteractionLabel_Implementation() const override;
+    virtual FVector GetInteractionPromptAnchor_Implementation() const override;
     virtual float GetInteractionHoldDuration_Implementation(APawn* Pawn) const override;
     virtual void Interact_Implementation(APawn* Pawn) override;
     virtual float TakeDamage(float Damage, const FDamageEvent& Event, AController* InstigatorController, AActor* Causer) override;
@@ -121,6 +150,7 @@ private:
     void StartRead();
     void CancelContactlessRead();
     void RefreshPause();
+    bool HasRequiredReadPower() const;
     bool CanPreheat(const class UJTSInventoryComponent* Inventory) const;
     void AdvanceRead();
     void FinishRead();

@@ -30,6 +30,7 @@ void UJTSCreatureTacticsComponent::OnGridBUGDamaged(float, float, float, AActor*
 void UJTSCreatureTacticsComponent::SetGridBUGRoute(TArray<FVector> Waypoints, const FVector& Facing, bool bAtStation)
 {
     if (!GetOwner()->HasAuthority() || Waypoints.IsEmpty()) return;
+    LocalPatrolPoints.Reset();
     GridBUGRoute = MoveTemp(Waypoints);
     GridBUGFacing = Facing.GetSafeNormal();
     bAtGridBUGStation = bAtStation;
@@ -98,12 +99,20 @@ void UJTSCreatureTacticsComponent::UpdateGridBUG(AJTSPlanetSurfaceCreature& Crea
     }
 
     if (Posture != EJTSCreaturePosture::Rest) SetPosture(EJTSCreaturePosture::Rest, 0.f);
+    if (GridBUGRoute.IsEmpty() && LocalPatrolPoints.Num() > 1)
+    {
+        for (const FVector& Local : LocalPatrolPoints)
+            GridBUGRoute.Add(Creature.GetActorTransform().TransformPositionNoScale(Local));
+    }
     const auto IsNear = [&](const FVector& Waypoint)
     {
         return FVector::VectorPlaneProject(Waypoint - Origin, Up).SizeSquared() <= FMath::Square(45.f);
     };
     while (GridBUGWaypoint + 1 < GridBUGRoute.Num() && IsNear(GridBUGRoute[GridBUGWaypoint]))
         ++GridBUGWaypoint;
+    if (LocalPatrolPoints.Num() > 1 && GridBUGRoute.IsValidIndex(GridBUGWaypoint)
+        && GridBUGWaypoint == GridBUGRoute.Num() - 1 && IsNear(GridBUGRoute.Last()))
+        GridBUGWaypoint = 0;
     if (GridBUGRoute.IsValidIndex(GridBUGWaypoint) && !IsNear(GridBUGRoute[GridBUGWaypoint]))
     {
         if (Creature.State != EJTSForagerState::Walk) Creature.SetState(EJTSForagerState::Walk, 0.f);

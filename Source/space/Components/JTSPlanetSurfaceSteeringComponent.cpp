@@ -11,8 +11,11 @@ UJTSPlanetSurfaceSteeringComponent::UJTSPlanetSurfaceSteeringComponent()
 
 bool UJTSPlanetSurfaceSteeringComponent::IsWalkable(const AJTSPlanetAnchor* Planet, const FJTSPlanetSurfaceHit& Hit) const
 {
-	return IsValid(Planet) && (AJTSInteriorZone::FindAt(GetWorld(),Hit.ImpactPoint) || Planet->IsSurfacePlacementAllowed(Hit)) && FVector::DotProduct(Hit.ImpactNormal.GetSafeNormal(),
-		Planet->GetRadialUpVector(Hit.ImpactPoint)) >= FMath::Cos(FMath::DegreesToRadians(MaxSlopeDegrees));
+	if (!IsValid(Planet)) return false;
+	const AJTSInteriorZone* Zone = AJTSInteriorZone::FindAt(GetWorld(), Hit.ImpactPoint);
+	if (!Zone && !Planet->IsSurfacePlacementAllowed(Hit)) return false;
+	const FVector Up = Zone && Zone->Planet == Planet ? Zone->GetGravityUp(Hit.ImpactPoint) : Planet->GetRadialUpVector(Hit.ImpactPoint);
+	return FVector::DotProduct(Hit.ImpactNormal.GetSafeNormal(), Up) >= FMath::Cos(FMath::DegreesToRadians(MaxSlopeDegrees));
 }
 
 bool UJTSPlanetSurfaceSteeringComponent::Probe(AJTSPlanetAnchor* Planet, const FVector& Ground,
@@ -28,7 +31,7 @@ bool UJTSPlanetSurfaceSteeringComponent::Probe(AJTSPlanetAnchor* Planet, const F
 		if ((bIndoors && !AJTSInteriorZone::FindAt(GetWorld(),Sample))
 			|| !AJTSInteriorZone::ProjectGameplayGround(Planet,Sample, OutHit)
 			|| !IsWalkable(Planet, OutHit)) return false;
-		const FVector Up = Planet->GetRadialUpVector(Previous);
+		const FVector Up = AJTSInteriorZone::GetGameplayUp(*Planet, Previous);
 		if (FMath::Abs(FVector::DotProduct(OutHit.ImpactPoint - Previous, Up))
 			> Distance / Steps * FMath::Tan(FMath::DegreesToRadians(MaxSlopeDegrees)) + 3.0f) return false;
 		Previous = OutHit.ImpactPoint;
@@ -36,9 +39,9 @@ bool UJTSPlanetSurfaceSteeringComponent::Probe(AJTSPlanetAnchor* Planet, const F
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlanetCreatureTraversal), true, GetOwner());
 	Params.AddIgnoredActor(Planet->GetGameplaySurfaceActor());
 	FHitResult Obstacle;
-	const FVector Up = Planet->GetRadialUpVector(Ground);
+	const FVector Up = AJTSInteriorZone::GetGameplayUp(*Planet, Ground);
 	return !GetWorld()->SweepSingleByObjectType(Obstacle, Ground + Up * (BodyRadius + BodyGroundClearance),
-		OutHit.ImpactPoint + Planet->GetRadialUpVector(OutHit.ImpactPoint) * (BodyRadius + BodyGroundClearance),
+		OutHit.ImpactPoint + AJTSInteriorZone::GetGameplayUp(*Planet, OutHit.ImpactPoint) * (BodyRadius + BodyGroundClearance),
 		FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(BodyRadius), Params);
 }
 
@@ -54,7 +57,7 @@ bool UJTSPlanetSurfaceSteeringComponent::ConstrainDisplacement(AJTSPlanetAnchor*
 	OutGround = Ground;
 	OutHeading = FVector::ZeroVector;
 	if (!IsValid(Planet) || !GetWorld()) return false;
-	const FVector Tangent = FVector::VectorPlaneProject(Displacement, Planet->GetRadialUpVector(Ground));
+	const FVector Tangent = FVector::VectorPlaneProject(Displacement, AJTSInteriorZone::GetGameplayUp(*Planet, Ground));
 	if (Tangent.IsNearlyZero()) return false;
 	FJTSPlanetSurfaceHit Hit;
 	if (!Probe(Planet, Ground, Tangent.GetSafeNormal(), Tangent.Size(), Hit)) return false;
@@ -69,7 +72,7 @@ bool UJTSPlanetSurfaceSteeringComponent::AdvanceWithState(AJTSPlanetAnchor* Plan
 {
 	OutGround = Ground;
 	if (!IsValid(Planet) || !GetWorld() || DeltaSeconds <= 0 || Speed <= 0) return false;
-	const FVector Up = Planet->GetRadialUpVector(Ground);
+	const FVector Up = AJTSInteriorZone::GetGameplayUp(*Planet, Ground);
 	FVector Desired = FVector::VectorPlaneProject(DesiredDirection, Up).GetSafeNormal();
 	if (Desired.IsNearlyZero()) return false;
 	State.AvoidanceRemaining = FMath::Max(0.0f, State.AvoidanceRemaining - DeltaSeconds);

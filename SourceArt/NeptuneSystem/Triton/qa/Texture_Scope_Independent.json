@@ -1,0 +1,99 @@
+{
+  "v2_glb_sha256": "4c42be6a2d4e74bd1c61a6c5d78149601861d8bc0c12bf4d49b99db1aa5ddb6f",
+  "v3_glb_sha256": "cd22613c07f2cac2951425320b23223032aca36971b747c2a0cf5d9f3958fce5",
+  "v2_png_sha256": "d87fa73aac207016243ceaee0a0d9210c03ffa582adcdf57f7ac3b30071f5deb",
+  "v3_png_sha256": "79e8bf71c9073350c1bf7c7da5afd34537d4af06de01a3874bb743d5e6a37e6f",
+  "texture_total_texels": 4194304,
+  "permitted_mask_texels": 1569124,
+  "actual_changed_texels": 1533661,
+  "actual_changed_percent": 36.5653,
+  "outside_update_mask_texels": 2625180,
+  "outside_update_mask_changed": 0,
+  "outside_update_mask_max_RGB_delta": 0,
+  "v2_cap_guard_texels_including_padding": 1234209,
+  "changed_in_v2_cap_guard": 0,
+  "cap_guard_max_RGB_delta": 0,
+  "exact_changed_bitmap_agrees_with_delivered_mask": true,
+  "surface_centre_texel_count": 3013266,
+  "physical_domain_check": {
+    "covered_changed_texel_centres": 1524911,
+    "changed_centres_beyond_domains_plus_1m": 0,
+    "max_signed_distance_to_union_boundary_m": -0.18196,
+    "envelopes": "V2 geocentric surface position for every covered texel centre. Union of 53m inlet, 48m pad, 79m and 48m east and west terrain clusters and a 25m belt around complete surveyed route. Distances use V2 positions projected to reference sphere, chord metres. Delta is maximum RGB code difference per atlas texel."
+  },
+  "physical_area_estimate": {
+    "estimated_changed_m2": 38715.78,
+    "estimated_changed_percent_of_total_surface": 1.74434,
+    "total_surface_m2": 2219503.59,
+    "unestimated_no_texel_centres_m2": 52.90258,
+    "method": "For each UV triangle take changed_fraction at actual covered texel centres, multiply by true 3D triangle area, and sum. An area estimate; centreless faces reported separately."
+  },
+  "world_space_frozen_sites": {
+    "lat_le_minus18": {
+      "sample_count": 659748,
+      "changed_count": 0,
+      "max_RGB_channel_difference": 0
+    },
+    "V2_analytic_ice_ge_15pct": {
+      "sample_count": 749492,
+      "changed_count": 0,
+      "max_RGB_channel_difference": 0
+    },
+    "V2_wave_contact_20_to_80pct": {
+      "sample_count": 112254,
+      "changed_count": 0,
+      "max_RGB_channel_difference": 0
+    },
+    "vent_01_17m": {
+      "sample_count": 70360,
+      "changed_count": 0,
+      "max_RGB_channel_difference": 0
+    },
+    "vent_01_projected_wind_corridor": {
+      "sample_count": 60589,
+      "changed_count": 0,
+      "max_RGB_channel_difference": 0
+    },
+    "vent_02_17m": {
+      "sample_count": 70212,
+      "changed_count": 0,
+      "max_RGB_channel_difference": 0
+    },
+    "vent_02_projected_wind_corridor": {
+      "sample_count": 64869,
+      "changed_count": 0,
+      "max_RGB_channel_difference": 0
+    },
+    "vent_03_17m": {
+      "sample_count": 70138,
+      "changed_count": 0,
+      "max_RGB_channel_difference": 0
+    },
+    "vent_03_projected_wind_corridor": {
+      "sample_count": 62845,
+      "changed_count": 0,
+      "max_RGB_channel_difference": 0
+    },
+    "vent_04_17m": {
+      "sample_count": 70314,
+      "changed_count": 0,
+      "max_RGB_channel_difference": 0
+    },
+    "vent_04_projected_wind_corridor": {
+      "sample_count": 60420,
+      "changed_count": 0,
+      "max_RGB_channel_difference": 0
+    },
+    "vent_05_17m": {
+      "sample_count": 70206,
+      "changed_count": 0,
+      "max_RGB_channel_difference": 0
+    },
+    "vent_05_projected_wind_corridor": {
+      "sample_count": 62234,
+      "changed_count": 0,
+      "max_RGB_channel_difference": 0
+    }
+  },
+  "method": "Re-decode each embedded GLB PNG; compare every atlas RGB byte. Rasterize every frozen GLB UV triangle independently at texel centres, reconstruct true physical point from barycentrics. Re-evaluate V2 original continuous ice function directly from V2 frozen source. Test latitudes, ice/contact subsets, each hill disk and historical wind corridor as separate sets. Full atlas masking test includes gutters. Surface-centre counts differ from paint 2x2 coverage and do not include gutter texels."
+}

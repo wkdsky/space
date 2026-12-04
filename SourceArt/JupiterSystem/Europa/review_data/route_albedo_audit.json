@@ -1,0 +1,111 @@
+{
+  "source_v1_sha256": "87cc5afd81e1b4b87f6cf3f89feb51b089dcc19c5053037d4ba62aeaeb911c2b",
+  "source_v2_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+  "interval_m": 0.5,
+  "units": "mean absolute sRGB channel difference, 0..255",
+  "method": "At 0.5 m intervals on each path, compare the bilinear base colour of the actual exported triangle and UV against the linear mean of the preceding and following sample. Use glTF image-space UVs; no camera, light, shading normal, mipmap or height program. Statistics include authentic material boundaries. They describe this path sample only.",
+  "routes": {
+    "backup_pad_to_chaos": {
+      "samples": 421,
+      "V1": {
+        "mean": 1.39222452159691,
+        "median": 0.17460106161945532,
+        "p90": 3.0275134220665354,
+        "p95": 9.375936557024941,
+        "maximum": 23.897167875889533
+      },
+      "V2": {
+        "mean": 0.10768555254953854,
+        "median": 0.0,
+        "p90": 0.1817110374724469,
+        "p95": 0.4602026552937817,
+        "maximum": 4.819622694664915
+      }
+    },
+    "backup_pad_to_trough": {
+      "samples": 549,
+      "V1": {
+        "mean": 2.7109658483467203,
+        "median": 0.506204262234443,
+        "p90": 8.553688048058657,
+        "p95": 13.194511890418394,
+        "maximum": 26.156544803246746
+      },
+      "V2": {
+        "mean": 0.10014569996565863,
+        "median": 0.03055138697530424,
+        "p90": 0.25600137121726346,
+        "p95": 0.3109533211822944,
+        "maximum": 3.052429981557092
+      }
+    },
+    "chaos_A_crossing": {
+      "samples": 137,
+      "V1": {
+        "mean": 12.319501741113426,
+        "median": 10.82556112968886,
+        "p90": 24.97592370814818,
+        "p95": 30.456220923909452,
+        "maximum": 44.33333293602542
+      },
+      "V2": {
+        "mean": 0.30979873727000484,
+        "median": 0.14739814942565013,
+        "p90": 0.6886752018085781,
+        "p95": 1.0693239262931586,
+        "maximum": 6.034638209268745
+      }
+    },
+    "chaos_B_crossing": {
+      "samples": 134,
+      "V1": {
+        "mean": 7.800372490294427,
+        "median": 5.397836073939411,
+        "p90": 17.604462917069675,
+        "p95": 19.78410669981472,
+        "maximum": 28.969698484401153
+      },
+      "V2": {
+        "mean": 0.23315733218205173,
+        "median": 0.16666666666666666,
+        "p90": 0.6003725223386325,
+        "p95": 0.7697276831189913,
+        "maximum": 1.1103040276686709
+      }
+    },
+    "main_pad_to_chaos": {
+      "samples": 595,
+      "V1": {
+        "mean": 2.4370871563965104,
+        "median": 0.25794262054317113,
+        "p90": 8.506282124489069,
+        "p95": 15.402427130427887,
+        "maximum": 38.86887357598453
+      },
+      "V2": {
+        "mean": 0.15248717910737702,
+        "median": 0.0,
+        "p90": 0.29155584623894515,
+        "p95": 0.7409503922870441,
+        "maximum": 5.399909172761132
+      }
+    },
+    "main_pad_to_trough": {
+      "samples": 131,
+      "V1": {
+        "mean": 2.1046675567584847,
+        "median": 0.50697206197601,
+        "p90": 7.157980983189786,
+        "p95": 10.76463572699735,
+        "maximum": 14.589937901893848
+      },
+      "V2": {
+        "mean": 0.3787611482234336,
+        "median": 0.0,
+        "p90": 1.6623233117168037,
+        "p95": 2.3155719412994378,
+        "maximum": 4.685135034115206
+      }
+    }
+  }
+}

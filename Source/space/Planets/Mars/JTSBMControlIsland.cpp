@@ -1,6 +1,8 @@
 #include "space/Planets/Mars/JTSBMControlIsland.h"
 
 #include "Components/WidgetComponent.h"
+#include "Components/MeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/GameInstance.h"
 #include "space/Core/JTSGameState.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
@@ -22,16 +24,11 @@ AJTSBMControlIsland::AJTSBMControlIsland()
         Screen->SetRedrawTime(.12f);
         Screen->SetTickMode(ETickMode::Automatic);
     };
-    for (const FName Name : { FName(TEXT("MainFront")), FName(TEXT("MainBack")), FName(TEXT("MainLeft")), FName(TEXT("MainRight")) })
-    {
-        auto* Screen = CreateDefaultSubobject<UWidgetComponent>(Name);
-        Configure(Screen, FVector2D(840, 420));
-        MainScreens.Add(Screen);
-    }
+    auto* Main = CreateDefaultSubobject<UWidgetComponent>(TEXT("MainFront"));
+    Configure(Main, FVector2D(1536, 768));
+    MainScreens.Add(Main);
     UpgradeScreen = CreateDefaultSubobject<UWidgetComponent>(TEXT("UpgradeScreen"));
-    Configure(UpgradeScreen, FVector2D(840, 420));
-    StatsScreen = CreateDefaultSubobject<UWidgetComponent>(TEXT("StatsScreen"));
-    Configure(StatsScreen, FVector2D(840, 420));
+    Configure(UpgradeScreen, FVector2D(1280, 640));
 }
 
 void AJTSBMControlIsland::BeginPlay()
@@ -42,15 +39,29 @@ void AJTSBMControlIsland::BeginPlay()
         AdvanceBattery();
         GetWorldTimerManager().SetTimer(BatteryTimer, this, &ThisClass::AdvanceBattery, .05f, true);
     }
+    // Older instances serialized the four-screen array as native component references.
+    MainScreens.Reset(1);
+    if (auto* Front = Cast<UWidgetComponent>(GetDefaultSubobjectByName(TEXT("MainFront"))))
+        MainScreens.Add(Front);
     if (GetNetMode() == NM_DedicatedServer) return;
     auto Setup = [](UWidgetComponent* Screen, EJTSBMPanel Panel)
     {
+        if (!IsValid(Screen)) return;
         Screen->InitWidget();
         if (auto* Widget = Cast<UJTSBMPanelWidget>(Screen->GetUserWidgetObject())) Widget->SetPanel(Panel);
     };
     for (UWidgetComponent* Screen : MainScreens) Setup(Screen, EJTSBMPanel::Main);
     Setup(UpgradeScreen, EJTSBMPanel::Upgrades);
-    Setup(StatsScreen, EJTSBMPanel::Stats);
+    if (!CorePresentationTag.IsNone())
+    {
+        TInlineComponentArray<UMeshComponent*> Meshes(this);
+        for (UMeshComponent* Mesh : Meshes)
+            if (Mesh->ComponentHasTag(CorePresentationTag))
+            {
+                CoreGlow = Mesh->CreateDynamicMaterialInstance(0);
+                break;
+            }
+    }
     RefreshPanels();
     GetWorldTimerManager().SetTimer(ScreenTimer, this, &ThisClass::RefreshPanels, .15f, true);
 }
@@ -74,11 +85,17 @@ void AJTSBMControlIsland::RefreshPanels()
     const bool bFlash = FMath::Fmod(GetWorld()->GetTimeSeconds(), .8) < .4;
     auto Refresh = [&](UWidgetComponent* Screen)
     {
-        if (auto* Widget = Cast<UJTSBMPanelWidget>(Screen->GetUserWidgetObject())) Widget->Refresh(Battery, bSolar, bFlash);
+        if (IsValid(Screen))
+            if (auto* Widget = Cast<UJTSBMPanelWidget>(Screen->GetUserWidgetObject())) Widget->Refresh(Battery, bSolar, bFlash);
     };
     for (UWidgetComponent* Screen : MainScreens) Refresh(Screen);
     Refresh(UpgradeScreen);
-    Refresh(StatsScreen);
+    if (CoreGlow)
+    {
+        const float Pulse = .5f + .5f * FMath::Sin(GetWorld()->GetTimeSeconds() * (Battery.bPowered ? 4.f : 1.8f));
+        CoreGlow->SetScalarParameterValue(TEXT("CoreOutput"),
+            bSolar ? (Battery.bPowered ? 3.5f : 1.15f) + .85f * Pulse + Battery.ReserveRatio() : .42f);
+    }
 }
 
 FJTSBMBatteryState AJTSBMControlIsland::GetBattery() const
@@ -108,8 +125,8 @@ bool AJTSBMPanelButton::CanExecuteInteraction_Implementation(APawn* Pawn) const
 {
     if (!IsValid(Island) || !Island->HasSolarPower() || !CanInteract_Implementation(Pawn)) return false;
     const auto Battery = Island->GetBattery();
-    return ChoiceIndex < 0 ? Battery.CanIgnite()
-        : !Battery.PendingOffers.IsEmpty() && Battery.PendingOffers[0].Choices.IsValidIndex(ChoiceIndex);
+    return ChoiceIndex == INDEX_NONE ? Battery.CanIgnite()
+        : Battery.GetOfferedUpgrade(ChoiceIndex) != EJTSBMUpgrade::Count;
 }
 
 void AJTSBMPanelButton::Interact_Implementation(APawn* Pawn) { Press(Pawn, GetOfferLevel()); }
@@ -119,7 +136,7 @@ void AJTSBMPanelButton::Press(APawn* Pawn, int32 SeenOfferLevel)
     if (!HasAuthority() || !CanExecuteInteraction_Implementation(Pawn)) return;
     auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
     if (!Expedition) return;
-    if (ChoiceIndex < 0) Expedition->TryIgniteMarsBMBattery();
+    if (ChoiceIndex == INDEX_NONE) Expedition->TryIgniteMarsBMBattery();
     else Expedition->TrySelectMarsBMUpgrade(SeenOfferLevel, ChoiceIndex);
 }
 
@@ -135,13 +152,13 @@ FText AJTSBMPanelButton::GetInteractionPrompt_Implementation(APawn* Pawn) const
     const auto Battery = Island->GetBattery();
     if (ChoiceIndex >= 0)
     {
-        if (Battery.PendingOffers.IsEmpty() || !Battery.PendingOffers[0].Choices.IsValidIndex(ChoiceIndex))
-            return NSLOCTEXT("BM", "NoCards", "投料以获得团队升级");
+        const auto Upgrade = Battery.GetOfferedUpgrade(ChoiceIndex);
+        if (Upgrade == EJTSBMUpgrade::Count) return Battery.GetUpgradeProgressText();
         return FText::Format(NSLOCTEXT("BM", "SelectCard", "[E] 选择：{0}"),
-            FJTSBMBatteryState::UpgradeName(Battery.PendingOffers[0].Choices[ChoiceIndex]));
+            FJTSBMBatteryState::UpgradeName(Upgrade));
     }
     if (Battery.bPowered) return NSLOCTEXT("BM", "PowerRunning", "地下供电运行中");
     if (Battery.CanIgnite()) return NSLOCTEXT("BM", "Ignite", "[E] 启动地下供电");
-    return FText::Format(NSLOCTEXT("BM", "NeedCharge", "待机 · 距 35% 黄线还差 {0}%"),
-        FMath::CeilToInt((FJTSBMBatteryState::IgnitionRatio - Battery.ReserveRatio()) * 100.f));
+    return FText::Format(NSLOCTEXT("BM", "NeedIgnitionCharge", "待机 · 电量达到 {0}% 后可启动"),
+        FMath::RoundToInt(FJTSBMBatteryState::IgnitionRatio * 100.f));
 }

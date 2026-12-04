@@ -44,15 +44,25 @@ FText AJTSBreakableObstacle::GetMeleeTargetPrompt_Implementation(APawn*) const {
 void AJTSBreakableObstacle::Broken(AController*,AActor*)
 {
     if (!HasAuthority()) return;
+    // A camera can be destroyed between the entry timer's occupancy samples.
+    if (RefreshOnEntry) bOccupied = IsRefreshRoomOccupied();
     if (!CompletedFlag.IsNone()) GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>()->SetFacilityFlag(CompletedFlag);
     bPropBroken=true; OnRep_Broken();
     if (const auto* GS=GetWorld()->GetGameState<AJTSGameState>(); GS && GS->GetActiveSpacecraft()) GS->GetActiveSpacecraft()->DepositResourceAmounts(Salvage);
     ForceNetUpdate();
 }
+bool AJTSBreakableObstacle::IsRefreshRoomOccupied() const
+{
+    for (TActorIterator<AJTSCharacter> It(GetWorld()); It; ++It)
+    {
+        if (!It->IsBoarded() && !It->GetHealthComponent()->IsDead() && RefreshOnEntry->Contains(It->GetActorLocation()))
+            return true;
+    }
+    return false;
+}
 void AJTSBreakableObstacle::CheckEntry()
 {
-    bool bNow=false;
-    for (TActorIterator<AJTSCharacter> It(GetWorld());It;++It) if (!It->IsBoarded() && !It->GetHealthComponent()->IsDead() && RefreshOnEntry->Contains(It->GetActorLocation())) { bNow=true; break; }
+    const bool bNow = IsRefreshRoomOccupied();
     if (bNow && !bOccupied && Health->IsDead()) { Health->RestoreAuthoritativeHealth(Health->GetMaxHealth()); bPropBroken=false; OnRep_Broken(); ForceNetUpdate(); }
     bOccupied=bNow;
 }

@@ -19,6 +19,7 @@
 #include "space/World/Facility/JTSAutomaticAccessDoor.h"
 #include "space/Planets/Mars/JTSMarsB3Devices.h"
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
+#include "space/World/Facility/JTSControlTerminal.h"
 #include "space/Planets/Mars/JTSBMControlIsland.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
@@ -562,6 +563,8 @@ FVector UInteractionComponent::GetInteractionTargetWorldLocation(const AActor* C
 	if (const AJTSShipDockActor* Dock = Cast<AJTSShipDockActor>(Candidate)) return Dock->GetInteractionWorldLocation(ReferenceLocation);
 	if (const auto* Door = Cast<AJTSAutomaticAccessDoor>(Candidate)) return Door->GetInteractionTargetWorldLocation();
 	if (const auto* Device = Cast<AJTSPortableCredentialDock>(Candidate)) return Device->GetInteractionTargetWorldLocation();
+	if (const auto* Terminal = Cast<AJTSControlTerminal>(Candidate); Terminal && Terminal->bAggregationTerminal)
+		return Terminal->GetCommunicatorDockLocation();
 	if (const auto* Ladder = Cast<AJTSPoolLadder>(Candidate)) return Ladder->GetInteractionWorldLocation(ReferenceLocation);
 	if (const auto* Bridge = Cast<AJTSB3Bridge>(Candidate)) return Bridge->GetInteractionWorldLocation(ReferenceLocation);
 	if (const auto* Turner = Cast<AJTSWindrowTurner>(Candidate)) return Turner->GetHandleAnchor(Cast<APawn>(GetOwner()));

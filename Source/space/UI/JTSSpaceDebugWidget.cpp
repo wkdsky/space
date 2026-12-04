@@ -125,10 +125,15 @@ void UJTSSpaceDebugWidget::MaxAbilities()
 void UJTSSpaceDebugWidget::ReturnToShip()
 { if (auto* PC=Cast<AJTSPlayerController>(GetOwningPlayer())) PC->ServerRequestDebugReturnToShip();Refresh(); }
 
+void UJTSSpaceDebugWidget::GrantMarsBMUpgradePoint()
+{
+    if (auto* PC = Cast<AJTSPlayerController>(GetOwningPlayer())) PC->ServerRequestDebugMarsBMUpgradePoint();
+}
+
 void UJTSSpaceDebugWidget::BuildPanel(const AJTSSpaceDebugTravelManager& Debug)
 {
 	Content->ClearChildren();Buttons.Reset();PlanetLabels.Reset();PermitButtons.Reset();PermitLabels.Reset();
-	StageButtons.Reset();StageLabels.Reset();
+	StageButtons.Reset();StageLabels.Reset();MarsBMUpgradeButton = nullptr;
 	Section(WidgetTree,Content,NSLOCTEXT("SpaceDebug","AssistanceSection","辅助"));
 	auto* Toggles=WidgetTree->ConstructWidget<UUniformGridPanel>();Toggles->SetSlotPadding(FMargin(3));Content->AddChildToVerticalBox(Toggles);
 	const auto AddToggle=[&](FName Name,const FText& Text,int32 Index,TObjectPtr<UTextBlock>& Label)
@@ -189,6 +194,16 @@ void UJTSSpaceDebugWidget::BuildPanel(const AJTSSpaceDebugTravelManager& Debug)
 			auto* RowSlot=Row->AddChildToHorizontalBox(Size);RowSlot->SetPadding(FMargin(Action?6:0,0,0,0));if (!Action) RowSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 			Buttons.Add(Button);PlanetLabels.Add(Label);
 		}
+		if (Entry.PlanetId == TEXT("Mars"))
+		{
+			MarsBMUpgradeButton = WidgetTree->ConstructWidget<UButton>();
+			MarsBMUpgradeButton->SetContent(MakeLabel(WidgetTree, NSLOCTEXT("SpaceDebug", "MarsBMSkillPoint", "BM 技能点 +1"), 14));
+			MarsBMUpgradeButton->OnClicked.AddDynamic(this, &ThisClass::GrantMarsBMUpgradePoint);
+			auto* Size = WidgetTree->ConstructWidget<USizeBox>();
+			Size->SetHeightOverride(40);
+			Size->SetContent(MarsBMUpgradeButton);
+			Content->AddChildToVerticalBox(Size)->SetPadding(FMargin(0, 3));
+		}
 	}
 	StatusText=MakeLabel(WidgetTree,FText::GetEmpty(),11);StatusText->SetAutoWrapText(true);Content->AddChildToVerticalBox(StatusText)->SetPadding(FMargin(0,14,0,0));
 }
@@ -227,5 +242,6 @@ void UJTSSpaceDebugWidget::Refresh()
 		Buttons[I]->SetIsEnabled(Debug->CanUse(PC));const FName Id=Debug->GetDestinations()[I/2].PlanetId;
 		SetButtonState(Buttons[I],PlanetLabels[I],I%2?Debug->GetDefaultPlanetId()==Id:State&&FName(*State->GetCurrentPlanetId())==Id);
 	}
+	if (MarsBMUpgradeButton) MarsBMUpgradeButton->SetIsEnabled(Debug->CanUse(PC));
 	StatusText->SetText(Debug->GetStatus());StatusText->SetVisibility(Debug->GetStatus().IsEmpty()?ESlateVisibility::Collapsed:ESlateVisibility::HitTestInvisible);
 }

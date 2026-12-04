@@ -11,6 +11,17 @@
 #include "space/Player/JTSCharacter.h"
 #include "space/World/JTSPlanetAnchor.h"
 
+namespace
+{
+const FName NoWallClimbTag(TEXT("JTS.NoWallClimb"));
+
+bool BlocksWallClimb(const FHitResult& Hit)
+{
+	const AActor* Surface = Hit.GetActor();
+	return IsValid(Surface) && Surface->ActorHasTag(NoWallClimbTag);
+}
+}
+
 FJTSClimbMotionSample FJTSClimbMotionSample::Evaluate(float Phase, EJTSClimbMotion Motion)
 {
 	Phase = FMath::Clamp(Phase, 0.0f, 1.0f);
@@ -147,6 +158,7 @@ bool UJTSWallClimbComponent::TraceClimbSurface(const FVector& Start, const FVect
 	}
 	if (bVisibilityHit)
 	{
+		if (BlocksWallClimb(VisibilityHit)) return false;
 		OutHit = VisibilityHit;
 		return true;
 	}
@@ -156,7 +168,7 @@ bool UJTSWallClimbComponent::TraceClimbSurface(const FVector& Start, const FVect
 bool UJTSWallClimbComponent::HasClimbableRise(const FHitResult& Hit) const
 {
 	const AJTSCharacter* Character = Cast<AJTSCharacter>(GetOwner());
-	if (!Hit.bBlockingHit || !IsValid(Character)) return false;
+	if (!Hit.bBlockingHit || !IsValid(Character) || BlocksWallClimb(Hit)) return false;
 	const UCapsuleComponent* Capsule = Character->GetCapsuleComponent();
 	const float HalfHeight = IsValid(Capsule) ? Capsule->GetScaledCapsuleHalfHeight() : 96.0f;
 	const FVector Up = GetGravityUp();

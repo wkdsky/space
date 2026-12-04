@@ -17,6 +17,7 @@ SIDES = 56
 PORTAL_EDGES = 8
 RIBS = tuple(range(336, TOP - 57, 238))
 HUB_CLEAR_TOP = 420
+SHROUD_RAIL_START = 540
 
 
 def profile(r):
@@ -100,7 +101,7 @@ def observation_shaft():
     glazing.finish()
 
     frame = Assembly('T3_Shroud')
-    rail_start = 540
+    rail_start = SHROUD_RAIL_START
     for yaw in range(30,360,30):
         frame.box(radial(343, yaw, (TOP+rail_start)/2),
                   (34, 23, TOP-rail_start), 'Graphite', 3, yaw=yaw)
@@ -138,6 +139,19 @@ def observation_shaft():
             cavity.box(radial(607, yaw, z-13), (43, 56, 31), 'LinerSteel', 3, yaw=yaw)
             cavity.box(radial(607, yaw, z-30), (35, 47, 6), 'WarmGuide', 1, yaw=yaw)
     cavity.finish()
+
+
+def lower_observation_frame():
+    frame = Assembly('T3_LowerShroud')
+    # Reuse the exterior posts and hoop cross-sections. The +X pair stops on the
+    # landing header and the bottom hoop ties in just below the landing deck.
+    for yaw in range(30, 360, 30):
+        bottom = -995 if yaw in (30, 330) else -1331
+        height = SHROUD_RAIL_START - bottom
+        frame.box(radial(343, yaw, bottom + height / 2), (34, 23, height), 'Graphite', 3, yaw=yaw)
+    for z in (285, -45, -375, -705, -995, -1331):
+        frame.ring([(320, z-9), (320, z+9), (368, z+9), (368, z-9)], 'LinerSteel', n=64)
+    frame.finish()
 
 
 def detail():
@@ -201,6 +215,7 @@ if __name__ == '__main__':
     configure_export(sys.argv[sys.argv.index('--') + 1], SHAFT_MATERIALS)
     wall('T3_Liner', 316, 333, 'Concrete', 'LinerSteel', -44)
     observation_shaft()
+    lower_observation_frame()
     wall('T3_CameraGuard', 299, 307, 'Black', 'Black', -34)
     connectors()
     detail()

@@ -1237,6 +1237,14 @@ void AJTSPlayerController::ServerRequestDebugStageShortcut_Implementation(FName 
 	if (auto* Debug = AJTSSpaceDebugTravelManager::Find(this)) Debug->ApplyStageShortcut(this, ShortcutId);
 }
 
+void AJTSPlayerController::ServerRequestDebugMarsBMUpgradePoint_Implementation()
+{
+    const auto* Debug = AJTSSpaceDebugTravelManager::Find(this);
+    if (!HasAuthority() || !Debug || !Debug->CanUse(this)) return;
+    if (auto* Game = GetGameInstance())
+        if (auto* Expedition = Game->GetSubsystem<UJTSExpeditionSubsystem>()) Expedition->GrantDebugMarsBMUpgradePoint();
+}
+
 void AJTSPlayerController::ServerRequestDebugMaxAbilities_Implementation()
 {
 	const auto* Debug = AJTSSpaceDebugTravelManager::Find(this);

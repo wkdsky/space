@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>木卫二 Europa V2 · Jump to Space</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#101b24;color:#e8f0f4;font:15px system-ui,"Noto Sans CJK SC",sans-serif}
+header,footer,.statusbar{background:#15232d;padding:12px 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{border-bottom:1px solid #384e58}.title{display:flex;align-items:baseline;gap:12px;margin-right:auto}.title strong{font-size:22px}.muted,footer{color:#b6cbd5}label[for=views]{font-size:13px}button,select,.pick{font:inherit;border:1px solid #506973;border-radius:5px;background:#233641;color:#eff7f7;padding:7px 11px}
+button,.pick{cursor:pointer}button[aria-pressed=true]{color:#f5d2bd;border-color:#c99879}button:disabled,select:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid #efbe99}
+main{position:relative;height:calc(100vh - 178px);min-height:300px;overflow:hidden;background:#131f28}#cv{width:100%;height:100%;display:block;cursor:grab;touch-action:none}#cv:active{cursor:grabbing}
+#poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#131f28}.statusbar{border-top:1px solid #384e58;font-size:13px;min-height:48px}
+#status{flex:1;min-width:240px}.statusbar .pick,.statusbar button{font-size:13px;padding:5px 9px}footer{font-size:12px;padding-top:7px;padding-bottom:13px;justify-content:space-between}code{font-family:ui-monospace,monospace;word-break:break-all}noscript p{margin:0;background:#6a473a;color:white;padding:12px 24px}.visuallyhidden{position:absolute;width:1px;height:1px;clip-path:inset(100%);overflow:hidden}
+@media(max-width:710px){header,footer,.statusbar{padding:10px;gap:8px}.title{width:100%}main{height:calc(100vh - 241px)}header button,select{font-size:13px}}
+</style></head><body>
+<header><div class="title"><strong>木卫二 Europa V2</strong><span class="muted">Jump to Space</span></div>
+<label for="views">视角</label><select id="views" disabled aria-label="选择预设视角"></select><button id="reset" disabled>复位</button><button id="wire" aria-pressed="false" disabled>线框</button></header>
+<noscript><p>浏览器已禁用此页的 JavaScript。下方提供内嵌轨道渲染。启用脚本并重新打开 HTML 可进入交互模式。</p></noscript>
+<main id="stage"><img id="poster" src="POSTER_URL_HERE" alt="Europa V2 最终模型的正面 Cycles 渲染"><canvas id="cv" hidden aria-label="木卫二三维模型"></canvas></main>
+<div class="statusbar"><span id="status" role="status" aria-live="polite">正在启动查看器。若一直停留在此处，当前预览可能限制了脚本；下载 HTML 并用桌面浏览器打开。上方是最终模型的静态渲染。</span>
+<label id="picker" class="pick" hidden>选择本地 GLB<input id="local" class="visuallyhidden" type="file" accept=".glb,model/gltf-binary"></label><button id="retry" hidden>重载内嵌模型</button><button id="still" hidden>静态预览</button></div>
+<footer><span id="guide">GLB 与贴图已内嵌，可离线查看</span><span>GLB SHA-256　<code id="sha">HASH_HERE</code></span></footer>
+<script type="application/json" id="rig">RIG_JSON_HERE</script><script type="application/octet-stream" id="asset">GLB_BASE64_HERE</script>
+<script>VIEWER_SCRIPT_HERE</script></body></html>

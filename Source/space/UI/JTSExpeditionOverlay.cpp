@@ -12,7 +12,6 @@
 #include "space/Components/JTSSpacecraftDurabilityComponent.h"
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/World/JTSSpaceEncounterUnit.h"
-#include "space/World/JTSBossCoreDecoy.h"
 #include "space/Components/JTSCreatureTacticsComponent.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
@@ -105,6 +104,5 @@ int32 FJTSExpeditionOverlay::Paint(const UUserWidget* W,const FGeometry& G,FSlat
         FLinearColor Color=T.bRay?FLinearColor(1,.7f,.25f):FLinearColor(.8f,.85f,.9f); Color.A=T.bHostile?.5f+.5f*FMath::Sin(W->GetWorld()->GetTimeSeconds()*5):.45f;
         FSlateDrawElement::MakeLines(E,L+1,G.ToPaintGeometry(),Ring,ESlateDrawEffect::None,Color,true,2);
     }
-    for (TActorIterator<AJTSBossCoreDecoy> It(W->GetWorld());It;++It) if (It->IsNameplateLit(PC->GetPawn())) { FVector2D P; if(Point(It->GetActorLocation(),P)) Text(TEXT("✦ ORIGINAL FABRICATOR · UNIT 000"),P,FLinearColor(1,1,.6f)); }
     return L+2;
 }

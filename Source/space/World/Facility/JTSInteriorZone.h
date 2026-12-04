@@ -20,12 +20,18 @@ public:
     /** Moths in this room sense a player's switched-on lamp without requiring a direct beam. */
     UPROPERTY(EditAnywhere, Category="Perception") bool bRoomWideLampAttraction = false;
     UPROPERTY(EditAnywhere) TArray<TObjectPtr<AActor>> FloorActors;
+    UPROPERTY(EditAnywhere, Category="Interior", meta=(ClampMin="0")) float CircularRadius = 0.f;
+    /** Use the authored deck normal throughout this interior. Surface gravity remains radial. */
+    UPROPERTY(EditInstanceOnly, Category="Interior") bool bUseDeckGravity = false;
     bool Contains(const FVector& Point, float HorizontalInset = 0) const;
     FVector ClampToBounds(const FVector& Point, float HorizontalInset = 0) const;
+    FVector GetGravityUp(const FVector& Point) const;
+    static FVector GetGameplayUp(const AJTSPlanetAnchor& Planet, const FVector& Point);
     static AJTSInteriorZone* FindAt(const UWorld* World,const FVector& Point);
     static bool ProjectFloor(AJTSPlanetAnchor* Planet,const FVector& Point,FJTSPlanetSurfaceHit& Out);
     static bool ProjectGameplayGround(AJTSPlanetAnchor* Planet,const FVector& Point,FJTSPlanetSurfaceHit& Out);
     static bool GroundFrame(AJTSPlanetAnchor* Planet,const FVector& Point,const FVector& Forward,FJTSPlanetSurfaceFrame& Out);
 private:
     FVector GetInsetExtent(float HorizontalInset) const;
+    double GetInsetRadius(float HorizontalInset) const;
 };

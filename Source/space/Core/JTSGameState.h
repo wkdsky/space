@@ -131,6 +131,7 @@ public:
 	UPROPERTY(ReplicatedUsing=OnRep_ExpeditionState, BlueprintReadOnly) TArray<FName> DefeatedEncounterIds;
 
 	UFUNCTION(BlueprintPure, Category="Mars|BM") FJTSBMBatteryState GetMarsBMBattery() const;
+	EJTSBMLightingTier GetMarsBMLightingTier() const { return MarsBMBattery.Battery.LightingTier(); }
 	UPROPERTY(BlueprintAssignable, Category="Mars|BM") FOnJTSBMBatteryChanged OnMarsBMBatteryChanged;
 	void PublishMarsBMBattery(const FJTSBMBatteryState& Battery);
 

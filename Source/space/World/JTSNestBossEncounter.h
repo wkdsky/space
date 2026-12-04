@@ -32,6 +32,8 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UJTSFacilityConditionComponent> Conditions;
 	UPROPERTY(EditAnywhere) bool bRoomTrigger=false;
 	UPROPERTY(EditInstanceOnly) TObjectPtr<AJTSInteriorZone> TriggerRoom;
+	/** Optional deeper activation volume. The full room remains the combat and reset boundary. */
+	UPROPERTY(EditInstanceOnly, Category="Encounter") TObjectPtr<class ATriggerBox> ActivationVolume;
 	UPROPERTY(EditAnywhere, Category="Encounter") bool bLockArenaOnEnter = true;
 	/** Zero preserves the original all-nests rule. */
 	UPROPERTY(EditAnywhere) int32 MinimumDestroyedNests=0;
@@ -41,6 +43,7 @@ public:
 	UPROPERTY(EditInstanceOnly, Category="Encounter") TObjectPtr<AJTSPlanetAnchor> Planet;
 	UPROPERTY(EditInstanceOnly, Category="Encounter") TArray<TObjectPtr<AJTSPlanetEcologyHabitat>> Nests;
 	UPROPERTY(EditAnywhere, Category="Encounter") TSubclassOf<AJTSPlanetBoss> BossClass;
+	UPROPERTY(EditInstanceOnly, Category="Encounter") FName WakeFlag;
 	UPROPERTY(EditAnywhere, Category="Encounter") float WakeDelay = 1.6f;
 	UPROPERTY(EditAnywhere, Category="Encounter|Reward") FName EncounterId;
 	UPROPERTY(EditAnywhere, Category="Encounter|Reward") TSubclassOf<AJTSExpeditionKeyPickup> RewardClass;
@@ -63,7 +66,7 @@ protected:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 private:
 	UFUNCTION() void OnRep_ArenaClosed();
-	bool HasLivingParticipant() const;
+	bool HasLivingParticipant(bool bCheckActivation = false) const;
 	void CheckNests();
 	void RearmRoom();
 	void WakeBoss();

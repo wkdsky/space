@@ -59,6 +59,7 @@ namespace
 		case EJTSItemId::Food: return TEXT("/Game/Space/Data/Items/DA_Item_Food.DA_Item_Food");
 		case EJTSItemId::MoonAntCorpse: return TEXT("/Game/Space/Data/Items/DA_Item_MoonAntCorpse.DA_Item_MoonAntCorpse");
 		case EJTSItemId::Vermicake: return TEXT("/Game/Space/Data/Items/DA_Item_Vermicake.DA_Item_Vermicake");
+		case EJTSItemId::ClimbingRope: return TEXT("/Game/Space/Data/Items/DA_Item_ClimbingRope.DA_Item_ClimbingRope");
 		case EJTSItemId::StellarText: return TEXT("/Game/Space/Data/Items/DA_Item_StellarText.DA_Item_StellarText");
 		case EJTSItemId::StellarWeapon: return TEXT("/Game/Space/Data/Items/DA_Item_StellarWeapon.DA_Item_StellarWeapon");
 		case EJTSItemId::WaistLamp: return TEXT("/Game/Space/Data/Items/DA_Item_WaistLamp.DA_Item_WaistLamp");
@@ -386,6 +387,19 @@ namespace
 			Definition->CapabilityMask |= static_cast<int32>(EJTSItemCapability::Holdable);
 			Definition->MaxStackSize = 99;
 			break;
+		case EJTSItemId::ClimbingRope:
+			Definition->DisplayName = NSLOCTEXT("JTS", "ClimbingRope", "攀爬绳索");
+			Definition->Description = NSLOCTEXT("JTS", "ClimbingRopeDescription", "工业尼龙高空绳索与岩钉组件，可在悬崖锚点架设安全垂降绳。");
+			Definition->PrimaryCategory = EJTSItemCategory::Utility;
+			Definition->ShopCategories = { EJTSShopCategory::Utility };
+			Definition->AffinityTags = { TEXT("Utility"), TEXT("Rope"), TEXT("Mars") };
+			Definition->CapabilityMask = CapabilityMask({ EJTSItemCapability::Holdable, EJTSItemCapability::StackableResource, EJTSItemCapability::ShopPurchasable });
+			Definition->MaxStackSize = 4;
+			Definition->ShopCosts = { Cost(EJTSResourceType::Rock, 2), Cost(EJTSResourceType::Ore, 2) };
+			Definition->AccentColor = FLinearColor(0.95f, 0.56f, 0.14f, 1.0f);
+			Definition->CombatDamage = 0;
+			Definition->MiningWork = 0;
+			break;
         case EJTSItemId::Vermicake:
             Definition->DisplayName = NSLOCTEXT("JTS", "Vermicake", "蚓珀块");
             Definition->Description = NSLOCTEXT("JTS", "VermicakeDescription", "用于生物电堆的燃料。");
@@ -566,7 +580,8 @@ const TArray<EJTSItemId>& UJTSItemDefinitionLibrary::GetDefaultShopCatalog()
 		EJTSItemId::HeavyMachineGun,
 		EJTSItemId::GrenadeLauncher,
 		EJTSItemId::ArcGun,
-		EJTSItemId::WaistLamp
+		EJTSItemId::WaistLamp,
+		EJTSItemId::ClimbingRope
 	};
 	return Catalog;
 }

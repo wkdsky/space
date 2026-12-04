@@ -8,6 +8,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/TriggerBox.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -28,7 +29,7 @@
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/UI/JTSExpeditionNoticeWidget.h"
-#include "space/Planets/Mars/JTSBreachSwarmDirector.h"
+#include "space/Tests/JTSMarsBreachTestUtils.h"
 #include "space/World/Facility/JTSFacilityController.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSNestBossEncounter.h"
@@ -55,11 +56,15 @@ AJTSExpeditionKeyPickup* FindCollar(UWorld* World)
     return nullptr;
 }
 
-int32 CountDrones(UWorld* World, bool bAliveOnly = false)
+int32 CountDrones(UWorld* World, UWorld* Server, UClass* WaveClass, bool bAliveOnly = false)
 {
     int32 Count = 0;
     for (TActorIterator<AJTSPlanetSurfaceCreature> It(World); It; ++It)
-        if (It->GetSpecimenId() == FName(TEXT("Mars_GridBUG")) && (!bAliveOnly || It->IsAlive())) ++Count;
+    {
+        if (It->GetClass() != WaveClass || (bAliveOnly && !It->IsAlive())) continue;
+        if (!IsMarsBreachWaveDrone(**It, *Server)) continue;
+        ++Count;
+    }
     return Count;
 }
 
@@ -208,7 +213,7 @@ private:
         ClientWall = FindActor<AJTSFacilityController>(Client, TEXT("MC_V3_BM_SealedBreachWall"));
         if (!Host || !Remote || Host->IsBoarded() || Remote->IsBoarded() || !Director || !Encounter || !ClientWall) return;
         Wall = Director->BreachWall;
-        if (!Wall || !Encounter->TriggerRoom || Director->Routes.Num() != 7)
+        if (!Wall || !Encounter->TriggerRoom || !Encounter->ActivationVolume || Director->Routes.Num() != 7)
         {
             Test.AddError(TEXT("Saved breach authoring is missing"));
             Finish();
@@ -226,16 +231,15 @@ private:
         Test.TestTrue(TEXT("Player collision sweep cannot enter sealed transfer"), bBlocked && Hit.GetActor() == Wall);
         UGameplayStatics::ApplyDamage(Wall, 10000, nullptr, Host, nullptr);
         Test.TestTrue(TEXT("Damage leaves the seal intact"), Wall->Mesh->IsCollisionEnabled() && !Wall->bActive);
-        Test.TestEqual(TEXT("No breach drones before defeat"), CountDrones(Server), 0);
-        Test.TestEqual(TEXT("No breach drones on client before defeat"), CountDrones(Client), 0);
+        Test.TestEqual(TEXT("No breach drones before defeat"), CountDrones(Server, Server, Director->DroneClass), 0);
+        Test.TestEqual(TEXT("No breach drones on client before defeat"), CountDrones(Client, Server, Director->DroneClass), 0);
 
         for (auto* Player : {Host, Remote})
         {
             Player->SetGameplayPlanet(Director->Planet);
             Player->InitializePlanetFrame();
         }
-        const FVector Arena = Encounter->TriggerRoom->GetActorLocation();
-        const FVector Entry = Arena - Encounter->TriggerRoom->GetActorForwardVector() * 440;
+        const FVector Entry = Encounter->ActivationVolume->GetActorLocation();
         FJTSPlanetSurfaceHit Floor;
         if (!AJTSInteriorZone::ProjectFloor(Director->Planet, Entry, Floor))
         {
@@ -272,15 +276,27 @@ private:
             Drop->PickupNotice.IsEmpty() && Drop->bCollectOnContact && Drop->BeaconIntensity > 1000
             && Drop->BeaconSound && Drop->BeaconColor.R > 5.f * Drop->BeaconColor.G
             && Drop->FindComponentByClass<UPointLightComponent>());
-        for (const float X : {-152.f, -80.f, 0.f, 80.f, 160.f, 380.f, 660.f})
+        for (const float X : {-152.f, -80.f, 0.f, 80.f})
             for (const float Y : {-230.f, 0.f, 230.f})
             {
-                const FVector Query = Wall->GetActorTransform().TransformPositionNoScale(FVector(X, Y, -210));
+                const FVector Query = Wall->GetActorTransform().TransformPositionNoScale(FVector(X, Y, -249));
                 FJTSPlanetSurfaceHit Floor;
-                Test.TestTrue(TEXT("Walkable floor spans both sides of the opening"),
+                Test.TestTrue(*FString::Printf(TEXT("Walkable floor spans the opening at %.0f, %.0f"), X, Y),
                     AJTSInteriorZone::ProjectFloor(Director->Planet, Query, Floor)
                     && FVector::Dist(Floor.ImpactPoint, Query) < 65.f);
             }
+        // Beyond the threshold the conveyor turns. Probe the authored approach along that bend.
+        for (const FJTSBreachDroneRoute& Route : Director->Routes)
+        {
+            for (const FVector& Point : Route.Waypoints)
+            {
+                const FVector Query = Director->GetActorTransform().TransformPositionNoScale(Point);
+                FJTSPlanetSurfaceHit Floor;
+                Test.TestTrue(TEXT("The entire authored breach route has a supporting floor"),
+                    AJTSInteriorZone::ProjectFloor(Director->Planet, Query, Floor)
+                    && FVector::Dist(Floor.ImpactPoint, Query) < 65.f);
+            }
+        }
         Stage = EStage::Collar;
     }
 
@@ -315,7 +331,7 @@ private:
         auto* State = Client->GetGameState<AJTSGameState>();
         if (!State || !State->HasImportantItem(Collar) || !State->LoadedCoordinateIds.Contains(Noctis)) return;
         const auto Drones = Director->GetWaveDrones();
-        if (Drones.Num() != 7 || CountDrones(Client) != 7) return;
+        if (Drones.Num() != 7 || CountDrones(Client, Server, Director->DroneClass) != 7) return;
         if (Drones.ContainsByPredicate([](AJTSPlanetSurfaceCreature* Drone)
             { return !Drone->FindComponentByClass<UJTSCreatureTacticsComponent>()->IsAtGridBUGStation(); })) return;
         Test.TestFalse(TEXT("No story notice appeared on server or client"), HasNotice(Server) || HasNotice(Client));
@@ -326,7 +342,7 @@ private:
                 FVector::Dist(Drones[Index]->GetActorLocation(), Point) < 80.f);
         }
         for (TActorIterator<AJTSPlanetSurfaceCreature> It(Client); It; ++It)
-            if (It->GetSpecimenId() == FName(TEXT("Mars_GridBUG")))
+            if (It->GetClass() == Director->DroneClass && IsMarsBreachWaveDrone(**It, *Server))
             {
                 if (!It->FindComponentByClass<UJTSCreatureTacticsComponent>()->IsAtGridBUGStation()) return;
                 const auto* Mesh = It->FindComponentByClass<USkeletalMeshComponent>();
@@ -362,7 +378,7 @@ private:
             && Expedition->GetSnapshot().ImportantItemIds.Contains(Collar)
             && Expedition->GetSnapshot().LoadedCoordinateIds.Contains(Noctis)
             && Expedition->GetSnapshot().BreachSwarmDefeatedSlots.FindRef(Director->WaveId) != 0);
-        Test.TestEqual(TEXT("An in-place snapshot reload does not duplicate living drones"), CountDrones(Server, true), 6);
+        Test.TestEqual(TEXT("An in-place snapshot reload does not duplicate living drones"), CountDrones(Server, Server, Director->DroneClass, true), 6);
 
         const FTransform Transform = Director->GetActorTransform();
         auto* Recreated = Server->SpawnActorDeferred<AJTSBreachSwarmDirector>(
@@ -381,9 +397,9 @@ private:
 
     void TestRestore()
     {
-        if (CountDrones(Client) != 6) return;
+        if (CountDrones(Client, Server, Director->DroneClass) != 6) return;
         Test.TestEqual(TEXT("Recreated director restores six surviving stations exactly once"), Director->GetWaveDrones().Num(), 6);
-        Test.TestEqual(TEXT("Authority holds six surviving drones"), CountDrones(Server), 6);
+        Test.TestEqual(TEXT("Authority holds six surviving drones"), CountDrones(Server, Server, Director->DroneClass), 6);
         Test.TestTrue(TEXT("Breach stays open and the collected collar stays gone after reload"),
             Wall->bActive && ClientWall->bActive && !FindCollar(Server) && !FindCollar(Client));
         Finish();
@@ -432,13 +448,28 @@ bool FJTSMarsV3Step5GridBUGAssets::RunTest(const FString&)
     const auto* Mesh = Body ? Body->GetSkeletalMeshAsset() : nullptr;
     if (!TestNotNull(TEXT("Imported skeletal mesh"), Mesh) || !TestNotNull(TEXT("Creature tactics"), Tactics)) return false;
     const FBoxSphereBounds Bounds = Mesh->GetBounds();
-    TestTrue(TEXT("Mesh uses the original footprint and foot-plane pivot"),
-        FMath::IsNearlyEqual(Bounds.BoxExtent.GetMax() * 2, 355., 2.)
-        && FMath::IsNearlyEqual(FMath::Min(Bounds.BoxExtent.X, Bounds.BoxExtent.Y) * 2, 115., 2.)
-        && FMath::IsNearlyEqual(Bounds.BoxExtent.Z * 2, 152.5, 2.)
+    TestTrue(TEXT("Light chassis fits its corridor span and stands on the foot plane"),
+        FMath::IsWithinInclusive(Bounds.BoxExtent.Y * 2, 175., 195.)
+        && Bounds.BoxExtent.X > 0. && Bounds.BoxExtent.X <= Bounds.BoxExtent.Y
+        && FMath::IsWithinInclusive(Bounds.BoxExtent.Z * 2, 105., 115.)
         && FMath::IsNearlyZero(Bounds.Origin.Z - Bounds.BoxExtent.Z, 2.));
     TestTrue(TEXT("GridBUG uses the skitter and lunge tactic"), Tactics->Tactic == EJTSCreatureTactic::GridBUG);
     TestTrue(TEXT("GridBUG uses a foot-plane pivot with unit component scale"), Body->GetRelativeScale3D().Equals(FVector::OneVector));
+    const auto CheckMiner = [this](const TCHAR* BlueprintName, const TCHAR* MeshName, EJTSCreatureTactic ExpectedTactic)
+    {
+        const FString ClassPath = FString::Printf(TEXT("/Game/Space/Planets/Mars/Blueprints/Chapter/%s.%s_C"), BlueprintName, BlueprintName);
+        const auto* MinerClass = LoadClass<AJTSPlanetSurfaceCreature>(nullptr, *ClassPath);
+        if (!TestNotNull(BlueprintName, MinerClass)) return;
+        const auto* Miner = MinerClass->GetDefaultObject<AJTSPlanetSurfaceCreature>();
+        const auto* Component = Miner->FindComponentByClass<USkeletalMeshComponent>();
+        const auto* Settings = Miner->FindComponentByClass<UJTSCreatureTacticsComponent>();
+        TestTrue(FString::Printf(TEXT("%s retains its authored mesh and tactic after loading"), BlueprintName),
+            Component && Component->GetSkeletalMeshAsset() && Component->GetSkeletalMeshAsset()->GetFName() == FName(MeshName)
+            && Settings && Settings->Tactic == ExpectedTactic && !Settings->BodyMesh);
+    };
+    CheckMiner(TEXT("BP_Mars_FastMiner"), TEXT("SK_GridBUG_S"), EJTSCreatureTactic::GridBUG);
+    CheckMiner(TEXT("BP_Mars_FeignMiner"), TEXT("SK_GridBUG_A"), EJTSCreatureTactic::FeignWreck);
+    CheckMiner(TEXT("BP_Mars_HeavyMiner"), TEXT("SK_GridBUG_H"), EJTSCreatureTactic::HeavyMiner);
     const auto* Drop = GetDefault<AJTSExpeditionKeyPickup>(CollarClass);
     TestTrue(TEXT("The collar is shared, silent and touch-enabled"),
         Drop->ImportantItemId == Collar && Drop->PickupNotice.IsEmpty() && Drop->bCollectOnContact);

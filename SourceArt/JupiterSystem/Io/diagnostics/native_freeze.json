@@ -1,0 +1,84 @@
+{
+  "v2_blend_sha256": "b11105b0b91089e95c6371c1ab5569e72d9784c38c9c3e0076a59afdac80e10a",
+  "v3_blend_sha256": "782054a0bae83c363b7d4c3bff88a0dcc5c640ac5d16f552f1ef821167860407",
+  "v3_glb_sha256": "2681aadf2a34998a0193fca71fc9fb33e99d06c82bbff89b6fd7a02698cdf593",
+  "v3_fbx_sha256": "ba76939193991f026e4f266fabd511895f0fdc43e3287ef29b238d0ee313acd6",
+  "native_blend_geometry_and_transforms": {
+    "pos": {
+      "equal": true,
+      "v2": "7d38a04de383393a69881519831ba02e22153c3d03e0f63508a70e20a52be92b",
+      "v3": "7d38a04de383393a69881519831ba02e22153c3d03e0f63508a70e20a52be92b"
+    },
+    "idx": {
+      "equal": true,
+      "v2": "d036e62d47c7db49a601e2718e7de6fd81c315d9c7312d0258409f9bf2ee5faa",
+      "v3": "d036e62d47c7db49a601e2718e7de6fd81c315d9c7312d0258409f9bf2ee5faa"
+    },
+    "norm": {
+      "equal": true,
+      "v2": "a0ca5d1d49b620f1a2451bc93d6e7b8be6b3b5a1a04d81da36471b342bf1d853",
+      "v3": "a0ca5d1d49b620f1a2451bc93d6e7b8be6b3b5a1a04d81da36471b342bf1d853"
+    },
+    "world": {
+      "equal": true,
+      "v2": "ccc7977ae7987f37c2235e57c320a5142d6b58413825b6457a4a1c9fe469ac1c",
+      "v3": "ccc7977ae7987f37c2235e57c320a5142d6b58413825b6457a4a1c9fe469ac1c"
+    }
+  },
+  "blend_packed_images": [
+    {
+      "name": "T_Io_BaseColor",
+      "packed_sha256": "69f53d7f44b18c535d3ecae7b29fc75cd4890c8671fd908fb85c994d08ef24a1"
+    }
+  ],
+  "gltf_reimport_normal_vs_native": {
+    "max_uv_corner_component_error": 0.0,
+    "corresponding_corners": 29592,
+    "mean_custom_normal_angle_deg": 0.001989916597483658,
+    "p95_custom_normal_angle_deg": 0.00018726440137457144,
+    "maximum_custom_normal_angle_deg": 0.14212521501339925
+  },
+  "fbx_reimport_normal_vs_native": {
+    "max_uv_corner_component_error": 0.0,
+    "corresponding_corners": 29592,
+    "mean_custom_normal_angle_deg": 0.017836839186239756,
+    "p95_custom_normal_angle_deg": 0.15784946392416913,
+    "maximum_custom_normal_angle_deg": 0.859324721895005
+  },
+  "fbx_embedded_images_sha256": [
+    "69f53d7f44b18c535d3ecae7b29fc75cd4890c8671fd908fb85c994d08ef24a1"
+  ],
+  "fbx_frozen_control_points_ordered_polygon_indices_normal_layer_and_units": {
+    "equal": true,
+    "V2": {
+      "Vertices": "94f8a113c73c83a944606f93b5b941e735d0fad6ebb700e5e3f91b4cc1c32500",
+      "PolygonVertexIndex": "0560b0fe902fafe64f13ebe752bed556a00a53f95e45b0d665a5f59480a99ff1",
+      "Normals": "78920b3b1a1eb5cb4bfade4e38d0f0343f76932f201d4a9d3824bc13511ba11a",
+      "NormalsIndex": "ac0c2c0484542504a78e51e505b7f9f9e018acf8c6598172f03ee6c9426af4b0",
+      "axis_and_units": {
+        "UpAxis": 2,
+        "UpAxisSign": 1,
+        "FrontAxis": 1,
+        "FrontAxisSign": -1,
+        "CoordAxis": 0,
+        "CoordAxisSign": 1,
+        "UnitScaleFactor": 100.0
+      }
+    },
+    "V3": {
+      "Vertices": "94f8a113c73c83a944606f93b5b941e735d0fad6ebb700e5e3f91b4cc1c32500",
+      "PolygonVertexIndex": "0560b0fe902fafe64f13ebe752bed556a00a53f95e45b0d665a5f59480a99ff1",
+      "Normals": "78920b3b1a1eb5cb4bfade4e38d0f0343f76932f201d4a9d3824bc13511ba11a",
+      "NormalsIndex": "ac0c2c0484542504a78e51e505b7f9f9e018acf8c6598172f03ee6c9426af4b0",
+      "axis_and_units": {
+        "UpAxis": 2,
+        "UpAxisSign": 1,
+        "FrontAxis": 1,
+        "FrontAxisSign": -1,
+        "CoordAxis": 0,
+        "CoordAxisSign": 1,
+        "UnitScaleFactor": 100.0
+      }
+    }
+  }
+}

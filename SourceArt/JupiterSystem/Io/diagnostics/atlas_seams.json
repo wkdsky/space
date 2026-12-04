@@ -1,0 +1,3741 @@
+{
+  "v2_glb_sha256": "6c31d39b77f7b8c6d95a42a64e46361d477b74ae0c7dc4591fc096e339245651",
+  "v3_glb_sha256": "2681aadf2a34998a0193fca71fc9fb33e99d06c82bbff89b6fd7a02698cdf593",
+  "units": "texels on 2048 atlas, Euclidean distances from exact GLB triangle unions",
+  "island_count": 11,
+  "minimum_distinct_chart_distance_px": 18.0,
+  "minimum_chart_to_tile_edge_px": 19.2828369140625,
+  "charts": [
+    {
+      "id": 0,
+      "face_count": 1219,
+      "samples_of_scale": [
+        0.9999888390309593,
+        1.0,
+        1.000011865259443
+      ],
+      "atlas_area_texels_squared": 408599.33197853714,
+      "tile_fraction": 0.09741767215217045,
+      "first_triangle": 0
+    },
+    {
+      "id": 1,
+      "face_count": 683,
+      "samples_of_scale": [
+        2.608683154484834,
+        3.549972159613237,
+        7.987503995394433
+      ],
+      "atlas_area_texels_squared": 244417.040406242,
+      "tile_fraction": 0.05827356348186541,
+      "first_triangle": 502
+    },
+    {
+      "id": 2,
+      "face_count": 1123,
+      "samples_of_scale": [
+        0.9999930838135411,
+        1.0,
+        1.000003583039744
+      ],
+      "atlas_area_texels_squared": 413484.88716965914,
+      "tile_fraction": 0.09858247927896002,
+      "first_triangle": 1902
+    },
+    {
+      "id": 3,
+      "face_count": 639,
+      "samples_of_scale": [
+        2.59988399968871,
+        2.599999940005588,
+        2.600130121464833
+      ],
+      "atlas_area_texels_squared": 96202.33050614595,
+      "tile_fraction": 0.02293642294553422,
+      "first_triangle": 2295
+    },
+    {
+      "id": 4,
+      "face_count": 1209,
+      "samples_of_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "atlas_area_texels_squared": 411243.6154984012,
+      "tile_fraction": 0.09804811847171813,
+      "first_triangle": 3664
+    },
+    {
+      "id": 5,
+      "face_count": 643,
+      "samples_of_scale": [
+        2.5999188545035605,
+        2.599999802493942,
+        2.600128742647992
+      ],
+      "atlas_area_texels_squared": 111353.32601490617,
+      "tile_fraction": 0.026548701766706984,
+      "first_triangle": 3919
+    },
+    {
+      "id": 6,
+      "face_count": 1089,
+      "samples_of_scale": [
+        0.9999966450412447,
+        1.0,
+        1.000003472792614
+      ],
+      "atlas_area_texels_squared": 405004.0704207048,
+      "tile_fraction": 0.09656049500005359,
+      "first_triangle": 5516
+    },
+    {
+      "id": 7,
+      "face_count": 489,
+      "samples_of_scale": [
+        2.5997690592056975,
+        2.6000003397363414,
+        2.600127800575608
+      ],
+      "atlas_area_texels_squared": 153532.6243231669,
+      "tile_fraction": 0.03660503013686345,
+      "first_triangle": 5877
+    },
+    {
+      "id": 8,
+      "face_count": 1104,
+      "samples_of_scale": [
+        0.9999961532818478,
+        1.0,
+        1.0000035854528295
+      ],
+      "atlas_area_texels_squared": 410862.82892724127,
+      "tile_fraction": 0.09795733187848121,
+      "first_triangle": 7094
+    },
+    {
+      "id": 9,
+      "face_count": 514,
+      "samples_of_scale": [
+        2.599803966463155,
+        2.5999998765137793,
+        2.6002250848154915
+      ],
+      "atlas_area_texels_squared": 113927.42691417783,
+      "tile_fraction": 0.02716241524557539,
+      "first_triangle": 7516
+    },
+    {
+      "id": 10,
+      "face_count": 1152,
+      "samples_of_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "atlas_area_texels_squared": 427716.0,
+      "tile_fraction": 0.1019754409790039,
+      "first_triangle": 8712
+    }
+  ],
+  "pairwise_distances_px": [
+    {
+      "islands": [
+        1,
+        0
+      ],
+      "distance_px": 820.5457763671875
+    },
+    {
+      "islands": [
+        2,
+        0
+      ],
+      "distance_px": 18.0
+    },
+    {
+      "islands": [
+        2,
+        1
+      ],
+      "distance_px": 889.7295368771406
+    },
+    {
+      "islands": [
+        3,
+        0
+      ],
+      "distance_px": 713.195068359375
+    },
+    {
+      "islands": [
+        3,
+        1
+      ],
+      "distance_px": 21.77624136449582
+    },
+    {
+      "islands": [
+        3,
+        2
+      ],
+      "distance_px": 729.9932082796387
+    },
+    {
+      "islands": [
+        4,
+        0
+      ],
+      "distance_px": 690.0
+    },
+    {
+      "islands": [
+        4,
+        1
+      ],
+      "distance_px": 1243.5997869256857
+    },
+    {
+      "islands": [
+        4,
+        2
+      ],
+      "distance_px": 18.0
+    },
+    {
+      "islands": [
+        4,
+        3
+      ],
+      "distance_px": 953.816745087737
+    },
+    {
+      "islands": [
+        5,
+        0
+      ],
+      "distance_px": 833.3505215341734
+    },
+    {
+      "islands": [
+        5,
+        1
+      ],
+      "distance_px": 28.515580342290356
+    },
+    {
+      "islands": [
+        5,
+        2
+      ],
+      "distance_px": 781.5452880859375
+    },
+    {
+      "islands": [
+        5,
+        3
+      ],
+      "distance_px": 35.402661970080004
+    },
+    {
+      "islands": [
+        5,
+        4
+      ],
+      "distance_px": 865.759681479333
+    },
+    {
+      "islands": [
+        6,
+        0
+      ],
+      "distance_px": 18.0
+    },
+    {
+      "islands": [
+        6,
+        1
+      ],
+      "distance_px": 148.5457763671875
+    },
+    {
+      "islands": [
+        6,
+        2
+      ],
+      "distance_px": 25.45584412271571
+    },
+    {
+      "islands": [
+        6,
+        3
+      ],
+      "distance_px": 41.195068359375
+    },
+    {
+      "islands": [
+        6,
+        4
+      ],
+      "distance_px": 690.2347426781703
+    },
+    {
+      "islands": [
+        6,
+        5
+      ],
+      "distance_px": 282.745435114
+    },
+    {
+      "islands": [
+        7,
+        0
+      ],
+      "distance_px": 963.1758858804457
+    },
+    {
+      "islands": [
+        7,
+        1
+      ],
+      "distance_px": 426.8095817202386
+    },
+    {
+      "islands": [
+        7,
+        2
+      ],
+      "distance_px": 709.9328831731939
+    },
+    {
+      "islands": [
+        7,
+        3
+      ],
+      "distance_px": 295.0651517937687
+    },
+    {
+      "islands": [
+        7,
+        4
+      ],
+      "distance_px": 709.9116942618049
+    },
+    {
+      "islands": [
+        7,
+        5
+      ],
+      "distance_px": 26.143319322501647
+    },
+    {
+      "islands": [
+        7,
+        6
+      ],
+      "distance_px": 551.1091006871723
+    },
+    {
+      "islands": [
+        8,
+        0
+      ],
+      "distance_px": 25.45584412271571
+    },
+    {
+      "islands": [
+        8,
+        1
+      ],
+      "distance_px": 294.14230512901605
+    },
+    {
+      "islands": [
+        8,
+        2
+      ],
+      "distance_px": 18.0
+    },
+    {
+      "islands": [
+        8,
+        3
+      ],
+      "distance_px": 96.42479133708245
+    },
+    {
+      "islands": [
+        8,
+        4
+      ],
+      "distance_px": 25.45584412271571
+    },
+    {
+      "islands": [
+        8,
+        5
+      ],
+      "distance_px": 109.5452880859375
+    },
+    {
+      "islands": [
+        8,
+        6
+      ],
+      "distance_px": 18.0
+    },
+    {
+      "islands": [
+        8,
+        7
+      ],
+      "distance_px": 39.12134788838198
+    },
+    {
+      "islands": [
+        9,
+        0
+      ],
+      "distance_px": 1413.796907501024
+    },
+    {
+      "islands": [
+        9,
+        1
+      ],
+      "distance_px": 730.5935686181
+    },
+    {
+      "islands": [
+        9,
+        2
+      ],
+      "distance_px": 1027.6358127368578
+    },
+    {
+      "islands": [
+        9,
+        3
+      ],
+      "distance_px": 724.6675301554527
+    },
+    {
+      "islands": [
+        9,
+        4
+      ],
+      "distance_px": 927.6655273437501
+    },
+    {
+      "islands": [
+        9,
+        5
+      ],
+      "distance_px": 344.7207666919637
+    },
+    {
+      "islands": [
+        9,
+        6
+      ],
+      "distance_px": 1018.1649541957353
+    },
+    {
+      "islands": [
+        9,
+        7
+      ],
+      "distance_px": 30.06677305704489
+    },
+    {
+      "islands": [
+        9,
+        8
+      ],
+      "distance_px": 464.63314699282773
+    },
+    {
+      "islands": [
+        10,
+        0
+      ],
+      "distance_px": 690.2347426781703
+    },
+    {
+      "islands": [
+        10,
+        1
+      ],
+      "distance_px": 765.4161636197585
+    },
+    {
+      "islands": [
+        10,
+        2
+      ],
+      "distance_px": 25.45584412271571
+    },
+    {
+      "islands": [
+        10,
+        3
+      ],
+      "distance_px": 513.3457583196388
+    },
+    {
+      "islands": [
+        10,
+        4
+      ],
+      "distance_px": 18.0
+    },
+    {
+      "islands": [
+        10,
+        5
+      ],
+      "distance_px": 366.68340117899567
+    },
+    {
+      "islands": [
+        10,
+        6
+      ],
+      "distance_px": 690.0
+    },
+    {
+      "islands": [
+        10,
+        7
+      ],
+      "distance_px": 38.73493125934664
+    },
+    {
+      "islands": [
+        10,
+        8
+      ],
+      "distance_px": 18.0
+    },
+    {
+      "islands": [
+        10,
+        9
+      ],
+      "distance_px": 255.66552734375
+    }
+  ],
+  "minimum_new_physical_seam_radius_on_entire_edge_m": 250.2153070016102,
+  "new_physical_seam_edge_count": 152,
+  "worst_adjacent_full_face_radial_slope_deg": 47.36792451119753,
+  "worst_adjacent_full_face_id": 1141,
+  "new_seam_adjacent_face_count": 275,
+  "seam_segments": [
+    {
+      "triangles": [
+        490,
+        524
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          246.4573211669922,
+          -26.02467918395996,
+          -44.048885345458984
+        ],
+        [
+          248.80221557617188,
+          -24.191320419311523,
+          -25.573814392089844
+        ]
+      ],
+      "minimum_segment_radius_m": 251.25509293028563,
+      "maximum_segment_radius_m": 251.71173866869094,
+      "along_seam_max_absolute_radial_gradient_deg": 3.4517654588555375
+    },
+    {
+      "triangles": [
+        491,
+        528
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          248.80221557617188,
+          -24.191320419311523,
+          -25.573814392089844
+        ],
+        [
+          248.85218811035156,
+          -35.97273254394531,
+          -15.899153709411621
+        ]
+      ],
+      "minimum_segment_radius_m": 251.28028661596747,
+      "maximum_segment_radius_m": 251.94092978843972,
+      "along_seam_max_absolute_radial_gradient_deg": 4.216968417789733
+    },
+    {
+      "triangles": [
+        501,
+        502
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          243.19947814941406,
+          -18.28872299194336,
+          -64.18656921386719
+        ],
+        [
+          243.6492156982422,
+          2.2010650634765625,
+          -64.91580963134766
+        ]
+      ],
+      "minimum_segment_radius_m": 251.96588946464135,
+      "maximum_segment_radius_m": 252.1911561262011,
+      "along_seam_max_absolute_radial_gradient_deg": 2.4218848919463762
+    },
+    {
+      "triangles": [
+        507,
+        529
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          250.0470428466797,
+          -20.548303604125977,
+          2.8135221004486084
+        ],
+        [
+          250.0694122314453,
+          -15.769975662231445,
+          25.01772117614746
+        ]
+      ],
+      "minimum_segment_radius_m": 250.90219916395665,
+      "maximum_segment_radius_m": 251.81201210231285,
+      "along_seam_max_absolute_radial_gradient_deg": 4.871989131061475
+    },
+    {
+      "triangles": [
+        523,
+        572
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          243.19947814941406,
+          -18.28872299194336,
+          -64.18656921386719
+        ],
+        [
+          246.4573211669922,
+          -26.02467918395996,
+          -44.048885345458984
+        ]
+      ],
+      "minimum_segment_radius_m": 251.65440672095087,
+      "maximum_segment_radius_m": 252.1911561262011,
+      "along_seam_max_absolute_radial_gradient_deg": 3.7388285236128094
+    },
+    {
+      "triangles": [
+        528,
+        578
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          248.85218811035156,
+          -35.97273254394531,
+          -15.899153709411621
+        ],
+        [
+          250.0470428466797,
+          -20.548303604125977,
+          2.8135221004486084
+        ]
+      ],
+      "minimum_segment_radius_m": 250.90168685367132,
+      "maximum_segment_radius_m": 251.94092978843972,
+      "along_seam_max_absolute_radial_gradient_deg": 5.205904615064501
+    },
+    {
+      "triangles": [
+        809,
+        810
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          248.9092254638672,
+          2.4633967876434326,
+          39.43714141845703
+        ],
+        [
+          250.0694122314453,
+          -15.769975662231445,
+          25.01772117614746
+        ]
+      ],
+      "minimum_segment_radius_m": 251.63947219452425,
+      "maximum_segment_radius_m": 252.02610771111594,
+      "along_seam_max_absolute_radial_gradient_deg": 3.1741048892605623
+    },
+    {
+      "triangles": [
+        1106,
+        1228
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          244.00267028808594,
+          57.13376235961914,
+          -0.45927122235298157
+        ],
+        [
+          245.1027069091797,
+          51.94417953491211,
+          -3.919874429702759
+        ]
+      ],
+      "minimum_segment_radius_m": 250.56790929669978,
+      "maximum_segment_radius_m": 250.60283485854163,
+      "along_seam_max_absolute_radial_gradient_deg": 0.9565801951651579
+    },
+    {
+      "triangles": [
+        1115,
+        1220
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          239.5638427734375,
+          58.504878997802734,
+          -55.555755615234375
+        ],
+        [
+          242.14195251464844,
+          39.641151428222656,
+          -58.67223358154297
+        ]
+      ],
+      "minimum_segment_radius_m": 252.26398203161085,
+      "maximum_segment_radius_m": 252.78468627055608,
+      "along_seam_max_absolute_radial_gradient_deg": 3.6781749631823133
+    },
+    {
+      "triangles": [
+        1126,
+        1127
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          242.11236572265625,
+          57.15532302856445,
+          44.857791900634766
+        ],
+        [
+          245.1283721923828,
+          40.553001403808594,
+          46.27999496459961
+        ]
+      ],
+      "minimum_segment_radius_m": 252.61368587314897,
+      "maximum_segment_radius_m": 252.7792516812277,
+      "along_seam_max_absolute_radial_gradient_deg": 2.0738433687319353
+    },
+    {
+      "triangles": [
+        1136,
+        1181
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          240.29444885253906,
+          70.09488677978516,
+          13.403985977172852
+        ],
+        [
+          241.0391845703125,
+          67.80512237548828,
+          11.505958557128906
+        ]
+      ],
+      "minimum_segment_radius_m": 250.65751578500192,
+      "maximum_segment_radius_m": 250.66787217769382,
+      "along_seam_max_absolute_radial_gradient_deg": 0.5208276629483383
+    },
+    {
+      "triangles": [
+        1141,
+        1182
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          239.47149658203125,
+          72.6801986694336,
+          14.39282512664795
+        ],
+        [
+          240.29444885253906,
+          70.09488677978516,
+          13.403985977172852
+        ]
+      ],
+      "minimum_segment_radius_m": 250.66529979228304,
+      "maximum_segment_radius_m": 250.67142311997276,
+      "along_seam_max_absolute_radial_gradient_deg": 0.4004790957457954
+    },
+    {
+      "triangles": [
+        1147,
+        1225
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          240.64820861816406,
+          63.760414123535156,
+          -38.96836471557617
+        ],
+        [
+          242.0866241455078,
+          61.144832611083984,
+          -23.43090057373047
+        ]
+      ],
+      "minimum_segment_radius_m": 250.78602681748816,
+      "maximum_segment_radius_m": 251.98310294331696,
+      "along_seam_max_absolute_radial_gradient_deg": 6.135222601216719
+    },
+    {
+      "triangles": [
+        1149,
+        1180
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          241.0391845703125,
+          67.80512237548828,
+          11.505958557128906
+        ],
+        [
+          241.91685485839844,
+          65.0475845336914,
+          8.22736644744873
+        ]
+      ],
+      "minimum_segment_radius_m": 250.64072659686838,
+      "maximum_segment_radius_m": 250.65875249229674,
+      "along_seam_max_absolute_radial_gradient_deg": 0.6871431471369481
+    },
+    {
+      "triangles": [
+        1179,
+        1233
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          241.91685485839844,
+          65.0475845336914,
+          8.22736644744873
+        ],
+        [
+          242.91188049316406,
+          61.576255798339844,
+          3.9194188117980957
+        ]
+      ],
+      "minimum_segment_radius_m": 250.61784135417201,
+      "maximum_segment_radius_m": 250.64445431109732,
+      "along_seam_max_absolute_radial_gradient_deg": 0.8349471537004459
+    },
+    {
+      "triangles": [
+        1182,
+        1183
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          239.47149658203125,
+          72.6801986694336,
+          14.39282512664795
+        ],
+        [
+          240.0730743408203,
+          77.95093536376953,
+          -1.5702110528945923
+        ]
+      ],
+      "minimum_segment_radius_m": 250.67142311997276,
+      "maximum_segment_radius_m": 252.41611460104966,
+      "along_seam_max_absolute_radial_gradient_deg": 7.8558174351168475
+    },
+    {
+      "triangles": [
+        1193,
+        1243
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          237.34637451171875,
+          77.97101593017578,
+          37.517906188964844
+        ],
+        [
+          238.9813690185547,
+          70.35050201416016,
+          27.359521865844727
+        ]
+      ],
+      "minimum_segment_radius_m": 250.61889655082794,
+      "maximum_segment_radius_m": 252.62694651173842,
+      "along_seam_max_absolute_radial_gradient_deg": 10.460055461677953
+    },
+    {
+      "triangles": [
+        1223,
+        1224
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          239.5638427734375,
+          58.504878997802734,
+          -55.555755615234375
+        ],
+        [
+          240.64820861816406,
+          63.760414123535156,
+          -38.96836471557617
+        ]
+      ],
+      "minimum_segment_radius_m": 251.98310294331696,
+      "maximum_segment_radius_m": 252.78468627055608,
+      "along_seam_max_absolute_radial_gradient_deg": 4.6109417749602
+    },
+    {
+      "triangles": [
+        1227,
+        1228
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          242.0866241455078,
+          61.144832611083984,
+          -23.43090057373047
+        ],
+        [
+          245.1027069091797,
+          51.94417953491211,
+          -3.919874429702759
+        ]
+      ],
+      "minimum_segment_radius_m": 250.43338148991378,
+      "maximum_segment_radius_m": 250.78602681748816,
+      "along_seam_max_absolute_radial_gradient_deg": 3.0388266992748023
+    },
+    {
+      "triangles": [
+        1231,
+        1232
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          242.91188049316406,
+          61.576255798339844,
+          3.9194188117980957
+        ],
+        [
+          244.00267028808594,
+          57.13376235961914,
+          -0.45927122235298157
+        ]
+      ],
+      "minimum_segment_radius_m": 250.59258814418408,
+      "maximum_segment_radius_m": 250.62557492540557,
+      "along_seam_max_absolute_radial_gradient_deg": 0.9296076108524969
+    },
+    {
+      "triangles": [
+        1242,
+        1243
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          238.9813690185547,
+          70.35050201416016,
+          27.359521865844727
+        ],
+        [
+          242.11236572265625,
+          57.15532302856445,
+          44.857791900634766
+        ]
+      ],
+      "minimum_segment_radius_m": 250.61889655082794,
+      "maximum_segment_radius_m": 252.7792516812277,
+      "along_seam_max_absolute_radial_gradient_deg": 8.103241574923999
+    },
+    {
+      "triangles": [
+        1274,
+        1820
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          242.14195251464844,
+          39.641151428222656,
+          -58.67223358154297
+        ],
+        [
+          243.200927734375,
+          24.257715225219727,
+          -61.12662887573242
+        ]
+      ],
+      "minimum_segment_radius_m": 251.92605514154786,
+      "maximum_segment_radius_m": 252.28273236115206,
+      "along_seam_max_absolute_radial_gradient_deg": 3.0470721227851674
+    },
+    {
+      "triangles": [
+        1301,
+        1869
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          245.1283721923828,
+          40.553001403808594,
+          46.27999496459961
+        ],
+        [
+          247.22085571289062,
+          24.43663787841797,
+          40.31599044799805
+        ]
+      ],
+      "minimum_segment_radius_m": 251.6757434796168,
+      "maximum_segment_radius_m": 252.73365963097996,
+      "along_seam_max_absolute_radial_gradient_deg": 5.464634899954426
+    },
+    {
+      "triangles": [
+        1329,
+        1778
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          231.15328979492188,
+          94.27062225341797,
+          38.37350845336914
+        ],
+        [
+          231.6811981201172,
+          90.73239135742188,
+          29.69699478149414
+        ]
+      ],
+      "minimum_segment_radius_m": 250.5802384523996,
+      "maximum_segment_radius_m": 252.56943551048008,
+      "along_seam_max_absolute_radial_gradient_deg": 13.279278229745895
+    },
+    {
+      "triangles": [
+        1333,
+        1351
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          223.2130889892578,
+          107.84149169921875,
+          35.98037338256836
+        ],
+        [
+          225.42286682128906,
+          103.2879409790039,
+          35.71861267089844
+        ]
+      ],
+      "minimum_segment_radius_m": 250.49236203848864,
+      "maximum_segment_radius_m": 250.5188354769846,
+      "along_seam_max_absolute_radial_gradient_deg": 0.8329643976084793
+    },
+    {
+      "triangles": [
+        1363,
+        1364
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          225.42286682128906,
+          103.2879409790039,
+          35.71861267089844
+        ],
+        [
+          231.15328979492188,
+          94.27062225341797,
+          38.37350845336914
+        ]
+      ],
+      "minimum_segment_radius_m": 250.5188354769846,
+      "maximum_segment_radius_m": 252.56943551048008,
+      "along_seam_max_absolute_radial_gradient_deg": 11.964378981056285
+    },
+    {
+      "triangles": [
+        1368,
+        1478
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          216.9036102294922,
+          118.85514068603516,
+          39.205116271972656
+        ],
+        [
+          218.52334594726562,
+          116.57244110107422,
+          37.103641510009766
+        ]
+      ],
+      "minimum_segment_radius_m": 250.4202512201555,
+      "maximum_segment_radius_m": 250.43615346342284,
+      "along_seam_max_absolute_radial_gradient_deg": 0.645684873730577
+    },
+    {
+      "triangles": [
+        1374,
+        1477
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          218.52334594726562,
+          116.57244110107422,
+          37.103641510009766
+        ],
+        [
+          219.89923095703125,
+          114.30104064941406,
+          36.1512451171875
+        ]
+      ],
+      "minimum_segment_radius_m": 250.43615346342284,
+      "maximum_segment_radius_m": 250.4542117684503,
+      "along_seam_max_absolute_radial_gradient_deg": 0.6894485498789819
+    },
+    {
+      "triangles": [
+        1380,
+        1476
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          219.89923095703125,
+          114.30104064941406,
+          36.1512451171875
+        ],
+        [
+          221.37054443359375,
+          111.54845428466797,
+          35.910213470458984
+        ]
+      ],
+      "minimum_segment_radius_m": 250.4542117684503,
+      "maximum_segment_radius_m": 250.47458758847833,
+      "along_seam_max_absolute_radial_gradient_deg": 0.7309813325726707
+    },
+    {
+      "triangles": [
+        1387,
+        1719
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          214.51792907714844,
+          125.15215301513672,
+          31.80567169189453
+        ],
+        [
+          217.5263671875,
+          126.45155334472656,
+          21.76756477355957
+        ]
+      ],
+      "minimum_segment_radius_m": 250.3849117891197,
+      "maximum_segment_radius_m": 252.55007947188693,
+      "along_seam_max_absolute_radial_gradient_deg": 13.007087903325656
+    },
+    {
+      "triangles": [
+        1389,
+        1721
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          214.51792907714844,
+          125.15215301513672,
+          31.80567169189453
+        ],
+        [
+          216.60159301757812,
+          123.78821563720703,
+          39.2672119140625
+        ]
+      ],
+      "minimum_segment_radius_m": 250.3849117891197,
+      "maximum_segment_radius_m": 252.5503640066672,
+      "along_seam_max_absolute_radial_gradient_deg": 16.838807327858838
+    },
+    {
+      "triangles": [
+        1407,
+        1408
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          217.5263671875,
+          126.45155334472656,
+          21.76756477355957
+        ],
+        [
+          226.07066345214844,
+          111.52739715576172,
+          15.342222213745117
+        ]
+      ],
+      "minimum_segment_radius_m": 252.38336053528494,
+      "maximum_segment_radius_m": 252.5503691790798,
+      "along_seam_max_absolute_radial_gradient_deg": 2.083804812941624
+    },
+    {
+      "triangles": [
+        1417,
+        1418
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          216.60159301757812,
+          123.78821563720703,
+          39.2672119140625
+        ],
+        [
+          216.9036102294922,
+          118.85514068603516,
+          39.205116271972656
+        ]
+      ],
+      "minimum_segment_radius_m": 250.4211687137962,
+      "maximum_segment_radius_m": 252.5503640066672,
+      "along_seam_max_absolute_radial_gradient_deg": 26.023853863231643
+    },
+    {
+      "triangles": [
+        1460,
+        1461
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          226.07066345214844,
+          111.52739715576172,
+          15.342222213745117
+        ],
+        [
+          234.11854553222656,
+          94.69871520996094,
+          1.728810429573059
+        ]
+      ],
+      "minimum_segment_radius_m": 252.28690853619045,
+      "maximum_segment_radius_m": 252.55163592826702,
+      "along_seam_max_absolute_radial_gradient_deg": 2.6236138880840785
+    },
+    {
+      "triangles": [
+        1474,
+        1475
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          221.37054443359375,
+          111.54845428466797,
+          35.910213470458984
+        ],
+        [
+          223.2130889892578,
+          107.84149169921875,
+          35.98037338256836
+        ]
+      ],
+      "minimum_segment_radius_m": 250.47346744336508,
+      "maximum_segment_radius_m": 250.4964225229335,
+      "along_seam_max_absolute_radial_gradient_deg": 0.7756746244916475
+    },
+    {
+      "triangles": [
+        1765,
+        1766
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          234.11854553222656,
+          94.69871520996094,
+          1.728810429573059
+        ],
+        [
+          240.0730743408203,
+          77.95093536376953,
+          -1.5702110528945923
+        ]
+      ],
+      "minimum_segment_radius_m": 252.3149272799376,
+      "maximum_segment_radius_m": 252.55163592826702,
+      "along_seam_max_absolute_radial_gradient_deg": 2.4808672537830705
+    },
+    {
+      "triangles": [
+        1777,
+        1778
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          231.6811981201172,
+          90.73239135742188,
+          29.69699478149414
+        ],
+        [
+          237.34637451171875,
+          77.97101593017578,
+          37.517906188964844
+        ]
+      ],
+      "minimum_segment_radius_m": 250.5802384523996,
+      "maximum_segment_radius_m": 252.62694651173842,
+      "along_seam_max_absolute_radial_gradient_deg": 9.151590278533378
+    },
+    {
+      "triangles": [
+        1817,
+        1818
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          243.200927734375,
+          24.257715225219727,
+          -61.12662887573242
+        ],
+        [
+          243.6492156982422,
+          2.2010650634765625,
+          -64.91580963134766
+        ]
+      ],
+      "minimum_segment_radius_m": 251.7859588944064,
+      "maximum_segment_radius_m": 252.15837748898127,
+      "along_seam_max_absolute_radial_gradient_deg": 3.11436904501814
+    },
+    {
+      "triangles": [
+        1867,
+        1868
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          247.22085571289062,
+          24.43663787841797,
+          40.31599044799805
+        ],
+        [
+          248.9092254638672,
+          2.4633967876434326,
+          39.43714141845703
+        ]
+      ],
+      "minimum_segment_radius_m": 251.57762521795507,
+      "maximum_segment_radius_m": 252.02610771111594,
+      "along_seam_max_absolute_radial_gradient_deg": 3.418629493119357
+    },
+    {
+      "triangles": [
+        2303,
+        2309
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -242.72540283203125,
+          52.000125885009766,
+          32.65851974487305
+        ],
+        [
+          -242.2453155517578,
+          56.69929885864258,
+          43.42845153808594
+        ]
+      ],
+      "minimum_segment_radius_m": 250.37214937759146,
+      "maximum_segment_radius_m": 252.5542195268736,
+      "along_seam_max_absolute_radial_gradient_deg": 12.00674950737458
+    },
+    {
+      "triangles": [
+        2303,
+        2343
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -243.8517608642578,
+          45.9931640625,
+          33.27050018310547
+        ],
+        [
+          -242.2453155517578,
+          56.69929885864258,
+          43.42845153808594
+        ]
+      ],
+      "minimum_segment_radius_m": 250.37168090563526,
+      "maximum_segment_radius_m": 252.5542195268736,
+      "along_seam_max_absolute_radial_gradient_deg": 10.123650210929545
+    },
+    {
+      "triangles": [
+        2304,
+        2305
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -244.1884765625,
+          60.042423248291016,
+          24.041507720947266
+        ],
+        [
+          -243.8638153076172,
+          51.94596481323242,
+          23.185026168823242
+        ]
+      ],
+      "minimum_segment_radius_m": 250.41064097840217,
+      "maximum_segment_radius_m": 252.60858807439206,
+      "along_seam_max_absolute_radial_gradient_deg": 16.541148966747166
+    },
+    {
+      "triangles": [
+        2308,
+        2309
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -244.1884765625,
+          60.042423248291016,
+          24.041507720947266
+        ],
+        [
+          -242.72540283203125,
+          52.000125885009766,
+          32.65851974487305
+        ]
+      ],
+      "minimum_segment_radius_m": 250.37214937759146,
+      "maximum_segment_radius_m": 252.60858807439206,
+      "along_seam_max_absolute_radial_gradient_deg": 12.179199929356802
+    },
+    {
+      "triangles": [
+        2310,
+        2329
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -249.3268280029297,
+          41.324249267578125,
+          0.5747615098953247
+        ],
+        [
+          -246.227294921875,
+          43.091896057128906,
+          14.995036125183105
+        ]
+      ],
+      "minimum_segment_radius_m": 250.4189357431621,
+      "maximum_segment_radius_m": 252.72888851558832,
+      "along_seam_max_absolute_radial_gradient_deg": 10.613163222749114
+    },
+    {
+      "triangles": [
+        2330,
+        2331
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -246.227294921875,
+          43.091896057128906,
+          14.995036125183105
+        ],
+        [
+          -243.8638153076172,
+          51.94596481323242,
+          23.185026168823242
+        ]
+      ],
+      "minimum_segment_radius_m": 250.33931684493422,
+      "maximum_segment_radius_m": 250.4189357431621,
+      "along_seam_max_absolute_radial_gradient_deg": 1.4448529088985647
+    },
+    {
+      "triangles": [
+        2341,
+        2342
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -245.272705078125,
+          39.144168853759766,
+          31.606882095336914
+        ],
+        [
+          -243.8517608642578,
+          45.9931640625,
+          33.27050018310547
+        ]
+      ],
+      "minimum_segment_radius_m": 250.34969373510071,
+      "maximum_segment_radius_m": 250.37963337176822,
+      "along_seam_max_absolute_radial_gradient_deg": 0.8860652839329604
+    },
+    {
+      "triangles": [
+        2342,
+        2441
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -246.08802795410156,
+          39.82353973388672,
+          42.545352935791016
+        ],
+        [
+          -245.272705078125,
+          39.144168853759766,
+          31.606882095336914
+        ]
+      ],
+      "minimum_segment_radius_m": 250.37963337176822,
+      "maximum_segment_radius_m": 252.89392811158228,
+      "along_seam_max_absolute_radial_gradient_deg": 14.440504431854052
+    },
+    {
+      "triangles": [
+        2369,
+        2401
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -248.3179931640625,
+          27.199941635131836,
+          18.436609268188477
+        ],
+        [
+          -247.92388916015625,
+          29.252113342285156,
+          20.065078735351562
+        ]
+      ],
+      "minimum_segment_radius_m": 250.44869401924058,
+      "maximum_segment_radius_m": 250.48267627780132,
+      "along_seam_max_absolute_radial_gradient_deg": 1.0379401760493794
+    },
+    {
+      "triangles": [
+        2371,
+        2402
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -247.92388916015625,
+          29.252113342285156,
+          20.065078735351562
+        ],
+        [
+          -247.45761108398438,
+          31.098552703857422,
+          22.52471351623535
+        ]
+      ],
+      "minimum_segment_radius_m": 250.4191525875278,
+      "maximum_segment_radius_m": 250.44869401924058,
+      "along_seam_max_absolute_radial_gradient_deg": 0.8999469563614899
+    },
+    {
+      "triangles": [
+        2373,
+        2403
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -247.45761108398438,
+          31.098552703857422,
+          22.52471351623535
+        ],
+        [
+          -246.6014862060547,
+          34.065406799316406,
+          26.9307861328125
+        ]
+      ],
+      "minimum_segment_radius_m": 250.3906042233058,
+      "maximum_segment_radius_m": 250.4191525875278,
+      "along_seam_max_absolute_radial_gradient_deg": 0.8651643186936618
+    },
+    {
+      "triangles": [
+        2387,
+        2639
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -249.60826110839844,
+          20.791561126708984,
+          -19.74217414855957
+        ],
+        [
+          -246.71942138671875,
+          20.001789093017578,
+          -46.07048416137695
+        ]
+      ],
+      "minimum_segment_radius_m": 251.11514511883576,
+      "maximum_segment_radius_m": 251.77973303501324,
+      "along_seam_max_absolute_radial_gradient_deg": 4.163888018283044
+    },
+    {
+      "triangles": [
+        2388,
+        2424
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -249.42091369628906,
+          23.32282829284668,
+          -5.555322647094727
+        ],
+        [
+          -249.22911071777344,
+          25.643447875976562,
+          -0.19175806641578674
+        ]
+      ],
+      "minimum_segment_radius_m": 250.5382972020857,
+      "maximum_segment_radius_m": 250.57056514758992,
+      "along_seam_max_absolute_radial_gradient_deg": 0.919523689013313
+    },
+    {
+      "triangles": [
+        2399,
+        2400
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -248.94496154785156,
+          22.961965560913086,
+          16.092647552490234
+        ],
+        [
+          -248.3179931640625,
+          27.199941635131836,
+          18.436609268188477
+        ]
+      ],
+      "minimum_segment_radius_m": 250.48202009533782,
+      "maximum_segment_radius_m": 250.5190991675695,
+      "along_seam_max_absolute_radial_gradient_deg": 0.9857958733389751
+    },
+    {
+      "triangles": [
+        2421,
+        2422
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -249.60826110839844,
+          20.791561126708984,
+          -19.74217414855957
+        ],
+        [
+          -247.7073211669922,
+          45.126869201660156,
+          -20.567716598510742
+        ]
+      ],
+      "minimum_segment_radius_m": 251.24953028365275,
+      "maximum_segment_radius_m": 252.62300419745588,
+      "along_seam_max_absolute_radial_gradient_deg": 5.993908641357669
+    },
+    {
+      "triangles": [
+        2422,
+        2423
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -249.42091369628906,
+          23.32282829284668,
+          -5.555322647094727
+        ],
+        [
+          -247.7073211669922,
+          45.126869201660156,
+          -20.567716598510742
+        ]
+      ],
+      "minimum_segment_radius_m": 250.57056514758992,
+      "maximum_segment_radius_m": 252.62300419745588,
+      "along_seam_max_absolute_radial_gradient_deg": 7.4441546525394795
+    },
+    {
+      "triangles": [
+        2424,
+        2425
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -249.3268280029297,
+          41.324249267578125,
+          0.5747615098953247
+        ],
+        [
+          -249.22911071777344,
+          25.643447875976562,
+          -0.19175806641578674
+        ]
+      ],
+      "minimum_segment_radius_m": 250.5449516938949,
+      "maximum_segment_radius_m": 252.72888851558832,
+      "along_seam_max_absolute_radial_gradient_deg": 9.762548504022964
+    },
+    {
+      "triangles": [
+        2441,
+        2442
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -246.6014862060547,
+          34.065406799316406,
+          26.9307861328125
+        ],
+        [
+          -246.08802795410156,
+          39.82353973388672,
+          42.545352935791016
+        ]
+      ],
+      "minimum_segment_radius_m": 250.3957111876503,
+      "maximum_segment_radius_m": 252.89392811158228,
+      "along_seam_max_absolute_radial_gradient_deg": 10.499001641895259
+    },
+    {
+      "triangles": [
+        2478,
+        2656
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -251.3468017578125,
+          15.444506645202637,
+          15.292170524597168
+        ],
+        [
+          -250.14097595214844,
+          14.017382621765137,
+          5.351324558258057
+        ]
+      ],
+      "minimum_segment_radius_m": 250.59056554544523,
+      "maximum_segment_radius_m": 252.28475581918968,
+      "along_seam_max_absolute_radial_gradient_deg": 10.776521175073146
+    },
+    {
+      "triangles": [
+        2506,
+        2507
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -250.4626922607422,
+          -3.830979585647583,
+          2.0028367042541504
+        ],
+        [
+          -250.14097595214844,
+          14.017382621765137,
+          5.351324558258057
+        ]
+      ],
+      "minimum_segment_radius_m": 250.3775326542813,
+      "maximum_segment_radius_m": 250.59056554544523,
+      "along_seam_max_absolute_radial_gradient_deg": 2.3627043158380645
+    },
+    {
+      "triangles": [
+        2507,
+        2609
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -250.9320831298828,
+          2.9643967151641846,
+          20.846054077148438
+        ],
+        [
+          -250.4626922607422,
+          -3.830979585647583,
+          2.0028367042541504
+        ]
+      ],
+      "minimum_segment_radius_m": 250.49999595598558,
+      "maximum_segment_radius_m": 251.81393123172253,
+      "along_seam_max_absolute_radial_gradient_deg": 6.0381271914943655
+    },
+    {
+      "triangles": [
+        2609,
+        2610
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -250.9320831298828,
+          2.9643967151641846,
+          20.846054077148438
+        ],
+        [
+          -249.44847106933594,
+          -16.534706115722656,
+          23.56096839904785
+        ]
+      ],
+      "minimum_segment_radius_m": 251.10231858348254,
+      "maximum_segment_radius_m": 251.81393123172253,
+      "along_seam_max_absolute_radial_gradient_deg": 4.3084584638190195
+    },
+    {
+      "triangles": [
+        2635,
+        3587
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -242.41470336914062,
+          -3.3366992473602295,
+          -65.80927276611328
+        ],
+        [
+          -237.83084106445312,
+          -0.13150477409362793,
+          -83.30682373046875
+        ]
+      ],
+      "minimum_segment_radius_m": 251.21083247626976,
+      "maximum_segment_radius_m": 251.99911336151595,
+      "along_seam_max_absolute_radial_gradient_deg": 4.547917793393316
+    },
+    {
+      "triangles": [
+        2637,
+        2638
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -246.71942138671875,
+          20.001789093017578,
+          -46.07048416137695
+        ],
+        [
+          -242.41470336914062,
+          -3.3366992473602295,
+          -65.80927276611328
+        ]
+      ],
+      "minimum_segment_radius_m": 250.97861530120176,
+      "maximum_segment_radius_m": 251.77973303501324,
+      "along_seam_max_absolute_radial_gradient_deg": 4.571835965254058
+    },
+    {
+      "triangles": [
+        2657,
+        2658
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -251.3468017578125,
+          15.444506645202637,
+          15.292170524597168
+        ],
+        [
+          -248.94496154785156,
+          22.961965560913086,
+          16.092647552490234
+        ]
+      ],
+      "minimum_segment_radius_m": 250.5190991675695,
+      "maximum_segment_radius_m": 252.28475581918968,
+      "along_seam_max_absolute_radial_gradient_deg": 13.74092850395098
+    },
+    {
+      "triangles": [
+        2964,
+        3537
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -243.00985717773438,
+          -45.63530349731445,
+          -40.173095703125
+        ],
+        [
+          -240.03573608398438,
+          -59.85667037963867,
+          -39.42021942138672
+        ]
+      ],
+      "minimum_segment_radius_m": 250.39799996733296,
+      "maximum_segment_radius_m": 250.50734377568094,
+      "along_seam_max_absolute_radial_gradient_deg": 1.6929350459495227
+    },
+    {
+      "triangles": [
+        2970,
+        3542
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -243.1063232421875,
+          -61.1341552734375,
+          5.39396333694458
+        ],
+        [
+          -242.54420471191406,
+          -58.782894134521484,
+          -21.613201141357422
+        ]
+      ],
+      "minimum_segment_radius_m": 250.2403876771227,
+      "maximum_segment_radius_m": 250.73325304357223,
+      "along_seam_max_absolute_radial_gradient_deg": 3.593080769333987
+    },
+    {
+      "triangles": [
+        2999,
+        3544
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -244.04531860351562,
+          -56.35624694824219,
+          16.82853889465332
+        ],
+        [
+          -243.1063232421875,
+          -61.1341552734375,
+          5.39396333694458
+        ]
+      ],
+      "minimum_segment_radius_m": 250.73319391873605,
+      "maximum_segment_radius_m": 251.03255530650117,
+      "along_seam_max_absolute_radial_gradient_deg": 2.798424966144115
+    },
+    {
+      "triangles": [
+        3012,
+        3059
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -239.49781799316406,
+          -36.06203842163086,
+          -64.46324157714844
+        ],
+        [
+          -236.6642303466797,
+          -35.165069580078125,
+          -76.31547546386719
+        ]
+      ],
+      "minimum_segment_radius_m": 250.6295771716573,
+      "maximum_segment_radius_m": 251.1385909003913,
+      "along_seam_max_absolute_radial_gradient_deg": 3.7809558613279415
+    },
+    {
+      "triangles": [
+        3013,
+        3536
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -243.00985717773438,
+          -45.63530349731445,
+          -40.173095703125
+        ],
+        [
+          -239.49781799316406,
+          -36.06203842163086,
+          -64.46324157714844
+        ]
+      ],
+      "minimum_segment_radius_m": 250.2153070016102,
+      "maximum_segment_radius_m": 250.6295771716573,
+      "along_seam_max_absolute_radial_gradient_deg": 3.2947551087868416
+    },
+    {
+      "triangles": [
+        3042,
+        3043
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -247.17880249023438,
+          -36.85016632080078,
+          23.161487579345703
+        ],
+        [
+          -244.04531860351562,
+          -56.35624694824219,
+          16.82853889465332
+        ]
+      ],
+      "minimum_segment_radius_m": 250.791872325131,
+      "maximum_segment_radius_m": 251.03255530650117,
+      "along_seam_max_absolute_radial_gradient_deg": 2.509169519704653
+    },
+    {
+      "triangles": [
+        3057,
+        3058
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -237.3656005859375,
+          -24.705015182495117,
+          -78.98445892333984
+        ],
+        [
+          -236.6642303466797,
+          -35.165069580078125,
+          -76.31547546386719
+        ]
+      ],
+      "minimum_segment_radius_m": 251.1385909003913,
+      "maximum_segment_radius_m": 251.37881945005407,
+      "along_seam_max_absolute_radial_gradient_deg": 2.5053739924790177
+    },
+    {
+      "triangles": [
+        3156,
+        3539
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -236.57781982421875,
+          -79.97139739990234,
+          -23.720375061035156
+        ],
+        [
+          -233.5927734375,
+          -81.00531005859375,
+          -42.099700927734375
+        ]
+      ],
+      "minimum_segment_radius_m": 250.65116393013062,
+      "maximum_segment_radius_m": 250.8528361966629,
+      "along_seam_max_absolute_radial_gradient_deg": 2.2976311584837945
+    },
+    {
+      "triangles": [
+        3538,
+        3539
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -240.03573608398438,
+          -59.85667037963867,
+          -39.42021942138672
+        ],
+        [
+          -233.5927734375,
+          -81.00531005859375,
+          -42.099700927734375
+        ]
+      ],
+      "minimum_segment_radius_m": 250.38402479243905,
+      "maximum_segment_radius_m": 250.79838292564168,
+      "along_seam_max_absolute_radial_gradient_deg": 3.293995562705028
+    },
+    {
+      "triangles": [
+        3540,
+        3541
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -242.54420471191406,
+          -58.782894134521484,
+          -21.613201141357422
+        ],
+        [
+          -236.57781982421875,
+          -79.97139739990234,
+          -23.720375061035156
+        ]
+      ],
+      "minimum_segment_radius_m": 250.40058314716518,
+      "maximum_segment_radius_m": 250.8528361966629,
+      "along_seam_max_absolute_radial_gradient_deg": 3.440995809524687
+    },
+    {
+      "triangles": [
+        3586,
+        3587
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -237.83084106445312,
+          -0.13150477409362793,
+          -83.30682373046875
+        ],
+        [
+          -237.3656005859375,
+          -24.705015182495117,
+          -78.98445892333984
+        ]
+      ],
+      "minimum_segment_radius_m": 251.30181904227135,
+      "maximum_segment_radius_m": 251.99911336151595,
+      "along_seam_max_absolute_radial_gradient_deg": 4.263304780531301
+    },
+    {
+      "triangles": [
+        3633,
+        3634
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -249.44847106933594,
+          -16.534706115722656,
+          23.56096839904785
+        ],
+        [
+          -247.17880249023438,
+          -36.85016632080078,
+          23.161487579345703
+        ]
+      ],
+      "minimum_segment_radius_m": 250.82991776042257,
+      "maximum_segment_radius_m": 251.10367471835926,
+      "along_seam_max_absolute_radial_gradient_deg": 2.6756736593858723
+    },
+    {
+      "triangles": [
+        3892,
+        4003
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          108.20719146728516,
+          223.8584747314453,
+          41.726661682128906
+        ],
+        [
+          112.49935913085938,
+          224.86993408203125,
+          16.73149299621582
+        ]
+      ],
+      "minimum_segment_radius_m": 251.73415318470268,
+      "maximum_segment_radius_m": 252.11609883040333,
+      "along_seam_max_absolute_radial_gradient_deg": 3.154227153964149
+    },
+    {
+      "triangles": [
+        3919,
+        4005
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          82.5654067993164,
+          232.9241180419922,
+          40.98238754272461
+        ],
+        [
+          95.37760162353516,
+          229.1975555419922,
+          35.67723083496094
+        ]
+      ],
+      "minimum_segment_radius_m": 250.49263062210346,
+      "maximum_segment_radius_m": 250.80125828618455,
+      "along_seam_max_absolute_radial_gradient_deg": 2.8427243289901005
+    },
+    {
+      "triangles": [
+        3951,
+        3952
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          74.66000366210938,
+          238.6468505859375,
+          15.196182250976562
+        ],
+        [
+          94.1502685546875,
+          231.83425903320312,
+          17.835655212402344
+        ]
+      ],
+      "minimum_segment_radius_m": 250.43566198664385,
+      "maximum_segment_radius_m": 250.85754389144807,
+      "along_seam_max_absolute_radial_gradient_deg": 3.3233828934080423
+    },
+    {
+      "triangles": [
+        3961,
+        3962
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          74.52224731445312,
+          227.6889190673828,
+          73.17402648925781
+        ],
+        [
+          89.2873764038086,
+          223.635009765625,
+          69.92293548583984
+        ]
+      ],
+      "minimum_segment_radius_m": 250.47008079602213,
+      "maximum_segment_radius_m": 250.74702407985524,
+      "along_seam_max_absolute_radial_gradient_deg": 2.6931164681957935
+    },
+    {
+      "triangles": [
+        4001,
+        4002
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          94.1502685546875,
+          231.83425903320312,
+          17.835655212402344
+        ],
+        [
+          112.49935913085938,
+          224.86993408203125,
+          16.73149299621582
+        ]
+      ],
+      "minimum_segment_radius_m": 250.85754389144807,
+      "maximum_segment_radius_m": 251.99709505625967,
+      "along_seam_max_absolute_radial_gradient_deg": 5.557395181429744
+    },
+    {
+      "triangles": [
+        4003,
+        4004
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          95.37760162353516,
+          229.1975555419922,
+          35.67723083496094
+        ],
+        [
+          108.20719146728516,
+          223.8584747314453,
+          41.726661682128906
+        ]
+      ],
+      "minimum_segment_radius_m": 250.80125828618455,
+      "maximum_segment_radius_m": 252.11609883040333,
+      "along_seam_max_absolute_radial_gradient_deg": 6.69509531783236
+    },
+    {
+      "triangles": [
+        4005,
+        4006
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          82.5654067993164,
+          232.9241180419922,
+          40.98238754272461
+        ],
+        [
+          97.42572021484375,
+          224.2332763671875,
+          57.09025192260742
+        ]
+      ],
+      "minimum_segment_radius_m": 250.43236758320913,
+      "maximum_segment_radius_m": 251.06100863003655,
+      "along_seam_max_absolute_radial_gradient_deg": 4.0554590931366565
+    },
+    {
+      "triangles": [
+        4007,
+        4008
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          89.2873764038086,
+          223.635009765625,
+          69.92293548583984
+        ],
+        [
+          97.42572021484375,
+          224.2332763671875,
+          57.09025192260742
+        ]
+      ],
+      "minimum_segment_radius_m": 250.7353128714329,
+      "maximum_segment_radius_m": 251.06100863003655,
+      "along_seam_max_absolute_radial_gradient_deg": 2.918777624710913
+    },
+    {
+      "triangles": [
+        4414,
+        4415
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          44.40150451660156,
+          246.536376953125,
+          4.992317199707031
+        ],
+        [
+          57.109657287597656,
+          244.0355987548828,
+          -4.9137797355651855
+        ]
+      ],
+      "minimum_segment_radius_m": 250.47491234893656,
+      "maximum_segment_radius_m": 250.6771462388438,
+      "along_seam_max_absolute_radial_gradient_deg": 2.30163487024469
+    },
+    {
+      "triangles": [
+        4415,
+        4502
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          57.109657287597656,
+          244.0355987548828,
+          -4.9137797355651855
+        ],
+        [
+          61.327484130859375,
+          242.39186096191406,
+          15.341840744018555
+        ]
+      ],
+      "minimum_segment_radius_m": 250.36447218780825,
+      "maximum_segment_radius_m": 250.6771462388438,
+      "along_seam_max_absolute_radial_gradient_deg": 2.8620112182995188
+    },
+    {
+      "triangles": [
+        4462,
+        5489
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          34.07741165161133,
+          233.84344482421875,
+          83.12481689453125
+        ],
+        [
+          38.6748046875,
+          228.4700164794922,
+          95.85411071777344
+        ]
+      ],
+      "minimum_segment_radius_m": 250.49059904223517,
+      "maximum_segment_radius_m": 250.7634333176408,
+      "along_seam_max_absolute_radial_gradient_deg": 2.672971789831958
+    },
+    {
+      "triangles": [
+        4463,
+        4464
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          38.6748046875,
+          228.4700164794922,
+          95.85411071777344
+        ],
+        [
+          58.849483489990234,
+          226.3451690673828,
+          90.40913391113281
+        ]
+      ],
+      "minimum_segment_radius_m": 250.53016168693378,
+      "maximum_segment_radius_m": 250.7634333176408,
+      "along_seam_max_absolute_radial_gradient_deg": 2.471554330546568
+    },
+    {
+      "triangles": [
+        4503,
+        4504
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          61.327484130859375,
+          242.39186096191406,
+          15.341840744018555
+        ],
+        [
+          74.66000366210938,
+          238.6468505859375,
+          15.196182250976562
+        ]
+      ],
+      "minimum_segment_radius_m": 250.41123473450722,
+      "maximum_segment_radius_m": 250.51419001010274,
+      "along_seam_max_absolute_radial_gradient_deg": 1.6427090220656921
+    },
+    {
+      "triangles": [
+        4531,
+        4532
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          58.849483489990234,
+          226.3451690673828,
+          90.40913391113281
+        ],
+        [
+          74.52224731445312,
+          227.6889190673828,
+          73.17402648925781
+        ]
+      ],
+      "minimum_segment_radius_m": 250.3339924904588,
+      "maximum_segment_radius_m": 250.7373302118013,
+      "along_seam_max_absolute_radial_gradient_deg": 3.2502800814760358
+    },
+    {
+      "triangles": [
+        4604,
+        4688
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          2.8798182010650635,
+          250.22683715820312,
+          10.273828506469727
+        ],
+        [
+          7.374406337738037,
+          249.92715454101562,
+          14.866294860839844
+        ]
+      ],
+      "minimum_segment_radius_m": 250.44356004460948,
+      "maximum_segment_radius_m": 250.4774863509537,
+      "along_seam_max_absolute_radial_gradient_deg": 0.9430320953205062
+    },
+    {
+      "triangles": [
+        4614,
+        4615
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -5.830779552459717,
+          249.39697265625,
+          21.817577362060547
+        ],
+        [
+          -3.391294002532959,
+          249.26498413085938,
+          23.929821014404297
+        ]
+      ],
+      "minimum_segment_radius_m": 250.4171467817181,
+      "maximum_segment_radius_m": 250.43396239837483,
+      "along_seam_max_absolute_radial_gradient_deg": 0.6639721247756158
+    },
+    {
+      "triangles": [
+        4615,
+        4657
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -5.132378578186035,
+          248.11749267578125,
+          38.15792465209961
+        ],
+        [
+          -3.391294002532959,
+          249.26498413085938,
+          23.929821014404297
+        ]
+      ],
+      "minimum_segment_radius_m": 250.43396239837483,
+      "maximum_segment_radius_m": 251.0869544507271,
+      "along_seam_max_absolute_radial_gradient_deg": 4.2429672704665204
+    },
+    {
+      "triangles": [
+        4639,
+        4640
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -9.028281211853027,
+          249.44606018066406,
+          19.957719802856445
+        ],
+        [
+          -5.830779552459717,
+          249.39697265625,
+          21.817577362060547
+        ]
+      ],
+      "minimum_segment_radius_m": 250.40365751356634,
+      "maximum_segment_radius_m": 250.41736090423362,
+      "along_seam_max_absolute_radial_gradient_deg": 0.5994064516718598
+    },
+    {
+      "triangles": [
+        4646,
+        4687
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -1.604285717010498,
+          251.40658569335938,
+          -4.387240409851074
+        ],
+        [
+          2.8798182010650635,
+          250.22683715820312,
+          10.273828506469727
+        ]
+      ],
+      "minimum_segment_radius_m": 250.45421725187506,
+      "maximum_segment_radius_m": 251.44998099237964,
+      "along_seam_max_absolute_radial_gradient_deg": 5.463152325043922
+    },
+    {
+      "triangles": [
+        4660,
+        4945
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -5.132378578186035,
+          248.11749267578125,
+          38.15792465209961
+        ],
+        [
+          -0.7288894653320312,
+          244.39414978027344,
+          57.546268463134766
+        ]
+      ],
+      "minimum_segment_radius_m": 250.87911672322608,
+      "maximum_segment_radius_m": 251.0869544507271,
+      "along_seam_max_absolute_radial_gradient_deg": 2.3314049286103913
+    },
+    {
+      "triangles": [
+        4688,
+        4689
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          7.374406337738037,
+          249.92715454101562,
+          14.866294860839844
+        ],
+        [
+          22.761484146118164,
+          250.17442321777344,
+          4.515578746795654
+        ]
+      ],
+      "minimum_segment_radius_m": 250.4774863509537,
+      "maximum_segment_radius_m": 251.24831868949516,
+      "along_seam_max_absolute_radial_gradient_deg": 4.497015930177355
+    },
+    {
+      "triangles": [
+        4707,
+        4947
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -0.7288894653320312,
+          244.39414978027344,
+          57.546268463134766
+        ],
+        [
+          5.015206336975098,
+          237.9152069091797,
+          79.1608657836914
+        ]
+      ],
+      "minimum_segment_radius_m": 250.6444462321153,
+      "maximum_segment_radius_m": 251.07888151078453,
+      "along_seam_max_absolute_radial_gradient_deg": 3.370991991678752
+    },
+    {
+      "triangles": [
+        4708,
+        4709
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          5.015206336975098,
+          237.9152069091797,
+          79.1608657836914
+        ],
+        [
+          19.498153686523438,
+          235.5440216064453,
+          83.24977111816406
+        ]
+      ],
+      "minimum_segment_radius_m": 250.54718130584524,
+      "maximum_segment_radius_m": 250.78923550436494,
+      "along_seam_max_absolute_radial_gradient_deg": 2.5175287062722087
+    },
+    {
+      "triangles": [
+        4735,
+        4759
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -30.340791702270508,
+          248.43710327148438,
+          -9.122430801391602
+        ],
+        [
+          -24.79755973815918,
+          249.0459747314453,
+          -8.816126823425293
+        ]
+      ],
+      "minimum_segment_radius_m": 250.42427391120043,
+      "maximum_segment_radius_m": 250.44914986234818,
+      "along_seam_max_absolute_radial_gradient_deg": 0.8075534776541415
+    },
+    {
+      "triangles": [
+        4740,
+        4876
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -39.36858367919922,
+          249.4522247314453,
+          0.14606301486492157
+        ],
+        [
+          -30.340791702270508,
+          248.43710327148438,
+          -9.122430801391602
+        ]
+      ],
+      "minimum_segment_radius_m": 250.44914986234818,
+      "maximum_segment_radius_m": 252.53973774195998,
+      "along_seam_max_absolute_radial_gradient_deg": 10.725975448842908
+    },
+    {
+      "triangles": [
+        4743,
+        4744
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -39.36858367919922,
+          249.4522247314453,
+          0.14606301486492157
+        ],
+        [
+          -31.460187911987305,
+          248.50076293945312,
+          -0.15562546253204346
+        ]
+      ],
+      "minimum_segment_radius_m": 250.48432450800672,
+      "maximum_segment_radius_m": 252.53973774195998,
+      "along_seam_max_absolute_radial_gradient_deg": 15.818420368659707
+    },
+    {
+      "triangles": [
+        4744,
+        4773
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -39.910499572753906,
+          248.2582550048828,
+          16.528888702392578
+        ],
+        [
+          -31.460187911987305,
+          248.50076293945312,
+          -0.15562546253204346
+        ]
+      ],
+      "minimum_segment_radius_m": 250.48432450800672,
+      "maximum_segment_radius_m": 251.98851822246246,
+      "along_seam_max_absolute_radial_gradient_deg": 6.735942195895853
+    },
+    {
+      "triangles": [
+        4745,
+        4775
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -39.910499572753906,
+          248.2582550048828,
+          16.528888702392578
+        ],
+        [
+          -25.204118728637695,
+          249.2230682373047,
+          20.123916625976562
+        ]
+      ],
+      "minimum_segment_radius_m": 251.30132781756794,
+      "maximum_segment_radius_m": 251.98851822246246,
+      "along_seam_max_absolute_radial_gradient_deg": 4.320642436984798
+    },
+    {
+      "triangles": [
+        4760,
+        4761
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -24.79755973815918,
+          249.0459747314453,
+          -8.816126823425293
+        ],
+        [
+          -18.97126007080078,
+          249.60374450683594,
+          -6.944271564483643
+        ]
+      ],
+      "minimum_segment_radius_m": 250.4069509744914,
+      "maximum_segment_radius_m": 250.43270671194287,
+      "along_seam_max_absolute_radial_gradient_deg": 0.8217369642994562
+    },
+    {
+      "triangles": [
+        4927,
+        4928
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -18.97126007080078,
+          249.60374450683594,
+          -6.944271564483643
+        ],
+        [
+          -1.604285717010498,
+          251.40658569335938,
+          -4.387240409851074
+        ]
+      ],
+      "minimum_segment_radius_m": 250.41996902816894,
+      "maximum_segment_radius_m": 251.44998099237964,
+      "along_seam_max_absolute_radial_gradient_deg": 5.355730915753732
+    },
+    {
+      "triangles": [
+        4941,
+        4942
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -25.204118728637695,
+          249.2230682373047,
+          20.123916625976562
+        ],
+        [
+          -9.028281211853027,
+          249.44606018066406,
+          19.957719802856445
+        ]
+      ],
+      "minimum_segment_radius_m": 250.40598511422428,
+      "maximum_segment_radius_m": 251.30132781756794,
+      "along_seam_max_absolute_radial_gradient_deg": 5.015932765501232
+    },
+    {
+      "triangles": [
+        5462,
+        5463
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          22.761484146118164,
+          250.17442321777344,
+          4.515578746795654
+        ],
+        [
+          44.40150451660156,
+          246.536376953125,
+          4.992317199707031
+        ]
+      ],
+      "minimum_segment_radius_m": 250.5343738353054,
+      "maximum_segment_radius_m": 251.24831868949516,
+      "along_seam_max_absolute_radial_gradient_deg": 4.320373327322283
+    },
+    {
+      "triangles": [
+        5487,
+        5488
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          19.498153686523438,
+          235.5440216064453,
+          83.24977111816406
+        ],
+        [
+          34.07741165161133,
+          233.84344482421875,
+          83.12481689453125
+        ]
+      ],
+      "minimum_segment_radius_m": 250.43400446094088,
+      "maximum_segment_radius_m": 250.5826979321349,
+      "along_seam_max_absolute_radial_gradient_deg": 1.973919865091729
+    },
+    {
+      "triangles": [
+        5876,
+        5877
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -47.139892578125,
+          -205.7911376953125,
+          -137.8545379638672
+        ],
+        [
+          -37.37826156616211,
+          -207.99368286132812,
+          -136.11660766601562
+        ]
+      ],
+      "minimum_segment_radius_m": 251.36872802803293,
+      "maximum_segment_radius_m": 252.14288699751086,
+      "along_seam_max_absolute_radial_gradient_deg": 5.522957282516957
+    },
+    {
+      "triangles": [
+        5877,
+        5895
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -48.95277404785156,
+          -214.26712036132812,
+          -121.4310073852539
+        ],
+        [
+          -47.139892578125,
+          -205.7911376953125,
+          -137.8545379638672
+        ]
+      ],
+      "minimum_segment_radius_m": 251.1020957887717,
+      "maximum_segment_radius_m": 252.14288699751086,
+      "along_seam_max_absolute_radial_gradient_deg": 5.322128664879017
+    },
+    {
+      "triangles": [
+        5882,
+        6226
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -53.45920181274414,
+          -231.45411682128906,
+          -81.50534057617188
+        ],
+        [
+          -52.26316452026367,
+          -227.929443359375,
+          -90.74105072021484
+        ]
+      ],
+      "minimum_segment_radius_m": 250.8330277327834,
+      "maximum_segment_radius_m": 251.14142429001313,
+      "along_seam_max_absolute_radial_gradient_deg": 2.91054420318804
+    },
+    {
+      "triangles": [
+        5897,
+        5898
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -55.32229995727539,
+          -218.7926788330078,
+          -110.1432876586914
+        ],
+        [
+          -48.95277404785156,
+          -214.26712036132812,
+          -121.4310073852539
+        ]
+      ],
+      "minimum_segment_radius_m": 251.01802540993967,
+      "maximum_segment_radius_m": 251.12215553342102,
+      "along_seam_max_absolute_radial_gradient_deg": 1.6500545987160669
+    },
+    {
+      "triangles": [
+        5899,
+        6224
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -55.32229995727539,
+          -218.7926788330078,
+          -110.1432876586914
+        ],
+        [
+          -52.26316452026367,
+          -227.929443359375,
+          -90.74105072021484
+        ]
+      ],
+      "minimum_segment_radius_m": 250.72142011084662,
+      "maximum_segment_radius_m": 251.12215553342102,
+      "along_seam_max_absolute_radial_gradient_deg": 3.23729108744199
+    },
+    {
+      "triangles": [
+        5949,
+        5976
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -39.25676345825195,
+          -240.3509979248047,
+          -62.16565704345703
+        ],
+        [
+          -36.720123291015625,
+          -246.00216674804688,
+          -40.73191452026367
+        ]
+      ],
+      "minimum_segment_radius_m": 251.32316889077705,
+      "maximum_segment_radius_m": 252.04071567849374,
+      "along_seam_max_absolute_radial_gradient_deg": 4.32444600366743
+    },
+    {
+      "triangles": [
+        5960,
+        5961
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -37.37826156616211,
+          -207.99368286132812,
+          -136.11660766601562
+        ],
+        [
+          -18.543758392333984,
+          -200.52880859375,
+          -151.39535522460938
+        ]
+      ],
+      "minimum_segment_radius_m": 251.27197726344235,
+      "maximum_segment_radius_m": 251.94489007504745,
+      "along_seam_max_absolute_radial_gradient_deg": 4.188523543743682
+    },
+    {
+      "triangles": [
+        5974,
+        6227
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -55.807830810546875,
+          -238.30426025390625,
+          -59.9516487121582
+        ],
+        [
+          -53.45920181274414,
+          -231.45411682128906,
+          -81.50534057617188
+        ]
+      ],
+      "minimum_segment_radius_m": 251.13338472345708,
+      "maximum_segment_radius_m": 251.98736995779396,
+      "along_seam_max_absolute_radial_gradient_deg": 4.71841518082425
+    },
+    {
+      "triangles": [
+        5975,
+        5976
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -55.807830810546875,
+          -238.30426025390625,
+          -59.9516487121582
+        ],
+        [
+          -39.25676345825195,
+          -240.3509979248047,
+          -62.16565704345703
+        ]
+      ],
+      "minimum_segment_radius_m": 251.34491161810166,
+      "maximum_segment_radius_m": 251.98736995779396,
+      "along_seam_max_absolute_radial_gradient_deg": 4.1013595983425715
+    },
+    {
+      "triangles": [
+        6189,
+        6190
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -36.720123291015625,
+          -246.00216674804688,
+          -40.73191452026367
+        ],
+        [
+          -16.302820205688477,
+          -248.35487365722656,
+          -38.95612335205078
+        ]
+      ],
+      "minimum_segment_radius_m": 251.76464723656142,
+      "maximum_segment_radius_m": 252.04071567849374,
+      "along_seam_max_absolute_radial_gradient_deg": 2.68194773160366
+    },
+    {
+      "triangles": [
+        6415,
+        6484
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          14.423110961914062,
+          -208.728271484375,
+          -139.0633544921875
+        ],
+        [
+          31.2609806060791,
+          -209.74453735351562,
+          -136.21060180664062
+        ]
+      ],
+      "minimum_segment_radius_m": 251.2252654676564,
+      "maximum_segment_radius_m": 252.03838577213028,
+      "along_seam_max_absolute_radial_gradient_deg": 4.668538660618835
+    },
+    {
+      "triangles": [
+        6483,
+        6540
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          13.618559837341309,
+          -200.57054138183594,
+          -152.20095825195312
+        ],
+        [
+          14.423110961914062,
+          -208.728271484375,
+          -139.0633544921875
+        ]
+      ],
+      "minimum_segment_radius_m": 251.2252654676564,
+      "maximum_segment_radius_m": 252.1490411146923,
+      "along_seam_max_absolute_radial_gradient_deg": 5.178132858696105
+    },
+    {
+      "triangles": [
+        6486,
+        6487
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          31.2609806060791,
+          -209.74453735351562,
+          -136.21060180664062
+        ],
+        [
+          53.63943099975586,
+          -211.7069549560547,
+          -126.44940948486328
+        ]
+      ],
+      "minimum_segment_radius_m": 251.88060903611503,
+      "maximum_segment_radius_m": 252.361796819196,
+      "along_seam_max_absolute_radial_gradient_deg": 3.5387684959452375
+    },
+    {
+      "triangles": [
+        6488,
+        6964
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          53.63943099975586,
+          -211.7069549560547,
+          -126.44940948486328
+        ],
+        [
+          57.19409942626953,
+          -219.7903289794922,
+          -110.10964965820312
+        ]
+      ],
+      "minimum_segment_radius_m": 252.20694181249718,
+      "maximum_segment_radius_m": 252.3947080862585,
+      "along_seam_max_absolute_radial_gradient_deg": 2.2102084216607096
+    },
+    {
+      "triangles": [
+        6490,
+        6966
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          57.19409942626953,
+          -219.7903289794922,
+          -110.10964965820312
+        ],
+        [
+          60.236236572265625,
+          -225.34596252441406,
+          -96.95729064941406
+        ]
+      ],
+      "minimum_segment_radius_m": 252.3684611389087,
+      "maximum_segment_radius_m": 252.60626126943,
+      "along_seam_max_absolute_radial_gradient_deg": 2.486312393667535
+    },
+    {
+      "triangles": [
+        6491,
+        6492
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          35.857643127441406,
+          -228.62367248535156,
+          -96.86241912841797
+        ],
+        [
+          60.236236572265625,
+          -225.34596252441406,
+          -96.95729064941406
+        ]
+      ],
+      "minimum_segment_radius_m": 250.8722432449504,
+      "maximum_segment_radius_m": 252.60626126943,
+      "along_seam_max_absolute_radial_gradient_deg": 6.830966588700919
+    },
+    {
+      "triangles": [
+        6493,
+        6494
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          35.857643127441406,
+          -228.62367248535156,
+          -96.86241912841797
+        ],
+        [
+          40.296592712402344,
+          -237.28250122070312,
+          -74.91255950927734
+        ]
+      ],
+      "minimum_segment_radius_m": 250.8722432449504,
+      "maximum_segment_radius_m": 252.06882461346393,
+      "along_seam_max_absolute_radial_gradient_deg": 5.586269152354173
+    },
+    {
+      "triangles": [
+        6496,
+        6497
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          25.32120704650879,
+          -241.47885131835938,
+          -64.86151123046875
+        ],
+        [
+          40.296592712402344,
+          -237.28250122070312,
+          -74.91255950927734
+        ]
+      ],
+      "minimum_segment_radius_m": 251.31696082721257,
+      "maximum_segment_radius_m": 252.06882461346393,
+      "along_seam_max_absolute_radial_gradient_deg": 4.431856465045514
+    },
+    {
+      "triangles": [
+        6539,
+        6540
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          3.9777615070343018,
+          -199.54800415039062,
+          -153.96121215820312
+        ],
+        [
+          13.618559837341309,
+          -200.57054138183594,
+          -152.20095825195312
+        ]
+      ],
+      "minimum_segment_radius_m": 252.05326555104867,
+      "maximum_segment_radius_m": 252.1490411146923,
+      "along_seam_max_absolute_radial_gradient_deg": 1.5792470552005753
+    },
+    {
+      "triangles": [
+        6570,
+        6571
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -3.4000630378723145,
+          -244.44349670410156,
+          -56.5888557434082
+        ],
+        [
+          25.32120704650879,
+          -241.47885131835938,
+          -64.86151123046875
+        ]
+      ],
+      "minimum_segment_radius_m": 250.65397098454892,
+      "maximum_segment_radius_m": 251.31696082721257,
+      "along_seam_max_absolute_radial_gradient_deg": 4.162705520412687
+    },
+    {
+      "triangles": [
+        6572,
+        7061
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -3.4000630378723145,
+          -244.44349670410156,
+          -56.5888557434082
+        ],
+        [
+          1.790796160697937,
+          -247.6781768798828,
+          -44.021244049072266
+        ]
+      ],
+      "minimum_segment_radius_m": 250.93122982988362,
+      "maximum_segment_radius_m": 251.56620635741135,
+      "along_seam_max_absolute_radial_gradient_deg": 4.195098946375357
+    },
+    {
+      "triangles": [
+        7012,
+        7013
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -18.543758392333984,
+          -200.52880859375,
+          -151.39535522460938
+        ],
+        [
+          3.9777615070343018,
+          -199.54800415039062,
+          -153.96121215820312
+        ]
+      ],
+      "minimum_segment_radius_m": 251.7481547237211,
+      "maximum_segment_radius_m": 252.06999701716663,
+      "along_seam_max_absolute_radial_gradient_deg": 2.895641744634975
+    },
+    {
+      "triangles": [
+        7061,
+        7062
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -16.302820205688477,
+          -248.35487365722656,
+          -38.95612335205078
+        ],
+        [
+          1.790796160697937,
+          -247.6781768798828,
+          -44.021244049072266
+        ]
+      ],
+      "minimum_segment_radius_m": 251.52288662072775,
+      "maximum_segment_radius_m": 251.91963949358168,
+      "along_seam_max_absolute_radial_gradient_deg": 3.2160565150036606
+    },
+    {
+      "triangles": [
+        7511,
+        7516
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -15.730789184570312,
+          82.40870666503906,
+          238.3301239013672
+        ],
+        [
+          -3.9564852714538574,
+          62.812217712402344,
+          243.85507202148438
+        ]
+      ],
+      "minimum_segment_radius_m": 251.82834749108383,
+      "maximum_segment_radius_m": 252.6655904974298,
+      "along_seam_max_absolute_radial_gradient_deg": 4.665630501336471
+    },
+    {
+      "triangles": [
+        7517,
+        7535
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -15.730789184570312,
+          82.40870666503906,
+          238.3301239013672
+        ],
+        [
+          4.138907432556152,
+          97.02926635742188,
+          231.1451416015625
+        ]
+      ],
+      "minimum_segment_radius_m": 250.71873797265567,
+      "maximum_segment_radius_m": 252.6655904974298,
+      "along_seam_max_absolute_radial_gradient_deg": 7.257250686897128
+    },
+    {
+      "triangles": [
+        7536,
+        7784
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -1.4231338500976562,
+          114.90119171142578,
+          224.28463745117188
+        ],
+        [
+          4.138907432556152,
+          97.02926635742188,
+          231.1451416015625
+        ]
+      ],
+      "minimum_segment_radius_m": 250.71873797265567,
+      "maximum_segment_radius_m": 252.00775337926555,
+      "along_seam_max_absolute_radial_gradient_deg": 5.972307171065719
+    },
+    {
+      "triangles": [
+        7609,
+        8643
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          19.234386444091797,
+          37.432071685791016,
+          248.48805236816406
+        ],
+        [
+          20.160659790039062,
+          60.266536712646484,
+          242.3050537109375
+        ]
+      ],
+      "minimum_segment_radius_m": 250.49999342188968,
+      "maximum_segment_radius_m": 252.02665292046854,
+      "along_seam_max_absolute_radial_gradient_deg": 6.3878416187524625
+    },
+    {
+      "triangles": [
+        7774,
+        7775
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -3.9564852714538574,
+          62.812217712402344,
+          243.85507202148438
+        ],
+        [
+          20.160659790039062,
+          60.266536712646484,
+          242.3050537109375
+        ]
+      ],
+      "minimum_segment_radius_m": 250.49999342188968,
+      "maximum_segment_radius_m": 251.84583502662258,
+      "along_seam_max_absolute_radial_gradient_deg": 5.9396037815965546
+    },
+    {
+      "triangles": [
+        7785,
+        7786
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          -1.4231338500976562,
+          114.90119171142578,
+          224.28463745117188
+        ],
+        [
+          15.165040016174316,
+          124.99695587158203,
+          217.80453491210938
+        ]
+      ],
+      "minimum_segment_radius_m": 251.53162110262218,
+      "maximum_segment_radius_m": 252.00775337926555,
+      "along_seam_max_absolute_radial_gradient_deg": 3.5225964423281577
+    },
+    {
+      "triangles": [
+        8066,
+        8133
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          56.01851272583008,
+          56.37433624267578,
+          237.55865478515625
+        ],
+        [
+          58.324283599853516,
+          44.55119323730469,
+          239.6977081298828
+        ]
+      ],
+      "minimum_segment_radius_m": 250.48863341017946,
+      "maximum_segment_radius_m": 250.6821137596823,
+      "along_seam_max_absolute_radial_gradient_deg": 2.251242737145284
+    },
+    {
+      "triangles": [
+        8066,
+        8586
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          56.01851272583008,
+          56.37433624267578,
+          237.55865478515625
+        ],
+        [
+          75.95280456542969,
+          42.928955078125,
+          235.771240234375
+        ]
+      ],
+      "minimum_segment_radius_m": 250.48509655735702,
+      "maximum_segment_radius_m": 251.39570685894657,
+      "along_seam_max_absolute_radial_gradient_deg": 4.878161350490259
+    },
+    {
+      "triangles": [
+        8131,
+        8132
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          44.25471115112305,
+          24.768718719482422,
+          247.52630615234375
+        ],
+        [
+          58.324283599853516,
+          44.55119323730469,
+          239.6977081298828
+        ]
+      ],
+      "minimum_segment_radius_m": 250.6821137596823,
+      "maximum_segment_radius_m": 252.66824320341087,
+      "along_seam_max_absolute_radial_gradient_deg": 7.356099424041846
+    },
+    {
+      "triangles": [
+        8184,
+        8185
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          35.87698745727539,
+          125.36017608642578,
+          214.4932861328125
+        ],
+        [
+          53.262752532958984,
+          120.02615356445312,
+          213.57864379882812
+        ]
+      ],
+      "minimum_segment_radius_m": 250.6678352631587,
+      "maximum_segment_radius_m": 251.01733361160888,
+      "along_seam_max_absolute_radial_gradient_deg": 3.0238395358644112
+    },
+    {
+      "triangles": [
+        8191,
+        8192
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          73.53247833251953,
+          122.31449890136719,
+          207.39874267578125
+        ],
+        [
+          82.53593444824219,
+          119.79936218261719,
+          205.80169677734375
+        ]
+      ],
+      "minimum_segment_radius_m": 251.75801968300817,
+      "maximum_segment_radius_m": 252.02858181373034,
+      "along_seam_max_absolute_radial_gradient_deg": 2.712747764399614
+    },
+    {
+      "triangles": [
+        8192,
+        8230
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          82.53593444824219,
+          119.79936218261719,
+          205.80169677734375
+        ],
+        [
+          85.53466796875,
+          103.91912078857422,
+          212.40994262695312
+        ]
+      ],
+      "minimum_segment_radius_m": 251.46177805385906,
+      "maximum_segment_radius_m": 252.02858181373034,
+      "along_seam_max_absolute_radial_gradient_deg": 3.8433551694832597
+    },
+    {
+      "triangles": [
+        8196,
+        8197
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          74.83355712890625,
+          92.45596313476562,
+          220.45880126953125
+        ],
+        [
+          87.95915222167969,
+          78.45906066894531,
+          221.5108642578125
+        ]
+      ],
+      "minimum_segment_radius_m": 250.46546998568465,
+      "maximum_segment_radius_m": 250.91771488847274,
+      "along_seam_max_absolute_radial_gradient_deg": 3.4405197876107736
+    },
+    {
+      "triangles": [
+        8197,
+        8198
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          74.83355712890625,
+          92.45596313476562,
+          220.45880126953125
+        ],
+        [
+          87.5115737915039,
+          91.04259490966797,
+          217.0031280517578
+        ]
+      ],
+      "minimum_segment_radius_m": 250.499998900082,
+      "maximum_segment_radius_m": 251.07247403807398,
+      "along_seam_max_absolute_radial_gradient_deg": 3.990215074149314
+    },
+    {
+      "triangles": [
+        8198,
+        8229
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          85.53466796875,
+          103.91912078857422,
+          212.40994262695312
+        ],
+        [
+          87.5115737915039,
+          91.04259490966797,
+          217.0031280517578
+        ]
+      ],
+      "minimum_segment_radius_m": 251.07247403807398,
+      "maximum_segment_radius_m": 251.462416310629,
+      "along_seam_max_absolute_radial_gradient_deg": 3.191507842096267
+    },
+    {
+      "triangles": [
+        8226,
+        8227
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          87.95915222167969,
+          78.45906066894531,
+          221.5108642578125
+        ],
+        [
+          93.75724029541016,
+          59.24677658081055,
+          225.68405151367188
+        ]
+      ],
+      "minimum_segment_radius_m": 250.89245522014875,
+      "maximum_segment_radius_m": 251.4634998377567,
+      "along_seam_max_absolute_radial_gradient_deg": 3.8620455699137026
+    },
+    {
+      "triangles": [
+        8584,
+        8585
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          75.95280456542969,
+          42.928955078125,
+          235.771240234375
+        ],
+        [
+          93.75724029541016,
+          59.24677658081055,
+          225.68405151367188
+        ]
+      ],
+      "minimum_segment_radius_m": 251.08796726966133,
+      "maximum_segment_radius_m": 251.4634998377567,
+      "along_seam_max_absolute_radial_gradient_deg": 3.131684611717836
+    },
+    {
+      "triangles": [
+        8600,
+        8601
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          53.262752532958984,
+          120.02615356445312,
+          213.57864379882812
+        ],
+        [
+          73.53247833251953,
+          122.31449890136719,
+          207.39874267578125
+        ]
+      ],
+      "minimum_segment_radius_m": 250.7170425675359,
+      "maximum_segment_radius_m": 251.75801968300817,
+      "along_seam_max_absolute_radial_gradient_deg": 5.2251318796034845
+    },
+    {
+      "triangles": [
+        8641,
+        8642
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          19.234386444091797,
+          37.432071685791016,
+          248.48805236816406
+        ],
+        [
+          44.25471115112305,
+          24.768718719482422,
+          247.52630615234375
+        ]
+      ],
+      "minimum_segment_radius_m": 251.89128104190195,
+      "maximum_segment_radius_m": 252.66824320341087,
+      "along_seam_max_absolute_radial_gradient_deg": 4.4944192930836895
+    },
+    {
+      "triangles": [
+        8692,
+        8693
+      ],
+      "endpoints_xyz_blender_m": [
+        [
+          15.165040016174316,
+          124.99695587158203,
+          217.80453491210938
+        ],
+        [
+          35.87698745727539,
+          125.36017608642578,
+          214.4932861328125
+        ]
+      ],
+      "minimum_segment_radius_m": 250.98952926233412,
+      "maximum_segment_radius_m": 251.581066147941,
+      "along_seam_max_absolute_radial_gradient_deg": 3.929838482691459
+    }
+  ],
+  "maximum_along_edge_slope_deg": 26.023853863231643,
+  "worst_new_seam_triangles": [
+    3013,
+    3536
+  ],
+  "new_physical_seam_min_radius_percentiles_m": [
+    250.2153070016102,
+    250.37214937759146,
+    250.64258641449186,
+    252.01467611679624,
+    252.61368587314897
+  ],
+  "method": "UV charts are components of physical shared complete edges with exactly equal UV at both ends. GEOS polygon union in atlas texels followed by all-pair Euclidean polygon distance. Minimum edge radius uses closest point on the 3D segment."
+}

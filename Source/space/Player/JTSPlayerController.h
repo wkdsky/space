@@ -274,6 +274,8 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerRequestDebugMaxAbilities();
 	UFUNCTION(Server, Reliable)
+	void ServerRequestDebugMarsBMUpgradePoint();
+	UFUNCTION(Server, Reliable)
 	void ServerRequestDebugReturnToShip();
 
 	/** Own-player debug intent; the server requires enabled development controls. */

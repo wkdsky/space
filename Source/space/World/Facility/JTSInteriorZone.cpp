@@ -16,33 +16,50 @@ FVector AJTSInteriorZone::GetInsetExtent(float HorizontalInset) const
     const FVector Scale = GetActorScale3D().GetAbs().ComponentMax(FVector(UE_SMALL_NUMBER));
     return Bounds->GetUnscaledBoxExtent() - FVector(HorizontalInset / Scale.X, HorizontalInset / Scale.Y, 0);
 }
+double AJTSInteriorZone::GetInsetRadius(float HorizontalInset) const
+{
+    const FVector Scale = GetActorScale3D().GetAbs();
+    return FMath::Max(0., CircularRadius - HorizontalInset / FMath::Max(UE_SMALL_NUMBER, FMath::Min(Scale.X, Scale.Y)));
+}
 bool AJTSInteriorZone::Contains(const FVector& Point, float HorizontalInset) const
 {
     if (GetActorScale3D().GetAbsMin() <= UE_SMALL_NUMBER) return false;
     const FVector Local = GetActorTransform().InverseTransformPosition(Point).GetAbs();
     const FVector Extent = GetInsetExtent(HorizontalInset);
-    return Local.X <= Extent.X && Local.Y <= Extent.Y && Local.Z <= Extent.Z;
+    const bool bInsideFloor = CircularRadius > 0.f ? Local.SizeSquared2D() <= FMath::Square(GetInsetRadius(HorizontalInset))
+        : Local.X <= Extent.X && Local.Y <= Extent.Y;
+    return bInsideFloor && Local.Z <= Extent.Z;
 }
 FVector AJTSInteriorZone::ClampToBounds(const FVector& Point, float HorizontalInset) const
 {
     const FVector Extent = GetInsetExtent(HorizontalInset).ComponentMax(FVector::ZeroVector);
     const FTransform& Transform = GetActorTransform();
     const FVector Local = Transform.InverseTransformPosition(Point);
-    return Transform.TransformPosition(Local.ComponentMax(-Extent).ComponentMin(Extent));
+    if (CircularRadius <= 0.f) return Transform.TransformPosition(Local.ComponentMax(-Extent).ComponentMin(Extent));
+    FVector Clamped = Local.GetClampedToMaxSize2D(GetInsetRadius(HorizontalInset));
+    Clamped.Z = FMath::Clamp(Local.Z, -Extent.Z, Extent.Z);
+    return Transform.TransformPosition(Clamped);
 }
 AJTSInteriorZone* AJTSInteriorZone::FindAt(const UWorld* W,const FVector& P)
 {
     if (W) for (TActorIterator<AJTSInteriorZone> It(W); It; ++It) if (It->Contains(P)) return *It;
     return nullptr;
 }
-bool AJTSInteriorZone::ProjectFloor(AJTSPlanetAnchor* P,const FVector& Point,FJTSPlanetSurfaceHit& Out)
+FVector AJTSInteriorZone::GetGravityUp(const FVector& Point) const
 {
-    if (!P) return false;
-    auto* Z=FindAt(P->GetWorld(),Point); if (!Z || Z->Planet!=P) return false;
-    const FVector Up=P->GetRadialUpVector(Point);
+    return bUseDeckGravity || !IsValid(Planet) ? GetActorUpVector() : Planet->GetRadialUpVector(Point);
+}
+FVector AJTSInteriorZone::GetGameplayUp(const AJTSPlanetAnchor& Planet, const FVector& Point)
+{
+    const AJTSInteriorZone* Zone = FindAt(Planet.GetWorld(), Point);
+    return Zone && Zone->Planet == &Planet ? Zone->GetGravityUp(Point) : Planet.GetRadialUpVector(Point);
+}
+static bool ProjectZoneFloor(const AJTSInteriorZone& Zone,const FVector& Point,FJTSPlanetSurfaceHit& Out)
+{
+    const FVector Up=Zone.GetGravityUp(Point);
     FHitResult Best; double BestDist=TNumericLimits<double>::Max();
     bool bFound=false;
-    for (AActor* A:Z->FloorActors)
+    for (AActor* A:Zone.FloorActors)
     {
         if (!IsValid(A)) continue;
         TInlineComponentArray<UPrimitiveComponent*> Parts(A);
@@ -50,9 +67,11 @@ bool AJTSInteriorZone::ProjectFloor(AJTSPlanetAnchor* P,const FVector& Point,FJT
         {
             if (!C->IsCollisionEnabled()) continue;
             FHitResult H;
-            if ((C->LineTraceComponent(H,Point+Up*120,Point-Up*900,FCollisionQueryParams(SCENE_QUERY_STAT(InteriorFloor),false))
-                || C->LineTraceComponent(H,Point+Up*120,Point-Up*900,FCollisionQueryParams(SCENE_QUERY_STAT(InteriorFloorComplex),true))) && H.Distance<BestDist)
-            { Best=H; BestDist=H.Distance; bFound=true; }
+            if (!C->LineTraceComponent(H,Point+Up*120,Point-Up*900,FCollisionQueryParams(SCENE_QUERY_STAT(InteriorFloor),false))
+                && !C->LineTraceComponent(H,Point+Up*120,Point-Up*900,FCollisionQueryParams(SCENE_QUERY_STAT(InteriorFloorComplex),true))) continue;
+            const double FloorOffset = FMath::Abs(FVector::DotProduct(H.ImpactPoint - Point, Up));
+            if (FloorOffset < BestDist && FVector::DotProduct(H.ImpactNormal,Up)>.5f)
+            { Best=H; BestDist=FloorOffset; bFound=true; }
         }
     }
     // Component geometry traces report a contact with an overlap-style query filter in Chaos.
@@ -60,7 +79,14 @@ bool AJTSInteriorZone::ProjectFloor(AJTSPlanetAnchor* P,const FVector& Point,FJT
     if (!bFound) return false;
     Out.bBlockingHit=true; Out.ImpactPoint=Best.ImpactPoint; Out.ImpactNormal=Best.ImpactNormal;
     Out.HitActor=Best.GetActor(); Out.HitComponent=Best.GetComponent(); Out.Distance=Best.Distance;
-    return FVector::DotProduct(Out.ImpactNormal,Up)>.5f;
+    return true;
+}
+bool AJTSInteriorZone::ProjectFloor(AJTSPlanetAnchor* P,const FVector& Point,FJTSPlanetSurfaceHit& Out)
+{
+    if (!P) return false;
+    for (TActorIterator<AJTSInteriorZone> It(P->GetWorld()); It; ++It)
+        if (It->Planet==P && It->Contains(Point) && ProjectZoneFloor(**It,Point,Out)) return true;
+    return false;
 }
 bool AJTSInteriorZone::ProjectGameplayGround(AJTSPlanetAnchor* P,const FVector& Point,FJTSPlanetSurfaceHit& Out)
 {
@@ -73,7 +99,7 @@ bool AJTSInteriorZone::GroundFrame(AJTSPlanetAnchor* P,const FVector& Point,cons
     if (!P) return false;
     if (!FindAt(P->GetWorld(),Point)) return P->GetSurfaceFrameAt(Point,Forward,Out);
     FJTSPlanetSurfaceHit H; if (!ProjectFloor(P,Point,H)) return false;
-    Out.Location=H.ImpactPoint; Out.Up=P->GetRadialUpVector(H.ImpactPoint);
+    Out.Location=H.ImpactPoint; Out.Up=GetGameplayUp(*P,H.ImpactPoint);
     Out.Forward=FVector::VectorPlaneProject(Forward,Out.Up).GetSafeNormal();
     if (Out.Forward.IsNearlyZero()) Out.Up.FindBestAxisVectors(Out.Forward,Out.Right);
     Out.Right=FVector::CrossProduct(Out.Up,Out.Forward).GetSafeNormal();

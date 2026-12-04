@@ -1,0 +1,82 @@
+{
+  "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15",
+  "renderer": "WebKit WebGL",
+  "dims": [
+    1000,
+    601
+  ],
+  "defaultCorrected": true,
+  "orbit": [
+    3916861383,
+    2461,
+    4764,
+    0
+  ],
+  "zoom": [
+    3791892856,
+    3413,
+    8330,
+    0
+  ],
+  "reset": [
+    3916861383,
+    2461,
+    4764,
+    0
+  ],
+  "rotate": [
+    3400261573,
+    2507,
+    4768,
+    0
+  ],
+  "ground": [
+    1893895325,
+    2879,
+    6078,
+    0
+  ],
+  "albedo": [
+    2936521314,
+    2320,
+    6078,
+    0
+  ],
+  "polarCorrected": [
+    3916861383,
+    2461,
+    4764,
+    0
+  ],
+  "polarRaw": [
+    2406459420,
+    2750,
+    4764,
+    0
+  ],
+  "legacyVerified": true,
+  "preDrag": [
+    3916861383,
+    2461,
+    4764,
+    0
+  ],
+  "correctedRestored": true,
+  "mouse_drag": [
+    745218399,
+    2679,
+    4770,
+    0
+  ],
+  "afterDragLabel": "南极 · −Y　|　自由视角",
+  "source_glb_sha256": "cd22613c07f2cac2951425320b23223032aca36971b747c2a0cf5d9f3958fce5",
+  "viewer_html_sha256": "ca30b880c025f54dfa9e511039badf23acacbb39a9a29309cd7e5fbc76dae50c",
+  "tested_url_scheme": "file",
+  "sample_record_fields": [
+    "pixel_sample_FNV32",
+    "distinct_sample_RGB_colors",
+    "sample_pixels_above_sky",
+    "WebGL_getError"
+  ],
+  "input_method": "WebKitGTK 4.1 on an isolated X11 virtual display, real XTEST pointer movement with button 1 held, DOM wheel and keyboard, preset and pure-albedo mode."
+}

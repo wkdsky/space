@@ -164,6 +164,8 @@ public:
 		const FVector& SafeGroundLocation,
 		AActor* SourceActor,
 		APawn* SafetyPawn);
+	void StartDropMotionFromGround(const FVector& GroundOrigin, const FVector& InitialVelocity,
+		const FVector& GravityAcceleration, const FVector& SafeGroundLocation, AActor* SourceActor, APawn* SafetyPawn);
 private:
 	bool TryPickup(APawn* InteractingPawn, FString& OutFailureReason);
 	void StartCommunicatorRecoveryWatch();

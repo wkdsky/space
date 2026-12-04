@@ -2,10 +2,15 @@
 
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateNoResource.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Rendering/DrawElements.h"
+#include "Rendering/SlateRenderer.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Notifications/SProgressBar.h"
+#include "Widgets/SLeafWidget.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -28,6 +33,7 @@ TSharedRef<STextBlock> Text(int32 Size, const FText& Value = {}, FLinearColor Co
 
 const FSlateBrush* WhiteBrush() { return FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")); }
 int32 Percent(float Ratio) { return FMath::RoundToInt(Ratio * 100.f); }
+using FBattery = FJTSBMBatteryState;
 
 const FProgressBarStyle& GaugeStyle()
 {
@@ -38,9 +44,110 @@ const FProgressBarStyle& GaugeStyle()
 }
 }
 
+class SJTSPowerReserveGauge : public SLeafWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SJTSPowerReserveGauge) {}
+    SLATE_END_ARGS()
+
+    void Construct(const FArguments&) {}
+
+    void SetReserve(float InCharge, float InCapacity, int32 InMediumLevel, int32 InFullLevel)
+    {
+        if (Charge == InCharge && Capacity == InCapacity && MediumLevel == InMediumLevel && FullLevel == InFullLevel) return;
+        Charge = InCharge;
+        Capacity = InCapacity;
+        MediumLevel = InMediumLevel;
+        FullLevel = InFullLevel;
+        Invalidate(EInvalidateWidgetReason::Paint);
+    }
+
+    virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(900, 154); }
+
+    virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&,
+        FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle&, bool) const override
+    {
+        constexpr float Top = 48.f;
+        constexpr float Bottom = 104.f;
+        constexpr float Inset = 8.f;
+        const float Width = FMath::Max(1.f, float(Geometry.GetLocalSize().X) - 2.f * Inset);
+        const auto X = [Width](float Fraction) { return Inset + Width * Fraction; };
+        const auto Box = [&](int32 Offset, float Left, float Y, float W, float H, const FLinearColor& Tint)
+        {
+            if (W <= 0.f) return;
+            FSlateDrawElement::MakeBox(Elements, Layer + Offset,
+                Geometry.ToPaintGeometry(FVector2D(W, H), FSlateLayoutTransform(FVector2D(Left, Y))),
+                WhiteBrush(), ESlateDrawEffect::None, Tint);
+        };
+        const auto Caption = [&](float Fraction, float Y, const FText& Value, const FLinearColor& Tint)
+        {
+            const auto Font = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 30);
+            const FVector2D Size = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Value, Font);
+            const double Left = FMath::Clamp(double(X(Fraction)) - Size.X * .5, 0., FMath::Max(0., Geometry.GetLocalSize().X - Size.X));
+            FSlateDrawElement::MakeText(Elements, Layer + 3,
+                Geometry.ToPaintGeometry(Size, FSlateLayoutTransform(FVector2D(Left, Y))), Value, Font, ESlateDrawEffect::None, Tint);
+        };
+        const auto BandTint = [](float Fraction)
+        {
+            if (Fraction >= FBattery::FullLightingRatio) return Green;
+            return Fraction >= FBattery::MediumLightingRatio ? Cyan : Yellow;
+        };
+
+        Box(0, X(0.f), Top - 2.f, Width, Bottom - Top + 4.f, Surface);
+        Box(1, X(0.f), Top - 2.f, Width * Capacity, 2.f, Muted);
+        Box(1, X(0.f), Bottom, Width * Capacity, 2.f, Muted);
+        constexpr int32 CellCount = 40;
+        for (int32 Index = 0; Index < CellCount; ++Index)
+        {
+            const float Start = float(Index) / CellCount;
+            const float CellWidth = Width / CellCount - 2.f;
+            const bool bUnlocked = Start < Capacity;
+            const auto Tint = BandTint(Start);
+            Box(1, X(Start) + 1.f, Top + 4.f, CellWidth, Bottom - Top - 8.f,
+                bUnlocked ? FLinearColor(.11f, .19f, .22f) : FLinearColor(.039f, .059f, .070f));
+            Box(2, X(Start) + 1.f, Top + 4.f, FMath::Min(CellWidth, Width * (Charge - Start)), Bottom - Top - 8.f,
+                Tint * FLinearColor(.68f, .75f, .79f, 1.f));
+            if (!bUnlocked && Index % 2 == 0)
+                Box(2, X(Start) + 1.f, Bottom - 13.f, CellWidth, 4.f, FLinearColor(.15f, .22f, .25f));
+        }
+
+        const auto Threshold = [&](float At, const FText& Label, const FLinearColor& Tint)
+        {
+            const auto DisplayTint = At <= Capacity ? Tint : Muted * FLinearColor(.60f, .60f, .60f, 1.f);
+            Box(3, X(At) - 2.f, 37.f, 4.f, Bottom - 35.f, DisplayTint);
+            Caption(At, 1.f, FText::Format(NSLOCTEXT("BM", "LightingThreshold", "{0}% {1}"), Percent(At), Label), DisplayTint);
+        };
+        Threshold(FBattery::IgnitionRatio, NSLOCTEXT("BM", "LowLightThreshold", "低亮"), Yellow);
+        Threshold(FBattery::MediumLightingRatio, NSLOCTEXT("BM", "MediumLightAccessThreshold", "中亮 · 权限"), Cyan);
+        Threshold(FBattery::FullLightingRatio, NSLOCTEXT("BM", "FullLightThreshold", "全亮"), Green);
+
+        const auto CapacityBoundary = [&](float At, int32 UnlockLevel)
+        {
+            const auto Tint = Capacity == At ? White : Muted;
+            Box(3, X(At) - 2.f, Bottom - 2.f, 4.f, 12.f, Tint);
+            const FText Label = UnlockLevel > 0 && At <= Capacity
+                ? FText::Format(NSLOCTEXT("BM", "CapacityBoundaryUnlocked", "{0}%  ·  已解锁"), Percent(At))
+                : FText::Format(NSLOCTEXT("BM", "CapacityBoundary", "{0}%  ·  Lv.{1}"), Percent(At), UnlockLevel);
+            Caption(At, 115.f, Label, Tint);
+        };
+        Caption(0.f, 115.f, NSLOCTEXT("BM", "ZeroCapacityMark", "0%"), Muted);
+        CapacityBoundary(FBattery::StartingCapacityRatio, 0);
+        CapacityBoundary(FBattery::MediumCapacityRatio, MediumLevel);
+        CapacityBoundary(1.f, FullLevel);
+        if (Charge > 0.f) Box(4, X(Charge) - 2.f, Top + 3.f, 4.f, Bottom - Top - 6.f, White);
+        return Layer + 4;
+    }
+
+private:
+    float Charge = 0.f;
+    float Capacity = FBattery::StartingCapacityRatio;
+    int32 MediumLevel = FBattery().MediumCapacityLevel();
+    int32 FullLevel = FBattery().FullCapacityLevel();
+};
+
 TSharedRef<SWidget> UJTSBMPanelWidget::RebuildWidget()
 {
-    return SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor(Ink).Padding(FMargin(27, 20))
+    return SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor(Ink).Padding(FMargin(42, 35))
     [ SAssignNew(Content, SBox)[ BuildPanel() ] ];
 }
 
@@ -54,6 +161,8 @@ TSharedRef<SWidget> UJTSBMPanelWidget::BuildPanel()
 {
     Labels.Reset();
     Bars.Reset();
+    UpgradeCards.Reset();
+    ChargeGauge.Reset();
     switch (Panel)
     {
     case EJTSBMPanel::Upgrades: return BuildUpgrades();
@@ -64,72 +173,68 @@ TSharedRef<SWidget> UJTSBMPanelWidget::BuildPanel()
 
 TSharedRef<SWidget> UJTSBMPanelWidget::BuildMain()
 {
-    Labels = { Text(31, {}, Muted), Text(57, {}, White, true), Text(54, {}, Cyan, true), Text(26, {}, White, true) };
-    auto Gauge = SNew(SHorizontalBox);
-    const FLinearColor Colors[] = { Red, Yellow, Green };
-    const float Widths[] = { .35f, .35f, .30f };
-    for (int32 Index = 0; Index < 3; ++Index)
-    {
-        auto Progress = SNew(SProgressBar).Style(&GaugeStyle()).FillColorAndOpacity(Colors[Index])
-            .BorderPadding(FVector2D::ZeroVector).Percent(0.f);
-        Bars.Add(Progress);
-        Gauge->AddSlot().FillWidth(Widths[Index]).Padding(0, 0, 4, 0)
-        [ SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor(Colors[Index] * .38f).Padding(0)[ Progress ] ];
-    }
+    Labels = { Text(40, {}, Muted), Text(132, {}, White, true), Text(72, {}, Cyan, true),
+        Text(34, {}, White), Text(35, {}, Cyan, true), Text(32, {}, Cyan) };
     Bars.Add(SNew(SProgressBar).Style(&GaugeStyle()).FillColorAndOpacity(Cyan)
         .BorderPadding(FVector2D::ZeroVector).Percent(0.f));
 
     return SNew(SVerticalBox)
-        + SVerticalBox::Slot().AutoHeight()[ Text(32, NSLOCTEXT("BM", "MainTitle", "BM  /  生物电池"), Cyan, true) ]
-        + SVerticalBox::Slot().AutoHeight().Padding(0, 8)[ Labels[0].ToSharedRef() ]
+        + SVerticalBox::Slot().AutoHeight()
+        [
+            SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(1.f)[ Text(54, NSLOCTEXT("BM", "MainTitle", "BM  /  生物电池"), Cyan, true) ]
+            + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Labels[4].ToSharedRef() ]
+        ]
+        + SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 0)[ Labels[0].ToSharedRef() ]
         + SVerticalBox::Slot().AutoHeight()
         [
             SNew(SHorizontalBox)
             + SHorizontalBox::Slot().FillWidth(1)[ Labels[1].ToSharedRef() ]
             + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12, 0)
-            [ Text(24, NSLOCTEXT("BM", "Runtime", "倒计时"), Muted) ]
+            [ Text(32, NSLOCTEXT("BM", "Runtime", "剩余供电"), Muted) ]
             + SHorizontalBox::Slot().AutoWidth()[ Labels[2].ToSharedRef() ]
         ]
-        + SVerticalBox::Slot().AutoHeight().Padding(0, 9, 0, 2)[ SNew(SBox).HeightOverride(25)[ Gauge ] ]
+        + SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 3)[ SAssignNew(ChargeGauge, SJTSPowerReserveGauge) ]
+        + SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[ Labels[5].ToSharedRef() ]
+        + SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 6)[ Labels[3].ToSharedRef() ]
         + SVerticalBox::Slot().AutoHeight()
-        [
-            SNew(SHorizontalBox)
-            + SHorizontalBox::Slot().FillWidth(.35f)[ Text(21, NSLOCTEXT("BM", "RedScale", "0%  低储能"), Red) ]
-            + SHorizontalBox::Slot().FillWidth(.35f)[ Text(21, NSLOCTEXT("BM", "YellowScale", "35%  可启动"), Yellow) ]
-            + SHorizontalBox::Slot().FillWidth(.30f)[ Text(21, NSLOCTEXT("BM", "GreenScale", "70%  储能充足"), Green) ]
-        ]
-        + SVerticalBox::Slot().AutoHeight().Padding(0, 13, 0, 6)[ Labels[3].ToSharedRef() ]
-        + SVerticalBox::Slot().AutoHeight()
-        [ SNew(SBox).HeightOverride(16)[ SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor(Ink * .5f)
-            .Padding(0)[ Bars[3].ToSharedRef() ] ] ];
+        [ SNew(SBox).HeightOverride(28)[ SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor(Ink * .5f)
+            .Padding(0)[ Bars[0].ToSharedRef() ] ] ];
 }
 
 TSharedRef<SWidget> UJTSBMPanelWidget::BuildUpgrades()
 {
-    Labels.Add(Text(27, {}, Muted));
+    Labels.Add(Text(46, {}, White));
     auto Cards = SNew(SHorizontalBox);
+    UpgradeCards = Cards;
+    Bars.Add(SNew(SProgressBar).Style(&GaugeStyle()).FillColorAndOpacity(Cyan)
+        .BorderPadding(FVector2D::ZeroVector));
     for (int32 Index = 0; Index < 3; ++Index)
     {
-        auto Title = Text(34, {}, White, true);
-        auto Detail = Text(22, {}, Cyan);
+        auto Title = Text(45, {}, White, true);
+        Title->SetAutoWrapText(true);
+        auto Detail = Text(34, {}, Cyan);
         Detail->SetAutoWrapText(true);
         Labels.Add(Title);
         Labels.Add(Detail);
         Cards->AddSlot().FillWidth(1).Padding(0, 0, 8, 0)
         [
-            SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor(Surface).Padding(FMargin(15, 14))
+            SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor(Surface).Padding(FMargin(26, 25))
             [
                 SNew(SVerticalBox)
-                + SVerticalBox::Slot().AutoHeight()[ Text(28, FText::AsNumber(Index + 1), Yellow, true) ]
+                + SVerticalBox::Slot().AutoHeight()[ Text(48, FText::AsNumber(Index + 1), Yellow, true) ]
                 + SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 8)[ Title ]
                 + SVerticalBox::Slot().FillHeight(1)[ Detail ]
-                + SVerticalBox::Slot().AutoHeight()[ Text(24, FText::FromString(TEXT("[E]")), Muted, true) ]
+                + SVerticalBox::Slot().AutoHeight()[ Text(37, FText::FromString(TEXT("[E]")), Muted, true) ]
             ]
         ];
     }
     return SNew(SVerticalBox)
-        + SVerticalBox::Slot().AutoHeight()[ Text(32, NSLOCTEXT("BM", "UpgradesTitle", "团队升级"), Cyan, true) ]
+        + SVerticalBox::Slot().AutoHeight()[ Text(57, NSLOCTEXT("BM", "UpgradesTitle", "团队升级"), Cyan, true) ]
         + SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 14)[ Labels[0].ToSharedRef() ]
+        + SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 16)
+        [ SNew(SBox).HeightOverride(16)[ SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor(Surface)
+            .Padding(0)[ Bars[0].ToSharedRef() ] ] ]
         + SVerticalBox::Slot().FillHeight(1)[ Cards ];
 }
 
@@ -159,56 +264,79 @@ void UJTSBMPanelWidget::Refresh(const FJTSBMBatteryState& Battery, bool bSolarPo
     if (Panel == EJTSBMPanel::Main)
     {
         const float Ratio = Battery.ReserveRatio();
-        const bool bLow = Battery.bPowered && Ratio < Battery.IgnitionRatio;
-        Labels[0]->SetText(!bSolarPower ? NSLOCTEXT("BM", "NoSolar", "等待地表太阳能供电") : Battery.bPowered
-            ? (bLow ? NSLOCTEXT("BM", "PowerLow", "地下供电运行中 · 低电量") : NSLOCTEXT("BM", "Running", "地下供电运行中"))
-            : (Battery.CanIgnite() ? NSLOCTEXT("BM", "Ready", "准备就绪 · [E] 启动供电")
-                : NSLOCTEXT("BM", "Standby", "待机 · 需跨过 35% 黄线")));
-        Labels[1]->SetText(FText::Format(NSLOCTEXT("BM", "Percent", "{0}%"), Percent(Ratio)));
-        Labels[1]->SetColorAndOpacity(bLow && bWarningPhase ? Red : White);
+        const float Capacity = Battery.UnlockedCapacityRatio();
+        const auto Tier = Battery.LightingTier();
+        const bool bNearCutoff = Battery.bPowered && Ratio < Battery.IgnitionRatio + .05f;
+        FText Status = FText::Format(NSLOCTEXT("BM", "StandbyThreshold", "待机 · 达到 {0}% 后可启动"), Percent(Battery.IgnitionRatio));
+        if (!bSolarPower) Status = NSLOCTEXT("BM", "NoSolar", "等待地表太阳能供电");
+        else if (Tier >= EJTSBMLightingTier::Medium)
+        {
+            const float ReadWindow = (Ratio - FBattery::MediumLightingRatio) * Battery.CapacitySeconds() / Battery.DrainPerSecond();
+            Status = FText::Format(Tier == EJTSBMLightingTier::Full
+                ? NSLOCTEXT("BM", "FullLightingReadWindow", "供电中 · 全亮    权限可读 {0}")
+                : NSLOCTEXT("BM", "MediumLightingReadWindow", "供电中 · 中亮    权限可读 {0}"),
+                FBattery::FormatTime(ReadWindow));
+        }
+        else if (Tier == EJTSBMLightingTier::Low) Status = NSLOCTEXT("BM", "OperatingLowLighting", "供电中 · 低亮");
+        else if (Battery.CanIgnite()) Status = NSLOCTEXT("BM", "Ready", "准备就绪 · [E] 启动供电");
+        Labels[0]->SetText(Status);
+        Labels[1]->SetText(FText::Format(NSLOCTEXT("BM", "Percent", "{0}%"), FMath::FloorToInt(Ratio * 100.f + .0001f)));
+        Labels[1]->SetColorAndOpacity(bNearCutoff && bWarningPhase ? Red : White);
         Labels[2]->SetText(FJTSBMBatteryState::FormatTime(Battery.bPowered ? Battery.RemainingRuntime() : 0.f));
-        Labels[3]->SetText(FText::Format(NSLOCTEXT("BM", "XP", "Lv.{0}   ·   XP {1}/{2}    【待选 {3}】"),
-            Battery.Level, Battery.XP, Battery.NextLevelXP(), Battery.PendingOffers.Num()));
-        const float Edges[] = {0.f, Battery.IgnitionRatio, Battery.HighReserveRatio, 1.f};
-        for (int32 Index = 0; Index < 3; ++Index)
-            Bars[Index]->SetPercent(FMath::Clamp((Ratio - Edges[Index]) / (Edges[Index + 1] - Edges[Index]), 0.f, 1.f));
-        Bars[0]->SetFillColorAndOpacity(bLow && bWarningPhase ? FLinearColor(1.f, .08f, .04f) : Red);
-        Bars[3]->SetPercent(float(Battery.XP) / Battery.NextLevelXP());
+        Labels[3]->SetText(Battery.PendingOffers.IsEmpty() ? Battery.GetUpgradeProgressText()
+            : FText::Format(NSLOCTEXT("BM", "PendingUpgrades", "团队 Lv.{0}   ·   待选 {1}"),
+                Battery.Level, Battery.PendingOffers.Num()));
+        Labels[4]->SetText(FText::Format(NSLOCTEXT("BM", "CrewUnlockedCapacity", "{0} 人小队  ·  容量上限 {1}%"),
+            Battery.GetCrewSize(), Percent(Capacity)));
+        const bool bNeedsMedium = Battery.CapacityStage == EJTSBMCapacityStage::Starting;
+        const int32 NeededLevel = bNeedsMedium ? Battery.MediumCapacityLevel() : Battery.FullCapacityLevel();
+        const int32 NeededPicks = bNeedsMedium ? Battery.MediumCapacityPicks() : Battery.FullCapacityPicks();
+        Labels[5]->SetText(Battery.CapacityStage == EJTSBMCapacityStage::Full
+            ? NSLOCTEXT("BM", "CapacityFullyUnlocked", "已解锁全部容量")
+            : FText::Format(bNeedsMedium
+                ? NSLOCTEXT("BM", "MediumCapacityGoal", "中档扩容  ·  Lv.{0}  ·  已应用 {1}/{2} 项升级")
+                : NSLOCTEXT("BM", "FullCapacityGoal", "全亮扩容  ·  Lv.{0}  ·  已应用 {1}/{2} 项升级"),
+                NeededLevel, FMath::Min(NeededPicks, Battery.AppliedUpgradeCount()), NeededPicks));
+        ChargeGauge->SetReserve(Ratio, Capacity, Battery.MediumCapacityLevel(), Battery.FullCapacityLevel());
+        Bars[0]->SetPercent(Battery.UpgradeProgress());
     }
     else if (Panel == EJTSBMPanel::Upgrades)
     {
-        Labels[0]->SetText(Battery.PendingOffers.IsEmpty() ? NSLOCTEXT("BM", "WaitingForXP", "投料以解锁下一次选择")
+        const bool bHasOffer = !Battery.PendingOffers.IsEmpty();
+        Labels[0]->SetText(!bHasOffer ? Battery.GetUpgradeProgressText()
             : FText::Format(NSLOCTEXT("BM", "ChooseOne", "Lv.{0}  ·  选择一项    【待选 {1}】"),
                 Battery.GetOfferLevel(), Battery.PendingOffers.Num()));
+        UpgradeCards->SetVisibility(bHasOffer ? EVisibility::HitTestInvisible : EVisibility::Collapsed);
+        Bars[0]->SetVisibility(bHasOffer ? EVisibility::Collapsed : EVisibility::HitTestInvisible);
+        Bars[0]->SetPercent(Battery.UpgradeProgress());
         for (int32 Index = 0; Index < 3; ++Index)
         {
-            const bool bHasChoice = !Battery.PendingOffers.IsEmpty() && Battery.PendingOffers[0].Choices.IsValidIndex(Index);
-            const auto Choice = bHasChoice ? Battery.PendingOffers[0].Choices[Index] : EJTSBMUpgrade::Count;
-            Labels[1 + Index * 2]->SetText(bHasChoice ? FJTSBMBatteryState::UpgradeName(Choice) : FText::FromString(TEXT("—")));
-            Labels[2 + Index * 2]->SetText(FJTSBMBatteryState::UpgradeDescription(Choice));
+            const auto Choice = Battery.GetOfferedUpgrade(Index);
+            Labels[1 + Index * 2]->SetText(FJTSBMBatteryState::UpgradeName(Choice));
+            Labels[2 + Index * 2]->SetText(Battery.UpgradeDescription(Choice));
         }
     }
     else
     {
-        Labels[0]->SetText(FText::Format(NSLOCTEXT("BM", "YieldStats", "额外掉落  +{0}%\n推行速度  +{1}%\n投料暴击  {2}%"),
-            Percent(Battery.ExtraDropChance()), Percent(Battery.TurnerSpeedMultiplier() - 1.f), Percent(Battery.CritChance())));
         FNumberFormattingOptions Format;
-        Format.SetMaximumFractionalDigits(2);
-        Labels[1]->SetText(FText::Format(NSLOCTEXT("BM", "PowerStats", "单块储能  +{0}s\n消耗速率  {1}/s\n容量上限  {2}"),
-            FText::AsNumber(Battery.ChargePerItem(), &Format), FText::AsNumber(Battery.DrainPerSecond(), &Format),
-            FJTSBMBatteryState::FormatTime(Battery.CapacitySeconds())));
+        Format.SetMaximumFractionalDigits(3);
+        Labels[0]->SetText(FText::Format(NSLOCTEXT("BM", "ExcavationFrequencyStats", "单块均重  {0}\n挖掘频率  {1}   推行速度  +{2} 米/秒\n{3}"),
+            FJTSBMBatteryState::FormatWeight(Battery.AverageBlockGrams()),
+            Battery.ExcavationFrequency(), FText::AsNumber(Battery.TurnerSpeedBonus() / 100.f, &Format),
+            Battery.GetExcavationOddsText()));
+        Labels[1]->SetText(FText::Format(NSLOCTEXT("BM", "WeightPowerStats", "发电  {0} 电量/千克\n批量发电  +{1} 电量/千克\n耗电  {2} 电量/秒"),
+            FText::AsNumber(Battery.ChargePerKilogram(), &Format),
+            FText::AsNumber(Battery.BatchChargeBonusPerKilogram(), &Format), FText::AsNumber(Battery.DrainPerSecond(), &Format)));
         TArray<FString> Stacks;
         for (int32 Index = 0; Index < int32(EJTSBMUpgrade::Count); ++Index)
         {
             const auto Upgrade = EJTSBMUpgrade(Index);
             const int32 Count = Battery.GetStacks(Upgrade);
-            if (Count <= 0) continue;
+            const FText Name = FJTSBMBatteryState::UpgradeName(Upgrade);
+            if (Count <= 0 || Name.IsEmpty()) continue;
             const FText StackLabel = FText::Format(NSLOCTEXT("BM", "UpgradeStack", "{0} ×{1}"),
-                FJTSBMBatteryState::UpgradeName(Upgrade), Count);
-            Stacks.Add(Upgrade == EJTSBMUpgrade::DrainRate
-                ? FText::Format(NSLOCTEXT("BM", "DrainStack", "{0} (−{1}%耗电)"), StackLabel,
-                    Percent(1.f - Battery.DrainPerSecond())).ToString()
-                : StackLabel.ToString());
+                Name, Count);
+            Stacks.Add(StackLabel.ToString());
         }
         if (Stacks.IsEmpty()) Stacks.Add(NSLOCTEXT("BM", "NoStacks", "尚未选择升级").ToString());
         const int32 LeftCount = (Stacks.Num() + 1) / 2;

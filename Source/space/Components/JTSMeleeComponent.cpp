@@ -311,7 +311,7 @@ bool UJTSMeleeComponent::CanBeginAttack() const
 	const auto* Health=GetOwner()?GetOwner()->FindComponentByClass<UJTSHealthComponent>():nullptr;
 	const auto* Climb=GetOwner()?GetOwner()->FindComponentByClass<UJTSWallClimbComponent>():nullptr;
 	const auto* Stellar = GetOwner() ? GetOwner()->FindComponentByClass<UJTSStellarWeaponComponent>() : nullptr;
-	return IsValid(Cast<APawn>(GetOwner())) && !(Character && Character->IsBoarded())
+	return IsValid(Cast<APawn>(GetOwner())) && !(Character && (Character->IsBoarded() || Character->GetActiveWindrowTurner()))
 		&& !(Health && Health->IsDead()) && !(Climb && Climb->IsClimbing())
 		&& !(Stellar && Stellar->HasActiveWeapon()) && !UJTSMarsPerceptionSubsystem::IsSubmerged(Character)
 		&& !GetAttackBlockerInAim();
@@ -1271,6 +1271,7 @@ bool UJTSMeleeComponent::ApplyAttackToTarget(AActor* Target, APawn* AttackingPaw
 
 void UJTSMeleeComponent::ServerStartAttack_Implementation(FVector_NetQuantize10 EyeOffset, FVector_NetQuantizeNormal Direction)
 {
+	if (const auto* Player = Cast<AJTSCharacter>(GetOwner()); Player && Player->GetActiveWindrowTurner()) return;
 	if (UJTSMarsPerceptionSubsystem::IsSubmerged(GetOwner())) return;
 	auto* View = GetOwner()->FindComponentByClass<UJTSRangedWeaponComponent>();
 	if (!View || !View->AcceptViewIntent(EyeOffset, Direction)) return;

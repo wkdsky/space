@@ -1,0 +1,10 @@
+{
+  "input_glb_sha256": "fd68297bd242d38768298dfe9409edfda03f68f3fb185113987eb0037870ac0b",
+  "drawn_from": "Final GLB POSITION + triangle indices, inverse axis transform to Blender. Registered direction boundaries and validated access graph overlays. No source-mesh image.",
+  "outputs": {
+    "Io_channel_sections.png": "f6f7fffce74034d19f43b52e4131730975cc39c260b304472a6b8e463d149437",
+    "Io_escape_slopes.png": "ce3296a4bc0569b5655af600b28c4b2b3bc2f497b686bd6b68dd774c02938374",
+    "Io_landing_caps.png": "6291e9caeeedd8cd8c1bd3ee702cefad65673fb2bbd8022ee09857cc75fe75df",
+    "Io_traversability.png": "20f20e8925a2601971e23358190977020d5071b049248755c897d5f9eea9cc3a"
+  }
+}

@@ -59,14 +59,15 @@ void AJTSBMIntakeHopper::UpdateDevice()
         const FCollisionQueryParams Query(SCENE_QUERY_STAT(BMIntake), true, Character);
         if (GetWorld()->LineTraceSingleByChannel(Hit, Character->GetActorLocation(), Point, ECC_Visibility, Query)
             && Hit.GetActor() != this) continue;
-        MulticastIntake(Expedition->ConsumeMarsBMFeedstock(Character));
+        const auto Cue = Expedition->ConsumeMarsBMFeedstock(Character);
+        if (Cue.WeightGrams > 0) MulticastIntake(Cue);
     }
 }
 
 void AJTSBMIntakeHopper::MulticastIntake_Implementation(FJTSBMIntakeCue Cue)
 {
     if (GetNetMode() == NM_DedicatedServer) return;
-    const bool bCrit = Cue.Multiplier > 1;
+    const bool bCrit = Cue.bSurge;
     IntakeLED->SetLightColor(bCrit ? FLinearColor(1.f, .59f, .1f) : FLinearColor(.18f, .82f, 1.f));
     IntakeLED->SetVisibility(true);
     GetWorldTimerManager().SetTimer(PulseTimer, FTimerDelegate::CreateWeakLambda(this,

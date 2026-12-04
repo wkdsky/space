@@ -1,5 +1,7 @@
 #include "space/Components/JTSBossPhaseComponent.h"
 #include "Algo/Count.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -153,23 +155,74 @@ void UJTSBossPhaseComponent::Update()
 }
 bool UJTSBossPhaseComponent::AllowsDamageFrom(AActor* Causer) const
 {
+    if (Phases.IsValidIndex(PhaseIndex) && Phases[PhaseIndex].bRequiresStaggerForDamage)
+    {
+        const auto* Boss = Cast<AJTSPlanetBoss>(GetOwner());
+        if (!Boss || Boss->Combat->GetAction() != EJTSBossAction::Stagger) return false;
+    }
     if (!Phases.IsValidIndex(PhaseIndex) || !Phases[PhaseIndex].bCoreCopies || !bCoresSpawned) return true;
     const auto* Core=Cast<AJTSBossCoreDecoy>(Causer); return Core && Core->bOriginal && Core->Boss==GetOwner();
 }
 void UJTSBossPhaseComponent::DamageArmor(float D) { if (EncounterArmor<1) { ArmorIntegrity-=D; if (ArmorIntegrity<=0) { EncounterArmor=1; GetOwner()->ForceNetUpdate(); } } }
 void UJTSBossPhaseComponent::SpawnCores()
 {
-    auto* B=Cast<AJTSPlanetBoss>(GetOwner()); const auto& P=Phases[PhaseIndex]; if (!P.CoreClass) return;
-    const int32 Real=FMath::RandRange(0,3);
-    for (int32 I=0;I<4;++I)
+    auto* Boss = CastChecked<AJTSPlanetBoss>(GetOwner());
+    const auto CoreClass = Phases[PhaseIndex].CoreClass;
+    if (!CoreClass) return;
+    const auto* CoreMesh = CoreClass->GetDefaultObject<AJTSBossCoreDecoy>()->Mesh.Get();
+    if (!CoreMesh || !CoreMesh->GetStaticMesh()) return;
+
+    const FBox Bounds = CoreMesh->CalcBounds(CoreMesh->GetRelativeTransform()).GetBox();
+    const FVector Extent = Bounds.GetExtent();
+    const auto* Arena = Boss->Combat->GetArenaZone();
+    auto* Planet = Boss->Combat->GetPlanet();
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(BossCorePlacement), true, Boss);
+    TArray<FTransform, TInlineAllocator<4>> Poses;
+    // Try alternate headings on the same side of the boss before moving a pod closer.
+    for (int32 Side = 0; Side < 4; ++Side)
     {
-        const FVector Offset=B->GetActorForwardVector().RotateAngleAxis(90.f*I,B->GetActorUpVector())*850;
-        FJTSPlanetSurfaceHit H; if (!AJTSInteriorZone::ProjectGameplayGround(B->Combat->GetPlanet(),B->GetActorLocation()+Offset,H)) continue;
-        auto* Core=GetWorld()->SpawnActorDeferred<AJTSBossCoreDecoy>(P.CoreClass,FTransform(B->GetActorQuat(),H.ImpactPoint+B->GetActorUpVector()*65),B,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-        if (Core) { Core->Boss=B; Core->bOriginal=I==Real; Core->FinishSpawning(FTransform(B->GetActorQuat(),H.ImpactPoint+B->GetActorUpVector()*65)); Cores.Add(Core); }
+        for (const float Distance : {850.f, 650.f, 460.f})
+        {
+            for (const float Angle : {0.f, 22.5f, -22.5f, 40.f, -40.f})
+            {
+                const FVector Heading = Boss->GetActorForwardVector().RotateAngleAxis(90.f * Side + Angle, Boss->GetActorUpVector());
+                const FVector Sample = Boss->GetActorLocation() + Heading * Distance;
+                if (Arena && !Arena->Contains(Sample, Extent.Size2D())) continue;
+                FJTSPlanetSurfaceHit Ground;
+                if (!AJTSInteriorZone::ProjectGameplayGround(Planet, Sample, Ground)) continue;
+                const FVector Up = AJTSInteriorZone::GetGameplayUp(*Planet, Ground.ImpactPoint);
+                const FQuat Rotation = FRotationMatrix::MakeFromZX(Up, Boss->GetActorForwardVector()).ToQuat();
+                const FTransform Pose(Rotation, Ground.ImpactPoint - Up * Bounds.Min.Z);
+                if (Poses.ContainsByPredicate([&](const FTransform& Other)
+                    { return FVector::DistSquared(Other.GetLocation(), Pose.GetLocation()) < FMath::Square(2 * Extent.Size2D()); })) continue;
+                // Lift the test box above the support triangle, while retaining clearance against piers.
+                if (GetWorld()->OverlapBlockingTestByChannel(Pose.TransformPosition(Bounds.GetCenter()) + Up * 5.f,
+                    Rotation, ECC_Pawn, FCollisionShape::MakeBox(Extent * .95f), Query)) continue;
+                Poses.Add(Pose);
+                break;
+            }
+            if (Poses.Num() > Side) break;
+        }
+        if (Poses.Num() <= Side) return;
     }
-    bCoresSpawned=Cores.ContainsByPredicate([](const auto& C){return C.IsValid() && C->bOriginal;});
-    if (bCoresSpawned) B->Combat->WalkSpeed=0;
+    const int32 Original = FMath::RandRange(0, Poses.Num()-1);
+    for (int32 Index = 0; Index < Poses.Num(); ++Index)
+    {
+        auto* Core = GetWorld()->SpawnActorDeferred<AJTSBossCoreDecoy>(CoreClass, Poses[Index], Boss,
+            nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+        if (!Core)
+        {
+            for (auto& Created : Cores) if (Created.IsValid()) Created->Destroy();
+            Cores.Reset();
+            return;
+        }
+        Core->Boss = Boss;
+        Core->bOriginal = Index == Original;
+        Core->FinishSpawning(Poses[Index]);
+        Cores.Add(Core);
+    }
+    bCoresSpawned = true;
+    Boss->Combat->WalkSpeed = 0;
 }
 void UJTSBossPhaseComponent::OnRep_Phase()
 {

@@ -84,6 +84,11 @@ public:
 
 private:
 	void BuildRuntimeLandingMarker();
+	void BindCoordinateState(class AGameStateBase* NewState);
+	TWeakObjectPtr<class AJTSGameState> CoordinateState;
+	UFUNCTION() void RefreshCoordinateMarker();
+	bool bMarkerUnlocked = false;
+	UPROPERTY(EditInstanceOnly, Category="Planet|Landing Site") FName RequiredCoordinate;
 	bool ProjectMarkerPointToSurface(const FVector& SourcePoint, FVector& OutPoint, FVector& OutNormal) const;
 	void AppendMarkerSegment(
 		const FVector& Start,

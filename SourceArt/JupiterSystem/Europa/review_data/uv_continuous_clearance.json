@@ -1,0 +1,80 @@
+{
+  "source_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+  "image_extent_px": [
+    0,
+    2048
+  ],
+  "method": "Enumerate every pair of independently reconstructed edge-connected GLB UV islands. Use lower bound from axis-aligned island bounding boxes. For all pairs whose bound can beat current best, test all true boundary segment pairs for crossing and minimize four clamped point-to-segment distances. GLB float32 TEXCOORD_0 is decoded without quantization, calculations use float64.",
+  "island_count": 61,
+  "island_pair_count": 1830,
+  "island_pairs_requiring_exact_segment_tests": 50,
+  "total_boundary_edges": 1904,
+  "minimum_island_boundary_distance_px": 20.0,
+  "nearest_islands": {
+    "chart_a": {
+      "chart": "chaos_A",
+      "chart_id": 1,
+      "face_index": 3559,
+      "local_edge_start_corner": 2,
+      "segment_endpoints_px": [
+        [
+          132.63143920898438,
+          895.0
+        ],
+        [
+          202.4437255859375,
+          895.0
+        ]
+      ]
+    },
+    "chart_b": {
+      "chart": "L1_2",
+      "chart_id": 9,
+      "face_index": 6906,
+      "local_edge_start_corner": 2,
+      "segment_endpoints_px": [
+        [
+          161.29998779296875,
+          875.0
+        ],
+        [
+          123.39663696289062,
+          875.0
+        ]
+      ]
+    },
+    "point_a_px": [
+      132.63143920898438,
+      895.0
+    ],
+    "point_b_px": [
+      132.63143920898438,
+      875.0
+    ]
+  },
+  "euclidean_skirt_radius_px": 8.0,
+  "full_skirts_touch_or_overlap": false,
+  "unoccupied_gap_after_two_8px_skirts_px": 4.0,
+  "minimum_chart_to_image_edge_px": 10.0,
+  "image_edge_witness": {
+    "face_index": 744,
+    "local_corner": 0,
+    "point_px": [
+      10.0,
+      796.437255859375
+    ],
+    "image_side": "left"
+  },
+  "image_edge_margin_beyond_skirt_px": 2.0,
+  "all_continuous_skirts_legal": true,
+  "lowest_face_minor_singular_texel_per_m": 0.3296214101101646,
+  "lowest_face_index": 4723,
+  "lowest_face_chart": "ice_9_1",
+  "functional_charts_minor_min_texel_per_m": {
+    "linea": 1.7171348271389548,
+    "route": 1.7267947893824185,
+    "pad": 1.936835138987464,
+    "chaos": 2.7158775018828214,
+    "plains": 0.3296214101101646
+  }
+}

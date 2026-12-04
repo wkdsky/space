@@ -1,0 +1,190 @@
+{
+  "v2_sha256": "6c31d39b77f7b8c6d95a42a64e46361d477b74ae0c7dc4591fc096e339245651",
+  "v3_sha256": "2681aadf2a34998a0193fca71fc9fb33e99d06c82bbff89b6fd7a02698cdf593",
+  "triangle_count": 9864,
+  "ordered_corner_count": 29592,
+  "max_corner_position_delta_m": 0.0,
+  "max_corner_normal_component_delta": 0.0,
+  "same_ordered_welded_topology": true,
+  "comparison_method": "No remapping or sorting of triangles or corners. Read physical positions and shading normals at each index in actual draw order. Weld identical triples for topology only.",
+  "streams": {
+    "POSITION": {
+      "v2": {
+        "attribute_shape": [
+          13428,
+          3
+        ],
+        "accessor_payload_hash": "987824909640c9a89c7a75d5dee8acbf622e6afbb65be645b2727f8031cdd342",
+        "buffer_view_hash": "987824909640c9a89c7a75d5dee8acbf622e6afbb65be645b2727f8031cdd342",
+        "ordered_corner_hash": "8c98042a970ed0a80162c297fdd61a511f543eef286882ffc646aa754b357896"
+      },
+      "v3": {
+        "attribute_shape": [
+          13428,
+          3
+        ],
+        "accessor_payload_hash": "987824909640c9a89c7a75d5dee8acbf622e6afbb65be645b2727f8031cdd342",
+        "buffer_view_hash": "987824909640c9a89c7a75d5dee8acbf622e6afbb65be645b2727f8031cdd342",
+        "ordered_corner_hash": "8c98042a970ed0a80162c297fdd61a511f543eef286882ffc646aa754b357896"
+      },
+      "same_accessor_payload": true,
+      "same_buffer_view_bytes": true,
+      "same_ordered_corner_bytes": true,
+      "max_abs_component_change": 0.0
+    },
+    "NORMAL": {
+      "v2": {
+        "attribute_shape": [
+          13428,
+          3
+        ],
+        "accessor_payload_hash": "4a66fcbb6bbd659da5c1db1913754d437247acfba387aa6a0a2bfc06e2585130",
+        "buffer_view_hash": "4a66fcbb6bbd659da5c1db1913754d437247acfba387aa6a0a2bfc06e2585130",
+        "ordered_corner_hash": "18b5d567d3c0329b5fac75a43a794817181fe1b3f5c7cdbbb6140db77135ecd5"
+      },
+      "v3": {
+        "attribute_shape": [
+          13428,
+          3
+        ],
+        "accessor_payload_hash": "4a66fcbb6bbd659da5c1db1913754d437247acfba387aa6a0a2bfc06e2585130",
+        "buffer_view_hash": "4a66fcbb6bbd659da5c1db1913754d437247acfba387aa6a0a2bfc06e2585130",
+        "ordered_corner_hash": "18b5d567d3c0329b5fac75a43a794817181fe1b3f5c7cdbbb6140db77135ecd5"
+      },
+      "same_accessor_payload": true,
+      "same_buffer_view_bytes": true,
+      "same_ordered_corner_bytes": true,
+      "max_abs_component_change": 0.0
+    },
+    "TEXCOORD_0": {
+      "v2": {
+        "attribute_shape": [
+          13428,
+          2
+        ],
+        "accessor_payload_hash": "e084400bf990abbe1f10067a1bdff4978ce7f50a3f17df1ab7bb7ab196f5c5b7",
+        "buffer_view_hash": "e084400bf990abbe1f10067a1bdff4978ce7f50a3f17df1ab7bb7ab196f5c5b7",
+        "ordered_corner_hash": "10a79b93655f1af624c142f865b45fdeb73bdee7c53f37578fd71ac05302bc6a"
+      },
+      "v3": {
+        "attribute_shape": [
+          13428,
+          2
+        ],
+        "accessor_payload_hash": "e9642803f60d76730b9ee12247571b3229ce7419167ad64c060535be55024385",
+        "buffer_view_hash": "e9642803f60d76730b9ee12247571b3229ce7419167ad64c060535be55024385",
+        "ordered_corner_hash": "58d462366cf33613d5de6f1d0740dacd4099b0bb1e5cfb1d1baf5fadc7663448"
+      },
+      "same_accessor_payload": false,
+      "same_buffer_view_bytes": false,
+      "same_ordered_corner_bytes": false,
+      "max_abs_component_change": 0.6371657848358154
+    },
+    "indices": {
+      "v2": {
+        "attribute_shape": [
+          29592,
+          1
+        ],
+        "accessor_payload_hash": "f41c2b90b141d2670b90304b4f8c2079acac89f22ce251efd771d1fc6784cc91",
+        "buffer_view_hash": "f41c2b90b141d2670b90304b4f8c2079acac89f22ce251efd771d1fc6784cc91",
+        "ordered_corner_hash": "f41c2b90b141d2670b90304b4f8c2079acac89f22ce251efd771d1fc6784cc91"
+      },
+      "v3": {
+        "attribute_shape": [
+          29592,
+          1
+        ],
+        "accessor_payload_hash": "f41c2b90b141d2670b90304b4f8c2079acac89f22ce251efd771d1fc6784cc91",
+        "buffer_view_hash": "f41c2b90b141d2670b90304b4f8c2079acac89f22ce251efd771d1fc6784cc91",
+        "ordered_corner_hash": "f41c2b90b141d2670b90304b4f8c2079acac89f22ce251efd771d1fc6784cc91"
+      },
+      "same_accessor_payload": true,
+      "same_buffer_view_bytes": true,
+      "same_ordered_corner_bytes": true,
+      "max_abs_component_change": 0.0
+    }
+  },
+  "mesh": {
+    "triangles": 9864,
+    "geometric_vertices": 4934,
+    "attribute_split_vertices": 13428,
+    "edges": 14796,
+    "boundary_edges": 0,
+    "nonmanifold_edges": 0,
+    "shell_components": 1,
+    "euler_characteristic": 2,
+    "inward_or_tangent_faces": 0,
+    "zero_area_faces": 0,
+    "min_area_m2": 0.046039942670766915,
+    "max_face_angular_extent_m": 20.340989913957376,
+    "uv_sets": 1,
+    "weld_method": "Exact POSITION triples, no epsilon; UV seam duplicates collapsed for topology only."
+  },
+  "uv": {
+    "degenerate_uv_triangles": 0,
+    "positive_winding": 0,
+    "negative_winding": 9864,
+    "overlapping_triangle_pairs": 0,
+    "pairwise_overlap_area_uv2": 0.0,
+    "maximum_pair_overlap_uv2": 0.0,
+    "overlap_percent_of_tile": 0.0,
+    "uv_area_coverage_percent": 76.20676713369328,
+    "bounds": [
+      [
+        0.009765625,
+        0.00941544771194458
+      ],
+      [
+        0.98779296875,
+        0.98779296875
+      ]
+    ],
+    "method": "GEOS pairwise triangle intersections. Shared edges have zero area; tolerance 1e-13 UV\u00b2."
+  },
+  "material": {
+    "count": 1,
+    "name": "M_Io_SulfurTerrain",
+    "roughness": 0.8799999952316284,
+    "metallic": 0,
+    "emission_rgb": [
+      0,
+      0,
+      0
+    ],
+    "basecolor_factor": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "basecolor_transfer": "sRGB by glTF baseColorTexture specification",
+    "image_count": 1,
+    "texture_dimensions": [
+      2048,
+      2048
+    ],
+    "texture_mime": "image/png",
+    "texture_sha256": "69f53d7f44b18c535d3ecae7b29fc75cd4890c8671fd908fb85c994d08ef24a1",
+    "external_png_sha256": "69f53d7f44b18c535d3ecae7b29fc75cd4890c8671fd908fb85c994d08ef24a1",
+    "png_srgb_chunk": true
+  },
+  "frozen_gameplay_files": {
+    "Io_landmarks.json": {
+      "v2_sha256": "a6d4f509175e14707e42f2be58eed28b72b7221f4308d574144d8003d8cf4a53",
+      "v3_sha256": "c157e84e84df22a8baabeee14a9b0969508dd08e364bcc61c245730df8fdec27",
+      "preserved_except_single_glb_hash": true
+    },
+    "diagnostics/route_samples.json": {
+      "v2_sha256": "306cd3c3b248181a52402710a9ab336f12863357d037335744745c90d5dc7850",
+      "v3_sha256": "26020317b8ded225d97f02007509e5f081de643240a13226271e9b7a284544c0",
+      "preserved_except_single_glb_hash": true
+    }
+  },
+  "v2_graph_retest": {
+    "witnesses": 24,
+    "shared_edge_and_hazard_exclusion_passed": true,
+    "max_face_slope_difference_deg": 0.0
+  },
+  "passed": true
+}

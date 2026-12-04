@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "space/Components/JTSWormDeathPose.h"
 #include "JTSCreatureTacticsComponent.generated.h"
 class AJTSPlanetAnchor;
 class AJTSPlanetSurfaceCreature;
@@ -12,10 +13,13 @@ class UJTSMarsPerceptionSubsystem;
 class UStaticMeshComponent;
 class UInstancedStaticMeshComponent;
 class UBoxComponent;
+class UPrimitiveComponent;
 UENUM(BlueprintType)
 enum class EJTSCreatureTactic : uint8 { None, Roll, LightFlock, IceAmbush, BurrowBite, HeavyMiner, CeilingRunner, FeignWreck, IcePatrol, GridBUG };
 UENUM(BlueprintType)
 enum class EJTSCreaturePosture : uint8 { Rest, Warning, Attack, Retreat, Stunned, Dispersed = 6 };
+UENUM()
+enum class EJTSRoomWormMode : uint8 { None, Ambush, Hatchling };
 /** Optional species mechanics layered over the existing settlement/creature lifecycle. */
 UCLASS(ClassGroup=(Creature),meta=(BlueprintSpawnableComponent))
 class SPACE_API UJTSCreatureTacticsComponent : public UActorComponent
@@ -46,10 +50,15 @@ public:
     UPROPERTY(EditAnywhere, Category="Roll", meta=(ClampMin="0")) float RollTargetIgnoreSeconds = 5.5f;
     UPROPERTY(EditAnywhere, Category="Burrow") TObjectPtr<class UStaticMesh> BurrowDustMesh;
     UPROPERTY(EditAnywhere, Category="Burrow") TObjectPtr<class UMaterialInterface> BurrowDustMaterial;
+    UPROPERTY(EditAnywhere, Category="Burrow") TObjectPtr<class UMaterialInterface> RoomBurrowDustMaterial;
+    UPROPERTY(EditDefaultsOnly, Category="Burrow") bool bSpawnAsRoomHatchling = false;
     UPROPERTY(EditAnywhere, Category="Burrow") FVector BurrowHitHalfExtent = FVector(45, 45, 110);
+    UPROPERTY(EditAnywhere, Category="Burrow") FJTSWormDeathPose BurrowDeathPose;
     UPROPERTY(EditAnywhere, Category="GridBUG") FVector GridBUGHitCenter = FVector(0, 0, 54);
     UPROPERTY(EditAnywhere, Category="GridBUG") FVector GridBUGHitHalfExtent = FVector(65, 65, 54);
     UPROPERTY(EditAnywhere, Category="GridBUG", meta=(ClampMin="1")) float GridBUGPatrolSpeed = 530.f;
+    /** Optional local patrol loop for settlement sentries without a director route. */
+    UPROPERTY(EditDefaultsOnly, Category="GridBUG") TArray<FVector> LocalPatrolPoints;
     UPROPERTY(EditAnywhere, Category="GridBUG", meta=(ClampMin="1")) float GridBUGLungeRange = 240.f;
     UPROPERTY(EditAnywhere, Category="GridBUG", meta=(ClampMin="0")) float GridBUGStunSeconds = .38f;
     void SetGridBUGRoute(TArray<FVector> Waypoints, const FVector& Facing, bool bAtStation);
@@ -60,8 +69,10 @@ public:
     void RallyTo(AActor* Target, float Seconds);
     float DamageMultiplier() const;
     void RefreshPresentation();
+    const UPrimitiveComponent* GetScannableBody() const;
     bool DisperseFlock();
-    bool ShockBurrowingWorm(const FVector& Source);
+    bool ConfigureRoomWorm(AJTSInteriorZone* Room, const FVector* EggExit = nullptr);
+    bool StartRoomAmbush(AJTSCharacter* Target, const UStaticMeshComponent& Surface);
     bool AllowsMovementAt(const FVector& Point) const;
 protected:
     virtual void BeginPlay() override;
@@ -95,6 +106,10 @@ private:
     void UpdateBurrowBite(AJTSPlanetSurfaceCreature& Creature, AJTSPlanetAnchor& Planet, UJTSMarsPerceptionSubsystem& Perception);
     void CreateBurrowWarning();
     void UpdateBurrowPose();
+    void UpdateRoomWorm(AJTSPlanetSurfaceCreature& Creature, float DeltaSeconds);
+    void UpdateRoomWormPose();
+    bool PrepareRoomBurrowWarning();
+    void UpdateHatchlingIdle(AJTSPlanetSurfaceCreature& Creature, const AJTSInteriorZone& Room, double Now, float DeltaSeconds);
     double GetBurrowTime() const;
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> BurrowWarning;
     UPROPERTY() TObjectPtr<UBoxComponent> BurrowHitBox;
@@ -102,7 +117,25 @@ private:
     TWeakObjectPtr<AJTSWindrowTurner> BittenTurner;
     TWeakObjectPtr<AJTSCharacter> BurrowTarget;
     UPROPERTY(Replicated) double BurrowAttackStarted = 0;
+    UPROPERTY(ReplicatedUsing=OnRep_Posture) EJTSRoomWormMode RoomWormMode = EJTSRoomWormMode::None;
+    // Each plane stores a world-space unit axis and its cutoff, relative to the warning origin.
+    UPROPERTY(ReplicatedUsing=OnRep_Posture) TArray<FVector4> RoomBurrowPlanes;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> RoomBurrowDust;
+    UPROPERTY(Replicated) double RoomWormBiteAt = -10.;
+    UPROPERTY(Replicated) double RoomWormDiveAt = 0.;
+    TWeakObjectPtr<AJTSInteriorZone> WormRoom;
+    FVector EmergencePoint = FVector::ZeroVector;
+    FVector PreviousChasePosition = FVector::ZeroVector;
+    double ChaseDistance = 0.;
+    double ChaseUntil = 0.;
+    double NextHatchlingSense = 0.;
+    double NextHatchlingRoam = 0.;
+    FVector HatchlingStart = FVector::ZeroVector;
+    FVector HatchlingRoamGoal = FVector::ZeroVector;
+    bool bHatchlingSettled = false;
     FTimerHandle BurrowPoseTimer;
+    TWeakObjectPtr<USkeletalMeshComponent> BurrowDeathVisual;
+    bool bBurrowDeathPlaying = false;
     TMap<TWeakObjectPtr<AJTSCharacter>, double> BurrowContactCooldowns;
     double NextBurrowSense = 0;
     FVector RollPatrolGoal = FVector::ZeroVector;

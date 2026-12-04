@@ -12,9 +12,11 @@
 class AJTSPlanetAnchor;
 class AJTSPlanetEcologyHabitat;
 class UJTSHealthComponent;
+class UJTSCreatureTacticsComponent;
 class UJTSPlanetSurfaceSteeringComponent;
 class USphereComponent;
 class UBoxComponent;
+class UPrimitiveComponent;
 class USkeletalMeshComponent;
 class UAnimSequence;
 class UJTSMirrorDefenseComponent;
@@ -65,6 +67,7 @@ public:
 	virtual FText GetInteractionPrompt_Implementation(APawn* Pawn) const override;
 	virtual void Interact_Implementation(APawn* Pawn) override;
 	FVector GetCorpseInteractionLocation() const;
+	bool GetHandScanSample(FJTSItemInstance& OutSample, const UPrimitiveComponent*& OutVisual) const;
 	/** A dead animal already resting in the scan zone uses the same original-mesh pickup as a carried drop. */
 	AJTSWorldPickupActor* ReleaseCorpseForAnalysis(const FTransform& GroundFrame);
 	virtual void Tick(float DeltaSeconds) override;
@@ -82,6 +85,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Creature|Combat") FVector CombatBodyCenter = FVector(0,0,10);
 	UPROPERTY(EditDefaultsOnly, Category="Creature|Combat", meta=(ClampMin="1")) FVector CombatBodyHalfExtent = FVector(25,20,9);
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Creature") TObjectPtr<UJTSHealthComponent> Health;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Creature") TObjectPtr<UJTSCreatureTacticsComponent> CreatureTactics;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Creature") TObjectPtr<UJTSPlanetSurfaceSteeringComponent> Steering;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Creature") TObjectPtr<UJTSMirrorDefenseComponent> MirrorDefense;
 	UPROPERTY(EditDefaultsOnly, Category="Creature") FText DisplayName;

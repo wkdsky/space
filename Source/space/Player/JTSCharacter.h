@@ -56,13 +56,23 @@ enum class EJTSPlanetBodyFacingMode : uint8
 /**
  * First playable native character for Jump to Space.
  */
+class AJTSWindrowTurner;
+
 UCLASS()
 class SPACE_API AJTSCharacter : public ACharacter
 {
 	GENERATED_BODY()
 
 public:
-	AJTSCharacter();
+	AJTSCharacter(const FObjectInitializer& ObjectInitializer);
+
+	AJTSWindrowTurner* GetActiveWindrowTurner() const { return ActiveWindrowTurner.Get(); }
+	const FVector& GetWindrowPushDirection() const { return WindrowPushDirection; }
+	bool CanOperateWindrowTurner() const;
+	void ReleaseWindrowPush();
+
+	UFUNCTION(Server, Reliable) void ServerBeginWindrowPush(AJTSWindrowTurner* Turner);
+	UFUNCTION(Server, Reliable) void ServerEndWindrowPush();
 	/** Blueprint selects the shared appearance assets for this character family. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Appearance")
 	TObjectPtr<UJTSAvatarCatalog> AvatarCatalog;
@@ -72,7 +82,7 @@ public:
 	/** Eye height follows spherical gravity instead of APawn's fixed world-Z offset. */
 	virtual FVector GetPawnViewLocation() const override;
 	/** Shared combat gating for composed weapon systems, including phase and local UI. */
-    bool CanUseCombatInput() const { return CanUseNormalGameplayInput(); }
+    bool CanUseCombatInput() const { return !ActiveWindrowTurner && CanUseNormalGameplayInput(); }
     bool CanBeCarriedByWind() const;
     void SetWindCarried(bool bCarried,float ImmunitySeconds=0);
     bool IsWindCarried() const { return bWindCarried; }
@@ -268,6 +278,7 @@ private:
 	/** Desired body heading: the view in aim/first person, otherwise the travel direction. */
 	bool GetDesiredFeetForward(FVector& OutForward) const;
 	void UpdateFacingPresentation(float DeltaSeconds);
+	void UpdateWindrowCameraPresentation();
 	void StepBodyTowardView(const FVector& ViewForward, float DeltaSeconds, bool bUsePlanetFrame);
 	UFUNCTION()
 	void HandleMeleeAttackStarted(EJTSAttackType AttackType);
@@ -691,6 +702,13 @@ private:
 	double BoardingHoldStartTime = 0.0;
 	double ItemDiscardHoldStartTime = 0.0;
 	int32 HeldItemDiscardSlotIndex = INDEX_NONE;
+    friend class AJTSWindrowTurner;
+    void SetActiveWindrowTurner(AJTSWindrowTurner* Turner, const FVector& Direction = FVector::ZeroVector);
+    UFUNCTION() void OnRep_ActiveWindrowTurner(AJTSWindrowTurner* Previous);
+    UPROPERTY(Replicated) FVector WindrowPushDirection = FVector::ZeroVector;
+    UPROPERTY(ReplicatedUsing=OnRep_ActiveWindrowTurner) TObjectPtr<AJTSWindrowTurner> ActiveWindrowTurner;
+    bool bWindrowPushPress = false;
+
     UPROPERTY(ReplicatedUsing=OnRep_WindCarried) bool bWindCarried=false;
     UFUNCTION() void OnRep_WindCarried();
     double WindImmuneUntil=0;

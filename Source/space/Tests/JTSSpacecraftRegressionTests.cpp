@@ -26,6 +26,7 @@
 #include "space/Components/JTSPlanetFragmentEnvelopeComponent.h"
 #include "space/Components/JTSCompressedSpaceComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
+#include "space/Items/JTSItemDefinition.h"
 #include "space/Components/JTSStellarLoadoutComponent.h"
 #include "space/Components/JTSRangedWeaponComponent.h"
 #include "space/Core/JTSGameState.h"
@@ -346,6 +347,31 @@ bool FJTSUnarmedAimRegression::RunTest(const FString& Parameters)
 	TestTrue(TEXT("A melee tool can be selected while wearing the headlamp"), Inventory->SelectQuickbarSlot(1));
 	Aim->StartAim();
 	TestFalse(TEXT("A held melee tool does not enter ranged aim even with the headlamp on"), Aim->IsAiming());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSClimbingRopeShopTest, "JTS.Mars.Surface.ClimbingRopeShop",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FJTSClimbingRopeShopTest::RunTest(const FString&)
+{
+	FShipTestWorld Fixture;
+	AJTSCharacter* Character = nullptr;
+	auto* PlayerState = Fixture.AddPlayer(Character)->GetPlayerState<AJTSPlayerState>();
+	const auto Id = EJTSItemId::ClimbingRope;
+	const auto* Definition = UJTSItemDefinitionLibrary::GetItemDefinition(Character, Id);
+	if (!TestNotNull(TEXT("Rope definition"), Definition) || !TestNotNull(TEXT("Buyer"), PlayerState)) return false;
+	TestTrue(TEXT("Default shop includes rope"), UJTSItemDefinitionLibrary::GetDefaultShopCatalog().Contains(Id));
+	TestTrue(TEXT("Purchasable and holdable"), Definition->IsHoldable() && Definition->HasCapability(EJTSItemCapability::ShopPurchasable));
+	Fixture.Ship->SetGroundedPlanet(Fixture.Planet);
+	auto* Terminal = Fixture.Ship->GetDockComponent()->GetTerminal();
+	Character->SetActorLocation(Terminal->GetScreenWorldLocation() + Terminal->ScreenAnchor->GetRightVector() * 120);
+	Fixture.Ship->DepositResourceAmounts({{EJTSResourceType::Rock, 2}, {EJTSResourceType::Ore, 2}});
+	const int32 Rock = Fixture.Ship->GetResourceAmount(EJTSResourceType::Rock);
+	const int32 Ore = Fixture.Ship->GetResourceAmount(EJTSResourceType::Ore);
+	TestEqual(TEXT("New expedition can buy rope"), Fixture.Ship->TryPurchase(Character, Id), EJTSShopPurchaseResult::Succeeded);
+	TestEqual(TEXT("Rock spent"), Rock - Fixture.Ship->GetResourceAmount(EJTSResourceType::Rock), 2);
+	TestEqual(TEXT("Ore spent"), Ore - Fixture.Ship->GetResourceAmount(EJTSResourceType::Ore), 2);
+	TestEqual(TEXT("Locker delivery"), PlayerState->GetShipLockerSlot(0).StandardItem.ItemId, Id);
 	return true;
 }
 

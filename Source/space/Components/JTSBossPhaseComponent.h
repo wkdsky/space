@@ -23,6 +23,8 @@ struct FJTSBossPhase
     UPROPERTY(EditAnywhere, meta=(ClampMin="0", ClampMax="24")) int32 MaxLiveSummons=24;
     UPROPERTY(EditAnywhere) TSubclassOf<AActor> AssemblyPointClass;
     UPROPERTY(EditAnywhere) float AssemblySeconds=4;
+    UPROPERTY(EditAnywhere) TSubclassOf<class UCameraShakeBase> SlamImpactShake;
+    UPROPERTY(EditAnywhere) bool bRequiresStaggerForDamage = false;
     UPROPERTY(EditAnywhere) bool bCoreCopies=false;
     UPROPERTY(EditAnywhere) TSubclassOf<AJTSBossCoreDecoy> CoreClass;
     UPROPERTY(EditAnywhere) TSubclassOf<AActor> TrailHazardClass;

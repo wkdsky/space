@@ -64,14 +64,18 @@
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/Planets/Mars/JTSMarsB3Devices.h"
 #include "space/Planets/Mars/JTSMarsBioDevices.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/Facility/JTSPhysicalElevator.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/Components/JTSAvatarAppearanceComponent.h"
 #include "space/Systems/JTSLocalProfileSubsystem.h"
 #include "space/World/JTSSpaceWorldManager.h"
 #include "UObject/ConstructorHelpers.h"
+#include "space/Player/JTSCharacterMovementComponent.h"
+#include "space/Planets/Mars/JTSMarsB4Devices.h"
 
-AJTSCharacter::AJTSCharacter()
+AJTSCharacter::AJTSCharacter(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UJTSCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
 	CreateDefaultSubobject<UJTSInteriorStateComponent>(TEXT("InteriorState"));
 	PrimaryActorTick.bCanEverTick = true;
@@ -302,7 +306,7 @@ void AJTSCharacter::ApplyProgressionMovementSpeed()
 
 bool AJTSCharacter::CanSprintNow() const
 {
-	return bSprintInputActive && !IsBoarded() && !IsWindCarried()
+	return bSprintInputActive && !ActiveWindrowTurner && !IsBoarded() && !IsWindCarried()
 		&& StaminaComponent->CanSprint() && !WallClimbComponent->IsClimbing();
 }
 
@@ -335,7 +339,7 @@ FVector AJTSCharacter::GetPawnViewLocation() const
 {
 	const AJTSPlanetAnchor* Planet = GameplayPlanet.Get();
 	return IsValid(Planet) && IsPlanetGravityEnabled()
-		? GetActorLocation() + Planet->GetRadialUpVector(GetActorLocation()) * BaseEyeHeight
+		? GetActorLocation() + GetDesiredPlanetUp() * BaseEyeHeight
 		: Super::GetPawnViewLocation();
 }
 
@@ -347,7 +351,7 @@ void AJTSCharacter::InitializePlanetFrame()
 		return;
 	}
 
-	const FVector PlanetUp = Planet->GetRadialUpVector(GetActorLocation()).GetSafeNormal();
+	const FVector PlanetUp = AJTSInteriorZone::GetGameplayUp(*Planet, GetActorLocation());
 	if (PlanetUp.IsNearlyZero())
 	{
 		return;
@@ -935,8 +939,8 @@ void AJTSCharacter::MoveBlockedBy(const FHitResult& Impact)
 
 void AJTSCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime)
 {
-	// Controller yaw is the free-look camera. A grip owns the body's wall-facing yaw.
-	if (IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing()) return;
+	// The camera can look freely while a climb or the turner track controls the capsule's facing.
+	if (GetActiveWindrowTurner() || (IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing())) return;
 	Super::FaceRotation(NewControlRotation, DeltaTime);
 }
 
@@ -963,6 +967,7 @@ void AJTSCharacter::PossessedBy(AController* NewController)
 
 void AJTSCharacter::UnPossessed()
 {
+	ReleaseWindrowPush();
 	UnregisterInputMappingContext();
 	BoundInputComponent.Reset();
 	Super::UnPossessed();
@@ -979,6 +984,7 @@ void AJTSCharacter::OnRep_Controller()
 
 void AJTSCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	ReleaseWindrowPush();
 	bInteractKeyHeld = false;
 	CancelBoardingHold();
 	CancelItemDiscardHold();
@@ -1316,6 +1322,11 @@ void AJTSCharacter::MoveForward(const FInputActionValue& Value)
 
 	const float MovementValue = Value.Get<float>();
 	ClimbForwardInput = MovementValue;
+	if (const auto* Turner = GetActiveWindrowTurner())
+	{
+		if (!Turner->bBidirectional) AddMovementInput(GetWindrowPushDirection(), FMath::Max(0.f, MovementValue));
+		return;
+	}
 	if (!FMath::IsNearlyZero(MovementValue) && IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing())
 	{
 		const FVector Up = GetCharacterMovement() != nullptr
@@ -1350,6 +1361,7 @@ void AJTSCharacter::MoveRight(const FInputActionValue& Value)
 
 	const float MovementValue = Value.Get<float>();
 	ClimbRightInput = MovementValue;
+	if (ActiveWindrowTurner) return;
 	if (!FMath::IsNearlyZero(MovementValue) && IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing())
 	{
 		const FVector Up = GetCharacterMovement() != nullptr
@@ -1479,6 +1491,7 @@ void AJTSCharacter::ServerSetSprintIntent_Implementation(bool bRequested)
 
 void AJTSCharacter::HandleJumpStarted(const FInputActionValue& Value)
 {
+	if (ActiveWindrowTurner || bWindrowPushPress) return;
 	if (IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing())
 	{
 		if (ClimbForwardInput < -0.3f)
@@ -1600,7 +1613,7 @@ void AJTSCharacter::HandleEquipStarted(const FInputActionValue& Value)
 	{
 		InventoryComponent->RequestToggleWaistLamp();
 	}
-	else
+	else if (HandScanner && HandScanner->CanScan())
 	{
 		HandScanner->RequestScan();
 	}
@@ -1653,6 +1666,21 @@ void AJTSCharacter::HandleAttackStarted(const FInputActionValue& Value)
 		return;
 	}
 
+	if (ActiveWindrowTurner || bWindrowPushPress) return;
+	InteractionComponent->RefreshInteractable();
+	auto* Turner = Cast<AJTSWindrowTurner>(InteractionComponent->GetCurrentInteractable());
+	const bool bAiming = (StellarWeaponComponent && StellarWeaponComponent->IsAiming())
+		|| (RangedWeaponComponent && RangedWeaponComponent->IsAiming());
+	if ((!Turner || !Turner->bWalkBehind) && !bAiming)
+	{
+		Turner = AJTSWindrowTurner::FindReachablePushHandle(*this);
+	}
+	if (Turner && Turner->bWalkBehind)
+	{
+		bWindrowPushPress = true;
+		ServerBeginWindrowPush(Turner);
+		return;
+	}
 	if (StellarWeaponComponent && StellarWeaponComponent->HasActiveWeapon())
 	{
 		StellarWeaponComponent->SetPrimary(true);
@@ -1850,7 +1878,7 @@ void AJTSCharacter::StepBodyTowardView(const FVector& ViewForward, float DeltaSe
 void AJTSCharacter::UpdateFacingPresentation(float DeltaSeconds)
 {
 	if (!HasAuthority() && !IsLocallyControlled()) return; // Simulated proxies follow server movement rotation.
-	if (IsBoarded() || (IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing()))
+	if (GetActiveWindrowTurner() || IsBoarded() || (IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing()))
 	{
 		TurnShuffleAlpha = FMath::FInterpTo(TurnShuffleAlpha, 0.0f, DeltaSeconds, 8.0f);
 		TurnVelocityDegreesPerSecond = 0.0f;
@@ -1886,6 +1914,12 @@ void AJTSCharacter::UpdateFacingPresentation(float DeltaSeconds)
 
 void AJTSCharacter::HandleAttackReleased(const FInputActionValue& Value)
 {
+	if (bWindrowPushPress || ActiveWindrowTurner)
+	{
+		bWindrowPushPress = false;
+		ServerEndWindrowPush();
+		return;
+	}
 	if (StellarWeaponComponent) StellarWeaponComponent->SetPrimary(false);
 	// Release must always be forwarded so a blocked UI or phase transition cannot leave the hold state stuck.
 	if (IsValid(RangedWeaponComponent))
@@ -2386,6 +2420,11 @@ void AJTSCharacter::UpdatePlanetBodyOrientation(const FVector& DesiredUp, float 
 	}
 
 	GetCharacterMovement()->bOrientRotationToMovement = false;
+	if (const auto* Turner = GetActiveWindrowTurner())
+	{
+		AlignBodyForAction(GetWindrowPushDirection(), Turner->GetTrackUp());
+		return;
+	}
 	if (ApplyCombatFacing(LastPlanetUp)) return;
 	if (PlanetBodyFacingMode == EJTSPlanetBodyFacingMode::FaceCamera)
 	{
@@ -2518,7 +2557,6 @@ void AJTSCharacter::ApplyCameraView()
 	}
 	InitializeThirdPersonCameraDistance();
 
-	CameraPivot->SetRelativeLocation(FVector(0.0f, 0.0f, CameraPivotHeight));
 	CameraBoom->SocketOffset = bFirstPersonView
 		? FVector::ZeroVector
 		: FVector(ThirdPersonShoulderOffset.X, ThirdPersonShoulderOffset.Y, 0.0f);
@@ -2540,15 +2578,48 @@ void AJTSCharacter::ApplyCameraView()
 		bUseControllerRotationYaw = false;
 	}
 	FollowCamera->SetFieldOfView(bFirstPersonView ? FirstPersonFOV : ThirdPersonFOV);
-	if (GetMesh() != nullptr)
-	{
-		GetMesh()->SetOwnerNoSee(bFirstPersonView);
-	}
+	UpdateWindrowCameraPresentation();
 	if (DebugVisual != nullptr)
 	{
 		DebugVisual->SetOwnerNoSee(bFirstPersonView);
 	}
 	VitalsVisual->RefreshVisibility();
+}
+
+void AJTSCharacter::UpdateWindrowCameraPresentation()
+{
+	USkeletalMeshComponent* const Body = GetMesh();
+	if (!CameraPivot || !CameraBoom || !Body) return;
+	const bool bPushView = bFirstPersonView && IsLocallyControlled() && GetActiveWindrowTurner();
+	const FVector Pivot = bPushView ? FVector(6.0, 0.0, CameraPivotHeight + 6.0)
+		: FVector(0.0, 0.0, CameraPivotHeight);
+	if (CameraPivot->GetRelativeLocation() != Pivot)
+	{
+		CameraPivot->SetRelativeLocation(Pivot);
+	}
+
+	// Show the two-hand pose while looking down the track. Cull the local
+	// helmet so it cannot enter the near plane as the push pose leans forward.
+	const FVector ViewForward = CameraBoom->GetTargetRotation().Vector();
+	const FVector PlanarView = FVector::VectorPlaneProject(ViewForward, GetActorUpVector()).GetSafeNormal();
+	const bool bShowGrip = bPushView && FVector::DotProduct(PlanarView, GetActorForwardVector()) > .45;
+	const bool bHideBody = bFirstPersonView && !bShowGrip;
+	if (Body->bOwnerNoSee != bHideBody)
+	{
+		Body->SetOwnerNoSee(bHideBody);
+	}
+	if (IsLocallyControlled())
+	{
+		static const FName HeadBone(TEXT("Head"));
+		if (bShowGrip && !Body->IsBoneHiddenByName(HeadBone))
+		{
+			Body->HideBoneByName(HeadBone, PBO_None);
+		}
+		else if (!bShowGrip && Body->IsBoneHiddenByName(HeadBone))
+		{
+			Body->UnHideBoneByName(HeadBone);
+		}
+	}
 }
 
 bool AJTSCharacter::BeginBoardingHold()
@@ -2789,6 +2860,7 @@ void AJTSCharacter::ApplyBoardedPresentation()
 
 void AJTSCharacter::UpdateAimCamera(float DeltaSeconds)
 {
+	if (IsLocallyControlled()) UpdateWindrowCameraPresentation();
 	const bool bClimbing = IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing();
 	const bool bStellarEquipped = StellarWeaponComponent && StellarWeaponComponent->HasActiveWeapon();
 	const bool bWantsAim = !bClimbing && (bStellarEquipped ? StellarWeaponComponent->IsAiming() :
@@ -2955,6 +3027,8 @@ void AJTSCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AJTSCharacter, bWindCarried);
+	DOREPLIFETIME(AJTSCharacter, WindrowPushDirection);
+	DOREPLIFETIME(AJTSCharacter, ActiveWindrowTurner);
 	DOREPLIFETIME(AJTSCharacter, BoardedSpacecraft);
 	DOREPLIFETIME(AJTSCharacter, GameplayPlanet);
 	DOREPLIFETIME_CONDITION(AJTSCharacter, ReplicatedAimPitch, COND_SkipOwner);
@@ -3230,6 +3304,7 @@ void AJTSCharacter::HandleGameplayPhaseChanged(EJTSGameplayPhase NewGameplayPhas
 
 void AJTSCharacter::HandleHealthDeath(AController* InstigatorController, AActor* DamageCauser)
 {
+	ReleaseWindrowPush();
 	static_cast<void>(InstigatorController);
 	static_cast<void>(DamageCauser);
 

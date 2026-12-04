@@ -2,11 +2,13 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "Math/RotationMatrix.h"
 #include "Net/UnrealNetwork.h"
 #include "ProceduralMeshComponent.h"
+#include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSCorpseMeshComponent.h"
 #include "space/Components/JTSDiscoveryComponent.h"
 #include "space/Components/JTSHealthComponent.h"
@@ -26,8 +28,7 @@ namespace
 {
 constexpr double FeedbackSeconds = 1.8;
 constexpr double GatherInterval = .08;
-constexpr float AimConvergenceCm = 180.f;
-constexpr float BeamPitchThickness = .3f;
+constexpr float BeamPitchThickness = .55f;
 
 FVector2D ScanAngles(const FVector& Local)
 {
@@ -43,6 +44,50 @@ double ProjectedHalfExtent(const UPrimitiveComponent* Visual, const FVector& Cen
 		return .5 * (Bounds.HighestProjectionFromRoot - Bounds.LowestProjectionFromRoot);
 	}
 	return FVector::DotProduct(Axis.GetAbs(), Fallback);
+}
+
+struct FScanTarget
+{
+	FJTSItemInstance Sample;
+	FVector Center;
+	FVector Extent;
+	const UPrimitiveComponent* Visual = nullptr;
+};
+
+bool ReadScanTarget(const AActor* Actor, FScanTarget& Out)
+{
+	if (const auto* Pickup = Cast<AJTSWorldPickupActor>(Actor); Pickup && Pickup->IsAvailableForAnalysis())
+	{
+		Out.Sample = Pickup->GetItemInstance();
+		Out.Center = Pickup->GetInteractionTargetWorldLocation();
+		Out.Extent = Pickup->GetVisualBoundsExtent();
+		const auto* Corpse = Pickup->FindComponentByClass<UJTSCorpseMeshComponent>();
+		Out.Visual = Corpse && Corpse->IsVisible() ? static_cast<const UPrimitiveComponent*>(Corpse)
+			: Pickup->FindComponentByClass<UStaticMeshComponent>();
+		return true;
+	}
+	if (const auto* Creature = Cast<AJTSPlanetSurfaceCreature>(Actor);
+		Creature && Creature->GetHandScanSample(Out.Sample, Out.Visual))
+	{
+		Out.Center = Out.Visual->Bounds.Origin;
+		Out.Extent = Out.Visual->Bounds.BoxExtent;
+		return true;
+	}
+	return false;
+}
+
+double ScanRayAcross(const FVector& Point, float HalfWidth, float HalfYaw)
+{
+	// Invert the same fan used to draw the beam: each ray fans out from its own spot on the emitter.
+	if (FMath::Abs(Point.Y) > HalfWidth + Point.X * FMath::Tan(HalfYaw)) return 2.;
+	double Low = 0., High = 1.;
+	for (int32 Iteration = 0; Iteration < 10; ++Iteration)
+	{
+		const double Mid = (Low + High) * .5;
+		if (Mid * HalfWidth + Point.X * FMath::Tan(Mid * HalfYaw) < FMath::Abs(Point.Y)) Low = Mid;
+		else High = Mid;
+	}
+	return FMath::Sign(Point.Y) * (Low + High) * .5;
 }
 }
 
@@ -69,12 +114,19 @@ double UJTSHandScannerComponent::ServerTime() const
 	return State ? State->GetServerWorldTimeSeconds() : World->GetTimeSeconds();
 }
 
-bool UJTSHandScannerComponent::CanScan() const
+bool UJTSHandScannerComponent::CanUseScanner() const
 {
 	const AJTSCharacter* Character = Cast<AJTSCharacter>(GetOwner());
 	return Character && Character->CanUseCombatInput() && !Character->GetHealthComponent()->IsDead()
 		&& Character->GetCharacterMovement()->IsMovingOnGround()
 		&& Character->GetInventoryComponent()->GetActiveItemId() == EJTSItemId::PortableCommunicator;
+}
+
+bool UJTSHandScannerComponent::CanScan() const
+{
+	if (!CanUseScanner()) return false;
+	const auto* View = GetOwner()->FindComponentByClass<UJTSRangedWeaponComponent>();
+	return View && View->IsAiming();
 }
 
 void UJTSHandScannerComponent::RequestScan()
@@ -139,7 +191,9 @@ FText UJTSHandScannerComponent::GetFeedback() const
 		return FText::Format(LOCTEXT("Progress", "扫描中 {0}%"), FText::AsNumber(FMath::FloorToInt(GetProgress() * 100.f)));
 	}
 	if (Scan.FeedbackUntil <= ServerTime()) return FText::GetEmpty();
-	if (Scan.IdentifiedCount == 0) return LOCTEXT("Incomplete", "未扫完整");
+	if (Scan.bInterrupted) return LOCTEXT("Interrupted", "扫描中断");
+	if (Scan.IdentifiedCount == 0 && Scan.IncompleteCount == 0) return LOCTEXT("NoTarget", "未识别到目标");
+	if (Scan.IdentifiedCount == 0) return LOCTEXT("Incomplete", "未扫完整 · 对准目标后重试");
 	if (Scan.IncompleteCount == 0)
 	{
 		return FText::Format(LOCTEXT("Discovered", "已识别 {0} 件"), FText::AsNumber(Scan.IdentifiedCount));
@@ -148,135 +202,154 @@ FText UJTSHandScannerComponent::GetFeedback() const
 		FText::AsNumber(Scan.IdentifiedCount), FText::AsNumber(Scan.IncompleteCount));
 }
 
+FVector UJTSHandScannerComponent::GetAimPoint(FVector& Camera, const FVector& Direction) const
+{
+	const auto* Character = CastChecked<AJTSCharacter>(GetOwner());
+	const FVector Eye = Character->GetPawnViewLocation();
+	FCollisionQueryParams Visibility(SCENE_QUERY_STAT(HandScanView), true, Character);
+	const double EyeDepth = FMath::Max(0., FVector::DotProduct(Eye - Camera, Direction));
+	FHitResult Hit;
+	const FVector End = Camera + Direction * (EyeDepth + RangeCm);
+	const auto ResolveHit = [](const FHitResult& Trace)
+	{
+		FScanTarget Target;
+		// Aim at the visible body rather than its larger carry or interaction collider.
+		const auto* Creature = Cast<AJTSPlanetSurfaceCreature>(Trace.GetActor());
+		return Creature && ReadScanTarget(Creature, Target) ? Target.Center : FVector(Trace.ImpactPoint);
+	};
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Camera, End, ECC_Visibility, Visibility)) return End;
+	if (Hit.Distance >= EyeDepth || EyeDepth < 30.) return ResolveHit(Hit);
+
+	// A third-person orbit can see a wall beside or behind the character before the grip can reach it.
+	Camera = Eye;
+	const FVector EyeEnd = Eye + Direction * RangeCm;
+	return GetWorld()->LineTraceSingleByChannel(Hit, Eye, EyeEnd, ECC_Visibility, Visibility) ? ResolveHit(Hit) : EyeEnd;
+}
+
 bool UJTSHandScannerComponent::BuildSweepFrame(FSweepFrame& Frame) const
 {
 	const auto* Character = CastChecked<AJTSCharacter>(GetOwner());
 	const auto* View = Character->FindComponentByClass<UJTSRangedWeaponComponent>();
 	if (!View || !View->GetCameraRay(Frame.Camera, Frame.CameraDirection)) return false;
-
 	const FVector Eye = Character->GetPawnViewLocation();
 	const FVector Up = Character->GetActorUpVector();
-	FCollisionQueryParams Visibility(SCENE_QUERY_STAT(HandScanView), true, Character);
-	if (!Character->HasAuthority() && !Character->IsLocallyControlled())
-	{
-		Frame.CameraDirection = Scan.Aim;
-	}
-	else if (GetWorld()->LineTraceTestByChannel(Eye, Frame.Camera, ECC_Visibility, Visibility))
-	{
-		Frame.Camera = Eye;
-	}
-
-	FTransform PhysicalEmitter;
 	const auto* Held = Character->FindComponentByClass<UJTSWeaponVisualComponent>();
+	FTransform PhysicalEmitter;
 	const bool bHasEmitter = Held && Held->GetHandScanEmitter(PhysicalEmitter, Frame.EmitterHalfWidth);
-	const FVector Origin = bHasEmitter ? PhysicalEmitter.GetLocation()
-		: Eye + Character->GetActorRightVector() * 18. - Up * 32.;
-	const double EyeDepth = FMath::Max(0., FVector::DotProduct(Eye - Frame.Camera, Frame.CameraDirection));
-	const FVector AimPoint = Frame.Camera + Frame.CameraDirection * (EyeDepth + AimConvergenceCm);
-	const FQuat Rotation = FRotationMatrix::MakeFromXZ((AimPoint - Origin).GetSafeNormal(), Up).ToQuat();
-	Frame.Beam = FTransform(Rotation, Origin);
-	Frame.EmitterRow = bHasEmitter ? PhysicalEmitter.GetUnitAxis(EAxis::Y) : Frame.Beam.GetUnitAxis(EAxis::Y);
-	return true;
-}
+	const FVector Origin = bHasEmitter ? PhysicalEmitter.GetLocation() : Eye + Character->GetActorRightVector() * 18. - Up * 32.;
 
-void UJTSHandScannerComponent::FindNearbyPickups(const FSweepFrame& Frame, TArray<AJTSWorldPickupActor*>& OutPickups) const
-{
-	auto* Registry = GetWorld()->GetSubsystem<UJTSWorldPickupRegistrySubsystem>();
-	if (!Registry) return;
-	Registry->GetRegisteredPickups(OutPickups);
-	OutPickups.RemoveAllSwap([&](const AJTSWorldPickupActor* Pickup)
+	FVector BeamDirection = Scan.Aim;
+	if (Character->HasAuthority() || Character->IsLocallyControlled())
 	{
-		if (!IsValid(Pickup) || !Pickup->IsAvailableForAnalysis()
-			|| UJTSDiscoveryComponent::IsKnown(this, Pickup->GetItemInstance())) return true;
-
-		const FVector Local = Frame.Beam.InverseTransformPositionNoScale(Pickup->GetInteractionTargetWorldLocation());
-		const double Radius = Pickup->GetVisualBoundsExtent().Size();
-		const double Distance = Local.Size();
-		if (Local.X < -Radius || Distance > RangeCm + Radius) return true;
-		const double Margin = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Radius / FMath::Max(1., Distance), 0., 1.)));
-		const FVector2D Angles = ScanAngles(Local);
-		return FMath::Abs(Angles.X) > HalfYawDegrees + Margin || Angles.Y > TopPitchDegrees + Margin
-			|| Angles.Y < BottomPitchDegrees - Margin;
-	}, EAllowShrinking::No);
+		BeamDirection = (GetAimPoint(Frame.Camera, Frame.CameraDirection) - Origin).GetSafeNormal();
+		// A close wall cannot point the emitter back through the player's hand.
+		if (FVector::DotProduct(BeamDirection, Frame.CameraDirection) <= 0.1) BeamDirection = Frame.CameraDirection;
+	}
+	Frame.Beam = FTransform(FRotationMatrix::MakeFromXZ(BeamDirection, Up).ToQuat(), Origin);
+	return true;
 }
 
 void UJTSHandScannerComponent::GatherCandidates(const FSweepFrame& Frame)
 {
-	TArray<AJTSWorldPickupActor*> Pickups;
-	FindNearbyPickups(Frame, Pickups);
 	const auto* Character = CastChecked<AJTSCharacter>(GetOwner());
-	if (Character->IsLocallyControlled()) VisibleScanPickups.Reset();
-	for (AJTSWorldPickupActor* Pickup : Pickups)
+	const auto* Discovery = UJTSDiscoveryComponent::Find(this);
+	if (Character->IsLocallyControlled()) VisibleScanTargets.Reset();
+	const auto Gather = [&](AActor* Actor)
 	{
-		const FVector Center = Pickup->GetInteractionTargetWorldLocation();
+		FScanTarget Target;
+		if (!IsValid(Actor) || !ReadScanTarget(Actor, Target)) return;
+		const bool bCreature = Actor->IsA<AJTSPlanetSurfaceCreature>();
+		if (bCreature ? Discovery && Discovery->Knows(Target.Sample.ItemId, Target.Sample.SpecimenId)
+			: UJTSDiscoveryComponent::IsKnown(this, Target.Sample)) return;
+		const FVector Local = Frame.Beam.InverseTransformPositionNoScale(Target.Center);
+		const double Radius = Target.Extent.Size();
+		const double Distance = Local.Size();
+		if (Local.X <= -Radius || Distance > RangeCm + Radius) return;
+		const double Margin = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(
+			(Radius + Frame.EmitterHalfWidth) / FMath::Max(1., Distance), 0., 1.)));
+		const FVector2D Angles = ScanAngles(Local);
+		if (FMath::Abs(Angles.X) > HalfYawDegrees + Margin || Angles.Y > TopPitchDegrees + Margin
+			|| Angles.Y < BottomPitchDegrees - Margin) return;
+
 		if (Character->IsLocallyControlled())
 		{
 			FCollisionQueryParams Visibility(SCENE_QUERY_STAT(HandScanPreview), true, Character);
-			Visibility.AddIgnoredActor(Pickup);
-			if (!GetWorld()->LineTraceTestByChannel(Frame.Camera, Center, ECC_Visibility, Visibility))
+			Visibility.AddIgnoredActor(Actor);
+			if (!GetWorld()->LineTraceTestByChannel(Frame.Camera, Target.Center, ECC_Visibility, Visibility))
 			{
-				VisibleScanPickups.Add(Pickup);
+				VisibleScanTargets.Add(Actor);
 			}
 		}
-		if (!Character->HasAuthority()) continue;
-		const FGuid Id = Pickup->GetItemInstance().InstanceId;
+		if (!Character->HasAuthority()) return;
+		const FGuid Id = Target.Sample.InstanceId;
 		if (Candidates.ContainsByPredicate([&](const FCandidate& Candidate)
-			{ return Candidate.Pickup.Get() == Pickup && Candidate.InstanceId == Id; })) continue;
+			{ return Candidate.Target.Get() == Actor && Candidate.InstanceId == Id; })) return;
 
 		FCandidate& Candidate = Candidates.AddDefaulted_GetRef();
-		Candidate.Pickup = Pickup;
+		Candidate.Target = Actor;
 		Candidate.InstanceId = Id;
+		Candidate.LocalCenter = Actor->GetActorTransform().InverseTransformPosition(Target.Center);
 
-		// Keep an even five-by-five grid across the visible bounds. Attach its points to the
-		// pickup so translating or rotating a sample mid-sweep cannot award the same point twice.
-		const FVector ToSample = (Center - Frame.Beam.GetLocation()).GetSafeNormal();
+		// Rigid pickups need near-full coverage. Sample the core of an animated creature since
+		// its extremities move independently and a floor-hugging body has empty space around it.
+		const FVector ToSample = (Target.Center - Frame.Beam.GetLocation()).GetSafeNormal();
 		const FMatrix Section = FRotationMatrix::MakeFromZX(Character->GetActorUpVector(), ToSample);
 		const FVector Right = Section.GetUnitAxis(EAxis::Y);
 		const FVector Up = Section.GetUnitAxis(EAxis::Z);
-		const UPrimitiveComponent* Visual = Pickup->FindComponentByClass<UStaticMeshComponent>();
-		if (const auto* Corpse = Pickup->FindComponentByClass<UJTSCorpseMeshComponent>(); Corpse && Corpse->IsVisible())
+		const double Core = bCreature ? .67 : 1.;
+		const double HalfWidth = Core * ProjectedHalfExtent(Target.Visual, Target.Center, Right, Target.Extent);
+		const double HalfHeight = Core * ProjectedHalfExtent(Target.Visual, Target.Center, Up, Target.Extent);
+		const int32 Grid = bCreature ? 3 : SamplesPerAxis;
+		for (int32 Row = 0; Row < Grid; ++Row)
 		{
-			Visual = Corpse;
-		}
-		const FVector Extent = Pickup->GetVisualBoundsExtent();
-		const double HalfWidth = ProjectedHalfExtent(Visual, Center, Right, Extent);
-		const double HalfHeight = ProjectedHalfExtent(Visual, Center, Up, Extent);
-		for (int32 Row = 0; Row < SamplesPerAxis; ++Row)
-		{
-			for (int32 Column = 0; Column < SamplesPerAxis; ++Column)
+			for (int32 Column = 0; Column < Grid; ++Column)
 			{
-				const double U = 2. * (Column + .5) / SamplesPerAxis - 1.;
-				const double V = 2. * (Row + .5) / SamplesPerAxis - 1.;
-				const FVector Point = Center + Right * (U * HalfWidth) + Up * (V * HalfHeight);
-				Candidate.LocalSamples.Add(Pickup->GetActorTransform().InverseTransformPosition(Point));
+				const double U = 2. * (Column + .5) / Grid - 1.;
+				const double V = 2. * (Row + .5) / Grid - 1.;
+				const FVector Point = Target.Center + Right * (U * HalfWidth) + Up * (V * HalfHeight);
+				Candidate.LocalSamples.Add(Actor->GetActorTransform().InverseTransformPosition(Point));
 			}
 		}
+	};
+	if (auto* Registry = GetWorld()->GetSubsystem<UJTSWorldPickupRegistrySubsystem>())
+	{
+		TArray<AJTSWorldPickupActor*> Pickups;
+		Registry->GetRegisteredPickups(Pickups);
+		for (auto* Pickup : Pickups) Gather(Pickup);
 	}
+	for (auto* Creature : TActorRange<AJTSPlanetSurfaceCreature>(GetWorld())) Gather(Creature);
 }
 
 void UJTSHandScannerComponent::SampleSweep(const FSweepFrame& Frame, float FromPitch, float ToPitch)
 {
-	const FVector Origin = Frame.Beam.GetLocation();
 	for (FCandidate& Candidate : Candidates)
 	{
-		const AJTSWorldPickupActor* Pickup = Candidate.Pickup.Get();
-		if (!IsValid(Pickup) || !Pickup->IsAvailableForAnalysis() || Pickup->GetItemInstance().InstanceId != Candidate.InstanceId
-			|| Candidate.Covered == (1u << SampleCount) - 1u) continue;
+		const AActor* Actor = Candidate.Target.Get();
+		FScanTarget Target;
+		if (!IsValid(Actor) || !ReadScanTarget(Actor, Target) || Target.Sample.InstanceId != Candidate.InstanceId
+			|| Candidate.Covered == (1u << Candidate.LocalSamples.Num()) - 1u) continue;
 
 		FCollisionQueryParams Visibility(SCENE_QUERY_STAT(HandScanCoverage), true, GetOwner());
-		Visibility.AddIgnoredActor(Pickup);
+		Visibility.AddIgnoredActor(Actor);
+		const FTransform& ActorTransform = Actor->GetActorTransform();
+		const FVector BodyMotion = Actor->IsA<AJTSPlanetSurfaceCreature>()
+			? Target.Center - ActorTransform.TransformPosition(Candidate.LocalCenter) : FVector::ZeroVector;
 		for (int32 Index = 0; Index < Candidate.LocalSamples.Num(); ++Index)
 		{
 			const uint32 Bit = 1u << Index;
 			if (Candidate.Covered & Bit) continue;
-			const FVector Point = Pickup->GetActorTransform().TransformPosition(Candidate.LocalSamples[Index]);
+			const FVector Point = ActorTransform.TransformPosition(Candidate.LocalSamples[Index]) + BodyMotion;
 			const FVector Local = Frame.Beam.InverseTransformPositionNoScale(Point);
-			const FVector2D Angles = ScanAngles(Local);
-			if (Local.X <= 0. || FMath::Abs(Angles.X) > HalfYawDegrees
-				|| Angles.Y > FromPitch + BeamPitchThickness || Angles.Y < ToPitch - BeamPitchThickness) continue;
+			if (Local.X <= 0.) continue;
+			const double Across = ScanRayAcross(Local, Frame.EmitterHalfWidth, FMath::DegreesToRadians(HalfYawDegrees));
+			if (FMath::Abs(Across) > 1.) continue;
+			const FVector Start(0., Frame.EmitterHalfWidth * Across, 0.);
+			const FVector Ray = Local - Start;
+			const double Pitch = ScanAngles(Ray).Y;
+			if (Pitch > FromPitch + BeamPitchThickness || Pitch < ToPitch - BeamPitchThickness) continue;
 
-			const FVector Emitter = Origin + Frame.EmitterRow * (Frame.EmitterHalfWidth * Angles.X / HalfYawDegrees);
-			if (FVector::DistSquared(Emitter, Point) > FMath::Square(RangeCm)
+			const FVector Emitter = Frame.Beam.TransformPositionNoScale(Start);
+			if (Ray.SizeSquared() > FMath::Square(RangeCm)
 				|| GetWorld()->LineTraceTestByChannel(Emitter, Point, ECC_Visibility, Visibility)
 				|| GetWorld()->LineTraceTestByChannel(Frame.Camera, Point, ECC_Visibility, Visibility)) continue;
 			Candidate.Covered |= Bit;
@@ -289,41 +362,39 @@ void UJTSHandScannerComponent::FinishScan(bool bCompleted)
 	UJTSDiscoveryComponent* Discovery = UJTSDiscoveryComponent::Find(this);
 	Scan = {};
 	Scan.FeedbackUntil = ServerTime() + FeedbackSeconds;
+	Scan.bInterrupted = !bCompleted;
 
 	TSet<TPair<EJTSItemId, FName>> IdentifiedTypes;
 	for (const FCandidate& Candidate : Candidates)
 	{
-		AJTSWorldPickupActor* Pickup = Candidate.Pickup.Get();
-		if (!IsValid(Pickup) || !Pickup->IsAvailableForAnalysis()) continue;
-		const FJTSItemInstance Item = Pickup->GetItemInstance();
-		if (Item.InstanceId != Candidate.InstanceId) continue;
+		AActor* Actor = Candidate.Target.Get();
+		FScanTarget Target;
+		if (!IsValid(Actor) || !ReadScanTarget(Actor, Target) || Target.Sample.InstanceId != Candidate.InstanceId) continue;
+		const bool bCreature = Actor->IsA<AJTSPlanetSurfaceCreature>();
 		const int32 Covered = FMath::CountBits(Candidate.Covered);
-		const bool bIdentified = bCompleted && Discovery && Covered >= MinimumCoveredSamples;
+		const bool bIdentified = bCompleted && Discovery && Covered >= (bCreature ? 5 : MinimumCoveredSamples);
 		FJTSHandScanResult& Result = LastScanResults.AddDefaulted_GetRef();
-		Result.Pickup = Pickup;
-		Result.Coverage = float(Covered) / SampleCount;
+		Result.Pickup = Cast<AJTSWorldPickupActor>(Actor);
+		Result.Creature = Cast<AJTSPlanetSurfaceCreature>(Actor);
+		Result.Coverage = float(Covered) / Candidate.LocalSamples.Num();
 		Result.bIdentified = bIdentified;
-		if (bIdentified) IdentifiedTypes.Add({Item.ItemId, Item.SpecimenId});
+		if (!bIdentified)
+		{
+			++Scan.IncompleteCount;
+			continue;
+		}
+		IdentifiedTypes.Add({Target.Sample.ItemId, Target.Sample.SpecimenId});
+		if (Result.Pickup) Result.Pickup->SetNeedsHandScan(false);
+		UJTSDiscoveryComponent::StampPickup(Actor, Target.Sample, Target.Extent.GetMax() * 2., Target.Sample.SampleVisualVariant);
+		Discovery->Analyze(Target.Sample);
+		++Scan.IdentifiedCount;
 	}
 
 	for (const FJTSHandScanResult& Result : LastScanResults)
 	{
-		AJTSWorldPickupActor* Pickup = Result.Pickup;
-		FJTSItemInstance Item = Pickup->GetItemInstance();
-		if (Result.bIdentified)
-		{
-			Pickup->SetNeedsHandScan(false);
-			UJTSDiscoveryComponent::StampPickup(Pickup, Item, Pickup->GetVisualBoundsExtent().GetMax() * 2., Item.SampleVisualVariant);
-			Discovery->Analyze(Item);
-			++Scan.IdentifiedCount;
-		}
-		else
-		{
-			// Knowledge is shared by type. An incomplete sample of the same type keeps
-			// its own unknown label until a later sweep covers it.
-			if (IdentifiedTypes.Contains({Item.ItemId, Item.SpecimenId})) Pickup->SetNeedsHandScan(true);
-			++Scan.IncompleteCount;
-		}
+		if (Result.bIdentified || !IsValid(Result.Pickup)) continue;
+		const FJTSItemInstance Item = Result.Pickup->GetItemInstance();
+		if (IdentifiedTypes.Contains({Item.ItemId, Item.SpecimenId})) Result.Pickup->SetNeedsHandScan(true);
 	}
 
 	Candidates.Reset();
@@ -338,7 +409,7 @@ void UJTSHandScannerComponent::OnRep_Scan()
 	{
 		bSentLocalCancel = false;
 		NextGatherAt = 0.;
-		VisibleScanPickups.Reset();
+		VisibleScanTargets.Reset();
 		if (Projection) Projection->ClearAllMeshSections();
 	}
 }
@@ -355,6 +426,7 @@ void UJTSHandScannerComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		else if (Character->IsLocallyControlled() && !bSentLocalCancel)
 		{
 			bSentLocalCancel = true;
+			if (Projection) Projection->ClearAllMeshSections();
 			ServerCancelScan();
 		}
 		return;
@@ -374,11 +446,12 @@ void UJTSHandScannerComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 
 	if (Character->HasAuthority())
 	{
-		Scan.Aim = Frame.CameraDirection;
+		const FVector BeamDirection = Frame.Beam.GetUnitAxis(EAxis::X);
+		Scan.Aim = BeamDirection;
 		double FromTime = LastSampleAt;
 		const FVector Origin = Frame.Beam.GetLocation();
 		if (Now - LastSampleAt > .05 &&
-			(FVector::DotProduct(Frame.CameraDirection, LastSampleDirection) < .999 || FVector::DistSquared(Origin, LastSampleOrigin) > 25.))
+			(FVector::DotProduct(BeamDirection, LastSampleDirection) < .999 || FVector::DistSquared(Origin, LastSampleOrigin) > 25.))
 		{
 			// Do not award an unobserved pitch interval after a hitch and a change in aim.
 			FromTime = Now - .05;
@@ -386,7 +459,7 @@ void UJTSHandScannerComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		const float FromProgress = FMath::Clamp(float((FromTime - Scan.StartedAt) / ScanSeconds), 0.f, 1.f);
 		SampleSweep(Frame, SweepPitch(FromProgress), SweepPitch(GetProgress()));
 		LastSampleAt = Now;
-		LastSampleDirection = Frame.CameraDirection;
+		LastSampleDirection = BeamDirection;
 		LastSampleOrigin = Origin;
 		if (Now >= Scan.FinishesAt)
 		{
@@ -449,7 +522,7 @@ void UJTSHandScannerComponent::UpdateProjection(const FSweepFrame& Frame)
 	for (int32 Ray = 0; Ray < RayCount; ++Ray)
 	{
 		const float Across = 2.f * Ray / (RayCount - 1) - 1.f;
-		const FVector Start = Frame.EmitterRow * (Frame.EmitterHalfWidth * Across);
+		const FVector Start = Frame.Beam.GetUnitAxis(EAxis::Y) * (Frame.EmitterHalfWidth * Across);
 		const FVector Direction = Frame.Beam.TransformVectorNoScale(FRotator(Pitch, Across * HalfYawDegrees, 0.f).Vector());
 		const FVector FarEnd = Start + Direction * RangeCm;
 		FHitResult Hit;

@@ -1,0 +1,248 @@
+{
+  "v2_glb_sha256": "4c42be6a2d4e74bd1c61a6c5d78149601861d8bc0c12bf4d49b99db1aa5ddb6f",
+  "v3_glb_sha256": "cd22613c07f2cac2951425320b23223032aca36971b747c2a0cf5d9f3958fce5",
+  "method": "Independent GLB chunk reader. Compares the raw bufferView bytes and every encoded number; metadata structure normalized only for two byteLength fields. Data record comparisons allow replacement of the 64-character source SHA only. Exact V2 reference files are supplied.",
+  "accessors": {
+    "POSITION": {
+      "v2_sha256": "565499cebfc6ea73f0e94843d4ba4e6e9e0a130ed268a6a6a7999d1c2fc0568c",
+      "v3_sha256": "565499cebfc6ea73f0e94843d4ba4e6e9e0a130ed268a6a6a7999d1c2fc0568c",
+      "byte_length": 292380,
+      "changed_bytes": 0,
+      "changed_values": 0,
+      "maximum_abs_value_difference": 0,
+      "shape": [
+        24365,
+        3
+      ]
+    },
+    "NORMAL": {
+      "v2_sha256": "fc56a36a401000ca27c7d5f16cd568428b92734f1e44eaf7f8d1c6165f035021",
+      "v3_sha256": "fc56a36a401000ca27c7d5f16cd568428b92734f1e44eaf7f8d1c6165f035021",
+      "byte_length": 292380,
+      "changed_bytes": 0,
+      "changed_values": 0,
+      "maximum_abs_value_difference": 0,
+      "shape": [
+        24365,
+        3
+      ]
+    },
+    "TEXCOORD_0": {
+      "v2_sha256": "a7924d23f39878600e334af34fd90ee48f6cf070512fc2050640ac54abd7372f",
+      "v3_sha256": "a7924d23f39878600e334af34fd90ee48f6cf070512fc2050640ac54abd7372f",
+      "byte_length": 194920,
+      "changed_bytes": 0,
+      "changed_values": 0,
+      "maximum_abs_value_difference": 0,
+      "shape": [
+        24365,
+        2
+      ]
+    },
+    "indices": {
+      "v2_sha256": "0df6023633b5d49c91e1db78508da5f3fd8d38b2695d1c337a23a7e09d64dc8d",
+      "v3_sha256": "0df6023633b5d49c91e1db78508da5f3fd8d38b2695d1c337a23a7e09d64dc8d",
+      "byte_length": 93456,
+      "changed_bytes": 0,
+      "changed_values": 0,
+      "maximum_abs_value_difference": 0,
+      "shape": [
+        46728,
+        1
+      ]
+    }
+  },
+  "all_binary_data_before_png": {
+    "length": 873136,
+    "sha256": "eaa82310f73a41e6099e394fd94ec0b8222a4682bde3aabb6edefacd64ba5758",
+    "changed_bytes": 0
+  },
+  "gltf_json_changes": [
+    "buffers[0].byteLength",
+    "image bufferView byteLength"
+  ],
+  "corners": {
+    "count": 46728,
+    "position_sha256": "d5a3e5df932ae66d0d965e85c4a292a4fc04496007d207bf725a71564e06d60b",
+    "normal_sha256": "a35a683feda2e70dd6f867cb7072b03ed66e1911a3664a7e704b7251de94a86c",
+    "uv_sha256": "d78d3199118bf7d1f9ce90f43b0af60817e2de41e671a78935130e3db5be2b20",
+    "changed_order_positions_winding_normals_uv": 0
+  },
+  "topology": {
+    "raw_attribute_vertices": 24365,
+    "physical_vertices": 7790,
+    "edges": 23364,
+    "triangles": 15576,
+    "non_two_incident_edges": 0,
+    "degenerate_or_inward_faces": 0
+  },
+  "original_cameras": 26,
+  "additional_frozen_cameras": 3,
+  "landmarks": 94,
+  "routes": 7,
+  "route_ids": [
+    "entrance_to_main",
+    "main_exit",
+    "backup_1_exit",
+    "backup_2_exit",
+    "maze_branch_A",
+    "maze_branch_B",
+    "main_to_maze"
+  ],
+  "record_checks": {
+    "Triton_landmarks.json": {
+      "v2_bytes_sha256": "bd8bf8acdf04e11c9e7dde2ab342ef2686115e22152395fd5bf2211d74defc39",
+      "v3_bytes_sha256": "06f40f98040285230db96a32b1ea0ba45af3098ad34923ba311eebc7a8d932f3",
+      "hash_binding_occurrences": 1,
+      "changed_bytes_after_hash_rebind": 0,
+      "archival_baseline_byte_identical": true,
+      "numeric_fields_compared": 3385
+    },
+    "qa/cross_sections.csv": {
+      "v2_bytes_sha256": "3df87b8bfe39e075bea4bf6ce794f05ec53fff90acf8d09c8400b5ccd31c9c71",
+      "v3_bytes_sha256": "0c91b502508941650aa084dfe2de359dffbbac2828bcdb79ddf58294ad601762",
+      "hash_binding_occurrences": 7780,
+      "changed_bytes_after_hash_rebind": 0,
+      "archival_baseline_byte_identical": true,
+      "data_rows": 7780
+    },
+    "qa/region_face_coverage.csv": {
+      "v2_bytes_sha256": "87dad3b342ae5983761fd2bad20d001d31f220e61a7cdc44a3093df76ecc5f27",
+      "v3_bytes_sha256": "11c0903ad82c728e1c703508e633abb3de3517db1e7e6dc89e92b86ff0542a24",
+      "hash_binding_occurrences": 17527,
+      "changed_bytes_after_hash_rebind": 0,
+      "archival_baseline_byte_identical": true,
+      "data_rows": 17527
+    },
+    "qa/route_waypoints.csv": {
+      "v2_bytes_sha256": "cb77c7d72c610e6b70a2d91ba528c8498d438c0df86a6785ec98d85341ac4640",
+      "v3_bytes_sha256": "1cc079495a340c098f121ce4c29aa8895181c04a3a0b26065f471d514177486f",
+      "hash_binding_occurrences": 37,
+      "changed_bytes_after_hash_rebind": 0,
+      "archival_baseline_byte_identical": true,
+      "data_rows": 37
+    },
+    "qa/route_face_crossings.csv": {
+      "v2_bytes_sha256": "704272077d31425a0215da51ce4b0791c80d56c1a26409d25725bdbd51fc47ac",
+      "v3_bytes_sha256": "f877cbb121c714140f6703693b38c7a729a3cadf5bbad81384fe262ce0045d88",
+      "hash_binding_occurrences": 198,
+      "changed_bytes_after_hash_rebind": 0,
+      "archival_baseline_byte_identical": true,
+      "data_rows": 198
+    },
+    "previews/Cameras.json": {
+      "v2_bytes_sha256": "c23ec7f023c99ca3ce7aca425fad96c9c089df4b8b2e5709b89b02f1d6054a9b",
+      "v3_bytes_sha256": "546b6d633b816ea33c6957eff1fc38211737958eee785cd735d88566626fddd8",
+      "hash_binding_occurrences": 27,
+      "changed_bytes_after_hash_rebind": 0,
+      "archival_baseline_byte_identical": true,
+      "numeric_fields_compared": 1577
+    },
+    "previews/Holdout_Cameras.json": {
+      "v2_bytes_sha256": "a2e6ef46e7e0eaad061634ef34a8ac6762c6637098d133e651f8d18c3e16f3c1",
+      "v3_bytes_sha256": "041d565aa9d22f1d51e19a2d001c60ffc76684841fe8986d86b42ac6ce323784",
+      "hash_binding_occurrences": 4,
+      "changed_bytes_after_hash_rebind": 0,
+      "archival_baseline_byte_identical": true,
+      "numeric_fields_compared": 186
+    }
+  },
+  "engineering_keys_with_zero_differences": {
+    "source_glb": {
+      "numeric_fields": 0,
+      "changed_values": 0
+    },
+    "face_id_convention": {
+      "numeric_fields": 0,
+      "changed_values": 0
+    },
+    "units": {
+      "numeric_fields": 0,
+      "changed_values": 0
+    },
+    "reference_radius_m": {
+      "numeric_fields": 1,
+      "changed_values": 0
+    },
+    "coordinate_frames": {
+      "numeric_fields": 72,
+      "changed_values": 0
+    },
+    "topology": {
+      "numeric_fields": 20,
+      "changed_values": 0
+    },
+    "global_relief": {
+      "numeric_fields": 31,
+      "changed_values": 0
+    },
+    "pads": {
+      "numeric_fields": 620,
+      "changed_values": 0
+    },
+    "entrance": {
+      "numeric_fields": 345,
+      "changed_values": 0
+    },
+    "mounds": {
+      "numeric_fields": 1070,
+      "changed_values": 0
+    },
+    "maze_clusters": {
+      "numeric_fields": 68,
+      "changed_values": 0
+    },
+    "full_maze_latitude_belt": {
+      "numeric_fields": 31,
+      "changed_values": 0
+    },
+    "maze_sections": {
+      "numeric_fields": 297,
+      "changed_values": 0
+    },
+    "maze_supplementary_sections": {
+      "numeric_fields": 324,
+      "changed_values": 0
+    },
+    "routes": {
+      "numeric_fields": 280,
+      "changed_values": 0
+    },
+    "south_cap_texture_and_relief": {
+      "numeric_fields": 140,
+      "changed_values": 0
+    },
+    "branch_connectivity": {
+      "numeric_fields": 4,
+      "changed_values": 0
+    },
+    "checks": {
+      "numeric_fields": 0,
+      "changed_values": 0
+    },
+    "slope_definition": {
+      "numeric_fields": 0,
+      "changed_values": 0
+    },
+    "disk_intersection_method": {
+      "numeric_fields": 0,
+      "changed_values": 0
+    },
+    "path_method": {
+      "numeric_fields": 0,
+      "changed_values": 0
+    },
+    "section_method": {
+      "numeric_fields": 0,
+      "changed_values": 0
+    },
+    "texture_allocation": {
+      "numeric_fields": 5,
+      "changed_values": 0
+    }
+  },
+  "original_material_shader_parameters_identical": true,
+  "v3_embedded_png_identical_to_external": true,
+  "v2_png_sha256": "d87fa73aac207016243ceaee0a0d9210c03ffa582adcdf57f7ac3b30071f5deb",
+  "v3_png_sha256": "79e8bf71c9073350c1bf7c7da5afd34537d4af06de01a3874bb743d5e6a37e6f"
+}

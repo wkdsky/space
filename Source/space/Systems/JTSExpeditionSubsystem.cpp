@@ -1,4 +1,5 @@
 #include "space/Systems/JTSExpeditionSubsystem.h"
+
 #include "EngineUtils.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSPlanetAnchor.h"
@@ -28,6 +29,7 @@
 #include "space/Components/JTSStellarExchangeComponent.h"
 #include "space/Ships/JTSShipDockActor.h"
 #include "space/Systems/JTSExpeditionSaveGame.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
 
 void UJTSExpeditionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -283,6 +285,15 @@ bool UJTSExpeditionSubsystem::LoadSnapshotFromSaveGameSlot(const FString& Physic
 	}
 
 	Snapshot = SaveGame->Snapshot;
+	if (Snapshot.MarsBMBattery.CrewSize == 0) Snapshot.MarsBMBattery.UpdateCrewSize(Snapshot.Players.Num());
+	Snapshot.MarsBMBattery.ClampReserve();
+	const FName BmPowerFlag = UJTSMarsPerceptionSubsystem::UndergroundPowerFlag;
+	if (!Snapshot.MarsBMBattery.bPowered || !Snapshot.MarsBMBattery.HasIgnitionCharge()
+		|| !Snapshot.FacilityFlagIds.Contains(BmPowerFlag))
+	{
+		Snapshot.MarsBMBattery.bPowered = false;
+		Snapshot.FacilityFlagIds.Remove(BmPowerFlag);
+	}
 	MarsBMClockWorld.Reset();
 	ActiveSaveSlot = InSaveSlot;
 	NormalizeSnapshotMetadata(InSaveSlot);

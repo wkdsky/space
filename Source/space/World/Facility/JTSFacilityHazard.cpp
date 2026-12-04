@@ -77,10 +77,11 @@ void AJTSFacilityHazard::Update()
         const FVector L=GetActorTransform().InverseTransformPosition(It->GetActorLocation()).GetAbs();
         if (L.X>Extent.X || L.Y>Extent.Y || L.Z>Extent.Z) continue;
         Occupants.Add(*It);
-        if (Kind==EJTSFacilityHazardKind::Slag) It->GetHealthComponent()->ApplyDamage(DamagePerSecond*.25f,nullptr,this);
+        if (Kind == EJTSFacilityHazardKind::Slag && !bEruptingSlag)
+            It->GetHealthComponent()->ApplyDamage(DamagePerSecond * .25f, nullptr, this);
     }
     const bool bOverloaded=Kind==EJTSFacilityHazardKind::IceLoad?Occupants.Num()>MaximumOccupants:!Occupants.IsEmpty();
-    if (Kind==EJTSFacilityHazardKind::SporeFog || Kind==EJTSFacilityHazardKind::Slag) return;
+    if (Kind==EJTSFacilityHazardKind::SporeFog || (Kind == EJTSFacilityHazardKind::Slag && !bEruptingSlag)) return;
     if (!bTriggered && ResetAt<=Now && (Kind==EJTSFacilityHazardKind::DustSweep || bOverloaded || bForcedTrigger))
     {
         if (!TriggerAt) { TriggerAt=Now+WarningSeconds; bWarning=true; OnRep_Warning(); ForceNetUpdate(); }
@@ -95,6 +96,11 @@ void AJTSFacilityHazard::Update()
     }
     else if (!bTriggered) { TriggerAt=0; if (bWarning) { bWarning=false; ForceNetUpdate(); } }
     if (bTriggered && Now>=ResetAt) { bTriggered=false; TriggerAt=0; ResetAt=Now+RecoverySeconds; OnRep_Triggered(); ForceNetUpdate(); }
+    if (bTriggered && Kind == EJTSFacilityHazardKind::Slag)
+    {
+        for (AJTSCharacter* Character : Occupants)
+            Character->GetHealthComponent()->ApplyDamage(DamagePerSecond * .25f, nullptr, this);
+    }
 }
 FVector AJTSFacilityHazard::GetSporeSampleLocation(const AJTSCharacter& Character)
 {
@@ -137,6 +143,7 @@ void AJTSFacilityHazard::OnRep_Triggered()
 {
     if(bTriggered && TriggerSound && GetNetMode()!=NM_DedicatedServer) UGameplayStatics::PlaySoundAtLocation(this,TriggerSound,GetActorLocation());
     if (Kind==EJTSFacilityHazardKind::DustSweep) Visual->SetVisibility(bTriggered,true);
+    if (Kind == EJTSFacilityHazardKind::Slag && bEruptingSlag) Visual->SetVisibility(bTriggered, true);
     for (const auto& Floor:AffectedFloors) if (IsValid(Floor)) { Floor->SetActorEnableCollision(!bTriggered); Floor->SetActorHiddenInGame(bTriggered); }
     if (Kind==EJTSFacilityHazardKind::FallingIce)
         Visual->SetRelativeLocation(bTriggered?FVector(0,0,-300):FVector::ZeroVector);

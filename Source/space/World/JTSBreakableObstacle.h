@@ -45,6 +45,7 @@ private:
     UFUNCTION() void Broken(AController* Controller,AActor* Causer);
     UFUNCTION() void OnRep_Broken();
     UStaticMeshComponent* GetBreakPresentationMesh() const;
+    bool IsRefreshRoomOccupied() const;
     void CheckEntry();
     void AnimateShutdown();
     bool bOccupied=false;

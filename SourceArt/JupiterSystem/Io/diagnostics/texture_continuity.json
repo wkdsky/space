@@ -1,0 +1,47 @@
+{
+  "v2_glb_sha256": "6c31d39b77f7b8c6d95a42a64e46361d477b74ae0c7dc4591fc096e339245651",
+  "v3_glb_sha256": "2681aadf2a34998a0193fca71fc9fb33e99d06c82bbff89b6fd7a02698cdf593",
+  "v3_png_sha256": "69f53d7f44b18c535d3ecae7b29fc75cd4890c8671fd908fb85c994d08ef24a1",
+  "gutter_method": "Outside triangle support, take every texel centre within 8 Euclidean texels of a covered texel centre. Compare RGB against nearest covered centre (scipy EDT, ties by its deterministic ordering).",
+  "gutter_centres_checked": 229671,
+  "gutter_max_channel_difference_srgb8": {
+    "min": 0.0,
+    "median": 0.0,
+    "p95": 0.0,
+    "p99": 0.0,
+    "max": 0.0,
+    "mean": 0.0
+  },
+  "gutter_identical_fraction": 1.0,
+  "seam_method": "31 interior samples at each geometric edge with two unequal UV representations. At identical physical edge parameters compare both 2K atlas coordinates by bilinear sampling before lighting, using maximum-channel sRGB code difference.",
+  "all_seam_sample_count": 13640,
+  "all_seam_color_difference_srgb8": {
+    "min": 0.0,
+    "median": 0.4070085603452753,
+    "p95": 1.6796875,
+    "p99": 3.0,
+    "max": 9.0,
+    "mean": 0.5856844924344239
+  },
+  "newly_split_seam_sample_count": 4712,
+  "newly_split_seam_color_difference_srgb8": {
+    "min": 0.0,
+    "median": 0.20672035217285156,
+    "p95": 0.4980537561641538,
+    "p99": 0.6920063660798774,
+    "max": 2.2195396081660874,
+    "mean": 0.2189344841480351
+  },
+  "broad_comparison_method": "Four interior barycentric locations per triangle with same local area density to 0.1 percent. Compare same surface point in V2 and V3 by bilinear sampling the two embedded images.",
+  "broad_triangles": 6896,
+  "broad_samples": 27584,
+  "broad_color_difference_srgb8": {
+    "min": 0.0,
+    "median": 1.1368683772161603e-13,
+    "p95": 4.9438476594332315e-05,
+    "p99": 0.00011352539015319962,
+    "max": 0.11562166930433193,
+    "mean": 1.6030827524485213e-05
+  },
+  "broad_samples_equal_within_one_srgb_level_fraction": 1.0
+}

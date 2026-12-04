@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -489,6 +490,43 @@ bool FJTSHeadLampFollowsClimbRegression::RunTest(const FString& Parameters)
 		if (Piece->GetFName() == TEXT("WaistLampBody")) LampBody = Piece;
 	}
 	if (!TestNotNull(TEXT("Head lamp housing exists"), LampBody)) return false;
+	USpotLightComponent* ForwardBeam = nullptr;
+	USpotLightComponent* GroundFill = nullptr;
+	for (auto* Light : TInlineComponentArray<USpotLightComponent*>(Fixture.Character))
+	{
+		if (Light->GetFName() == TEXT("HeadlampBeam")) ForwardBeam = Light;
+		if (Light->GetFName() == TEXT("WaistLampLight")) GroundFill = Light;
+	}
+	if (!TestNotNull(TEXT("Directional headlight exists"), ForwardBeam)
+		|| !TestNotNull(TEXT("Near-ground fill exists"), GroundFill)) return false;
+	auto* View = Fixture.Character->FindComponentByClass<UJTSRangedWeaponComponent>();
+	View->AcceptViewIntent(FVector::ZeroVector, FVector::ForwardVector);
+	static_cast<UActorComponent*>(Visual)->TickComponent(0.05f, LEVELTICK_All, nullptr);
+	TestTrue(TEXT("Looking straight ahead clears the playable character and the lamp housing"), ForwardBeam->IsVisible()
+		&& ForwardBeam->GetComponentLocation().X > Fixture.Character->GetMesh()->Bounds.GetBox().Max.X
+		&& ForwardBeam->GetComponentLocation().X > LampBody->Bounds.GetBox().Max.X);
+	const FVector LevelBeam = ForwardBeam->GetForwardVector();
+	const double LampHeight = Fixture.Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()
+		+ ForwardBeam->GetComponentLocation().Z - Fixture.Character->GetActorLocation().Z;
+	const double FocusOnFloor = LampHeight * LevelBeam.Size2D() / -LevelBeam.Z;
+	TestTrue(TEXT("Level gaze places the beam centre on the ground six to seven metres ahead"),
+		FocusOnFloor >= 600. && FocusOnFloor <= 700.);
+	TestTrue(TEXT("Near fill covers the feet and has a shorter radius"), GroundFill->IsVisible()
+		&& GroundFill->GetForwardVector().Z < -.9 && GroundFill->AttenuationRadius <= 350.f);
+	const FVector WallLocation = Fixture.Wall->GetActorLocation();
+	Fixture.Wall->SetActorLocation(FVector(60., WallLocation.Y, WallLocation.Z));
+	static_cast<UActorComponent*>(Visual)->TickComponent(0.05f, LEVELTICK_All, nullptr);
+	TestTrue(TEXT("A nearby wall keeps the emitter on the player's side"),
+		ForwardBeam->GetComponentLocation().X < Fixture.Wall->GetStaticMeshComponent()->Bounds.GetBox().Min.X);
+	Fixture.Wall->SetActorLocation(WallLocation);
+	const FVector RaisedView = FRotator(50., 20., 0.).Vector();
+	View->AcceptViewIntent(FVector::ZeroVector, RaisedView);
+	static_cast<UActorComponent*>(Visual)->TickComponent(0.05f, LEVELTICK_All, nullptr);
+	const FVector RaisedBeam = ForwardBeam->GetForwardVector();
+	TestTrue(TEXT("Headlight follows view yaw and partially follows upward pitch"),
+		RaisedBeam.Z > LevelBeam.Z && RaisedBeam.Z < RaisedView.Z && RaisedBeam.Y > .2);
+	TestTrue(TEXT("Raising the headlight keeps its range capped"), ForwardBeam->AttenuationRadius <= 750.f);
+	View->AcceptViewIntent(FVector::ZeroVector, FVector::ForwardVector);
 	Climb->TryAutoAttach();
 	if (!TestTrue(TEXT("Lit character attaches to the wall"), Climb->IsClimbing())) return false;
 	TestTrue(TEXT("Lamp pose follow keeps ticking while hands are stowed"), Visual->IsComponentTickEnabled());
@@ -1199,6 +1237,12 @@ bool FJTSClimbFaceMustClearHeadRegression::RunTest(const FString& Parameters)
 	const float HalfHeight = Fixture.Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	Fixture.Wall->SetActorScale3D(FVector(0.9f, 0.9f, (HalfHeight * 2.0f + 80.0f) / 100.0f));
 	Fixture.Wall->SetActorLocation(FVector(130.0f, 0.0f, Fixture.Wall->GetActorScale3D().Z * 50.0f));
+	const FName NoWallClimbTag(TEXT("JTS.NoWallClimb"));
+	Fixture.Wall->Tags.Add(NoWallClimbTag);
+	Climb->TryAutoAttach();
+	TestFalse(TEXT("An authored non-climbable surface refuses a grab at standing height"), Climb->IsClimbing());
+	Fixture.Wall->Tags.Remove(NoWallClimbTag);
+	Fixture.Advance(0.4f);
 	Climb->TryAutoAttach();
 	TestTrue(TEXT("The same block accepts a grab once its face clears the standing head"), Climb->IsClimbing());
 	return true;
@@ -1306,6 +1350,8 @@ bool FJTSHandAnchoredGunAim::RunTest(const FString& Parameters)
 		const FQuat Frame = Case == 0 ? FQuat::Identity : FRotationMatrix::MakeFromXZ(FVector::YAxisVector, FVector::XAxisVector).ToQuat();
 		Character->SetActorRotation(Frame);
 		Character->SetActorLocation(Case == 0 ? FVector(0,0,110) : FVector(2700000,370000,210000));
+		TestTrue(TEXT("Transit moves the held item with its owner before the next pose tick"),
+			FVector::Dist(Anchor->GetComponentLocation(), Character->GetActorLocation()) < 350.0f);
 		const FVector Up = Character->GetActorUpVector();
 		const FVector Forward = FQuat(Up, FMath::DegreesToRadians(Case == 2 ? 25.0f : 0.0f)).RotateVector(Character->GetActorForwardVector());
 		const FVector Side = FVector::CrossProduct(Up, Forward).GetSafeNormal();
@@ -1336,6 +1382,14 @@ bool FJTSHandAnchoredGunAim::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Shot feedback does not rotate the barrel independently of the hand"),
 			FVector::DotProduct(RecoilMuzzle.GetUnitAxis(EAxis::X), Ray) > 0.99999f);
 	}
+	const FTransform SavedMeshTransform = Mesh->GetRelativeTransform();
+	Mesh->AddWorldOffset(FVector(12000, 0, 0));
+	static_cast<UActorComponent*>(Visual)->TickComponent(.016f, LEVELTICK_All, nullptr);
+	TestTrue(TEXT("A stale replicated mesh pose cannot leave equipment at the previous transit stop"),
+		FVector::Dist(Anchor->GetComponentLocation(), Character->GetActorLocation()) < 350.0f);
+	Mesh->SetRelativeTransform(SavedMeshTransform);
+	static_cast<UActorComponent*>(Visual)->TickComponent(.016f, LEVELTICK_All, nullptr);
+	TestTrue(TEXT("A valid replicated pose restores the hand socket"), Anchor->GetAttachParent() == Mesh);
 	// Place cover between the shoulder camera and the muzzle, including steep gravity-relative aim.
 	for (const FVector Up : {FVector::UpVector, FVector::ForwardVector})
 	{

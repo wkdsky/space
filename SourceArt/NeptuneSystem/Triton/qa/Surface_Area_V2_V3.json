@@ -1,0 +1,43 @@
+{
+  "v2_glb_sha256": "4c42be6a2d4e74bd1c61a6c5d78149601861d8bc0c12bf4d49b99db1aa5ddb6f",
+  "v3_glb_sha256": "cd22613c07f2cac2951425320b23223032aca36971b747c2a0cf5d9f3958fce5",
+  "method": "Bilinear RGB code differences on actual matching triangle UV. 64 and 256 equal-area barycentric quadrature samples per triangle. Compute within-face affected fraction and weight by true 3D area. The estimate excludes atlas gutters. Thresholds are max absolute 8-bit sRGB channel differences before rounding.",
+  "measurements": {
+    "64": {
+      "total_samples": 996864,
+      "surface_area_m2": 2219503.586814332,
+      "area_m2_above_max_channel_abs_delta": {
+        "0.00001": 39014.71428681792,
+        "1": 38125.47754767503,
+        "5": 35287.285745007386,
+        "12": 28562.57280252345
+      },
+      "area_percent_above_max_channel_abs_delta": {
+        "0.00001": 1.7578126261474531,
+        "1": 1.7177479583349888,
+        "5": 1.5898728866509948,
+        "12": 1.2868901394081322
+      },
+      "lat_le_minus18_samples": 313822,
+      "lat_le_minus18_changed_samples": 0
+    },
+    "256": {
+      "total_samples": 3987456,
+      "surface_area_m2": 2219503.586814332,
+      "area_m2_above_max_channel_abs_delta": {
+        "0.00001": 39022.59293604569,
+        "1": 38127.11487325753,
+        "5": 35277.380224841254,
+        "12": 28565.306362905478
+      },
+      "area_percent_above_max_channel_abs_delta": {
+        "0.00001": 1.7581675996322705,
+        "1": 1.7178217282352597,
+        "5": 1.5894265922532305,
+        "12": 1.2870133002986246
+      },
+      "lat_le_minus18_samples": 1255306,
+      "lat_le_minus18_changed_samples": 0
+    }
+  }
+}

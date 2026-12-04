@@ -13,6 +13,7 @@ class AJTSPlanetSurfaceCreature;
 class UBoxComponent;
 class UStaticMeshComponent;
 class USpotLightComponent;
+struct FJTSBMBatteryState;
 
 UCLASS(Blueprintable)
 class SPACE_API AJTSSoilBed : public AActor
@@ -52,6 +53,11 @@ public:
     UPROPERTY(EditAnywhere, Category="Turner") bool bWalkBehind = false;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Turner") bool bBidirectional = false;
     UPROPERTY(EditAnywhere, Category="Turner") FVector HandleOffset = FVector(-120, 0, 34);
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Turner|Grip") TObjectPtr<USceneComponent> LeftHandleAnchor;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Turner|Grip") TObjectPtr<USceneComponent> RightHandleAnchor;
+    UPROPERTY(EditDefaultsOnly, Category="Turner|Grip") float GripStandOff = 53.f;
+    UPROPERTY(EditDefaultsOnly, Category="Turner|Grip") FVector LeftGripOffset = FVector(0, -36, 1);
+    UPROPERTY(EditDefaultsOnly, Category="Turner|Grip") FVector RightGripOffset = FVector(0, 36, 1);
     UPROPERTY(EditAnywhere, Category="Turner") EJTSItemId ExcavatedItem = EJTSItemId::None;
     UPROPERTY(EditAnywhere, Category="Turner", meta=(ClampMin="50")) float ExcavationSpacing = 480.f;
     UPROPERTY(EditAnywhere, Category="Turner", meta=(ClampMin="1")) float SoilRecoverySeconds = 90.f;
@@ -64,6 +70,9 @@ public:
     UPROPERTY(ReplicatedUsing=OnRep_OperatingState, BlueprintReadOnly, Category="Turner") bool bJammed = false;
     UPROPERTY(ReplicatedUsing=OnRep_OperatingState, BlueprintReadOnly, Category="Turner") bool bAutomatic = false;
 
+    UPROPERTY(EditInstanceOnly, Category="Turner") TArray<TObjectPtr<AActor>> InitialObstructions;
+    UPROPERTY(EditAnywhere, Category="Turner") bool bAllowWormJams = true;
+
     bool TryJam(AJTSPlanetSurfaceCreature* Worm);
     FVector PredictPatrolLocation(double SecondsAhead) const;
     virtual bool CanInteract_Implementation(APawn* Pawn) const override;
@@ -75,11 +84,22 @@ public:
     UFUNCTION(BlueprintPure, Category="Turner") FVector GetHandleAnchor(const APawn* Pawn) const;
     UFUNCTION(BlueprintPure, Category="Turner") float GetEffectiveTravelSpeed() const;
     AJTSCharacter* GetOperator() const { return Operator.Get(); }
+    static AJTSWindrowTurner* FindReachablePushHandle(AJTSCharacter& Player);
+    bool CanGrab(AJTSCharacter* Player) const;
+    bool TryGrab(AJTSCharacter& Player);
+    void Release(AJTSCharacter& Player);
+    void SetOperatorCollision(AJTSCharacter& Player, bool bIgnore);
+    FVector GetPushDirection() const;
+    FVector GetTrackUp() const { return TrackUp.IsNearlyZero() ? GetActorUpVector() : TrackUp; }
+    double GetPushTravelRemaining(const AJTSCharacter& Player) const;
+    void RecordPushStep(AJTSCharacter& Player, double Step);
+    void GetGripTransforms(FTransform& Left, FTransform& Right) const;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(EEndPlayReason::Type Reason) override;
+    virtual void OnConstruction(const FTransform& Transform) override;
     UFUNCTION(BlueprintImplementableEvent, Category="Turner") void OperatingStateChanged();
 
 private:
@@ -87,17 +107,19 @@ private:
     void RefreshOperatingState();
     void UpdateTerminal() const;
     void MoveAlongBed(double DeltaSeconds);
-    void UpdatePush(double DeltaSeconds, double Now);
-    void Excavate(double Now);
-    bool IsNearHandle(const APawn* Pawn, double ForwardAllowance = 0.) const;
+    void RefreshGripAnchors();
+    void ExcavateAlongTrack(double PreviousDistance);
+    void Excavate(double Now, double Distance, int32 Cell, const FJTSBMBatteryState* Battery);
+    bool IsNearHandle(const APawn* Pawn) const;
     FVector GetLocalHandle(bool bReverse) const;
     bool IsFrontHandleClosest(const APawn* Pawn) const;
     bool IsAtTravelLimit(bool bReverse) const;
-    bool TryShock(AJTSPlanetSurfaceCreature* Worm);
     UPROPERTY(Replicated) TObjectPtr<AJTSCharacter> Operator;
-    FVector TrackForward = FVector::ZeroVector;
+    UPROPERTY(Replicated) FVector TrackForward = FVector::ZeroVector;
+    UPROPERTY(Replicated) FVector TrackUp = FVector::ZeroVector;
     UPROPERTY(Replicated) double PushDistance = 0;
     double NextExcavationDistance = 0;
+    TOptional<double> ExcavationGridOrigin;
     TMap<int32, double> ExcavatedCells;
     FVector GetPatrolLocation(double PatrolPhase, double Length) const;
     bool HasPower() const;
@@ -109,12 +131,12 @@ private:
     FTimerHandle UpdateTimer;
     TWeakObjectPtr<AJTSPlanetSurfaceCreature> Jammer;
     TSet<TWeakObjectPtr<AJTSCharacter>> ImpactedPlayers;
-    FVector TrackCenter = FVector::ZeroVector;
+    UPROPERTY(Replicated) FVector TrackCenter = FVector::ZeroVector;
+    TWeakObjectPtr<USceneComponent> TrackParent;
+    FName TrackSocket;
     double Phase = 0;
     double LastUpdate = 0;
     double NextVibration = 0;
-    double NextShockScan = 0;
-    double NextShock = 0;
     UPROPERTY(Replicated) double JammedUntil = 0;
     UPROPERTY(Replicated) bool bJammerBlocking = false;
     bool bManualRun = false;

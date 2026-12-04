@@ -270,6 +270,11 @@ double UJTSCreatureTacticsComponent::GetBurrowTime() const
 
 void UJTSCreatureTacticsComponent::UpdateBurrowPose()
 {
+    if (RoomWormMode != EJTSRoomWormMode::None)
+    {
+        UpdateRoomWormPose();
+        return;
+    }
     if (Posture != EJTSCreaturePosture::Attack) return;
     const double Age = FMath::Max(0., GetBurrowTime() - BurrowAttackStarted);
     const auto Ease = [](double AgeSeconds, double Start, double End)
@@ -294,22 +299,6 @@ void UJTSCreatureTacticsComponent::UpdateBurrowPose()
         BurrowHitBox->SetRelativeLocationAndRotation(Offset + Pitch.RotateVector(FVector(0, 0, BurrowHitHalfExtent.Z)), Pitch);
         BurrowHitBox->SetBoxExtent(BurrowHitHalfExtent * FVector(1. + .3 * Strike, 1., 1.));
     }
-}
-
-bool UJTSCreatureTacticsComponent::ShockBurrowingWorm(const FVector& Source)
-{
-    auto* Worm = Cast<AJTSPlanetSurfaceCreature>(GetOwner());
-    if (!Worm || !Worm->HasAuthority() || !Worm->IsAlive() || Tactic != EJTSCreatureTactic::BurrowBite
-        || Posture != EJTSCreaturePosture::Attack) return false;
-    const FVector Away = FVector::VectorPlaneProject(Worm->GetActorLocation() - Source, Worm->GetActorUpVector()).GetSafeNormal();
-    if (!Away.IsNearlyZero()) Worm->AddActorWorldOffset(Away * 150., true);
-    LockedTurner.Reset();
-    BittenTurner.Reset();
-    BurrowTarget.Reset();
-    BurrowContactCooldowns.Reset();
-    Worm->SetState(EJTSForagerState::Idle, 1.5f);
-    SetPosture(EJTSCreaturePosture::Stunned, 1.5f);
-    return true;
 }
 
 void UJTSCreatureTacticsComponent::UpdateBurrowBite(AJTSPlanetSurfaceCreature& Creature,
@@ -517,7 +506,7 @@ void UJTSCreatureTacticsComponent::AdvanceRoll(AJTSPlanetSurfaceCreature& Creatu
     float DeltaSeconds, float Speed, bool bCharging)
 {
     const FVector Position = Creature.GetActorLocation();
-    const FVector Up = Planet.GetRadialUpVector(Position);
+    const FVector Up = AJTSInteriorZone::GetGameplayUp(Planet, Position);
     const FVector Heading = FVector::VectorPlaneProject(LockedHeading, Up).GetSafeNormal();
     const float Radius = FMath::Max(Creature.Steering->BodyRadius, Creature.Body->GetScaledSphereRadius());
     const FVector Start = Position + Up * (Radius + 8.f);
@@ -549,13 +538,13 @@ void UJTSCreatureTacticsComponent::AdvanceRoll(AJTSPlanetSurfaceCreature& Creatu
     FVector Ground, GroundHeading;
     const float Fraction = Barrier ? FMath::Max(0.f, Barrier->Time - .02f) : 1.f;
     const bool bTraversable = Creature.Steering->ConstrainDisplacement(&Planet, Position, Travel * Fraction, Ground, GroundHeading);
-    const FVector RollEnd = bTraversable ? Ground + Planet.GetRadialUpVector(Ground) * (Radius + 8.f)
+    const FVector RollEnd = bTraversable ? Ground + AJTSInteriorZone::GetGameplayUp(Planet, Ground) * (Radius + 8.f)
         : Barrier ? Barrier->Location : Start;
     if (bTraversable)
     {
         RollDistance += FVector::Dist(Position, Ground);
         Creature.SetActorLocationAndRotation(Ground,
-            FRotationMatrix::MakeFromXZ(GroundHeading, Planet.GetRadialUpVector(Ground)).ToQuat());
+            FRotationMatrix::MakeFromXZ(GroundHeading, AJTSInteriorZone::GetGameplayUp(Planet, Ground)).ToQuat());
     }
 
     if (bCharging)
@@ -600,7 +589,7 @@ void UJTSCreatureTacticsComponent::UpdateRoll(AJTSPlanetSurfaceCreature& Creatur
     if (bPassive || !Creature.IsAlive()) return;
     const double Now = GetWorld()->GetTimeSeconds();
     const FVector Position = Creature.GetActorLocation();
-    const FVector Up = Planet.GetRadialUpVector(Position);
+    const FVector Up = AJTSInteriorZone::GetGameplayUp(Planet, Position);
     if (Posture == EJTSCreaturePosture::Stunned || Posture == EJTSCreaturePosture::Retreat)
     {
         if (Now >= StateUntil) SetPosture(EJTSCreaturePosture::Rest, 0);
@@ -931,6 +920,8 @@ void UJTSCreatureTacticsComponent::UpdateFlock(AJTSPlanetSurfaceCreature& Creatu
 
 bool UJTSCreatureTacticsComponent::AllowsMovementAt(const FVector& Point) const
 {
+    if (const auto* Room = WormRoom.Get())
+        return Room->Contains(Point + Room->GetActorUpVector() * 40.f, 55.f);
     const auto* Room = FlockRoom.Get();
     return !Room || Room->Contains(Point + Room->GetActorUpVector() * 90.f);
 }

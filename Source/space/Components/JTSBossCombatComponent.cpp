@@ -1,6 +1,9 @@
 #include "space/Components/JTSBossCombatComponent.h"
 #include "space/World/Facility/JTSInteriorZone.h"
+#include "space/Components/JTSBossPhaseComponent.h"
+#include "Camera/CameraShakeBase.h"
 #include "Engine/World.h"
+#include "Engine/OverlapResult.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -12,6 +15,12 @@
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSPlanetSurfaceSteeringComponent.h"
 #include "space/World/JTSPlanetAnchor.h"
+
+namespace
+{
+constexpr float SlamImpactReachFraction = .58f;
+constexpr float ChargeContactOffset = 150.f;
+}
 
 UJTSBossCombatComponent::UJTSBossCombatComponent()
 {
@@ -112,6 +121,7 @@ void UJTSBossCombatComponent::OnPhaseChanged()
 }
 void UJTSBossCombatComponent::BeginAction(EJTSBossAction NewAction)
 {
+	if (NewAction == EJTSBossAction::Emerge || NewAction == EJTSBossAction::Death) Lure.Reset();
 	Action = NewAction;
 	ActionStart = Now();
 	HitPlayers.Reset();
@@ -125,7 +135,8 @@ void UJTSBossCombatComponent::BeginAction(EJTSBossAction NewAction)
 		AttackAim = Target.IsValid() ? Target->GetActorLocation() : AttackOrigin + AttackForward * 350;
 		if (Planet && NewAction == EJTSBossAction::Leap)
 		{
-			const FVector Offset = FVector::VectorPlaneProject(AttackAim - AttackOrigin, Planet->GetRadialUpVector(AttackOrigin)).GetClampedToMaxSize(1900);
+			const FVector Up = AJTSInteriorZone::GetGameplayUp(*Planet, AttackOrigin);
+			const FVector Offset = FVector::VectorPlaneProject(AttackAim - AttackOrigin, Up).GetClampedToMaxSize(1900);
 			FVector Destination = AttackOrigin + Offset;
 			if (IsValid(ArenaZone)) Destination = ArenaZone->ClampToBounds(Destination, GetArenaInset() + 1);
 			FJTSPlanetSurfaceHit Hit;
@@ -171,7 +182,7 @@ void UJTSBossCombatComponent::Move(const FVector& Direction, float Speed, float 
 	if (!Boss.IsValid() || !Planet) return;
 	const bool bCharging = Action == EJTSBossAction::Charge;
 	const FVector Origin = Boss->GetActorLocation();
-	const FVector Step = FVector::VectorPlaneProject(Direction.GetSafeNormal() * Speed * Dt, Planet->GetRadialUpVector(Origin));
+	const FVector Step = FVector::VectorPlaneProject(Direction.GetSafeNormal() * Speed * Dt, AJTSInteriorZone::GetGameplayUp(*Planet, Origin));
 	if (bCharging && !IsInsideMovementBounds(Origin + Step))
 	{
 		bTravelStopped = true;
@@ -183,9 +194,12 @@ void UJTSBossCombatComponent::Move(const FVector& Direction, float Speed, float 
 		: Boss->Steering->Advance(Planet, Origin, Boss->GetActorForwardVector(), Speed, Dt, Ground, Heading);
 	if (bCanMove)
 	{
-		// The steering component probes the real spherical mesh, including slope and cliff constraints.
+		// The steering component probes the walkable collision geometry for slopes and drops.
 		if (IsInsideMovementBounds(Ground))
-			Boss->SetActorLocationAndRotation(Ground, Planet->MakeSurfaceAlignedRotation(Ground, Boss->GetActorForwardVector()));
+		{
+			const FVector Up = AJTSInteriorZone::GetGameplayUp(*Planet, Ground);
+			Boss->SetActorLocationAndRotation(Ground, FRotationMatrix::MakeFromZX(Up, Boss->GetActorForwardVector()).ToQuat());
+		}
 		else if (bCharging) bTravelStopped = true;
 	}
 	else if (bCharging && bStaggerOnChargeObstacle) HoldStagger(ChargeObstacleStaggerSeconds);
@@ -202,7 +216,7 @@ void UJTSBossCombatComponent::MoveLeap(float Progress)
 		}
 		return;
 	}
-	const FVector Up = Planet->GetRadialUpVector(Ground.ImpactPoint);
+	const FVector Up = AJTSInteriorZone::GetGameplayUp(*Planet, Ground.ImpactPoint);
 	const FVector Destination = Ground.ImpactPoint + Up * (Progress >= 1 ? 0 : FMath::Sin(PI * Progress) * LeapHeight);
 	if (bArenaBound)
 	{
@@ -213,7 +227,7 @@ void UJTSBossCombatComponent::MoveLeap(float Progress)
 		Query.AddIgnoredActor(Planet->GetGameplaySurfaceActor());
 		FHitResult Blocker;
 		if (!IsInsideMovementBounds(Ground.ImpactPoint) || !IsInsideMovementBounds(Destination)
-			|| GetWorld()->SweepSingleByObjectType(Blocker, Origin + Planet->GetRadialUpVector(Origin) * Clearance,
+			|| GetWorld()->SweepSingleByObjectType(Blocker, Origin + AJTSInteriorZone::GetGameplayUp(*Planet, Origin) * Clearance,
 				Destination + Up * Clearance, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(Radius), Query))
 		{
 			bTravelStopped = true;
@@ -222,7 +236,14 @@ void UJTSBossCombatComponent::MoveLeap(float Progress)
 		}
 	}
 	LastLeapGround = Ground.ImpactPoint;
-	Boss->SetActorLocationAndRotation(Destination, Planet->MakeSurfaceAlignedRotation(Ground.ImpactPoint, AttackForward));
+	Boss->SetActorLocationAndRotation(Destination, FRotationMatrix::MakeFromZX(Up, AttackForward).ToQuat());
+}
+void UJTSBossCombatComponent::ApproachLure(AActor* Source)
+{
+    if (!GetOwner()->HasAuthority() || !IsValid(Source) || HardSurfaceTag.IsNone() || !IsEncounterActive()
+        || !IsInEncounterArea(Source->GetActorLocation(), AggroRadius)) return;
+    Lure = Source;
+    LureUntil = Now() + 8.;
 }
 void UJTSBossCombatComponent::HoldStagger(float Seconds)
 {
@@ -264,7 +285,7 @@ void UJTSBossCombatComponent::ApplyAttack(float Phase, const FVector& PreviousLo
 	const auto* Attack = Attacks.Find(Action);
 	if (!Attack || !Boss.IsValid() || !Planet) return;
 	const FVector Origin = Boss->GetActorLocation();
-	const FVector Up = Planet->GetRadialUpVector(Origin);
+	const FVector Up = AJTSInteriorZone::GetGameplayUp(*Planet, Origin);
 	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		auto* PC = It->Get();
@@ -277,11 +298,11 @@ void UJTSBossCombatComponent::ApplyAttack(float Phase, const FVector& PreviousLo
 		const float BodyRadius = Pawn->GetSimpleCollisionRadius();
 		bool bHit = false;
 		if (Action == EJTSBossAction::Charge)
-			bHit = Height < 230 && FMath::PointDistToSegment(Point - Up * FVector::DotProduct(Point - Origin, Up), PreviousLocation + AttackForward * 150, Origin + AttackForward * 150) <= Attack->Radius + BodyRadius;
+			bHit = Height < 230 && FMath::PointDistToSegment(Point - Up * FVector::DotProduct(Point - Origin, Up), PreviousLocation + AttackForward * ChargeContactOffset, Origin + AttackForward * ChargeContactOffset) <= Attack->Radius + BodyRadius;
 		else if (Action == EJTSBossAction::Leap)
 			bHit = Height < 220 && Delta.Size() <= Attack->Radius + BodyRadius;
 		else if (Action == EJTSBossAction::Slam)
-			bHit = Height < 240 && (Delta - AttackForward * Attack->Reach * .58f).Size() <= Attack->Radius + BodyRadius;
+			bHit = Height < 240 && (Delta - AttackForward * Attack->Reach * SlamImpactReachFraction).Size() <= Attack->Radius + BodyRadius;
 		else if (Action == EJTSBossAction::Sweep)
 		{
 			const FVector SweepHeading = AttackForward.RotateAngleAxis(FMath::Lerp(-Attack->ArcDegrees * .5f, Attack->ArcDegrees * .5f, Phase), Up);
@@ -308,6 +329,36 @@ void UJTSBossCombatComponent::Update()
 		if (Elapsed >= GetActionDuration()) { BeginAction(EJTSBossAction::Idle); NextDecision = Time + AttackPause; }
 		return;
 	}
+    if (Action == EJTSBossAction::Slam && !bImpactApplied && Attacks.Contains(Action) && Elapsed >= Attacks[Action].Windup)
+    {
+        bImpactApplied = true;
+        const auto* Phases = Boss->FindComponentByClass<UJTSBossPhaseComponent>();
+        if (Phases && Phases->Phases.IsValidIndex(Phases->PhaseIndex))
+        {
+            const auto Shake = Phases->Phases[Phases->PhaseIndex].SlamImpactShake;
+            if (Shake) UGameplayStatics::PlayWorldCameraShake(this, Shake, Boss->GetActorLocation(), 0, AggroRadius);
+        }
+    }
+    if (!HardSurfaceTag.IsNone() && (Action == EJTSBossAction::Charge || Action == EJTSBossAction::Slam)
+        && Attacks.Contains(Action) && Elapsed >= Attacks[Action].Windup && Elapsed <= Attacks[Action].Windup + Attacks[Action].Active)
+    {
+        const FJTSBossAttack& Attack = Attacks[Action];
+        const float Reach = Action == EJTSBossAction::Slam ? Attack.Reach * SlamImpactReachFraction : ChargeContactOffset;
+        const FVector Center = Boss->GetActorLocation() + AttackForward * Reach;
+        TArray<FOverlapResult> Contacts;
+        FCollisionObjectQueryParams Surfaces(ECC_WorldStatic);
+        Surfaces.AddObjectTypesToQuery(ECC_WorldDynamic);
+        GetWorld()->OverlapMultiByObjectType(Contacts, Center, FQuat::Identity, Surfaces,
+            FCollisionShape::MakeSphere(FMath::Max(1.f, Attack.Radius)),
+            FCollisionQueryParams(SCENE_QUERY_STAT(BossGroundImpact), true, Boss.Get()));
+        if (Contacts.ContainsByPredicate([this](const FOverlapResult& Contact)
+            { return Contact.GetActor() && Contact.GetActor()->ActorHasTag(HardSurfaceTag); }))
+        {
+            Lure.Reset();
+            HoldStagger(ChargeObstacleStaggerSeconds);
+            return;
+        }
+    }
 	if (const auto* Attack = Attacks.Find(Action))
 	{
 		if (Elapsed < Attack->Windup)
@@ -340,6 +391,18 @@ void UJTSBossCombatComponent::Update()
 		}
 		return;
 	}
+    if (Lure.IsValid() && Time < LureUntil)
+    {
+        if (Time < NextDecision) return;
+        const FVector Point = Lure->GetActorLocation();
+        const float Angle = Face(Point, Dt);
+        if (FMath::Abs(Angle) < 12 && Attacks.Contains(EJTSBossAction::Charge))
+        {
+            Target.Reset();
+            BeginAction(EJTSBossAction::Charge);
+        }
+        return;
+    }
 	Target = FindTarget();
 	if (!Target.IsValid())
 	{

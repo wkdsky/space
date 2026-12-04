@@ -30,6 +30,8 @@ public:
     bool ContainsSporeFog(const FVector& Point) const;
     UPROPERTY(EditAnywhere) int32 MaximumOccupants=2;
     UPROPERTY(EditAnywhere) float WarningSeconds=1.25f;
+    /** Erupting pockets warn and recover. Continuous slag retains contact damage. */
+    UPROPERTY(EditAnywhere, Category="Slag") bool bEruptingSlag=false;
     UPROPERTY(EditAnywhere) float RecoverySeconds=12;
     UPROPERTY(EditAnywhere) FName CompletedFlag;
     UPROPERTY(EditAnywhere, Category="Spore Fog") FName FogClearPowerFlag;

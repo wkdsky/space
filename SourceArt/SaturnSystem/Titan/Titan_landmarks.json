@@ -1,385 +1,1210 @@
 {
-  "planet_id": "Titan",
-  "system": "SaturnSystem",
-  "mean_radius_m": 450.0,
-  "methane_sea_radius_m": 446.0,
-  "axes": "origin=planet centre, +Z north pole, +X = lat0/lon0, lon increases towards +Y (Blender frame)",
-  "triangles": 17134,
-  "geometry_qa": {
-    "triangles": 17134,
-    "vertices": 8569,
-    "non_manifold_edges": 0,
-    "loose_vertices": 0,
-    "degenerate_faces": 0,
-    "all_triangles": true,
-    "contiguous": true
+  "seed": 20261130,
+  "coordinate_frame": {
+    "units": "metres",
+    "north": "+Z",
+    "front": "+X",
+    "reference_radius_m": 450.0,
+    "sea_radius_m": 446.0,
+    "origin_m": [
+      0,
+      0,
+      0
+    ],
+    "source_axes": "Right-handed authoring coordinates in metres. +Z points north and +X is the principal gameplay-facing hemisphere.",
+    "GLB_native_axes": "Standard right-handed glTF coordinates in metres, +Y north. Convert each source vector (x,y,z) to GLB-local (x,z,-y).",
+    "latitude_definition": "asin(unit_direction.z), in degrees",
+    "longitude_definition": "atan2(unit_direction.y, unit_direction.x), in degrees"
   },
-  "slope_stats_deg": {
-    "bowl_inner_wall_33_41": {
-      "n": 33,
-      "p50": 43.8,
-      "p95": 54.0,
-      "max": 55.1
-    },
-    "bowl_outer_wall_44_58": {
-      "n": 60,
-      "p50": 57.2,
-      "p95": 59.0,
-      "max": 59.1
-    },
-    "bowl_terraces_17_32": {
-      "n": 25,
-      "p50": 22.3,
-      "p95": 28.9,
-      "max": 31.7
-    },
-    "bowl_pool_0_13": {
-      "n": 6,
-      "p50": 5.2,
-      "p95": 39.5,
-      "max": 43.9
-    },
-    "volcano_flank_18_82": {
-      "n": 276,
-      "p50": 21.2,
-      "p95": 39.1,
-      "max": 42.6
-    },
-    "volcano_bench_82_122": {
-      "n": 443,
-      "p50": 1.2,
-      "p95": 11.1,
-      "max": 18.5
-    },
-    "tidal_shoal": {
-      "n": 557,
-      "p50": 2.0,
-      "p95": 24.3
-    },
-    "sand_sea_p95": 24.7,
-    "sand_sea_p50": 8.0,
-    "whole_planet_p95": 26.3
-  },
-  "radius_range_m": [
-    435.23,
-    488.96
-  ],
+  "measurement_basis": "Frozen V3 SM_Titan GLB POSITION and index data. Rays intersect the exported planar triangles. Fields beginning with sampled_face_index use the welded authoring topology. The matching physical GLB triangle index and native-corner barycentric weights are supplied per record.",
   "landmarks": [
     {
-      "id": "warm_island_station",
-      "type": "landing_site",
-      "unit_dir": [
-        0.69468,
-        -0.48642,
-        0.529919
+      "name": "Warm-Island Station",
+      "region": "Northern Coast",
+      "unit_direction": [
+        0.550976520319774,
+        0.33106009306899054,
+        0.766044443118978
       ],
-      "lat_lon_deg": [
-        32,
-        -35
+      "position_m": [
+        248.33886451514633,
+        149.21704386117227,
+        345.2753432431105
       ],
-      "surface_radius_m": 449.978,
-      "flat_radius_m": 56.0,
-      "max_measured_slope_deg": 0.67,
-      "notes": "暖岛站海岸台地：3座温室穹顶/精炼塔/小码头/主停机坪"
+      "latitude_deg": 50.0,
+      "longitude_deg": 31.0,
+      "radius_m": 450.724949896261,
+      "altitude_vs_sea_m": 4.724949896261023,
+      "usable_radius_m": 55.0,
+      "radial_slope_mean_deg": 0.5769508181194939,
+      "radial_slope_max_deg": 1.5374401194119478,
+      "sampled_face_index": 12436,
+      "sampled_barycentric": [
+        0.04159700894713373,
+        0.3091180751903677,
+        0.6492849158624986
+      ],
+      "pass_criteria": {
+        "max_slope_deg": 4.0,
+        "radius_min_m": 450.3,
+        "radius_max_m": 451.3
+      },
+      "checks": {
+        "max_slope": true,
+        "center_radius_min": true,
+        "center_radius_max": true
+      },
+      "status": "PASS",
+      "cap_measurement": {
+        "face_count": 111,
+        "radial_slope_mean_deg": 0.5769508181194939,
+        "radial_slope_max_deg": 1.5374401194119478,
+        "max_slope_face_index": 10912,
+        "max_slope_direction": [
+          0.5694981478172528,
+          0.3935925744515605,
+          0.7216347725611005
+        ],
+        "radius_min_m": 450.6381964995299,
+        "radius_max_m": 450.7983848371034,
+        "slope_mean_sample_count": 2048,
+        "slope_max_method": "Analytic extrema on the exact spherical cap intersections with final planar triangle faces (vertices, great-circle edge/cap crossings, cap-circle stationary point).",
+        "cap_distance_definition": "Geodesic distance on nominal R450 m sphere."
+      },
+      "notes": [
+        "Constant-radius spherical core; geometric slope is not UE5 spacecraft flight/collision certification.",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 12436,
+      "glb_triangle_barycentric": [
+        0.04159700894713373,
+        0.3091180751903677,
+        0.6492849158624986
+      ]
     },
     {
-      "id": "sotera_volcano_pad",
-      "type": "landing_site",
-      "unit_dir": [
-        0.924495,
-        0.129929,
-        0.358368
+      "name": "Crash Site / Sand-Sea LZ",
+      "region": "Shangri-La",
+      "unit_direction": [
+        0.9565255025468813,
+        -0.25630023594721063,
+        -0.13917310096006544
       ],
-      "lat_lon_deg": [
-        21.0,
-        8
+      "position_m": [
+        431.2847591988726,
+        -115.56240293518914,
+        -62.75131941040992
       ],
-      "surface_radius_m": 465.082,
-      "flat_radius_m": 30.0,
-      "max_measured_slope_deg": 0.31,
-      "notes": "索特拉冰火山山腰南侧着陆坪"
+      "latitude_deg": -8.0,
+      "longitude_deg": -14.999999999999998,
+      "radius_m": 450.8868378841102,
+      "altitude_vs_sea_m": 4.886837884110207,
+      "usable_radius_m": 36.0,
+      "radial_slope_mean_deg": 0.5784527000817781,
+      "radial_slope_max_deg": 1.387777561741774,
+      "sampled_face_index": 8452,
+      "sampled_barycentric": [
+        0.31614398640673985,
+        0.24751083738507895,
+        0.4363451762081812
+      ],
+      "pass_criteria": {
+        "max_slope_deg": 4.0,
+        "radius_min_m": 450.5,
+        "radius_max_m": 451.5
+      },
+      "checks": {
+        "max_slope": true,
+        "center_radius_min": true,
+        "center_radius_max": true
+      },
+      "status": "PASS",
+      "cap_measurement": {
+        "face_count": 52,
+        "radial_slope_mean_deg": 0.5784527000817781,
+        "radial_slope_max_deg": 1.387777561741774,
+        "max_slope_face_index": 3855,
+        "max_slope_direction": [
+          0.9440252889422431,
+          -0.29758499302735913,
+          -0.1423356096077895
+        ],
+        "radius_min_m": 450.8677278098164,
+        "radius_max_m": 450.9984901547137,
+        "slope_mean_sample_count": 2048,
+        "slope_max_method": "Analytic extrema on the exact spherical cap intersections with final planar triangle faces (vertices, great-circle edge/cap crossings, cap-circle stationary point).",
+        "cap_distance_definition": "Geodesic distance on nominal R450 m sphere."
+      },
+      "notes": [
+        "Constant-radius spherical core; geometric slope is not UE5 spacecraft flight/collision certification.",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 8452,
+      "glb_triangle_barycentric": [
+        0.31614398640673985,
+        0.24751083738507895,
+        0.4363451762081812
+      ]
     },
     {
-      "id": "albatross_sandsea_pad",
-      "type": "landing_site",
-      "unit_dir": [
-        0.86273,
-        0.498097,
-        0.087156
+      "name": "Silk-Curtain LZ",
+      "region": "Silk-Curtain Highland",
+      "unit_direction": [
+        0.7950200033601078,
+        0.485722002082702,
+        0.3633418926439201
       ],
-      "lat_lon_deg": [
-        5,
-        30
+      "position_m": [
+        372.778460308367,
+        227.75112488870565,
+        170.3680797123008
       ],
-      "surface_radius_m": 449.992,
-      "flat_radius_m": 36.0,
-      "max_measured_slope_deg": 0.25,
-      "notes": "香格里拉沙海丘间平地：坠毁信天翁号 + 沙海着陆区"
+      "latitude_deg": 21.305575514884698,
+      "longitude_deg": 31.423081931723495,
+      "radius_m": 468.89192565324095,
+      "altitude_vs_sea_m": 22.891925653240946,
+      "usable_radius_m": 30.0,
+      "radial_slope_mean_deg": 0.58473472570906,
+      "radial_slope_max_deg": 1.4442907502370685,
+      "sampled_face_index": 11785,
+      "sampled_barycentric": [
+        0.3942308235055659,
+        0.20067412659026132,
+        0.40509504990417283
+      ],
+      "pass_criteria": {
+        "max_slope_deg": 4.0,
+        "radius_min_m": 468.5,
+        "radius_max_m": 469.5
+      },
+      "checks": {
+        "max_slope": true,
+        "center_radius_min": true,
+        "center_radius_max": true
+      },
+      "status": "PASS",
+      "cap_measurement": {
+        "face_count": 43,
+        "radial_slope_mean_deg": 0.58473472570906,
+        "radial_slope_max_deg": 1.4442907502370685,
+        "max_slope_face_index": 11783,
+        "max_slope_direction": [
+          0.7949702715392514,
+          0.4568847699369607,
+          0.39909719914885333
+        ],
+        "radius_min_m": 468.85127908178544,
+        "radius_max_m": 468.99729378252187,
+        "slope_mean_sample_count": 2048,
+        "slope_max_method": "Analytic extrema on the exact spherical cap intersections with final planar triangle faces (vertices, great-circle edge/cap crossings, cap-circle stationary point).",
+        "cap_distance_definition": "Geodesic distance on nominal R450 m sphere."
+      },
+      "notes": [
+        "Constant-radius spherical core; geometric slope is not UE5 spacecraft flight/collision certification.",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 11785,
+      "glb_triangle_barycentric": [
+        0.3942308235055659,
+        0.20067412659026132,
+        0.40509504990417283
+      ]
     },
     {
-      "id": "warm_bear_basin",
-      "type": "poi",
-      "unit_dir": [
-        0.700225,
-        -0.700225,
-        -0.139173
+      "name": "Sotra Launch",
+      "region": "Sotra Ridge",
+      "unit_direction": [
+        0.6891994562471038,
+        -0.04819352076856086,
+        0.7229671459095681
       ],
-      "lat_lon_deg": [
-        -8,
-        -45
+      "position_m": [
+        327.6984865164499,
+        -22.91491044080876,
+        343.75424613036824
       ],
-      "surface_radius_m": 448.981,
-      "flat_radius_m": 36.0,
-      "max_measured_slope_deg": 0.43,
-      "notes": "沙海丘间盆地：暖团母兽领地（略低于周边，R=449）"
+      "latitude_deg": 46.3,
+      "longitude_deg": -4.0,
+      "radius_m": 475.4769951515425,
+      "altitude_vs_sea_m": 29.476995151542496,
+      "usable_radius_m": 28.0,
+      "radial_slope_mean_deg": 0.3372640852262725,
+      "radial_slope_max_deg": 1.05886227944082,
+      "sampled_face_index": 7875,
+      "sampled_barycentric": [
+        0.6163364154976562,
+        0.3782787175405882,
+        0.005384866961755688
+      ],
+      "pass_criteria": {
+        "max_slope_deg": 4.0,
+        "radius_min_m": 475.0,
+        "radius_max_m": 476.0
+      },
+      "checks": {
+        "max_slope": true,
+        "center_radius_min": true,
+        "center_radius_max": true
+      },
+      "status": "PASS",
+      "cap_measurement": {
+        "face_count": 75,
+        "radial_slope_mean_deg": 0.3372640852262725,
+        "radial_slope_max_deg": 1.05886227944082,
+        "max_slope_face_index": 7870,
+        "max_slope_direction": [
+          0.6666482278374599,
+          -0.06097117909478638,
+          0.7428745894435788
+        ],
+        "radius_min_m": 475.4191322347208,
+        "radius_max_m": 475.4983444878524,
+        "slope_mean_sample_count": 2048,
+        "slope_max_method": "Analytic extrema on the exact spherical cap intersections with final planar triangle faces (vertices, great-circle edge/cap crossings, cap-circle stationary point).",
+        "cap_distance_definition": "Geodesic distance on nominal R450 m sphere."
+      },
+      "notes": [
+        "Constant-radius spherical core; geometric slope is not UE5 spacecraft flight/collision certification.",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 7875,
+      "glb_triangle_barycentric": [
+        0.6163364154976562,
+        0.3782787175405882,
+        0.005384866961755688
+      ]
     },
     {
-      "id": "silkwood_highland_pad",
-      "type": "landing_site",
-      "unit_dir": [
-        0.814584,
-        0.379847,
-        -0.438371
+      "name": "Flower Theater",
+      "region": "Silk-Curtain Highland",
+      "unit_direction": [
+        0.8778522227372096,
+        0.311429397465102,
+        0.36385052621902897
       ],
-      "lat_lon_deg": [
-        -26,
-        25
+      "position_m": [
+        410.3145537214398,
+        145.56437966083863,
+        170.0663988995375
       ],
-      "surface_radius_m": 466.873,
-      "flat_radius_m": 31.0,
-      "max_measured_slope_deg": 0.27,
-      "notes": "丝帘林高地着陆坪"
+      "latitude_deg": 21.336859235125612,
+      "longitude_deg": 19.532796848194025,
+      "radius_m": 467.4073187877204,
+      "altitude_vs_sea_m": 21.407318787720385,
+      "usable_radius_m": 32.0,
+      "radial_slope_mean_deg": 0.5485751996951689,
+      "radial_slope_max_deg": 1.4228798564296756,
+      "sampled_face_index": 11140,
+      "sampled_barycentric": [
+        0.5519807735348723,
+        0.4157249436073304,
+        0.03229428285779733
+      ],
+      "pass_criteria": {
+        "max_slope_deg": 4.0,
+        "radius_min_m": 467.0,
+        "radius_max_m": 468.0
+      },
+      "checks": {
+        "max_slope": true,
+        "center_radius_min": true,
+        "center_radius_max": true
+      },
+      "status": "PASS",
+      "cap_measurement": {
+        "face_count": 51,
+        "radial_slope_mean_deg": 0.5485751996951689,
+        "radial_slope_max_deg": 1.4228798564296756,
+        "max_slope_face_index": 11142,
+        "max_slope_direction": [
+          0.9002292995704433,
+          0.2949760810784605,
+          0.32027538117454885
+        ],
+        "radius_min_m": 467.3563443084851,
+        "radius_max_m": 467.49862036273294,
+        "slope_mean_sample_count": 2048,
+        "slope_max_method": "Analytic extrema on the exact spherical cap intersections with final planar triangle faces (vertices, great-circle edge/cap crossings, cap-circle stationary point).",
+        "cap_distance_definition": "Geodesic distance on nominal R450 m sphere."
+      },
+      "notes": [
+        "Constant-radius spherical core; geometric slope is not UE5 spacecraft flight/collision certification.",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 11140,
+      "glb_triangle_barycentric": [
+        0.5519807735348723,
+        0.4157249436073304,
+        0.03229428285779733
+      ]
     },
     {
-      "id": "flower_theater",
-      "type": "poi",
-      "unit_dir": [
-        0.717823,
-        0.19234,
-        -0.669131
+      "name": "Dock Ramp",
+      "region": "Northern Coast",
+      "unit_direction": [
+        0.3977956966018226,
+        0.23130485715644228,
+        0.887838187295922
       ],
-      "lat_lon_deg": [
-        -42,
-        15
+      "position_m": [
+        176.909061015652,
+        102.86668618455391,
+        394.8424314041221
       ],
-      "surface_radius_m": 464.516,
-      "flat_radius_m": 33.0,
-      "max_measured_slope_deg": 0.28,
-      "notes": "花之剧场圆形凹台（比高地低1.5m）：可选Boss兰后"
+      "latitude_deg": 62.60283904946434,
+      "longitude_deg": 30.176565185614326,
+      "radius_m": 444.72341588132065,
+      "altitude_vs_sea_m": -1.2765841186793523,
+      "usable_radius_m": 5.0,
+      "radial_slope_mean_deg": 6.049705848137796,
+      "radial_slope_max_deg": 19.374710216938087,
+      "sampled_face_index": 9408,
+      "sampled_barycentric": [
+        0.31625675058392905,
+        0.022478790326189338,
+        0.6612644590898817
+      ],
+      "pass_criteria": {
+        "radius_min_m": 444.0,
+        "radius_max_m": 448.0
+      },
+      "checks": {
+        "center_radius_min": true,
+        "center_radius_max": true
+      },
+      "status": "PASS",
+      "cap_measurement": {
+        "face_count": 6,
+        "radial_slope_mean_deg": 6.049705848137796,
+        "radial_slope_max_deg": 19.374710216938087,
+        "max_slope_face_index": 10061,
+        "max_slope_direction": [
+          0.40791407143847397,
+          0.23125620382281906,
+          0.8832478013083
+        ],
+        "radius_min_m": 444.4290734189082,
+        "radius_max_m": 445.39176175502024,
+        "slope_mean_sample_count": 2048,
+        "slope_max_method": "Analytic extrema on the exact spherical cap intersections with final planar triangle faces (vertices, great-circle edge/cap crossings, cap-circle stationary point).",
+        "cap_distance_definition": "Geodesic distance on nominal R450 m sphere."
+      },
+      "notes": [
+        "The sampled point lies on the submerged approach. The usable_radius_m field sets the local slope diagnostic footprint.",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 9408,
+      "glb_triangle_barycentric": [
+        0.31625675058392905,
+        0.022478790326189338,
+        0.6612644590898817
+      ]
     },
     {
-      "id": "echo_bowl_center",
-      "type": "poi",
-      "unit_dir": [
-        0.469472,
-        0.0,
-        0.882948
+      "name": "Mother-Beast Shallow Basin",
+      "region": "Shangri-La",
+      "unit_direction": [
+        0.8901313467474784,
+        0.39631200926429655,
+        -0.224951054343865
       ],
-      "lat_lon_deg": [
-        62,
-        0
+      "position_m": [
+        400.32511927985115,
+        178.23622655295105,
+        -101.1688420943604
       ],
-      "surface_radius_m": 438.159,
-      "flat_radius_m": 0.0,
-      "max_measured_slope_deg": null,
-      "notes": "回声碗中心（深池 R≈438，直径30m；歌后盘踞）"
+      "latitude_deg": -13.0,
+      "longitude_deg": 24.000000000000004,
+      "radius_m": 449.7371323261796,
+      "altitude_vs_sea_m": 3.737132326179619,
+      "usable_radius_m": 36.0,
+      "radial_slope_mean_deg": 1.388057715079434,
+      "radial_slope_max_deg": 2.407293433539082,
+      "sampled_face_index": 14490,
+      "sampled_barycentric": [
+        0.04099788045432268,
+        0.5214592729580616,
+        0.4375428465876157
+      ],
+      "pass_criteria": {},
+      "checks": {},
+      "status": "MEASURED_ONLY",
+      "cap_measurement": {
+        "face_count": 161,
+        "radial_slope_mean_deg": 1.388057715079434,
+        "radial_slope_max_deg": 2.407293433539082,
+        "max_slope_face_index": 13218,
+        "max_slope_direction": [
+          0.91304036974717,
+          0.378792678510221,
+          -0.1512395117652908
+        ],
+        "radius_min_m": 449.73630045602295,
+        "radius_max_m": 450.3963099600457,
+        "slope_mean_sample_count": 2048,
+        "slope_max_method": "Analytic extrema on the exact spherical cap intersections with final planar triangle faces (vertices, great-circle edge/cap crossings, cap-circle stationary point).",
+        "cap_distance_definition": "Geodesic distance on nominal R450 m sphere."
+      },
+      "notes": [
+        "Broad gently curved arena floor, no separate prop.",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 14490,
+      "glb_triangle_barycentric": [
+        0.04099788045432268,
+        0.5214592729580616,
+        0.4375428465876157
+      ]
     },
     {
-      "id": "echo_bowl_battle_terrace",
-      "type": "poi",
-      "unit_dir": [
-        0.51015,
-        0.0,
-        0.860086
+      "name": "Silk-Curtain Shallow Lake",
+      "region": "Silk-Curtain Highland",
+      "unit_direction": [
+        0.8727552940734937,
+        0.40207072643564,
+        0.27683447691753743
       ],
-      "lat_lon_deg": [
-        59.32619695605616,
-        0
+      "position_m": [
+        407.0912739359685,
+        187.54338741743766,
+        129.12771843726875
       ],
-      "surface_radius_m": 447.708,
-      "flat_radius_m": 0.0,
-      "max_measured_slope_deg": null,
-      "notes": "深池外围双层战斗冰台（半径≈17–32m），坡度≈17–19°"
+      "latitude_deg": 16.071366887772438,
+      "longitude_deg": 24.7351103618494,
+      "radius_m": 466.44377490500545,
+      "altitude_vs_sea_m": 20.443774905005455,
+      "usable_radius_m": 0.0,
+      "radial_slope_mean_deg": 0.36780782885137964,
+      "radial_slope_max_deg": 0.36780782885137964,
+      "sampled_face_index": 11987,
+      "sampled_barycentric": [
+        0.2878275551277194,
+        0.07132752668102661,
+        0.640844918191254
+      ],
+      "pass_criteria": {
+        "radius_min_m": 465.5,
+        "radius_max_m": 467.0
+      },
+      "checks": {
+        "center_radius_min": true,
+        "center_radius_max": true
+      },
+      "status": "PASS",
+      "cap_measurement": {
+        "face_count": 1,
+        "radial_slope_mean_deg": 0.36780782885137964,
+        "radial_slope_max_deg": 0.36780782885137964,
+        "max_slope_face_index": 11987,
+        "max_slope_direction": [
+          0.8727552940734937,
+          0.40207072643564,
+          0.27683447691753743
+        ],
+        "radius_min_m": 466.44377490500545,
+        "radius_max_m": 466.44377490500545
+      },
+      "notes": [
+        "The local radius is the perched highland lake floor at the retained anchor.",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 11987,
+      "glb_triangle_barycentric": [
+        0.2878275551277194,
+        0.07132752668102661,
+        0.640844918191254
+      ]
     },
     {
-      "id": "echo_bowl_glide_notch",
-      "type": "poi",
-      "unit_dir": [
-        0.549717,
-        0.0,
-        0.835351
+      "name": "Sotra Peak",
+      "region": "Sotra Ridge",
+      "unit_direction": [
+        0.7783209474835336,
+        -0.08180482797651353,
+        0.6225146366376195
       ],
-      "lat_lon_deg": [
-        56.652393912112316,
-        0
+      "position_m": [
+        377.5671622424733,
+        -39.683907848926765,
+        301.9847860572236
       ],
-      "surface_radius_m": 453.775,
-      "flat_radius_m": 0.0,
-      "max_measured_slope_deg": null,
-      "notes": "碗沿朝南（冰火山方向）的滑翔切口，R≈454"
+      "latitude_deg": 38.5,
+      "longitude_deg": -6.000000000000001,
+      "radius_m": 485.10471607274997,
+      "altitude_vs_sea_m": 39.104716072749966,
+      "usable_radius_m": 0.0,
+      "radial_slope_mean_deg": 20.034934577168606,
+      "radial_slope_max_deg": 20.034934577168606,
+      "sampled_face_index": 6706,
+      "sampled_barycentric": [
+        0.29856476703717044,
+        0.2772657223103079,
+        0.42416951065252173
+      ],
+      "pass_criteria": {
+        "radius_min_m": 485.0,
+        "radius_max_m": 490.0
+      },
+      "checks": {
+        "center_radius_min": true,
+        "center_radius_max": true
+      },
+      "status": "PASS",
+      "cap_measurement": {
+        "face_count": 1,
+        "radial_slope_mean_deg": 20.034934577168606,
+        "radial_slope_max_deg": 20.034934577168606,
+        "max_slope_face_index": 6706,
+        "max_slope_direction": [
+          0.7783209474835336,
+          -0.08180482797651353,
+          0.6225146366376195
+        ],
+        "radius_min_m": 485.10471607274997,
+        "radius_max_m": 485.10471607274997
+      },
+      "notes": [
+        "",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 6706,
+      "glb_triangle_barycentric": [
+        0.29856476703717044,
+        0.2772657223103079,
+        0.42416951065252173
+      ]
     },
     {
-      "id": "sotera_volcano_summit",
-      "type": "poi",
-      "unit_dir": [
-        0.820969,
-        0.11538,
-        0.559193
+      "name": "Echo Bowl Pool",
+      "region": "Echo Bowl",
+      "unit_direction": [
+        0.48414520551114126,
+        -0.025372975071370516,
+        0.8746197071393957
       ],
-      "lat_lon_deg": [
-        34,
-        8
+      "position_m": [
+        212.055602131037,
+        -11.113363192215829,
+        383.0834355517495
       ],
-      "surface_radius_m": 485.432,
-      "flat_radius_m": 0.0,
-      "max_measured_slope_deg": null,
-      "notes": "索特拉冰火山顶（滑翔起飞点）；顶部小火山口"
+      "latitude_deg": 61.0,
+      "longitude_deg": -3.0000000000000004,
+      "radius_m": 438.0000043729796,
+      "altitude_vs_sea_m": -7.9999956270203825,
+      "usable_radius_m": 0.0,
+      "radial_slope_mean_deg": 0.26887480367178684,
+      "radial_slope_max_deg": 0.26887480367178684,
+      "sampled_face_index": 7238,
+      "sampled_barycentric": [
+        0.9999997269712669,
+        9.971597387023155e-09,
+        2.6305713571836214e-07
+      ],
+      "pass_criteria": {
+        "radius_min_m": 437.5,
+        "radius_max_m": 438.5
+      },
+      "checks": {
+        "center_radius_min": true,
+        "center_radius_max": true
+      },
+      "status": "PASS",
+      "cap_measurement": {
+        "face_count": 1,
+        "radial_slope_mean_deg": 0.26887480367178684,
+        "radial_slope_max_deg": 0.26887480367178684,
+        "max_slope_face_index": 7238,
+        "max_slope_direction": [
+          0.48414520551114126,
+          -0.025372975071370516,
+          0.8746197071393957
+        ],
+        "radius_min_m": 438.0000043729796,
+        "radius_max_m": 438.0000043729796
+      },
+      "notes": [
+        "The center ray measures the floor of the pool on the frozen V3 surface.",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 7238,
+      "glb_triangle_barycentric": [
+        0.9999997269712669,
+        9.971597387023155e-09,
+        2.6305713571836214e-07
+      ]
     },
     {
-      "id": "sotera_volcano_flank_south",
-      "type": "poi",
-      "unit_dir": [
-        0.877308,
-        0.123298,
-        0.463819
+      "name": "Echo Bowl Rim",
+      "region": "Echo Bowl",
+      "unit_direction": [
+        0.4811175887574674,
+        0.07254099384923496,
+        0.8736496265663746
       ],
-      "lat_lon_deg": [
-        27.633802276324186,
-        8
+      "position_m": [
+        221.41762139680787,
+        33.38446709740826,
+        402.06682683981103
       ],
-      "surface_radius_m": 478.464,
-      "flat_radius_m": 0.0,
-      "max_measured_slope_deg": null,
-      "notes": "冰火山南坡，滑翔路线沿此向北切入回声碗"
+      "latitude_deg": 60.88556002567876,
+      "longitude_deg": 8.574244770964901,
+      "radius_m": 460.2151876605472,
+      "altitude_vs_sea_m": 14.215187660547201,
+      "usable_radius_m": 0.0,
+      "radial_slope_mean_deg": 26.095205890574,
+      "radial_slope_max_deg": 26.095205890574,
+      "sampled_face_index": 9067,
+      "sampled_barycentric": [
+        0.3360932944422204,
+        0.05316784785180954,
+        0.61073885770597
+      ],
+      "pass_criteria": {
+        "radius_min_m": 460.0,
+        "radius_max_m": 464.0
+      },
+      "checks": {
+        "center_radius_min": true,
+        "center_radius_max": true
+      },
+      "status": "PASS",
+      "cap_measurement": {
+        "face_count": 1,
+        "radial_slope_mean_deg": 26.095205890574,
+        "radial_slope_max_deg": 26.095205890574,
+        "max_slope_face_index": 9067,
+        "max_slope_direction": [
+          0.4811175887574674,
+          0.07254099384923496,
+          0.8736496265663746
+        ],
+        "radius_min_m": 460.2151876605472,
+        "radius_max_m": 460.2151876605472
+      },
+      "notes": [
+        "",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 9067,
+      "glb_triangle_barycentric": [
+        0.3360932944422204,
+        0.05316784785180954,
+        0.61073885770597
+      ]
     },
     {
-      "id": "lake_silkwood_mist_heron",
-      "type": "poi",
-      "unit_dir": [
-        0.800222,
-        -0.37315,
-        -0.469472
+      "name": "Echo Bowl Saddle",
+      "region": "Echo Bowl",
+      "unit_direction": [
+        0.5595919694482485,
+        -0.032660480204405394,
+        0.8281244597050906
       ],
-      "lat_lon_deg": [
-        -28,
-        -25
+      "position_m": [
+        254.02330945121156,
+        -14.826022750056843,
+        375.92197060869023
       ],
-      "surface_radius_m": 465.787,
-      "flat_radius_m": 22.0,
-      "max_measured_slope_deg": 2.11,
-      "notes": "丝帘林边缘浅湖凹槽（雾裙鹭），直径45m深3m"
+      "latitude_deg": 55.90655396259298,
+      "longitude_deg": -3.340268030110823,
+      "radius_m": 453.9438078456982,
+      "altitude_vs_sea_m": 7.943807845698188,
+      "usable_radius_m": 0.0,
+      "radial_slope_mean_deg": 5.951740211891511,
+      "radial_slope_max_deg": 5.951740211891511,
+      "sampled_face_index": 7101,
+      "sampled_barycentric": [
+        0.42879272683552294,
+        0.1332023791293182,
+        0.43800489403515874
+      ],
+      "pass_criteria": {
+        "radius_min_m": 453.5,
+        "radius_max_m": 454.5
+      },
+      "checks": {
+        "center_radius_min": true,
+        "center_radius_max": true
+      },
+      "status": "PASS",
+      "cap_measurement": {
+        "face_count": 1,
+        "radial_slope_mean_deg": 5.951740211891511,
+        "radial_slope_max_deg": 5.951740211891511,
+        "max_slope_face_index": 7101,
+        "max_slope_direction": [
+          0.5595919694482485,
+          -0.032660480204405394,
+          0.8281244597050906
+        ],
+        "radius_min_m": 453.9438078456982,
+        "radius_max_m": 453.9438078456982
+      },
+      "notes": [
+        "",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 7101,
+      "glb_triangle_barycentric": [
+        0.42879272683552294,
+        0.1332023791293182,
+        0.43800489403515874
+      ]
     },
     {
-      "id": "dry_river_1_source",
-      "type": "poi",
-      "unit_dir": [
-        0.139088,
-        -0.989665,
-        -0.034899
+      "name": "Echo Upper Terrace",
+      "region": "Echo Bowl",
+      "unit_direction": [
+        0.49633697759899525,
+        0.04691088590165169,
+        0.8668615653331371
       ],
-      "lat_lon_deg": [
-        -2.0,
-        -82.0
+      "position_m": [
+        225.96032504106978,
+        21.356456409068503,
+        394.64382044599597
       ],
-      "surface_radius_m": 453.258,
-      "flat_radius_m": 0.0,
-      "max_measured_slope_deg": null,
-      "notes": "干河道1起点（沙海北缘）"
+      "latitude_deg": 60.095956273208344,
+      "longitude_deg": 5.399225167007581,
+      "radius_m": 455.2558750189061,
+      "altitude_vs_sea_m": 9.255875018906124,
+      "usable_radius_m": 1.25,
+      "radial_slope_mean_deg": 17.71567792132042,
+      "radial_slope_max_deg": 18.22923499454676,
+      "sampled_face_index": 9216,
+      "sampled_barycentric": [
+        0.24066900449834364,
+        0.5106145462949917,
+        0.24871644920666464
+      ],
+      "pass_criteria": {
+        "min_slope_deg": 14.0,
+        "max_slope_deg": 22.0
+      },
+      "checks": {
+        "max_slope": true,
+        "mean_slope_min": true
+      },
+      "status": "PASS",
+      "cap_measurement": {
+        "face_count": 4,
+        "radial_slope_mean_deg": 17.71567792132042,
+        "radial_slope_max_deg": 18.22923499454676,
+        "max_slope_face_index": 9217,
+        "max_slope_direction": [
+          0.4961167630752411,
+          0.04967977639216133,
+          0.8668333618483832
+        ],
+        "radius_min_m": 454.85689751840374,
+        "radius_max_m": 455.6598793352562,
+        "slope_mean_sample_count": 2048,
+        "slope_max_method": "Analytic extrema on the exact spherical cap intersections with final planar triangle faces (vertices, great-circle edge/cap crossings, cap-circle stationary point).",
+        "cap_distance_definition": "Geodesic distance on nominal R450 m sphere."
+      },
+      "notes": [
+        "Local radial slopes cover the specified 1.25 m footprint on the upper terrace.",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 9216,
+      "glb_triangle_barycentric": [
+        0.24066900449834364,
+        0.5106145462949917,
+        0.24871644920666464
+      ]
     },
     {
-      "id": "dry_river_1_mouth",
-      "type": "hazard",
-      "unit_dir": [
-        0.183959,
-        -0.737819,
-        0.649448
+      "name": "Echo Lower Terrace",
+      "region": "Echo Bowl",
+      "unit_direction": [
+        0.44067661956459075,
+        -0.018770724813447826,
+        0.8974696523332155
       ],
-      "lat_lon_deg": [
-        40.5,
-        -76.0
+      "position_m": [
+        197.42447310797237,
+        -8.409342115338896,
+        402.06914861365874
       ],
-      "surface_radius_m": 436.223,
-      "flat_radius_m": 0.0,
-      "max_measured_slope_deg": null,
-      "notes": "干河道1入海口：UE甲烷雨季充水，开放鲸仔航道"
+      "latitude_deg": 63.82743224662244,
+      "longitude_deg": -2.439052887703414,
+      "radius_m": 448.00305789546314,
+      "altitude_vs_sea_m": 2.0030578954631437,
+      "usable_radius_m": 1.25,
+      "radial_slope_mean_deg": 17.712558625765226,
+      "radial_slope_max_deg": 18.932914049122235,
+      "sampled_face_index": 7286,
+      "sampled_barycentric": [
+        0.2625265837786006,
+        0.21150692452562028,
+        0.5259664916957792
+      ],
+      "pass_criteria": {
+        "min_slope_deg": 14.0,
+        "max_slope_deg": 22.0
+      },
+      "checks": {
+        "max_slope": true,
+        "mean_slope_min": true
+      },
+      "status": "PASS",
+      "cap_measurement": {
+        "face_count": 6,
+        "radial_slope_mean_deg": 17.712558625765226,
+        "radial_slope_max_deg": 18.932914049122235,
+        "max_slope_face_index": 7525,
+        "max_slope_direction": [
+          0.43823927530533546,
+          -0.018945297750583824,
+          0.8986586745105152
+        ],
+        "radius_min_m": 447.61575398715337,
+        "radius_max_m": 448.39895133655114,
+        "slope_mean_sample_count": 2048,
+        "slope_max_method": "Analytic extrema on the exact spherical cap intersections with final planar triangle faces (vertices, great-circle edge/cap crossings, cap-circle stationary point).",
+        "cap_distance_definition": "Geodesic distance on nominal R450 m sphere."
+      },
+      "notes": [
+        "Local radial slopes cover the specified 1.25 m footprint on the lower terrace.",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 7286,
+      "glb_triangle_barycentric": [
+        0.2625265837786006,
+        0.21150692452562028,
+        0.5259664916957792
+      ]
     },
     {
-      "id": "dry_river_2_source",
-      "type": "poi",
-      "unit_dir": [
-        0.615661,
-        0.788011,
-        0.0
+      "name": "Shangri-La Dune Group",
+      "region": "Shangri-La",
+      "unit_direction": [
+        0.9944840270218832,
+        0.10452448314406537,
+        -0.008726535498373936
       ],
-      "lat_lon_deg": [
-        0.0,
-        52.0
+      "position_m": [
+        454.9000234023333,
+        47.81191908204057,
+        -3.9917194188823717
       ],
-      "surface_radius_m": 450.362,
-      "flat_radius_m": 0.0,
-      "max_measured_slope_deg": null,
-      "notes": "干河道2起点（沙海北缘）"
+      "latitude_deg": -0.5000000000000001,
+      "longitude_deg": 6.000000000000001,
+      "radius_m": 457.4231571768859,
+      "altitude_vs_sea_m": 11.423157176885923,
+      "usable_radius_m": 0.0,
+      "radial_slope_mean_deg": 17.231938585944246,
+      "radial_slope_max_deg": 17.231938585944246,
+      "sampled_face_index": 9467,
+      "sampled_barycentric": [
+        0.2940594546633722,
+        0.258705942881845,
+        0.4472346024547828
+      ],
+      "pass_criteria": {},
+      "checks": {},
+      "status": "MEASURED_ONLY",
+      "cap_measurement": {
+        "face_count": 1,
+        "radial_slope_mean_deg": 17.231938585944246,
+        "radial_slope_max_deg": 17.231938585944246,
+        "max_slope_face_index": 9467,
+        "max_slope_direction": [
+          0.9944840270218832,
+          0.10452448314406537,
+          -0.008726535498373936
+        ],
+        "radius_min_m": 457.4231571768859,
+        "radius_max_m": 457.4231571768859
+      },
+      "notes": [
+        "The direction identifies the original gameplay landmark in the revised V3 dune terrain.",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 9467,
+      "glb_triangle_barycentric": [
+        0.2940594546633722,
+        0.258705942881845,
+        0.4472346024547828
+      ]
     },
     {
-      "id": "dry_river_2_mouth",
-      "type": "hazard",
-      "unit_dir": [
-        0.354315,
-        0.666369,
-        0.656059
+      "name": "River 1 Source",
+      "region": "Northern Catchment",
+      "unit_direction": [
+        0.7926746512761487,
+        -0.43938673405953643,
+        0.4226182617406995
       ],
-      "lat_lon_deg": [
-        41.0,
-        62.0
+      "position_m": [
+        358.42791229961085,
+        -198.67983608099362,
+        191.09754678232807
       ],
-      "surface_radius_m": 436.09,
-      "flat_radius_m": 0.0,
-      "max_measured_slope_deg": null,
-      "notes": "干河道2入海口：UE甲烷雨季充水，开放鲸仔航道"
+      "latitude_deg": 25.000000000000004,
+      "longitude_deg": -29.000000000000004,
+      "radius_m": 452.17531773290335,
+      "altitude_vs_sea_m": 6.175317732903352,
+      "usable_radius_m": 0.0,
+      "radial_slope_mean_deg": 16.321506845768564,
+      "radial_slope_max_deg": 16.321506845768564,
+      "sampled_face_index": 3447,
+      "sampled_barycentric": [
+        2.3296506833635574e-06,
+        0.999997482755155,
+        1.875941616897528e-07
+      ],
+      "pass_criteria": {},
+      "checks": {},
+      "status": "MEASURED_ONLY",
+      "cap_measurement": {
+        "face_count": 1,
+        "radial_slope_mean_deg": 16.321506845768564,
+        "radial_slope_max_deg": 16.321506845768564,
+        "max_slope_face_index": 3447,
+        "max_slope_direction": [
+          0.7926746512761487,
+          -0.43938673405953643,
+          0.4226182617406995
+        ],
+        "radius_min_m": 452.17531773290335,
+        "radius_max_m": 452.17531773290335
+      },
+      "notes": [
+        "",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 3447,
+      "glb_triangle_barycentric": [
+        2.3296506833635574e-06,
+        0.999997482755155,
+        1.875941616897528e-07
+      ]
     },
     {
-      "id": "dry_river_3_source",
-      "type": "poi",
-      "unit_dir": [
-        -0.468328,
-        0.880797,
-        -0.069756
+      "name": "River 1 Mouth",
+      "region": "Northern Catchment",
+      "unit_direction": [
+        0.3713857155603284,
+        -0.3116296169511819,
+        0.874619707139396
       ],
-      "lat_lon_deg": [
-        -4.0,
-        118.0
+      "position_m": [
+        161.25568180570554,
+        -135.30958312840838,
+        379.7598865176587
       ],
-      "surface_radius_m": 459.056,
-      "flat_radius_m": 0.0,
-      "max_measured_slope_deg": null,
-      "notes": "干河道3起点（沙海北缘）"
+      "latitude_deg": 61.00000000000002,
+      "longitude_deg": -40.000000000000014,
+      "radius_m": 434.2000110650754,
+      "altitude_vs_sea_m": -11.799988934924613,
+      "usable_radius_m": 0.0,
+      "radial_slope_mean_deg": 3.537430837374873,
+      "radial_slope_max_deg": 3.537430837374873,
+      "sampled_face_index": 5140,
+      "sampled_barycentric": [
+        1.2113977309767836e-06,
+        8.347526273108355e-07,
+        0.9999979538496417
+      ],
+      "pass_criteria": {
+        "radius_max_m": 442.0
+      },
+      "checks": {
+        "center_radius_max": true
+      },
+      "status": "PASS",
+      "cap_measurement": {
+        "face_count": 1,
+        "radial_slope_mean_deg": 3.537430837374873,
+        "radial_slope_max_deg": 3.537430837374873,
+        "max_slope_face_index": 5140,
+        "max_slope_direction": [
+          0.3713857155603284,
+          -0.3116296169511819,
+          0.874619707139396
+        ],
+        "radius_min_m": 434.2000110650754,
+        "radius_max_m": 434.2000110650754
+      },
+      "notes": [
+        "",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 5140,
+      "glb_triangle_barycentric": [
+        1.2113977309767836e-06,
+        8.347526273108355e-07,
+        0.9999979538496417
+      ]
     },
     {
-      "id": "dry_river_3_mouth",
-      "type": "hazard",
-      "unit_dir": [
-        -0.208026,
-        0.725473,
-        0.656059
+      "name": "River 2 Source",
+      "region": "Northern Catchment",
+      "unit_direction": [
+        0.47635203330152615,
+        0.7335178065228576,
+        0.4848096202463371
       ],
-      "lat_lon_deg": [
-        41.0,
-        106.0
+      "position_m": [
+        216.58550573522206,
+        333.51243195173083,
+        220.43096165370662
       ],
-      "surface_radius_m": 436.218,
-      "flat_radius_m": 0.0,
-      "max_measured_slope_deg": null,
-      "notes": "干河道3入海口：UE甲烷雨季充水，开放鲸仔航道"
+      "latitude_deg": 29.000000000000004,
+      "longitude_deg": 57.00000000000001,
+      "radius_m": 454.6753043838181,
+      "altitude_vs_sea_m": 8.675304383818116,
+      "usable_radius_m": 0.0,
+      "radial_slope_mean_deg": 10.303685257757984,
+      "radial_slope_max_deg": 10.303685257757984,
+      "sampled_face_index": 14434,
+      "sampled_barycentric": [
+        8.355719241669265e-07,
+        7.196037696426607e-07,
+        0.9999984448243062
+      ],
+      "pass_criteria": {},
+      "checks": {},
+      "status": "MEASURED_ONLY",
+      "cap_measurement": {
+        "face_count": 1,
+        "radial_slope_mean_deg": 10.303685257757984,
+        "radial_slope_max_deg": 10.303685257757984,
+        "max_slope_face_index": 14434,
+        "max_slope_direction": [
+          0.47635203330152615,
+          0.7335178065228576,
+          0.4848096202463371
+        ],
+        "radius_min_m": 454.6753043838181,
+        "radius_max_m": 454.6753043838181
+      },
+      "notes": [
+        "",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 14434,
+      "glb_triangle_barycentric": [
+        8.355719241669265e-07,
+        7.196037696426607e-07,
+        0.9999984448243062
+      ]
     },
     {
-      "id": "methane_sea_level",
-      "type": "ring",
-      "unit_dir": null,
-      "lat_lon_deg": null,
-      "surface_radius_m": 446.0,
-      "flat_radius_m": 0.0,
-      "max_measured_slope_deg": null,
-      "notes": "UE叠加的液态甲烷海球壳半径 R_sea=446m"
+      "name": "River 2 Mouth",
+      "region": "Northern Catchment",
+      "unit_direction": [
+        0.32657343543829,
+        0.31536830075293953,
+        0.891006524188368
+      ],
+      "position_m": [
+        141.8308448333341,
+        136.9644547769548,
+        386.964138427384
+      ],
+      "latitude_deg": 63.00000000000003,
+      "longitude_deg": 44.000000000000014,
+      "radius_m": 434.3000055806279,
+      "altitude_vs_sea_m": -11.699994419372103,
+      "usable_radius_m": 0.0,
+      "radial_slope_mean_deg": 4.164822321158024,
+      "radial_slope_max_deg": 4.164822321158024,
+      "sampled_face_index": 9756,
+      "sampled_barycentric": [
+        5.41603996376352e-07,
+        2.324555659292277e-06,
+        0.9999971338403443
+      ],
+      "pass_criteria": {
+        "radius_max_m": 442.0
+      },
+      "checks": {
+        "center_radius_max": true
+      },
+      "status": "PASS",
+      "cap_measurement": {
+        "face_count": 1,
+        "radial_slope_mean_deg": 4.164822321158024,
+        "radial_slope_max_deg": 4.164822321158024,
+        "max_slope_face_index": 9756,
+        "max_slope_direction": [
+          0.32657343543829,
+          0.31536830075293953,
+          0.891006524188368
+        ],
+        "radius_min_m": 434.3000055806279,
+        "radius_max_m": 434.3000055806279
+      },
+      "notes": [
+        "",
+        "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。"
+      ],
+      "glb_triangle_index": 9756,
+      "glb_triangle_barycentric": [
+        5.41603996376352e-07,
+        2.324555659292277e-06,
+        0.9999971338403443
+      ]
     }
-  ]
+  ],
+  "echo_budget_relaxation": {
+    "priority": "Continuous traversal and no broad flat landing zones before precise nominal diameters",
+    "adjustments": [
+      {
+        "item": "Echo shoreline",
+        "target_m": 30.0,
+        "implemented_nominal_m": 32.5,
+        "reason": "Allows an approximately45deg underwater descent over8m while retaining a roughly16m floor."
+      },
+      {
+        "item": "Echo bowl mouth",
+        "target_m": 80.0,
+        "implemented_nominal_m": [
+          84.0,
+          94.0
+        ],
+        "reason": "Asymmetric two crescent terraces and steep rock segments."
+      },
+      {
+        "item": "Echo island exterior",
+        "target_m": 110.0,
+        "implemented_nominal_m": [
+          116.0,
+          128.0
+        ],
+        "reason": "Broken shoulders with a continuous radial mesh."
+      }
+    ],
+    "underwater_note": "The V1 pool design budget allowed a 32.5 m nominal shoreline to accommodate an 8 m depth change. The V3 center and its local geometry are measured in the Echo Bowl Pool record.",
+    "narrow_wall_note": "48–60deg describes local broken cliff sections, not the entire rim-to-pool radial run.",
+    "disclaimer": "Geometric radial slope is not UE5 flight, landing, handling or collision certification.",
+    "scope": "V1 design allowances retained for interpretation of the landmark layout. The implemented_nominal_m fields describe historical authoring targets."
+  },
+  "disclaimer": "几何径向坡度仅为地形网格诊断指标，不等同于 UE5 飞船起降碰撞与操控实测结果；滑翔只验证给定路径的地形径向净空，不认证未知飞行包线。",
+  "measured_feature_dimensions": {},
+  "measurement_coordinate_precision": "GLB float32 POSITION values converted to source axes and promoted to float64 for intersections and slope calculations.",
+  "mesh_validation_scope": "Nineteen landmarks measured against the frozen V3 triangles. Slope means on positive-radius caps use 2,048 equal-area rays. Slope maxima use all cap/triangle boundary intersections. A zero usable radius identifies a point sample. Known deviations here concern landmark criteria and the scope of available measurements.",
+  "measured_feature_summary": {},
+  "known_deviations": [],
+  "full_prompt_compliance_certified": false,
+  "provenance": {
+    "revision": "V3 art freeze",
+    "geometry_file": "SM_Titan.glb",
+    "geometry_sha256": "bbc3d24c43835e6ee1b3437d9f6dc3442a175c2309bc983d27bc11a7c9b4fea8",
+    "V1_landmarks_sha256": "a48003138767d1ca84af5400f96ed05cd9282b6a01ce61813a9f6c6341eb7243",
+    "identity": "V1 has no separate id field. The unchanged name string is the record identifier. V1 order and unit_direction IEEE-754 binary64 triples are retained exactly.",
+    "canonical_authoring_mesh_sha256": "cd044481b5435223710d6dd5533977f39ae2552521642801dc7368909c61d9d6",
+    "GLB_mesh_index": 0,
+    "GLB_primitive_index": 0,
+    "GLB_triangle_index_base": 0,
+    "position_identity_max_error_m": 0.0,
+    "identical_oriented_triangle_count": 17392,
+    "retired_V1_aggregate_fields": [
+      "measured_feature_dimensions",
+      "measured_feature_summary"
+    ],
+    "retired_fields_note": "These two legacy aggregate objects are intentionally empty. V1 whole-feature transects used different terrain outlines and dune guides. This freeze measured the nineteen retained landmarks and their stated footprints."
+  }
 }

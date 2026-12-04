@@ -1,0 +1,43 @@
+{
+  "triangles": {
+    "CageWall_UpperStratum": 784,
+    "CageWall_MidStratum": 1312,
+    "CageWall_LowerStratum": 1072,
+    "CagePortalFrame": 476,
+    "CagePlatformRing": 1884,
+    "BufferAirlock": 936,
+    "CathedralDome": 3150,
+    "CathedralFloor": 536,
+    "CathedralPillar": 660,
+    "CrucibleHearth": 3200,
+    "CollapsedGantry": 944,
+    "CableWaterfall": 436,
+    "NorthFreightDoor": 384,
+    "FreightLeaf": 72
+  },
+  "colors": {
+    "Basalt": "413c39",
+    "BasaltAsh": "504945",
+    "Ironstone": "59453b",
+    "SlagSkin": "6f4635",
+    "Melt": "e04e22",
+    "Slate": "36434b",
+    "SlateBed": "46535a",
+    "Rime": "61757c",
+    "Ice": "80b5c1",
+    "Cold": "2cc8e8",
+    "Shale": "795642",
+    "Ochre": "91694e",
+    "Silt": "6a4d40",
+    "Steel": "505356",
+    "Carbon": "373838",
+    "Rust": "885f45",
+    "Paint": "b0a594",
+    "Amber": "e8b040",
+    "Mineral": "b07849",
+    "Stone": "47413e",
+    "Concrete": "90887a",
+    "Grease": "252322",
+    "MoltenSlag": "e04e22"
+  }
+}

@@ -1,11 +1,14 @@
 #include "space/Components/JTSWeaponVisualComponent.h"
 #include "space/Components/JTSCorpseMeshComponent.h"
 #include "space/Components/JTSDiscoveryComponent.h"
+#include "space/Components/JTSHandScannerComponent.h"
 #include "space/Components/JTSMiningStrikeComponent.h"
 #include "space/Components/JTSRangedWeaponComponent.h"
 #include "space/Components/JTSStellarWeaponComponent.h"
 
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/MeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -299,7 +302,7 @@ void UJTSWeaponVisualComponent::EnsureMeshComponents()
 		GetOwner()->AddInstanceComponent(LeftHandAttachmentAnchor);
 		LeftHandAttachmentAnchor->SetMobility(EComponentMobility::Movable);
 		LeftHandAttachmentAnchor->AttachToComponent(AttachParent, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
-		LeftHandAttachmentAnchor->SetAbsolute(true, true, true);
+		LeftHandAttachmentAnchor->SetAbsolute(false, false, true);
 		if (UWorld* const World = GetOwner()->GetWorld())
 		{
 			LeftHandAttachmentAnchor->RegisterComponentWithWorld(World);
@@ -332,7 +335,7 @@ void UJTSWeaponVisualComponent::EnsureMeshComponents()
 		}
 	}
 
-	// One anchor follows the forehead. The housing and the single beam hang off it.
+	// The visible housing follows the forehead independently of the beam origin.
 	USceneComponent* const LampParent = IsValid(CharacterMesh) ? CharacterMesh : AttachParent;
 	WaistLampAnchor = CreateScene(TEXT("WaistLampAnchor"), LampParent);
 	if (IsValid(WaistLampAnchor))
@@ -348,7 +351,7 @@ void UJTSWeaponVisualComponent::EnsureMeshComponents()
 		WaistLampBody->SetRelativeLocation(FVector::ZeroVector);
 		WaistLampBody->SetRelativeRotation(FRotator::ZeroRotator);
 		WaistLampBody->SetWorldScale3D(FVector(0.022f, 0.062f, 0.028f));
-		WaistLampBody->SetCastShadow(true);
+		WaistLampBody->SetCastShadow(false);
 	}
 	WaistLampLens = MakePiece(TEXT("WaistLampLens"), IsValid(WaistLampBody) ? WaistLampBody.Get() : WaistLampAnchor.Get());
 	if (IsValid(WaistLampLens))
@@ -374,7 +377,7 @@ void UJTSWeaponVisualComponent::EnsureMeshComponents()
 		WaistLampLight->SetIntensity(0.0f);
 		// 55 m of slow falloff. A short radius dies on the lip, so the floor of
 		// a pit in front of the player stays black.
-		WaistLampLight->SetAttenuationRadius(5500.0f);
+		WaistLampLight->SetAttenuationRadius(340.0f);
 		// Inner well inside outer, so the rim is a wide fade instead of a hard oval.
 		WaistLampLight->SetInnerConeAngle(8.0f);
 		WaistLampLight->SetOuterConeAngle(58.0f);
@@ -385,7 +388,7 @@ void UJTSWeaponVisualComponent::EnsureMeshComponents()
 		WaistLampLight->SetSoftSourceRadius(160.0f);
 		WaistLampLight->SetIndirectLightingIntensity(0.0f);
 		WaistLampLight->SetVolumetricScatteringIntensity(0.0f);
-		WaistLampLight->SetSpecularScale(0.0f);
+		WaistLampLight->SetSpecularScale(0.35f);
 		// Exposure is fixed on the player camera. This blend would scale the
 		// lamp with the old auto-exposure compensation and blow the near patch.
 		WaistLampLight->InverseExposureBlend = 0.0f;
@@ -401,6 +404,27 @@ void UJTSWeaponVisualComponent::EnsureMeshComponents()
 		{
 			WaistLampLight->RegisterComponentWithWorld(World);
 		}
+	}
+	if (IsValid(WaistLampAnchor) && GetNetMode() != NM_DedicatedServer)
+	{
+		HeadlampBeam = NewObject<USpotLightComponent>(GetOwner(), TEXT("HeadlampBeam"));
+		GetOwner()->AddInstanceComponent(HeadlampBeam);
+		HeadlampBeam->SetMobility(EComponentMobility::Movable);
+		HeadlampBeam->SetupAttachment(WaistLampAnchor);
+		HeadlampBeam->SetAbsolute(true, true, true);
+		HeadlampBeam->SetUseInverseSquaredFalloff(false);
+		HeadlampBeam->SetLightFalloffExponent(1.35f);
+		HeadlampBeam->SetInnerConeAngle(12.0f);
+		HeadlampBeam->SetOuterConeAngle(30.0f);
+		HeadlampBeam->SetSourceRadius(5.0f);
+		HeadlampBeam->SetSoftSourceRadius(12.0f);
+		HeadlampBeam->SetIndirectLightingIntensity(0.0f);
+		HeadlampBeam->SetVolumetricScatteringIntensity(0.0f);
+		HeadlampBeam->SetSpecularScale(0.2f);
+		HeadlampBeam->SetLightColor(FLinearColor(1.0f, 0.96f, 0.85f));
+		HeadlampBeam->SetCastShadows(true);
+		HeadlampBeam->SetVisibility(false);
+		HeadlampBeam->RegisterComponent();
 	}
 	WaistLampMaterial = IsValid(WaistLampBody) ? WaistLampBody->CreateAndSetMaterialInstanceDynamic(0) : nullptr;
 	WaistLampLensMaterial = IsValid(WaistLampLens) ? WaistLampLens->CreateAndSetMaterialInstanceDynamic(0) : nullptr;
@@ -501,13 +525,32 @@ void UJTSWeaponVisualComponent::UpdateHandAnchor(
 
 	const FVector Wrist = CharacterMesh->GetBoneLocation(WristBone, EBoneSpaces::WorldSpace);
 	const FVector Index = CharacterMesh->GetBoneLocation(IndexBone, EBoneSpaces::WorldSpace);
+	const AActor* const Owner = GetOwner();
+	const FVector Palm = Wrist + (Index - Wrist) * 1.35f;
+	if (FVector::DistSquared(Palm, Owner->GetActorLocation()) > FMath::Square(FMath::Max(1.0f, MaximumTrustedSocketDistance)))
+	{
+		// An autonomous or simulated proxy can receive its new root before its mesh pose.
+		// Resume wrist sampling on the next tick as soon as the mesh catches up.
+		if (Anchor->GetAttachParent() != Owner->GetRootComponent())
+		{
+			Anchor->AttachToComponent(Owner->GetRootComponent(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+		}
+		const FVector LocalHand(FallbackHandRelativeLocation.X,
+			bRightHand ? FallbackHandRelativeLocation.Y : -FallbackHandRelativeLocation.Y, FallbackHandRelativeLocation.Z);
+		Anchor->SetRelativeLocationAndRotation(LocalHand, FRotator::ZeroRotator);
+		return;
+	}
+	if (Anchor->GetAttachParent() != CharacterMesh)
+	{
+		Anchor->AttachToComponent(CharacterMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale,
+			bRightHand ? WristBone : NAME_None);
+	}
 	const FVector AlongFingers = Index - Wrist;
 	if (AlongFingers.SizeSquared() < 1.0f)
 	{
 		return;
 	}
 
-	const FVector Palm = Wrist + AlongFingers * 1.35f;
 	FVector AlongForearm = AlongFingers.GetSafeNormal();
 	if (CharacterMesh->GetBoneIndex(ForearmBone) != INDEX_NONE)
 	{
@@ -519,7 +562,6 @@ void UJTSWeaponVisualComponent::UpdateHandAnchor(
 		}
 	}
 
-	const AActor* const Owner = GetOwner();
 	const FVector Up = Owner->GetActorUpVector().GetSafeNormal();
 	FQuat PalmRotation = Owner->GetActorQuat();
 	if (bRangedVisible && (bRightHand || bTwoHandVisible))
@@ -547,9 +589,10 @@ void UJTSWeaponVisualComponent::UpdateHandAnchor(
 		}
 	}
 
-	Anchor->SetAbsolute(true, true, true);
-	Anchor->SetWorldLocation(Palm);
-	Anchor->SetWorldRotation(PalmRotation);
+	// Keep the sampled palm pose relative to its parent so a transit or network
+	// correction moves the held item immediately, even between animation ticks.
+	Anchor->SetAbsolute(false, false, true);
+	Anchor->SetWorldLocationAndRotation(Palm, PalmRotation);
 }
 
 void UJTSWeaponVisualComponent::UpdatePalmAnchor()
@@ -588,12 +631,12 @@ void UJTSWeaponVisualComponent::UpdateWaistLamp()
 		WaistLampLens->SetHiddenInGame(true);
 		WaistLampLight->SetVisibility(false);
 		WaistLampLight->SetIntensity(0.0f);
+		if (HeadlampBeam) HeadlampBeam->SetVisibility(false);
 		return;
 	}
 
-	// Same pitch the planet camera uses. Positive aim pitch looks up. The body
-	// forward has no pitch, and a light that stays level keeps its hotspot on
-	// the ground under the head.
+	// The housing follows the aim pose. The ground light keeps its footprint
+	// aligned with the character's heading and local gravity.
 	const FVector ActorUp = GetOwner()->GetActorUpVector().GetSafeNormal();
 	const FVector ActorForward = GetOwner()->GetActorForwardVector().GetSafeNormal();
 	const AJTSCharacter* const Character = Cast<AJTSCharacter>(GetOwner());
@@ -607,7 +650,7 @@ void UJTSWeaponVisualComponent::UpdateWaistLamp()
 		Beam = FQuat(ActorRight, FMath::DegreesToRadians(-ViewPitch)).RotateVector(ActorForward).GetSafeNormal();
 	}
 	const FVector BeamUp = FVector::VectorPlaneProject(ActorUp, Beam).GetSafeNormal();
-	FVector HeadLocation = GetOwner()->GetActorLocation() + ActorUp * 168.0f;
+	FVector HeadLocation = Character ? Character->GetPawnViewLocation() : GetOwner()->GetActorLocation() + ActorUp * 72.f;
 	const FName HeadName(TEXT("Head"));
 	if (IsValid(CharacterMesh) && CharacterMesh->GetBoneIndex(HeadName) != INDEX_NONE)
 	{
@@ -617,9 +660,14 @@ void UJTSWeaponVisualComponent::UpdateWaistLamp()
 	WaistLampAnchor->SetWorldLocation(LampLocation);
 	WaistLampAnchor->SetWorldRotation(FRotationMatrix::MakeFromXZ(
 		Beam, BeamUp.IsNearlyZero() ? ActorUp : BeamUp).Rotator());
-	WaistLampLight->SetWorldLocation(LampLocation + Beam * 6.0f);
-	WaistLampLight->SetWorldRotation(FRotationMatrix::MakeFromXZ(
-		Beam, BeamUp.IsNearlyZero() ? ActorUp : BeamUp).Rotator());
+	// An 8.6-degree tilt from down with a 58-degree cone reaches tan(66.6)
+	// head-heights forward and tan(49.4) backward on level ground.
+	const float GroundTilt = FMath::DegreesToRadians(8.6f);
+	const FVector GroundBeam = ActorForward * FMath::Sin(GroundTilt) - ActorUp * FMath::Cos(GroundTilt);
+	const FVector LightOrigin = GetOwner()->GetActorLocation() + ActorUp * FVector::DotProduct(
+		LampLocation - GetOwner()->GetActorLocation(), ActorUp);
+	WaistLampLight->SetWorldLocation(LightOrigin);
+	WaistLampLight->SetWorldRotation(FRotationMatrix::MakeFromXZ(GroundBeam, ActorForward).Rotator());
 	WaistLampBody->SetWorldScale3D(FVector(0.022f, 0.062f, 0.028f));
 	WaistLampBody->SetVisibility(true);
 	WaistLampBody->SetHiddenInGame(false);
@@ -640,16 +688,57 @@ void UJTSWeaponVisualComponent::UpdateWaistLamp()
 		WaistLampLensMaterial->SetVectorParameterValue(TEXT("BaseColor"), Glow);
 		WaistLampLensMaterial->SetVectorParameterValue(TEXT("EmissiveColor"), Glow * .65f);
 	}
-	// The near ground stays a readable grey. Reach comes from the 55 m radius
-	// and the wide outer cone, not from a hot core.
 	const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
 	const float Brightness = Perception && Character ? Perception->GetWaistLampMultiplier(Character) : 1.f;
-	WaistLampLight->SetIntensity(32.0f * Brightness);
-	WaistLampLight->SetAttenuationRadius(Perception && Character && Perception->UsesMarsLighting(Character)
-		? Perception->GetWaistLampRange(Character) : 5500.f);
-	WaistLampLight->SetInnerConeAngle(8.0f);
-	WaistLampLight->SetOuterConeAngle(58.0f);
+	const float VisibilityRange = Perception && Character && Perception->UsesMarsLighting(Character)
+		? Perception->GetWaistLampRange(Character) : HeadlampMaxRange;
+	WaistLampLight->SetIntensity(22.0f * Brightness);
+	WaistLampLight->SetAttenuationRadius(FMath::Min(340.f, VisibilityRange));
 	WaistLampLight->SetVisibility(true);
+	if (HeadlampBeam)
+	{
+		FVector View = Beam;
+		if (Character && (Character->IsLocallyControlled() || Character->HasAuthority()))
+		{
+			const auto* Camera = Character->FindComponentByClass<UJTSRangedWeaponComponent>();
+			FVector CameraLocation, CameraForward;
+			if (Camera && Camera->GetCameraRay(CameraLocation, CameraForward)) View = CameraForward;
+		}
+		FVector Heading = FVector::VectorPlaneProject(View, ActorUp).GetSafeNormal();
+		if (Heading.IsNearlyZero()) Heading = ActorForward;
+		const FVector EmitterBase = HeadLocation + ActorUp * 4.f;
+		const FVector AbsoluteHeading = Heading.GetAbs();
+		constexpr double SourceClearance = 6.0;
+		double ForwardClearance = 20.0;
+		// Keep the full light source in front of the owner's rendered shadow casters,
+		// including hands and held equipment when the view and pose face the same way.
+		for (const UMeshComponent* Mesh : TInlineComponentArray<UMeshComponent*, 16>(GetOwner()))
+		{
+			if (!Mesh->CastShadow || !Mesh->IsVisible() || Mesh->bHiddenInGame) continue;
+			const FBoxSphereBounds& Bounds = Mesh->Bounds;
+			const double Front = FVector::DotProduct(Bounds.Origin - EmitterBase, Heading)
+				+ FVector::DotProduct(Bounds.BoxExtent, AbsoluteHeading);
+			ForwardClearance = FMath::Max(ForwardClearance, Front + SourceClearance);
+		}
+		FHitResult Obstruction;
+		FCollisionQueryParams Query(SCENE_QUERY_STAT(HeadlampEmitter), true, GetOwner());
+		if (GetWorld()->LineTraceSingleByChannel(Obstruction, EmitterBase,
+			EmitterBase + Heading * ForwardClearance, ECC_Visibility, Query))
+		{
+			ForwardClearance = FMath::Max(0.0, Obstruction.Distance - SourceClearance);
+		}
+		const FVector Emitter = EmitterBase + Heading * ForwardClearance;
+		const double Height = Character ? Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()
+			+ FVector::DotProduct(Emitter - Character->GetActorLocation(), ActorUp) : 170.;
+		const double RestPitch = FMath::Atan2(FMath::Max(Height, 40.), HeadlampFocusDistance);
+		const double LookPitch = FMath::Asin(FMath::Clamp(FVector::DotProduct(View, ActorUp), -1., 1.));
+		const double Pitch = FMath::Clamp(.62 * LookPitch - RestPitch, FMath::DegreesToRadians(-57.), FMath::DegreesToRadians(24.));
+		const FVector Direction = Heading * FMath::Cos(Pitch) + ActorUp * FMath::Sin(Pitch);
+		HeadlampBeam->SetWorldLocationAndRotation(Emitter, FRotationMatrix::MakeFromXZ(Direction, ActorUp).Rotator());
+		HeadlampBeam->SetIntensity(105.f * Brightness);
+		HeadlampBeam->SetAttenuationRadius(FMath::Min(HeadlampMaxRange, VisibilityRange));
+		HeadlampBeam->SetVisibility(true);
+	}
 	SetComponentTickEnabled(true);
 }
 
@@ -1173,10 +1262,29 @@ void UJTSWeaponVisualComponent::ApplyPresentationTransform()
 		{
 			const FVector Up = GetOwner()->GetActorUpVector();
 			FVector Aim = GetOwner()->GetActorForwardVector();
-			if (const auto* View = GetOwner()->FindComponentByClass<UJTSRangedWeaponComponent>())
+			const auto* Scanner = GetOwner()->FindComponentByClass<UJTSHandScannerComponent>();
+			const auto* View = GetOwner()->FindComponentByClass<UJTSRangedWeaponComponent>();
+			const auto* Pawn = Cast<APawn>(GetOwner());
+			if (Scanner && View && (Scanner->IsScanning() || View->IsAiming()))
 			{
-				FVector Origin, Direction;
-				if (View->GetCameraRay(Origin, Direction)) Aim = Direction;
+				if (!Pawn->HasAuthority() && !Pawn->IsLocallyControlled() && Scanner->IsScanning())
+				{
+					Aim = Scanner->GetReplicatedBeamDirection();
+				}
+				else
+				{
+					FVector Camera, Direction;
+					if (View->GetCameraRay(Camera, Direction))
+					{
+						const FVector AimPoint = Scanner->GetAimPoint(Camera, Direction);
+						FTransform Emitter;
+						float HalfWidth;
+						const FVector Origin = GetHandScanEmitter(Emitter, HalfWidth)
+							? Emitter.GetLocation() : WeaponPresentationRoot->GetComponentLocation();
+						Aim = (AimPoint - Origin).GetSafeNormal();
+						if (FVector::DotProduct(Aim, Direction) <= .1) Aim = Direction;
+					}
+				}
 			}
 			// Keep the screen facing the player and the authored emitter facing into the sweep.
 			const FQuat Outward = FRotationMatrix::MakeFromXZ(Aim, Up).ToQuat();

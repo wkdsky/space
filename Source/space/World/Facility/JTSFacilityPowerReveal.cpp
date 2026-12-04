@@ -83,15 +83,28 @@ void AJTSFacilityPowerReveal::EvaluateConditions(bool bPlayReveal)
     }
     else if (Conditions->IsSatisfied())
     {
+        const TArray<AJTSCharacter*> Audience = GetAudience();
+        if (AudienceZone && (Audience.IsEmpty() || !bPlayReveal))
+        {
+            if (!GetWorldTimerManager().IsTimerActive(AudienceTimer))
+                GetWorldTimerManager().SetTimer(AudienceTimer, this, &ThisClass::CheckPendingAudience, .25f, true);
+            return;
+        }
         // SetFacilityFlag synchronously broadcasts another state change and schedules a save.
         bRevealConsumed = true;
-        if (Expedition->SetFacilityFlag(CompletedFlag) && bPlayReveal) MulticastReveal();
+        if (Expedition->SetFacilityFlag(CompletedFlag) && bPlayReveal) MulticastReveal(Audience);
     }
+    GetWorldTimerManager().ClearTimer(AudienceTimer);
+}
+
+void AJTSFacilityPowerReveal::CheckPendingAudience()
+{
+    EvaluateConditions(true);
 }
 
 void AJTSFacilityPowerReveal::OnPowerChanged(bool bActive)
 {
-    if (HasAuthority() && bInitialStateReceived && bActive) MulticastReveal();
+    if (HasAuthority() && bInitialStateReceived && bActive) MulticastReveal(GetAudience());
 }
 
 bool AJTSFacilityPowerReveal::CanView(const AJTSCharacter* Pawn) const
@@ -99,7 +112,28 @@ bool AJTSFacilityPowerReveal::CanView(const AJTSCharacter* Pawn) const
     return IsValid(Pawn) && !Pawn->IsBoarded() && !Pawn->GetHealthComponent()->IsDead();
 }
 
-void AJTSFacilityPowerReveal::MulticastReveal_Implementation()
+bool AJTSFacilityPowerReveal::IsInAudience(const AJTSCharacter* Pawn) const
+{
+    if (!CanView(Pawn)) return false;
+    const FVector Location = Pawn->GetActorLocation();
+    return FVector::DistSquared(Location, GetActorLocation()) <= FMath::Square(AudienceRadius)
+        && (!AudienceZone || AudienceZone->Contains(Location))
+        && (!bRequireInterior || AudienceZone || AJTSInteriorZone::FindAt(GetWorld(), Location));
+}
+
+TArray<AJTSCharacter*> AJTSFacilityPowerReveal::GetAudience() const
+{
+    TArray<AJTSCharacter*> Audience;
+    for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+    {
+        const auto* PC = It->Get();
+        auto* Pawn = PC ? Cast<AJTSCharacter>(PC->GetPawn()) : nullptr;
+        if (IsInAudience(Pawn)) Audience.Add(Pawn);
+    }
+    return Audience;
+}
+
+void AJTSFacilityPowerReveal::MulticastReveal_Implementation(const TArray<AJTSCharacter*>& Audience)
 {
     if (GetNetMode() == NM_DedicatedServer || !LocalViews.IsEmpty()) return;
 
@@ -108,11 +142,8 @@ void AJTSFacilityPowerReveal::MulticastReveal_Implementation()
         auto* PC = Cast<AJTSPlayerController>(It->Get());
         if (!PC || !PC->IsLocalController() || !PC->PlayerCameraManager) continue;
         auto* Pawn = Cast<AJTSCharacter>(PC->GetPawn());
-        if (!CanView(Pawn)) continue;
-
-        const FVector Location = Pawn->GetActorLocation();
-        if (FVector::DistSquared(Location, GetActorLocation()) > FMath::Square(AudienceRadius)
-            || (bRequireInterior && !AJTSInteriorZone::FindAt(GetWorld(), Location))) continue;
+        // Pawn movement and the reveal RPC can arrive on different actor channels.
+        if (!Audience.Contains(Pawn) || !CanView(Pawn)) continue;
 
         AActor* PreviousTarget = PC->GetViewTarget();
         if (PreviousTarget && PreviousTarget->IsA<AJTSFacilityPowerReveal>()) continue;
@@ -145,7 +176,7 @@ void AJTSFacilityPowerReveal::StartLocalReveal()
     for (const FLocalView& View : LocalViews)
     {
         auto* PC = View.Controller.Get();
-        PC->ShowExpeditionNotice(Notice, NoticeVerticalAnchor);
+        if (!Notice.IsEmpty()) PC->ShowExpeditionNotice(Notice, NoticeVerticalAnchor);
         PC->SetIgnoreMoveInput(true);
         PC->SetIgnoreLookInput(true);
         PC->SetViewTargetWithBlend(this, .55f, VTBlend_Cubic, 1.f, true);
@@ -212,6 +243,7 @@ void AJTSFacilityPowerReveal::EndPlay(EEndPlayReason::Type Reason)
     LocalViews.Reset();
     GetWorldTimerManager().ClearTimer(CameraTimer);
     GetWorldTimerManager().ClearTimer(InitialStateTimer);
+    GetWorldTimerManager().ClearTimer(AudienceTimer);
     GetWorld()->GameStateSetEvent.RemoveAll(this);
     if (auto* State = GameState.Get()) State->OnExpeditionStateChanged.RemoveAll(this);
     if (Source) Source->OnRuntimeActivated.RemoveDynamic(this, &ThisClass::OnPowerChanged);

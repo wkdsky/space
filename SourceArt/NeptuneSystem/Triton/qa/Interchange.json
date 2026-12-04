@@ -1,0 +1,176 @@
+{
+  "blend": {
+    "sha256": "5ca72aea470c5fbb2889b06b846b0ae152140e7e994e944cacd7a1d3c0bbb303",
+    "vertex_count": 7790,
+    "physical_vertices_at_mm": 7790,
+    "triangles": 15576,
+    "bounds_m": [
+      [
+        -420.9560852050781,
+        -419.6180114746094,
+        -420.0565185546875
+      ],
+      [
+        420.2002868652344,
+        421.5068054199219,
+        419.7429504394531
+      ]
+    ],
+    "uv_layers": 1,
+    "mesh_objects": 1,
+    "material_slots": 1,
+    "object_matrix": [
+      [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "images": [
+      {
+        "name": "T_Triton_BaseColor",
+        "packed": true,
+        "resolution": [
+          2048,
+          2048
+        ]
+      }
+    ]
+  },
+  "fbx": {
+    "sha256": "ae3c72f91012c774dd264d7f3dd3312c262201af329f598ab0bcac1931f97eef",
+    "vertex_count": 7790,
+    "physical_vertices_at_mm": 7790,
+    "triangles": 15576,
+    "bounds_m": [
+      [
+        -420.9560852050781,
+        -419.6180116123378,
+        -420.0565192592671
+      ],
+      [
+        420.2002868652344,
+        421.5068077734045,
+        419.7429502556956
+      ]
+    ],
+    "uv_layers": 1,
+    "mesh_objects": 1,
+    "material_slots": 1,
+    "object_matrix": [
+      [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        1.0,
+        1.6292068494294654e-07,
+        0.0
+      ],
+      [
+        0.0,
+        -1.6292068494294654e-07,
+        1.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "images": [
+      {
+        "name": "T_Triton_BaseColor",
+        "packed": true,
+        "resolution": [
+          2048,
+          2048
+        ]
+      }
+    ],
+    "max_distance_to_source_welded_mm_grid_m": 0.0014242263277992606
+  },
+  "glb": {
+    "sha256": "cd22613c07f2cac2951425320b23223032aca36971b747c2a0cf5d9f3958fce5",
+    "vertex_count": 24365,
+    "physical_vertices_at_mm": 7790,
+    "triangles": 15576,
+    "bounds_m": [
+      [
+        -420.9560852050781,
+        -419.6180114746094,
+        -420.0565185546875
+      ],
+      [
+        420.2002868652344,
+        421.5068054199219,
+        419.7429504394531
+      ]
+    ],
+    "uv_layers": 1,
+    "mesh_objects": 1,
+    "material_slots": 1,
+    "object_matrix": [
+      [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "images": [
+      {
+        "name": "T_Triton_BaseColor",
+        "packed": true,
+        "resolution": [
+          2048,
+          2048
+        ]
+      }
+    ],
+    "max_distance_to_source_welded_mm_grid_m": 0.0
+  },
+  "glb_sha256": "cd22613c07f2cac2951425320b23223032aca36971b747c2a0cf5d9f3958fce5"
+}

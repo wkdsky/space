@@ -54,7 +54,7 @@ void AJTSFloatingDamageActor::InitializeIntake(const FJTSBMIntakeCue& Cue, const
 {
 	bIsWorldIntake = true;
 	IntakeCue = Cue;
-	bIsCritical = Cue.Multiplier > 1;
+	bIsCritical = Cue.bSurge;
 	StartLocation = GetActorLocation();
 	Up = SurfaceUp.GetSafeNormal();
 	Duration = 2.45f;

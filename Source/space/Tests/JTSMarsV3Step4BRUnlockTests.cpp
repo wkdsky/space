@@ -282,11 +282,13 @@ private:
         auto* State = Client->GetGameState<AJTSGameState>();
         if (!State->GetMarsBMBattery().bPowered || !Peer->GetInventoryComponent()->IsWaistLampEquipped()) return;
         for (auto* Terminal : {Panel, ClientPanel})
-            Test.TestTrue(TEXT("Solar + live BM reserve leaves center black with two visible telemetry panels"),
-                !Terminal->IsAggregationScreenOn() && !Terminal->ScreenContent->IsVisible()
-                && Terminal->ScreenMesh->GetMaterial(0) == Terminal->AggregationOffMaterial
-                && Terminal->LeftScreenContent->IsVisible() && Terminal->LeftScreenContent->GetSlateWidget().IsValid()
-                && Terminal->RightScreenContent->IsVisible() && Terminal->RightScreenContent->GetSlateWidget().IsValid());
+            Test.TestTrue(TEXT("Undocked terminal presents a single 1920x1080 tactical map"),
+                !Terminal->HasAggregationOverlay() && Terminal->ScreenContent->IsVisible()
+                && Terminal->AggregationPlanOutlines.ContainsByPredicate([](const auto& Outline) { return Outline.bElevatorShaft; })
+                && Terminal->AggregationPlanRoutes.Num() == 3
+                && Terminal->ScreenContent->GetDrawSize() == FVector2D(1920, 1080)
+                && Terminal->ScreenContent->GetSlateWidget().IsValid()
+                && !Terminal->LeftScreenContent->IsVisible() && !Terminal->RightScreenContent->IsVisible());
         Place(*Panel, FVector(0,-230,105), FVector(0,26,143), Server, HostPC, Host);
         if (!Test.TestTrue(TEXT("Host selects the authored terminal with normal E targeting"), InView(Host, Panel))) { Finish(); return; }
         Press(HostPC, EKeys::E);
@@ -298,7 +300,7 @@ private:
         if (ClientPanel->GetDockedItem().IsEmpty() || !Panel->CanExecuteInteraction_Implementation(Host)) return;
         for (auto* Terminal : {Panel, ClientPanel})
             Test.TestTrue(TEXT("Only B1 and B2 light in the partial diagram"),
-                Terminal->IsAggregationScreenOn() && Terminal->ScreenContent->IsVisible()
+                Terminal->HasAggregationOverlay() && Terminal->ScreenContent->IsVisible()
                 && Terminal->HasAggregationSource(0) && Terminal->HasAggregationSource(1) && !Terminal->HasAggregationSource(2));
         Test.TestFalse(TEXT("Partial badges block secondary activation"), Panel->CanExecuteSecondaryInteraction(Host));
         Interaction(Host)->ServerTrySecondaryInteract(Panel);
@@ -363,8 +365,10 @@ private:
     {
         auto* Inventory = Host->GetInventoryComponent();
         if (Inventory->GetItemCount(EJTSItemId::PortableCommunicator) != 1 || !ClientPanel->GetDockedItem().IsEmpty()) return;
-        Test.TestTrue(TEXT("Authorized undocked center goes black, including on remote client"),
-            !Panel->ScreenContent->IsVisible() && !ClientPanel->ScreenContent->IsVisible());
+        Test.TestTrue(TEXT("Floor plan stays visible and permission routes disappear after retrieval"),
+            Panel->IsAggregationAuthorized() && ClientPanel->IsAggregationAuthorized()
+            && !Panel->HasAggregationOverlay() && !ClientPanel->HasAggregationOverlay()
+            && Panel->ScreenContent->IsVisible() && ClientPanel->ScreenContent->IsVisible());
         const int32 Slot = Inventory->GetItemSlots().IndexOfByPredicate([](const FJTSItemInstance& Item)
             { return Item.ItemId == EJTSItemId::PortableCommunicator; });
         Inventory->SelectQuickbarSlot(Slot);

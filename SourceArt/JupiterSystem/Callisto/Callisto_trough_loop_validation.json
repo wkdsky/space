@@ -1,0 +1,52 @@
+{
+  "glb_sha256": "a4b9d3fd05af2bcb67f06a98134b2bee1d86e221e2aa6f4cc5aca5728bda1834",
+  "reference_radius_m": 350.0,
+  "station_interval_deg": 0.25,
+  "method": "The specified trough midline is a closed polyline of minor great-circle arcs between 1440 reproducible center directions. For each station the spherical distance to the nearest triangle with any point above 6 degrees is computed, capped at 35 m. Subtracting half the longer adjacent segment gives a lower bound valid everywhere on the curve, by the triangle inequality. A separate exact spherical triangle/disk intersection covers the entire 20 m strip with disks of radius 10 m plus that half-segment, retaining the maximum radial slope over every whole face. These are conservative along-ground transverse widths referenced to the 350 m sphere.",
+  "loops": [
+    {
+      "trough": 1,
+      "station_count": 1440,
+      "closed": true,
+      "surveyed_playable_width_m": 20.0,
+      "continuous_min_clear_width_lower_bound_m": 21.59514810646708,
+      "limiting_station_azimuth_deg": 58.25,
+      "worst_whole_face_slope_on_20m_floor_band_deg": 1.282286191029362,
+      "max_centerline_point_slope_deg": 0.9060164548632831,
+      "pass_width_and_slope": true
+    },
+    {
+      "trough": 2,
+      "station_count": 1440,
+      "closed": true,
+      "surveyed_playable_width_m": 20.0,
+      "continuous_min_clear_width_lower_bound_m": 21.40619495393226,
+      "limiting_station_azimuth_deg": 316.75,
+      "worst_whole_face_slope_on_20m_floor_band_deg": 2.9047727283901614,
+      "max_centerline_point_slope_deg": 2.39066679781556,
+      "pass_width_and_slope": true
+    },
+    {
+      "trough": 3,
+      "station_count": 1440,
+      "closed": true,
+      "surveyed_playable_width_m": 20.0,
+      "continuous_min_clear_width_lower_bound_m": 21.346734001115983,
+      "limiting_station_azimuth_deg": 228.5,
+      "worst_whole_face_slope_on_20m_floor_band_deg": 2.8809139646191397,
+      "max_centerline_point_slope_deg": 1.8551836640592227,
+      "pass_width_and_slope": true
+    },
+    {
+      "trough": 4,
+      "station_count": 1440,
+      "closed": true,
+      "surveyed_playable_width_m": 20.0,
+      "continuous_min_clear_width_lower_bound_m": 21.45800928023957,
+      "limiting_station_azimuth_deg": 28.75,
+      "worst_whole_face_slope_on_20m_floor_band_deg": 4.800613533036079,
+      "max_centerline_point_slope_deg": 3.4033365392287274,
+      "pass_width_and_slope": true
+    }
+  ]
+}

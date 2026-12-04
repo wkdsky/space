@@ -88,6 +88,7 @@ public:
 	void SyncProgression();
 	void AdvanceMarsBMBattery();
 	bool TryIgniteMarsBMBattery();
+	void GrantDebugMarsBMUpgradePoint();
 	bool TrySelectMarsBMUpgrade(int32 OfferLevel, int32 ChoiceIndex);
 	FJTSBMIntakeCue ConsumeMarsBMFeedstock(AJTSCharacter* Character);
 	void NormalizeCoordinates();

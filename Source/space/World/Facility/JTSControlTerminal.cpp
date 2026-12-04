@@ -112,6 +112,14 @@ bool AJTSControlTerminal::CanInteract_Implementation(APawn* Pawn) const
         && FVector::DistSquared(Character->GetActorLocation(), GetActorLocation()) <= FMath::Square(350.f);
 }
 
+bool AJTSControlTerminal::HasRequiredReadPower() const
+{
+    if (!bRequiresMediumBMBattery) return true;
+    const auto* State = GetWorld() ? GetWorld()->GetGameState<AJTSGameState>() : nullptr;
+    return State && State->FacilityFlagIds.Contains(UJTSMarsPerceptionSubsystem::UndergroundPowerFlag)
+        && State->GetMarsBMLightingTier() >= EJTSBMLightingTier::Medium;
+}
+
 bool AJTSControlTerminal::CanExecuteInteraction_Implementation(APawn* Pawn) const
 {
     if (!CanInteract_Implementation(Pawn)) return false;
@@ -121,15 +129,16 @@ bool AJTSControlTerminal::CanExecuteInteraction_Implementation(APawn* Pawn) cons
         return DockedItem.IsEmpty() ? Conditions->IsSatisfied() && FindInsertionSlot(*Inventory) != INDEX_NONE
             : CanRetrieve(*Inventory);
     if (bContactlessActivation)
-        return !bRestarted && !bContactlessRead && !CredentialId.IsNone() && Conditions->IsSatisfied()
+        return !bRestarted && !bContactlessRead && !CredentialId.IsNone() && Conditions->IsSatisfied() && HasRequiredReadPower()
             && Inventory->FindCarriedItem(EJTSItemId::PortableCommunicator).IsValid();
     if (!DockedItem.IsEmpty())
-        return !IsSlotLocked() && (!bMechanicalCradle || GetCradleAge() >= CradleReleaseSeconds)
+        return (!IsSlotLocked() || !HasRequiredReadPower()) && (!bMechanicalCradle || GetCradleAge() >= CradleReleaseSeconds)
             && Inventory->CanAddItemInstance(DockedItem);
     if (bMechanicalCradle && bRestarted) return false;
     const bool bExternalPowerReady = ExternalPowerRequiredPrompt.IsEmpty() || Speed > 0.f;
     return !CredentialId.IsNone() && Conditions->IsSatisfied()
-        && ((bExternalPowerReady && FindInsertionSlot(*Inventory) != INDEX_NONE) || CanPreheat(Inventory));
+        && ((bExternalPowerReady && (bRestarted || HasRequiredReadPower()) && FindInsertionSlot(*Inventory) != INDEX_NONE)
+            || CanPreheat(Inventory));
 }
 
 int32 AJTSControlTerminal::FindInsertionSlot(const UJTSInventoryComponent& Inventory) const
@@ -181,8 +190,23 @@ FText AJTSControlTerminal::GetInteractionLabel_Implementation() const
         : NSLOCTEXT("JTS", "UndergroundTerminal", "主控终端");
 }
 
+FVector AJTSControlTerminal::GetCommunicatorDockLocation() const
+{
+    return CradleTray->GetComponentLocation();
+}
+
+FVector AJTSControlTerminal::GetInteractionPromptAnchor_Implementation() const
+{
+    return bAggregationTerminal ? GetCommunicatorDockLocation() + GetActorUpVector() * 19.f
+        : IInteractable::GetInteractionPromptAnchor_Implementation();
+}
+
 FText AJTSControlTerminal::GetInteractionPrompt_Implementation(APawn* Pawn) const
 {
+    const auto RequiredReserve = []
+    {
+        return FMath::RoundToInt(FJTSBMBatteryState::MediumLightingRatio * 100.f);
+    };
     if (bAggregationTerminal && !DockedItem.IsEmpty())
     {
         if (!IsCradleSeated())
@@ -209,6 +233,10 @@ FText AJTSControlTerminal::GetInteractionPrompt_Implementation(APawn* Pawn) cons
     }
     if (!DockedItem.IsEmpty())
     {
+        if (IsSlotLocked() && !HasRequiredReadPower())
+            return FText::Format(CanExecuteInteraction_Implementation(Pawn)
+                ? NSLOCTEXT("JTS", "BMBadgePowerPauseRetrieve", "读卡暂停 · BM 电量需达 {0}% · [E] 取回通讯器")
+                : NSLOCTEXT("JTS", "BMBadgePowerPause", "读卡暂停 · BM 电量需达 {0}%"), RequiredReserve());
         if (IsSlotLocked())
         {
             FText State=bReadPaused
@@ -239,6 +267,8 @@ FText AJTSControlTerminal::GetInteractionPrompt_Implementation(APawn* Pawn) cons
     if (!bAggregationTerminal && Speed <= 0.f && !ExternalPowerRequiredPrompt.IsEmpty())
         return ExternalPowerRequiredPrompt;
     const auto* Inventory=Pawn?Pawn->FindComponentByClass<UJTSInventoryComponent>():nullptr;
+    if (!bRestarted && !HasRequiredReadPower() && !CanPreheat(Inventory))
+        return FText::Format(NSLOCTEXT("JTS", "BMBadgeNeedsMediumPower", "读卡需要 BM 中档供电 · 电量至少 {0}%"), RequiredReserve());
     if (Inventory && FindInsertionSlot(*Inventory) != INDEX_NONE)
         return NSLOCTEXT("JTS","TerminalInsert","[E] 插入通讯器");
     if (CanPreheat(Inventory)) return NSLOCTEXT("JTS","TerminalPreheat","[长按 E] 自检预热 · 5 秒");
@@ -298,6 +328,11 @@ void AJTSControlTerminal::Interact_Implementation(APawn* Pawn)
         if (!Inventory->TryAddItem(DockedItem, Remaining) || Remaining) return;
         GetWorldTimerManager().ClearTimer(ReadTimer);
         DockedItem.Clear();
+        if (bReadPaused && !bRestarted)
+        {
+            bReadPaused = false;
+            ElapsedSeconds = 0.f;
+        }
         Expedition->ClearFacilityFlag(RestartingFlag);
     }
     else
@@ -357,7 +392,7 @@ void AJTSControlTerminal::AdvanceRead()
     const double Delta = FMath::Max(0., Now - FMath::Max(LastUpdate, PausedUntil));
     LastUpdate = Now;
     RefreshPause();
-    if (!Conditions->IsSatisfied() || Speed <= 0.f) return;
+    if (bReadPaused) return;
     const float Duration = GetReadDuration();
     ElapsedSeconds = FMath::Min(Duration, float(ElapsedSeconds + Delta * Speed));
     RefreshScreenContent();
@@ -506,13 +541,9 @@ void AJTSControlTerminal::RefreshScreenContent()
     if (!HasStatusScreens() || GetNetMode() == NM_DedicatedServer) return;
     if (bAggregationTerminal)
     {
-        const bool bScreenOn = IsAggregationScreenOn();
-        ScreenContent->SetVisibility(bScreenOn || !AggregationOffMaterial);
-        if (AggregationOffMaterial)
-        {
-            UMaterialInterface* Face = bScreenOn && ReadingMaterial ? ReadingMaterial.Get() : AggregationOffMaterial.Get();
-            if (ScreenMesh->GetMaterial(0) != Face) ScreenMesh->SetMaterial(0, Face);
-        }
+        if (const auto& Widget = ScreenContent->GetSlateWidget()) Widget->Invalidate(EInvalidateWidgetReason::Paint);
+        ScreenContent->RequestRedraw();
+        return;
     }
     for (UWidgetComponent* Panel : {ScreenContent.Get(), LeftScreenContent.Get(), RightScreenContent.Get()})
         Panel->RequestRedraw();
@@ -552,6 +583,9 @@ void AJTSControlTerminal::InitializeScreen()
                 {
                     if (!Terminal.IsValid()) return FText::GetEmpty();
                     if (Terminal->bRestarted) return NSLOCTEXT("JTS", "TerminalScreenOnline", "在线");
+                    if (!Terminal->HasRequiredReadPower())
+                        return FText::Format(NSLOCTEXT("JTS", "BMBadgeScreenNeedsPower", "BM 电量需达 {0}%"),
+                            FMath::RoundToInt(FJTSBMBatteryState::MediumLightingRatio * 100.f));
                     if (!Terminal->IsActivating()) return NSLOCTEXT("JTS", "TerminalScreenDormant", "休眠");
                     return Terminal->bReadPaused ? NSLOCTEXT("JTS", "TerminalScreenPausedStatus", "激活暂停")
                         : NSLOCTEXT("JTS", "TerminalScreenActivatingStatus", "正在激活");
@@ -611,7 +645,8 @@ void AJTSControlTerminal::InitializeScreen()
 
 void AJTSControlTerminal::RefreshPause()
 {
-    const bool bNext=IsActivating() && (GetWorld()->GetTimeSeconds()<PausedUntil || Speed<=0 || !Conditions->IsSatisfied());
+    const bool bNext=IsActivating() && (GetWorld()->GetTimeSeconds()<PausedUntil || Speed<=0
+        || !Conditions->IsSatisfied() || !HasRequiredReadPower());
     if (bNext==bReadPaused) return;
     bReadPaused=bNext;
     RefreshVisuals();

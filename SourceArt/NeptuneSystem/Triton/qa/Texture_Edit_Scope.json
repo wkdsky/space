@@ -1,0 +1,25 @@
+{
+  "v2_glb_sha256": "4c42be6a2d4e74bd1c61a6c5d78149601861d8bc0c12bf4d49b99db1aa5ddb6f",
+  "v2_png_sha256": "d87fa73aac207016243ceaee0a0d9210c03ffa582adcdf57f7ac3b30071f5deb",
+  "v3_png_sha256": "79e8bf71c9073350c1bf7c7da5afd34537d4af06de01a3874bb743d5e6a37e6f",
+  "method": "Each V2 triangle carries the frozen POSITION and TEXCOORD_0. Four subtexel world-space samples determine local weights; no camera, lighting or shadow inputs. Original RGB values are copied exactly outside the prescribed physical domains. The approved V2 local mineral luminance band (Gaussian 1.7-to-21 texels, normalized within each projection chart) is carried into the new coloured beds. The mask is generated from continuous physical weights before rounding or comparing the RGB images.",
+  "thermal_domains": "Entrance geodesic disc up to 53m with falloff from 43m; main pad chromatic contact centred near its 35m footprint, winding softly across its 31.5–40m rim. External V2 host rock is preserved except in the approach corridor toward the basin, up to 25m from the actual route with falloff from 13m. Distances use local sphere chords in metres.",
+  "maze_domains": "East and west design clusters, 79m and 48m radii; weight eases to zero from 68m and 40m. Radial relief and curvature distinguish broad deposits and still-exposed divides. Registered saddle passages follow their two actual adjacent hollows, with local negative Hessian recovery on incomplete outer pairs.",
+  "cap_protection": "Hard-protect every texel containing a subsample at latitude <= -18 degrees or V2 original analytic ice mixture >=0.15; this includes the 20-80 percent transition. Protect all padding that belongs to these texels and their immediate one-pixel bilinear neighbours. On northern rock with residual ice between 2.5 and 15 percent, reduce the revision weight continuously to zero. At the intersecting south edge of the thermal basin the ice protection overrides the four host units.",
+  "padding": "Nearest occupied texel ownership following original V2 2x2 bake. Full extension to 8 pixels, smooth decay to the V2 value at 14 pixels. No modifications to other geographic owners. Alpha is absent from the final RGB PNG.",
+  "total_pixels": 4194304,
+  "allowed_pixels": 1569124,
+  "changed_pixels": 1533661,
+  "changed_on_surface": 1525123,
+  "changed_in_padding": 8538,
+  "protected_cap_pixels_including_padding": 1234209,
+  "protected_cap_changed": 0,
+  "outside_allowed_mask_changed": 0,
+  "outside_mask_max_channel_delta": 0,
+  "masks": {
+    "Texture_Update_Mask.png": "fed8e7c591a283e3707bf7aafdd76c796cce134554778a3eb6de20b46c971678",
+    "Texture_Changed_Pixels.png": "64bdf5839f592bae217536d8a1fe625f65cf3143d6cf4a70b5aa9b043a55d036",
+    "V2_Cap_Protection.png": "29bf26525d2e159db9d6e42fc3d8520366a2a647abf3ed602f4384bab6cdc402"
+  },
+  "v3_glb_sha256": "cd22613c07f2cac2951425320b23223032aca36971b747c2a0cf5d9f3958fce5"
+}

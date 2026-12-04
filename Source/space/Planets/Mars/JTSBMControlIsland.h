@@ -6,6 +6,7 @@
 #include "JTSBMControlIsland.generated.h"
 
 class UWidgetComponent;
+class UMaterialInstanceDynamic;
 class UJTSExpeditionSubsystem;
 
 UCLASS(Blueprintable)
@@ -18,7 +19,8 @@ public:
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="BM") TArray<TObjectPtr<UWidgetComponent>> MainScreens;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="BM") TObjectPtr<UWidgetComponent> UpgradeScreen;
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="BM") TObjectPtr<UWidgetComponent> StatsScreen;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="BM", meta=(DeprecatedProperty, DeprecationMessage="Use MainScreens or UpgradeScreen")) TObjectPtr<UWidgetComponent> StatsScreen;
+    UPROPERTY(EditDefaultsOnly, Category="BM|Presentation") FName CorePresentationTag;
 
     UFUNCTION(BlueprintPure, Category="BM") FJTSBMBatteryState GetBattery() const;
     UFUNCTION(BlueprintPure, Category="BM") float GetReserveRatio() const { return GetBattery().ReserveRatio(); }
@@ -32,6 +34,7 @@ protected:
 private:
     void AdvanceBattery();
     void RefreshPanels();
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CoreGlow;
     FTimerHandle BatteryTimer;
     FTimerHandle ScreenTimer;
 };

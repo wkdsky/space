@@ -1,14 +1,22 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Containers/StaticArray.h"
 #include "JTSBMBatteryState.generated.h"
 
 UENUM(BlueprintType)
 enum class EJTSBMUpgrade : uint8
 {
-    ExtraDropChance, TurnerSpeed, CritChance, BatchDepositBonus, DrainRate, Capacity, TurnerShockStun,
+    ExtraDropChance, TurnerSpeed, CritChance, BatchDepositBonus, DrainRate, Capacity, TurnerShockStun UMETA(Hidden), AverageBlockWeight,
+    TripleDropChance, QuintupleDropChance, ExcavationFrequency,
     Count UMETA(Hidden)
 };
+
+UENUM(BlueprintType)
+enum class EJTSBMLightingTier : uint8 { Off, Low, Medium, Full };
+
+UENUM()
+enum class EJTSBMCapacityStage : uint8 { Starting, Medium, Full };
 
 USTRUCT(BlueprintType)
 struct SPACE_API FJTSBMUpgradeOffer
@@ -25,7 +33,8 @@ struct SPACE_API FJTSBMIntakeCue
     GENERATED_BODY()
 
     UPROPERTY(BlueprintReadOnly) float GrantedSeconds = 0.f;
-    UPROPERTY(BlueprintReadOnly) int32 Multiplier = 1;
+    UPROPERTY(BlueprintReadOnly) int32 WeightGrams = 0;
+    UPROPERTY(BlueprintReadOnly) bool bSurge = false;
 };
 
 USTRUCT(BlueprintType)
@@ -33,32 +42,67 @@ struct SPACE_API FJTSBMBatteryState
 {
     GENERATED_BODY()
 
-    static constexpr float IgnitionRatio = .35f;
-    static constexpr float HighReserveRatio = .70f;
+    static constexpr float IgnitionRatio = .10f;
+    static constexpr float MediumLightingRatio = .35f;
+    static constexpr float FullLightingRatio = .80f;
+    static constexpr float StartingCapacityRatio = .30f;
+    static constexpr float MediumCapacityRatio = .70f;
+    static constexpr int32 BaseExcavationFrequency = 5;
 
     UPROPERTY(BlueprintReadOnly) float ReserveSeconds = 0.f;
     UPROPERTY(BlueprintReadOnly) bool bPowered = false;
     UPROPERTY(BlueprintReadOnly) int32 Level = 0;
     UPROPERTY(BlueprintReadOnly) int32 XP = 0;
+    // Thousandths of an XP point. Legacy saves store whole XP and load with a zero remainder.
+    UPROPERTY() int32 XPFraction = 0;
     UPROPERTY(BlueprintReadOnly) TArray<FJTSBMUpgradeOffer> PendingOffers;
     UPROPERTY(BlueprintReadOnly) TArray<int32> UpgradeStacks;
+    UPROPERTY() int32 CrewSize = 0;
+    UPROPERTY() EJTSBMCapacityStage CapacityStage = EJTSBMCapacityStage::Starting;
 
     int32 GetStacks(EJTSBMUpgrade Upgrade) const;
     int32 NextLevelXP() const;
+    int32 WeightToNextUpgrade() const;
+    FText GetUpgradeProgressText() const;
+    float UpgradeProgress() const;
     int32 GetOfferLevel() const;
+    EJTSBMUpgrade GetOfferedUpgrade(int32 ChoiceIndex) const;
     float CapacitySeconds() const;
-    float ChargePerItem() const;
+    int32 GetCrewSize() const { return FMath::Clamp(CrewSize, 1, 4); }
+    int32 MediumCapacityLevel() const { return 4 + GetCrewSize(); }
+    int32 FullCapacityLevel() const { return 8 + 2 * GetCrewSize(); }
+    int32 MediumCapacityPicks() const { return MediumCapacityLevel() - 2; }
+    int32 FullCapacityPicks() const { return FullCapacityLevel() - 3; }
+    int32 AppliedUpgradeCount() const { return FMath::Max(0, Level - PendingOffers.Num()); }
+    bool UpdateCrewSize(int32 Players);
+    void RefreshCapacityUnlocks();
+    float UnlockedCapacityRatio() const;
+    float UnlockedCapacitySeconds() const { return CapacitySeconds() * UnlockedCapacityRatio(); }
+    void ClampReserve();
+    float ChargePerKilogram() const;
+    float BatchChargeBonusPerKilogram() const;
     float DrainPerSecond() const;
-    float CritChance() const;
-    float ExtraDropChance() const;
-    float TurnerSpeedMultiplier() const;
+    int32 AverageBlockGrams() const;
+    TStaticArray<int32, 4> ExcavationChances() const;
+    int32 RollExcavationYield(int32 Percentile) const;
+    int32 ExcavationFrequency(int32 AddedRanks = 0) const;
+    FText GetExcavationOddsText() const;
+    float TurnerSpeedBonus() const;
     float ReserveRatio() const;
     float RemainingRuntime() const;
+    bool HasIgnitionCharge() const;
     bool CanIgnite() const;
+    EJTSBMLightingTier LightingTier() const;
     FJTSBMIntakeCue Deposit(int32 Count, FRandomStream& Random);
+    void GrantUpgradePoint(FRandomStream& Random);
     bool SelectUpgrade(int32 OfferLevel, int32 ChoiceIndex);
     static FText UpgradeName(EJTSBMUpgrade Upgrade);
-    static FText UpgradeDescription(EJTSBMUpgrade Upgrade);
+    FText UpgradeDescription(EJTSBMUpgrade Upgrade) const;
     static FText FormatTime(float Seconds);
+    static FText FormatWeight(int32 Grams);
     static FText FormatIntake(const FJTSBMIntakeCue& Cue);
+private:
+    EJTSBMUpgrade GetAvailableYieldUpgrade() const;
+    int32 GetOfferWeight(EJTSBMUpgrade Upgrade, int32 OfferLevel) const;
+    EJTSBMUpgrade DrawUpgrade(FRandomStream& Random, int32 OfferLevel, TConstArrayView<EJTSBMUpgrade> Excluded) const;
 };

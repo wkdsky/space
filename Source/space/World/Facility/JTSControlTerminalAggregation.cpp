@@ -11,6 +11,11 @@ bool AJTSControlTerminal::IsAggregationScreenOn() const
     return bAggregationTerminal && !DockedItem.IsEmpty() && Conditions->IsSatisfied();
 }
 
+bool AJTSControlTerminal::HasAggregationOverlay() const
+{
+    return IsAggregationScreenOn() && IsCradleSeated();
+}
+
 bool AJTSControlTerminal::IsAggregationAuthorized() const
 {
     const auto* State = GetWorld() ? GetWorld()->GetGameState<AJTSGameState>() : nullptr;
@@ -91,7 +96,11 @@ void AJTSControlTerminal::BindGameState(AGameStateBase* NewState)
                 State->OnMarsBMBatteryChanged.AddUniqueDynamic(this, &ThisClass::RefreshScreenContent);
         }
         else if (GetNetMode() != NM_DedicatedServer)
+        {
             State->OnExpeditionStateChanged.AddUniqueDynamic(this, &ThisClass::RefreshScreenContent);
+            if (bRequiresMediumBMBattery)
+                State->OnMarsBMBatteryChanged.AddUniqueDynamic(this, &ThisClass::RefreshScreenContent);
+        }
     }
     if (bAggregationTerminal) OnAggregationProgressionChanged();
     else RefreshScreenContent();

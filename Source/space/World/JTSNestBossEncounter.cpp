@@ -1,4 +1,6 @@
 #include "space/World/JTSNestBossEncounter.h"
+#include "Engine/TriggerBox.h"
+#include "Components/BoxComponent.h"
 #include "space/World/Facility/JTSFacilityController.h"
 #include "space/Components/JTSFacilityConditionComponent.h"
 #include "space/World/Facility/JTSInteriorZone.h"
@@ -6,6 +8,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "Math/RotationMatrix.h"
 #include "Net/UnrealNetwork.h"
 #include "ProceduralMeshComponent.h"
 #include "TimerManager.h"
@@ -55,14 +58,19 @@ bool AJTSNestBossEncounter::AreAllNestsDestroyed() const
 	for (const AJTSPlanetEcologyHabitat* Nest : Nests) if (IsValid(Nest) && Nest->IsEntranceBlocked()) ++Count;
 	return Count >= (MinimumDestroyedNests>0?MinimumDestroyedNests:Nests.Num());
 }
-bool AJTSNestBossEncounter::HasLivingParticipant() const
+bool AJTSNestBossEncounter::HasLivingParticipant(bool bCheckActivation) const
 {
 	if (!IsValid(TriggerRoom)) return false;
 	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		const auto* Controller = It->Get();
 		const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
-		if (UJTSBossCombatComponent::IsLivingParticipant(Pawn) && TriggerRoom->Contains(Pawn->GetActorLocation())) return true;
+		if (!UJTSBossCombatComponent::IsLivingParticipant(Pawn) || !TriggerRoom->Contains(Pawn->GetActorLocation())) continue;
+		if (!bCheckActivation || !IsValid(ActivationVolume)) return true;
+		const auto* Box = CastChecked<UBoxComponent>(ActivationVolume->GetCollisionComponent());
+		const FVector Local = Box->GetComponentTransform().InverseTransformPosition(Pawn->GetActorLocation()).GetAbs();
+		const FVector Extent = Box->GetUnscaledBoxExtent();
+		if (Local.X <= Extent.X && Local.Y <= Extent.Y && Local.Z <= Extent.Z) return true;
 	}
 	return false;
 }
@@ -103,7 +111,7 @@ void AJTSNestBossEncounter::CheckNests()
 		return;
 	}
 	if (!Planet || !BossClass || !Conditions->IsSatisfied()
-		|| (bRoomTrigger ? !HasLivingParticipant() : !AreAllNestsDestroyed())) return;
+		|| (bRoomTrigger ? !HasLivingParticipant(true) : !AreAllNestsDestroyed())) return;
 	bTriggered = true;
 	bArenaClosed = bRoomTrigger && bLockArenaOnEnter;
 	OnRep_ArenaClosed();
@@ -138,7 +146,8 @@ void AJTSNestBossEncounter::WakeBoss()
 	Params.Owner = this;
 	Params.OverrideLevel = GetLevel();
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	const FTransform Pose(Planet->MakeSurfaceAlignedRotation(Surface.ImpactPoint, GetActorForwardVector()), Surface.ImpactPoint);
+	const FVector Up = AJTSInteriorZone::GetGameplayUp(*Planet, Surface.ImpactPoint);
+	const FTransform Pose(FRotationMatrix::MakeFromZX(Up, GetActorForwardVector()).ToQuat(), Surface.ImpactPoint);
 	ActiveBoss = GetWorld()->SpawnActor<AJTSPlanetBoss>(BossClass, Pose, Params);
 	if (ActiveBoss)
 	{
@@ -149,6 +158,9 @@ void AJTSNestBossEncounter::WakeBoss()
                 { Phase->EncounterArmor=FMath::Min(Phase->EncounterArmor,M.ArmorMultiplier); if (M.SummonClass) { Phase->BonusSummonClass=M.SummonClass; Phase->BonusSummonCount=M.SummonCount; } }
 		ActiveBoss->Health->OnDeath.AddDynamic(this, &ThisClass::OnBossDefeated);
 		ActiveBoss->InitializeOnPlanet(Planet, bRoomTrigger ? TriggerRoom.Get() : nullptr);
+        if (!WakeFlag.IsNone() && GetGameInstance())
+            if (auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
+                Expedition->SetFacilityFlag(WakeFlag);
 	}
 	else RearmRoom();
 	ForceNetUpdate();
@@ -187,11 +199,11 @@ void AJTSNestBossEncounter::SpawnReward()
 	FVector RewardPoint=RewardOrigin+Heading*RewardForwardOffset;
 	if (TriggerRoom)
 	{
-		FVector Local=TriggerRoom->GetActorTransform().InverseTransformPosition(RewardPoint);
-		const FVector Limit=TriggerRoom->Bounds->GetUnscaledBoxExtent()-FVector(130,130,40);
-		Local.X=FMath::Clamp(Local.X,-Limit.X,Limit.X); Local.Y=FMath::Clamp(Local.Y,-Limit.Y,Limit.Y);
-		Local.Z=FMath::Clamp(Local.Z,-Limit.Z,Limit.Z);
-		RewardPoint=TriggerRoom->GetActorTransform().TransformPosition(Local);
+		const FTransform& RoomTransform = TriggerRoom->GetActorTransform();
+		FVector Local = RoomTransform.InverseTransformPosition(TriggerRoom->ClampToBounds(RewardPoint, 130.f));
+		const double Height = FMath::Max(0., TriggerRoom->Bounds->GetUnscaledBoxExtent().Z - 40.);
+		Local.Z = FMath::Clamp(Local.Z, -Height, Height);
+		RewardPoint = RoomTransform.TransformPosition(Local);
 		if (!AJTSInteriorZone::ProjectFloor(Planet,RewardPoint,Hit)) return;
 	}
 	else if (!AJTSInteriorZone::ProjectGameplayGround(Planet,RewardPoint,Hit)) return;
@@ -203,7 +215,7 @@ void AJTSNestBossEncounter::SpawnReward()
 void AJTSNestBossEncounter::RebuildRidges()
 {
 	Ridges->ClearAllMeshSections();
-	if (!Planet || Nests.IsEmpty()) return;
+	if (bRoomTrigger || !Planet || Nests.IsEmpty()) return;
 	const FVector Center = GetActorLocation();
 	const FVector Up = Planet->GetRadialUpVector(Center);
 	const FTransform Inverse = GetActorTransform().Inverse();

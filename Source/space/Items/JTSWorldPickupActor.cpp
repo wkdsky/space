@@ -979,6 +979,17 @@ AJTSPlanetAnchor* AJTSWorldPickupActor::GetSurfacePlanet() const
 	return SurfacePlanet.Get();
 }
 
+void AJTSWorldPickupActor::StartDropMotionFromGround(const FVector& GroundOrigin, const FVector& InitialVelocity,
+	const FVector& GravityAcceleration, const FVector& SafeGroundLocation, AActor* SourceActor, APawn* SafetyPawn)
+{
+	if (!HasAuthority()) return;
+
+	const FVector Up = -GravityAcceleration.GetSafeNormal();
+	SetActorLocation(GroundOrigin + Up * (GetVisualSupportDistance(-Up) + 5.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	StartDropMotion(InitialVelocity, GravityAcceleration, SafeGroundLocation, SourceActor, SafetyPawn);
+	ForceNetUpdate();
+}
+
 void AJTSWorldPickupActor::StartDropMotion(
 	const FVector& InitialVelocity,
 	const FVector& GravityAcceleration,

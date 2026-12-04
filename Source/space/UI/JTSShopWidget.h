@@ -104,6 +104,7 @@ private:
 	UFUNCTION() void HandleGrenadeLauncherBuy();
 	UFUNCTION() void HandleArcGunBuy();
 	UFUNCTION() void HandleWaistLampBuy();
+	UFUNCTION() void HandleClimbingRopeBuy();
 	UFUNCTION() void HandleDebugResourcesClicked();
 	UFUNCTION() void HandleDebugStellarItemsClicked();
 	UFUNCTION() void HandleDebugLevelsClicked();

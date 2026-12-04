@@ -52,6 +52,8 @@ private:
 	UFUNCTION() void ToggleInvulnerability();
 	UFUNCTION() void ToggleOneHitKill();
 	UFUNCTION() void MaxAbilities();
+	UFUNCTION() void GrantMarsBMUpgradePoint();
+	UPROPERTY(Transient) TObjectPtr<UButton> MarsBMUpgradeButton;
 	UFUNCTION() void ReturnToShip();
 	UFUNCTION() void ToggleSidebar();
 	UPROPERTY(Transient) TObjectPtr<UBorder> Sidebar;

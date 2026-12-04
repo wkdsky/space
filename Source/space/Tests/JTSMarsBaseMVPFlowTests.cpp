@@ -20,6 +20,7 @@
 #include "Engine/NetConnection.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/TextRenderActor.h"
+#include "Engine/TriggerBox.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -37,6 +38,7 @@
 #include "space/Components/JTSHandScannerComponent.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
+#include "space/Components/JTSRangedWeaponComponent.h"
 #include "space/Components/JTSShipDockComponent.h"
 #include "space/Core/JTSGameState.h"
 #include "space/Interaction/InteractionComponent.h"
@@ -1587,9 +1589,13 @@ void FMarsMVPFlow::QueueFinale()
 {
     Act(TEXT("Place both players inside the actual Tuantuan encounter room"), [this]
     {
-        if (!Test.TestNotNull(TEXT("Tuantuan encounter has a trigger room"), Encounter->TriggerRoom.Get())) { bFinished = true; return; }
-        Near(Encounter, FVector(-130, 0, 105));
-        Near(Encounter, FVector(130, 0, 105), Guest);
+        if (!Test.TestNotNull(TEXT("Tuantuan encounter has a rear activation volume"), Encounter->ActivationVolume.Get()))
+        {
+            bFinished = true;
+            return;
+        }
+        Near(Encounter->ActivationVolume.Get(), FVector(0, -130, -90));
+        Near(Encounter->ActivationVolume.Get(), FVector(0, 130, -90), Guest);
     });
     Wait(TEXT("Tuantuan spawns with the retreat route open"), [this]
     {
@@ -1806,17 +1812,18 @@ void FMarsMVPFlow::QueueReplication()
     Act(TEXT("Place the remote player by the authored B4 turner"), [this]
     {
         ReplicationTurnerStart = Turners[0]->GetActorLocation();
-        Near(Turners[0], FVector(-220, 0, 38), Guest);
+        Near(Turners[0], FVector(-220, 0, 65), Guest);
+        Guest->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
     });
     Wait(TEXT("Client player has a locally reachable windrow turner"), [this]
     {
         const auto* Remote = Replica(Turners[0]);
         return Remote && !Remote->HasAuthority() && Remote->CanInteract_Implementation(Peer)
-            && Turners[0]->CanExecuteInteraction_Implementation(Guest);
+            && Turners[0]->CanGrab(Guest);
     });
     Act(TEXT("Client sends its owner RPC to start the actual B4 turner"), [this]
     {
-        Input(Peer)->ServerTryInteract(Replica(Turners[0]));
+        Peer->ServerBeginWindrowPush(Replica(Turners[0]));
     });
     Wait(TEXT("The remote player grips the turner without causing movement or providing terminal power"), [this]
     {
@@ -1877,12 +1884,13 @@ void FMarsMVPFlow::QueueReplication()
     Wait(TEXT("The owning client is ready and the sample is initially unknown to the expedition"), [this, AimPeerAtSample]
     {
         return FVector::DistSquared(Guest->GetActorLocation(), Peer->GetActorLocation()) < FMath::Square(80.)
-            && Peer->FindComponentByClass<UJTSHandScannerComponent>()->CanScan()
+            && Peer->FindComponentByClass<UJTSHandScannerComponent>()->CanUseScanner()
             && !ClientState()->GetDiscoveryComponent()->Knows(EJTSItemId::Vermicake) && AimPeerAtSample();
     });
-    Act(TEXT("The remote owner sends its handheld scan request"), [this, AimPeerAtSample]
+    Act(TEXT("The remote owner raises the communicator and requests a handheld scan"), [this, AimPeerAtSample]
     {
         AimPeerAtSample();
+        Peer->FindComponentByClass<UJTSRangedWeaponComponent>()->StartAim();
         Peer->FindComponentByClass<UJTSHandScannerComponent>()->RequestScan();
     });
     Wait(TEXT("The server accepts the scan and replicates active progress to its owner"), [this, AimPeerAtSample]
@@ -1918,9 +1926,11 @@ void FMarsMVPFlow::QueueTuantuanRetreat()
         Encounter = Find<AJTSNestBossEncounter>(TEXT("MC_Encounter_Tuantuan"));
         Vault = Find<AJTSAutomaticAccessDoor>(TEXT("MC_BR_Door"));
         Mars = Encounter ? Encounter->Planet.Get() : nullptr;
-        return Mars && Vault && Encounter->TriggerRoom && !Encounter->bLockArenaOnEnter
-            && Find<AStaticMeshActor>(TEXT("MC_Tuantuan_ChargePillar_West"))
-            && Find<AStaticMeshActor>(TEXT("MC_Tuantuan_ChargePillar_East"));
+        if (!Mars || !Vault || !Encounter->TriggerRoom || !Encounter->ActivationVolume
+            || Encounter->TriggerRoom->CircularRadius <= 0.f || Encounter->bLockArenaOnEnter) return false;
+        for (int32 Index = 1; Index <= 5; ++Index)
+            if (!Find<AStaticMeshActor>(*FString::Printf(TEXT("MC_Tuantuan_ChargePillar_%02d"), Index))) return false;
+        return true;
     });
     Act(TEXT("Unlock the actual vault and place one player on each side of the threshold"), [this]
     {
@@ -1945,6 +1955,10 @@ void FMarsMVPFlow::QueueTuantuanRetreat()
             Encounter->TriggerRoom->Contains(VaultInside) && !Encounter->TriggerRoom->Contains(VaultOutside));
         Place(Host, VaultInside, VaultOutside);
         Place(Guest, VaultOutside, VaultInside);
+    });
+    Act(TEXT("Walk into the rear activation area while the guest stays outside"), [this]
+    {
+        Near(Encounter->ActivationVolume.Get(), FVector(0, 100, -90));
     });
     Wait(TEXT("The boss emerges inside the vault and the server leaves the arena open"), [this, HealthBarIs]
     {
@@ -2033,7 +2047,10 @@ void FMarsMVPFlow::QueueTuantuanRetreat()
             && !BossSummons.ContainsByPredicate([](const auto& Summon) { return Summon.IsValid(); })
             && HealthBarIs(Host, false) && HealthBarIs(Peer, false);
     });
-    Act(TEXT("Enter the room again to wake the reset boss"), [this] { Place(Host, VaultInside, BossHome.GetLocation()); });
+    Act(TEXT("Return to the rear of the room to wake the reset boss"), [this]
+    {
+        Near(Encounter->ActivationVolume.Get(), FVector(0, 100, -90));
+    });
     Wait(TEXT("The reset encounter emerges again at full health"), [this, HealthBarIs]
     {
         const auto* Boss = Encounter->ActiveBoss.Get();

@@ -29,7 +29,7 @@
 
 AJTSPlanetSurfaceCreature::AJTSPlanetSurfaceCreature()
 {
-    CreateDefaultSubobject<UJTSCreatureTacticsComponent>(TEXT("Tactics"));
+	CreatureTactics = CreateDefaultSubobject<UJTSCreatureTacticsComponent>(TEXT("Tactics"));
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = false;
 	bReplicates = true;
@@ -244,12 +244,12 @@ bool AJTSPlanetSurfaceCreature::AdvanceMovement(const FVector& Destination, floa
 		FVector Ground = FVector::ZeroVector;
 		FVector Heading = FVector::ZeroVector;
 		const FVector Offset = Destination - GetActorLocation();
-		const FVector Tangent = FVector::VectorPlaneProject(Offset, Planet->GetRadialUpVector(GetActorLocation()));
+		const FVector Tangent = FVector::VectorPlaneProject(Offset, AJTSInteriorZone::GetGameplayUp(*Planet, GetActorLocation()));
 		const float Remaining = Tangent.Size();
 		if (Remaining < 2) break;
 		// Slow down while turning into a nearby destination instead of orbiting it at full run speed.
 		const float ArrivalSpeed = FMath::Min3(Speed, Remaining * Steering->HeadingResponse * 0.5f, Remaining / StepTime);
-		// Follow the surveyed corridor center through close ramp seams before trying an avoidance turn.
+		// Follow the surveyed corridor center through floor seams before trying an avoidance turn.
 		const bool bAdvancedOnLane = bFollowLane && Steering->ConstrainDisplacement(Planet, GetActorLocation(),
 			Tangent * (ArrivalSpeed * StepTime / Remaining), Ground, Heading);
 		if (!bAdvancedOnLane && !Steering->Advance(Planet, GetActorLocation(), Offset, ArrivalSpeed, StepTime, Ground, Heading)) return false;
@@ -535,7 +535,7 @@ void AJTSPlanetSurfaceCreature::UpdateMeleePursuit(APawn* Target, double Now, fl
 			return;
 		}
 	}
-	const FVector Up = ActivePlanet->GetRadialUpVector(Surface.ImpactPoint);
+	const FVector Up = AJTSInteriorZone::GetGameplayUp(*ActivePlanet, Surface.ImpactPoint);
 	FVector Forward, Right; Up.FindBestAxisVectors(Forward, Right);
 	const float Angle = (Slot % FMath::Max(1, CohortSize)) * 2 * PI / FMath::Max(1, CohortSize);
 	FJTSPlanetSurfaceHit Approach;
@@ -654,7 +654,7 @@ void AJTSPlanetSurfaceCreature::UpdateBehavior()
 		// Move out of the physical opening after emerging, then roam around that refuge.
 		if (ActivePlanet->ApproximateSurfaceArcDistance(GetActorLocation(), Refuge) < RefugeEntryDistance * 1.5f)
 		{
-			const FVector Up = ActivePlanet->GetRadialUpVector(GetActorLocation());
+			const FVector Up = AJTSInteriorZone::GetGameplayUp(*ActivePlanet, GetActorLocation());
 			FVector Outward = FVector::VectorPlaneProject(GetActorLocation() - Refuge, Up).GetSafeNormal();
 			if (Outward.IsNearlyZero()) Outward = GetActorForwardVector();
 			const float Angles[] = {0, 45, -45, 90, -90, 135, -135, 180};
@@ -860,6 +860,30 @@ bool AJTSPlanetSurfaceCreature::CanInteract_Implementation(APawn* Pawn) const
 }
 FVector AJTSPlanetSurfaceCreature::GetCorpseInteractionLocation() const
 { return Mesh->Bounds.Origin; }
+
+bool AJTSPlanetSurfaceCreature::GetHandScanSample(FJTSItemInstance& OutSample, const UPrimitiveComponent*& OutVisual) const
+{
+	OutVisual = nullptr;
+	if (SpecimenId.IsNone() || IsHidden() || State == EJTSForagerState::Hidden || bCorpseCollected)
+	{
+		return false;
+	}
+	if (const auto* Tactics = FindComponentByClass<UJTSCreatureTacticsComponent>()) OutVisual = Tactics->GetScannableBody();
+	if (!OutVisual && Mesh->IsVisible() && Mesh->GetSkeletalMeshAsset()) OutVisual = Mesh;
+	if (!OutVisual) return false;
+	if (!CorpseSample.IsEmpty())
+	{
+		OutSample = CorpseSample;
+		return true;
+	}
+	if (!IsAlive()) return false;
+	OutSample = {};
+	OutSample.ItemId = EJTSItemId::MoonAntCorpse;
+	OutSample.StackCount = 1;
+	OutSample.SpecimenId = SpecimenId;
+	return true;
+}
+
 AJTSWorldPickupActor* AJTSPlanetSurfaceCreature::ReleaseCorpseForAnalysis(const FTransform& GroundFrame)
 {
 	if(!HasAuthority() || State!=EJTSForagerState::Dead || bCorpseCollected || CorpseSample.IsEmpty() || !Mesh->bPauseAnims) return nullptr;

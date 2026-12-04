@@ -1,0 +1,1830 @@
+{
+  "v2_glb_sha256": "4c42be6a2d4e74bd1c61a6c5d78149601861d8bc0c12bf4d49b99db1aa5ddb6f",
+  "v3_glb_sha256": "cd22613c07f2cac2951425320b23223032aca36971b747c2a0cf5d9f3958fce5",
+  "source_glb_sha256": "cd22613c07f2cac2951425320b23223032aca36971b747c2a0cf5d9f3958fce5",
+  "camera_parameters_changed": 0,
+  "original_cameras": 26,
+  "holdout_cameras": 3,
+  "supersampling": "V2 1.25x linear supersampling and Lanczos downsampling to each native film size.",
+  "render_shader_vertex_sha256": "012d6457a3ca6ee49d7a95c861a5e6cd98633ea20f7e78035d975b0ba57163cf",
+  "render_shader_fragment_sha256": "af62d1ce4aea692103b6b10b415ef434d4afc52976720e3b902d1d7f095ea535",
+  "render_modes": {
+    "corrected": "Published V2 receiver-plane PCF shader; flatMode=0.",
+    "unlit": "Same shader; flatMode=1 returns the filtered GLB BaseColor directly."
+  },
+  "image_comparison": "Native PNGs compared channel by channel. Changed pixel and max counts include all pixels. Foreground metrics condition on baseline RGB distance from [12,17,21] >45 to omit sky and antialiased silhouettes. Y-prime denotes encoded Rec.709 coefficients, not calibrated scene luminance.",
+  "published_v2_control_comparisons": [
+    {
+      "camera_id": "Orbit_South",
+      "mode": "corrected",
+      "V2_release_reference": "V2_Pole_corrected.png",
+      "max_channel_code_error": 1,
+      "mean_channel_code_error": 6.954732510288065e-05,
+      "changed_pixels": 166
+    },
+    {
+      "camera_id": "Orbit_South",
+      "mode": "unlit",
+      "V2_release_reference": "V2_Pole_albedo.png",
+      "max_channel_code_error": 1,
+      "mean_channel_code_error": 5.473251028806584e-05,
+      "changed_pixels": 118
+    },
+    {
+      "camera_id": "South_Cap",
+      "mode": "corrected",
+      "V2_release_reference": "V2_Corrected_South_Cap.png",
+      "max_channel_code_error": 0,
+      "mean_channel_code_error": 0.0,
+      "changed_pixels": 0
+    },
+    {
+      "camera_id": "Orbit_North",
+      "mode": "corrected",
+      "V2_release_reference": "V2_Corrected_Orbit_North.png",
+      "max_channel_code_error": 0,
+      "mean_channel_code_error": 0.0,
+      "changed_pixels": 0
+    },
+    {
+      "camera_id": "Maze_Oblique",
+      "mode": "corrected",
+      "V2_release_reference": "V2_Corrected_Maze_Oblique.png",
+      "max_channel_code_error": 0,
+      "mean_channel_code_error": 0.0,
+      "changed_pixels": 0
+    },
+    {
+      "camera_id": "Thermal_Basin",
+      "mode": "corrected",
+      "V2_release_reference": "V2_Corrected_Thermal_Basin.png",
+      "max_channel_code_error": 0,
+      "mean_channel_code_error": 0.0,
+      "changed_pixels": 0
+    },
+    {
+      "camera_id": "Orbit_North",
+      "mode": "unlit",
+      "V2_release_reference": "V2_Albedo_Orbit_North.png",
+      "max_channel_code_error": 0,
+      "mean_channel_code_error": 0.0,
+      "changed_pixels": 0
+    },
+    {
+      "camera_id": "Walk_Maze_Saddle",
+      "mode": "unlit",
+      "V2_release_reference": "V2_Albedo_Walk_Maze_Saddle.png",
+      "max_channel_code_error": 0,
+      "mean_channel_code_error": 0.0,
+      "changed_pixels": 0
+    },
+    {
+      "camera_id": "Walk_Entrance_Main",
+      "mode": "unlit",
+      "V2_release_reference": "V2_Albedo_Walk_Entrance_Main.png",
+      "max_channel_code_error": 0,
+      "mean_channel_code_error": 0.0,
+      "changed_pixels": 0
+    }
+  ],
+  "frames": [
+    {
+      "camera_id": "Orbit_Front",
+      "mode": "corrected",
+      "size_px": [
+        900,
+        900
+      ],
+      "v2_png_sha256": "6f4320ed2d0ae516e141b18552a0466c047581173cceaac0d4d57892dfb2690f",
+      "v3_png_sha256": "607a8498b3bf36c90b09c8ccbd8beba8342bcfbabc6130fb01eafdb42ef725b5",
+      "changed_pixels": 27832,
+      "foreground_pixels": 544495,
+      "percent_changed_in_foreground": 5.0989,
+      "mean_abs_rgb_foreground_codes": 0.9916289405779667,
+      "max_abs_rgb_codes": 102,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        127.6666,
+        170.4408,
+        195.7626
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        125.32159999999999,
+        170.3778,
+        196.46820000000002
+      ]
+    },
+    {
+      "camera_id": "Orbit_Front",
+      "mode": "unlit",
+      "size_px": [
+        900,
+        900
+      ],
+      "v2_png_sha256": "99f989df7d610ac24c7008e1f34b536cd30dbc564487db85929f6d2d9b7d0313",
+      "v3_png_sha256": "f38cf02a0b75017ba411cf2caf52ecaec3252ab45717fd62700327bef79d4ad6",
+      "changed_pixels": 27844,
+      "foreground_pixels": 544609,
+      "percent_changed_in_foreground": 5.1004,
+      "mean_abs_rgb_foreground_codes": 0.9928572608972676,
+      "max_abs_rgb_codes": 101,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        148.33579999999998,
+        158.866,
+        222.0526
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        147.9106,
+        158.6534,
+        222.0526
+      ]
+    },
+    {
+      "camera_id": "Orbit_East",
+      "mode": "corrected",
+      "size_px": [
+        900,
+        900
+      ],
+      "v2_png_sha256": "f887466561b08952895a0975e0034cf7b26ca4d02a12d000fe6904a6a0ecc2dc",
+      "v3_png_sha256": "1d042c9c4488ad4ca83f2b5c08b02cf15affdda004b414e39295a9815b716e96",
+      "changed_pixels": 8842,
+      "foreground_pixels": 545355,
+      "percent_changed_in_foreground": 1.6054,
+      "mean_abs_rgb_foreground_codes": 0.32876872251408107,
+      "max_abs_rgb_codes": 103,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        132.0918,
+        169.2206,
+        199.00960000000063
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        131.8516,
+        169.2206,
+        199.5736
+      ]
+    },
+    {
+      "camera_id": "Orbit_East",
+      "mode": "unlit",
+      "size_px": [
+        900,
+        900
+      ],
+      "v2_png_sha256": "1ba6e602ed7e5742f272c2bf7ce4a8a1e0fcfb5d6292b83184b524c3d888c3c7",
+      "v3_png_sha256": "b7f2ffc6885391f597d7bf474ca9235e78022e446e073e0cff17d64ae8b7889b",
+      "changed_pixels": 8849,
+      "foreground_pixels": 545481,
+      "percent_changed_in_foreground": 1.6059,
+      "mean_abs_rgb_foreground_codes": 0.29061934940599826,
+      "max_abs_rgb_codes": 88,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        147.60760000000002,
+        158.0064,
+        224.9896
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        147.54840000000002,
+        157.9788,
+        224.9896
+      ]
+    },
+    {
+      "camera_id": "Orbit_Back",
+      "mode": "corrected",
+      "size_px": [
+        900,
+        900
+      ],
+      "v2_png_sha256": "a0ce64d6fe44b99c913347b3f7723afcef27c9595fad2f74d6d37730797db9d5",
+      "v3_png_sha256": "54cb9ef919c904cf2644a118b83d8fc30d934b5390abe768f2c23605f7dcfe0d",
+      "changed_pixels": 921,
+      "foreground_pixels": 544500,
+      "percent_changed_in_foreground": 0.1548,
+      "mean_abs_rgb_foreground_codes": 0.016597490052035507,
+      "max_abs_rgb_codes": 58,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        131.1954,
+        169.2912,
+        206.62792000000016
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        131.20847999999998,
+        169.2912,
+        206.62792000000016
+      ]
+    },
+    {
+      "camera_id": "Orbit_Back",
+      "mode": "unlit",
+      "size_px": [
+        900,
+        900
+      ],
+      "v2_png_sha256": "d6b2ca6bc12583d63ef0192815041910201a3fe692500f947e4f288a1206d771",
+      "v3_png_sha256": "8fa6ad354b5e38c0bc0ebfa42ede84fa9b6d666c62d5d2549ff30503c51a22cf",
+      "changed_pixels": 942,
+      "foreground_pixels": 544604,
+      "percent_changed_in_foreground": 0.157,
+      "mean_abs_rgb_foreground_codes": 0.020894692902243342,
+      "max_abs_rgb_codes": 74,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        148.992,
+        158.6626,
+        221.12844000000007
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        148.9828,
+        158.6626,
+        221.13
+      ]
+    },
+    {
+      "camera_id": "Orbit_West",
+      "mode": "corrected",
+      "size_px": [
+        900,
+        900
+      ],
+      "v2_png_sha256": "0327d2b3eb7cca483df89f03887b95e3986d0541d95e3aeab05e00998d9b9a93",
+      "v3_png_sha256": "67047d0bbddf8b47ab49692c252d8afad4c2e6036a500d079502b905ba9edfe4",
+      "changed_pixels": 5430,
+      "foreground_pixels": 545386,
+      "percent_changed_in_foreground": 0.9749,
+      "mean_abs_rgb_foreground_codes": 0.22100249486907744,
+      "max_abs_rgb_codes": 96,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        130.23219999999998,
+        169.86999999999998,
+        194.59859999999998
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        130.0104,
+        169.68880000000001,
+        194.6996
+      ]
+    },
+    {
+      "camera_id": "Orbit_West",
+      "mode": "unlit",
+      "size_px": [
+        900,
+        900
+      ],
+      "v2_png_sha256": "08e1fe1adbdd88ce0aa660909c89ff60e78911b0b8d6e234399be852af9cda35",
+      "v3_png_sha256": "8b3548f57f68763b56e732a0093e0233ae376863efd88f33e0baf2b72516ea59",
+      "changed_pixels": 5430,
+      "foreground_pixels": 545479,
+      "percent_changed_in_foreground": 0.9753,
+      "mean_abs_rgb_foreground_codes": 0.19773324607057893,
+      "max_abs_rgb_codes": 86,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        149.4448,
+        157.803,
+        217.11559999999997
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        149.3358,
+        157.7662,
+        217.11559999999997
+      ]
+    },
+    {
+      "camera_id": "Orbit_North",
+      "mode": "corrected",
+      "size_px": [
+        900,
+        900
+      ],
+      "v2_png_sha256": "06a08e13665e5a8e263b24fc51e24a75baa291236f0498a22619c9dce5152839",
+      "v3_png_sha256": "5c15a0d3cf00dd32463d6abdf76dfe9c10a231cbd3ce7c8cc47bb6255caffff9",
+      "changed_pixels": 9236,
+      "foreground_pixels": 544973,
+      "percent_changed_in_foreground": 1.6838,
+      "mean_abs_rgb_foreground_codes": 0.3195626205334943,
+      "max_abs_rgb_codes": 97,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        111.93299999999999,
+        156.8384,
+        183.3278
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        111.8832,
+        156.635,
+        183.2374
+      ]
+    },
+    {
+      "camera_id": "Orbit_North",
+      "mode": "unlit",
+      "size_px": [
+        900,
+        900
+      ],
+      "v2_png_sha256": "aadb2c45257c7fd2f92a0ae286b8ce75169d85a3b60d288fb32e0d24d31267ed",
+      "v3_png_sha256": "b5da882047a951db608402681062e03fa691d1108bffb4dfa565e17546a44caa",
+      "changed_pixels": 9271,
+      "foreground_pixels": 545051,
+      "percent_changed_in_foreground": 1.6912,
+      "mean_abs_rgb_foreground_codes": 0.33046571177131434,
+      "max_abs_rgb_codes": 88,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        147.8792,
+        154.3818,
+        161.1192
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        147.748,
+        154.3096,
+        161.1192
+      ]
+    },
+    {
+      "camera_id": "Orbit_South",
+      "mode": "corrected",
+      "size_px": [
+        900,
+        900
+      ],
+      "v2_png_sha256": "fedd7c1a7124d8d9423c8e84de2ac120ad4bcda53a2342438844cddc00bd0b97",
+      "v3_png_sha256": "c0082ff69af1d0ae43b0312800e4fa963abc635e062525f55209fb9faec19f33",
+      "changed_pixels": 2417,
+      "foreground_pixels": 544957,
+      "percent_changed_in_foreground": 0.4276,
+      "mean_abs_rgb_foreground_codes": 0.07419117471653727,
+      "max_abs_rgb_codes": 104,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        155.2692,
+        210.69039999999995,
+        253.56959999999998
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        155.197,
+        210.69039999999995,
+        253.56959999999998
+      ]
+    },
+    {
+      "camera_id": "Orbit_South",
+      "mode": "unlit",
+      "size_px": [
+        900,
+        900
+      ],
+      "v2_png_sha256": "3caea0e442abfb1d34e2ecaac733e76376dd8f033a05319679c90ac15213af48",
+      "v3_png_sha256": "65ced85fac02f3325a2c4b1d19c0c5b3697f3cf70eb44878d0f4b9535414c3db",
+      "changed_pixels": 2409,
+      "foreground_pixels": 545052,
+      "percent_changed_in_foreground": 0.4258,
+      "mean_abs_rgb_foreground_codes": 0.07115590194452395,
+      "max_abs_rgb_codes": 98,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        168.9058,
+        215.613,
+        230.27960000000002
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        168.5484,
+        215.613,
+        230.27960000000002
+      ]
+    },
+    {
+      "camera_id": "South_Cap",
+      "mode": "corrected",
+      "size_px": [
+        1440,
+        920
+      ],
+      "v2_png_sha256": "dff73d0dd7a0b9e36815dfe6b401617ca229c9cadbda8061906b9b577aeddeda",
+      "v3_png_sha256": "b0957d52b2ec1fd2ad35cce5879e7b57e0b70396ff4b7426c60a44f2490a9220",
+      "changed_pixels": 1844,
+      "foreground_pixels": 935315,
+      "percent_changed_in_foreground": 0.1695,
+      "mean_abs_rgb_foreground_codes": 0.02574818822179337,
+      "max_abs_rgb_codes": 108,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        174.5356,
+        238.11039999999997,
+        254.99999999999997
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        174.40959999999998,
+        238.11039999999997,
+        254.99999999999997
+      ]
+    },
+    {
+      "camera_id": "Maze_Oblique",
+      "mode": "corrected",
+      "size_px": [
+        1400,
+        875
+      ],
+      "v2_png_sha256": "1f608e6a067fedd141e7baccebb9310c3a0407cd7ab3969c843bfb823d546594",
+      "v3_png_sha256": "0c783eb7f0d60bd3eac54b04c14d0bc70958534d850ae44d996769961d7004b6",
+      "changed_pixels": 690438,
+      "foreground_pixels": 914697,
+      "percent_changed_in_foreground": 75.4827,
+      "mean_abs_rgb_foreground_codes": 14.59669631947337,
+      "max_abs_rgb_codes": 95,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        122.5668,
+        149.0838,
+        171.68999999999997
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        105.819,
+        141.454,
+        171.1336
+      ]
+    },
+    {
+      "camera_id": "Maze_Oblique",
+      "mode": "unlit",
+      "size_px": [
+        1400,
+        875
+      ],
+      "v2_png_sha256": "f98a0449a75a36c55898b2313d489484104b263c82940f742189f1b00844d7c4",
+      "v3_png_sha256": "ac78ed2fef6478de99d8c550a0ec4a70b82608934cd31f9860739f0d9c927cba",
+      "changed_pixels": 690646,
+      "foreground_pixels": 914773,
+      "percent_changed_in_foreground": 75.4992,
+      "mean_abs_rgb_foreground_codes": 15.462989907514396,
+      "max_abs_rgb_codes": 94,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        144.9198,
+        155.7806,
+        170.9302
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        120.0236,
+        150.7714,
+        173.1072
+      ]
+    },
+    {
+      "camera_id": "Mound_01",
+      "mode": "corrected",
+      "size_px": [
+        1400,
+        875
+      ],
+      "v2_png_sha256": "04cb89c160e88c0d1e12d42efec8806d27c969f70ebd77f7ce9ceba1b617450b",
+      "v3_png_sha256": "c7e8417dd83984f74df5a801543bff66182e932032530e6a243ebc2f0b4c8e62",
+      "changed_pixels": 0,
+      "foreground_pixels": 979007,
+      "percent_changed_in_foreground": 0.0,
+      "mean_abs_rgb_foreground_codes": 0.0,
+      "max_abs_rgb_codes": 0,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        175.69959999999998,
+        207.26519999999996,
+        216.483
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        175.69959999999998,
+        207.26519999999996,
+        216.483
+      ]
+    },
+    {
+      "camera_id": "Mound_02",
+      "mode": "corrected",
+      "size_px": [
+        1400,
+        875
+      ],
+      "v2_png_sha256": "a7df080e002acee75916c3e828b544e8186888ed4370d94194352aabed9cbc4f",
+      "v3_png_sha256": "ad656c3477174d84b860ba0eb21c085454538ad57dd0f2db05ecf1dac1d6c21f",
+      "changed_pixels": 0,
+      "foreground_pixels": 981851,
+      "percent_changed_in_foreground": 0.0,
+      "mean_abs_rgb_foreground_codes": 0.0,
+      "max_abs_rgb_codes": 0,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        168.32699999999997,
+        194.81119999999999,
+        213.1156
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        168.32699999999997,
+        194.81119999999999,
+        213.1156
+      ]
+    },
+    {
+      "camera_id": "Mound_03",
+      "mode": "corrected",
+      "size_px": [
+        1400,
+        875
+      ],
+      "v2_png_sha256": "115008a8e1f897ff1cb8453ffc0ad3fd946d48efa94d5698f188add74a2b57a4",
+      "v3_png_sha256": "698400d9529da66acc70aa0c0b350d7466871ad30b63ba00ebe704c56ae955a8",
+      "changed_pixels": 0,
+      "foreground_pixels": 974456,
+      "percent_changed_in_foreground": 0.0,
+      "mean_abs_rgb_foreground_codes": 0.0,
+      "max_abs_rgb_codes": 0,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        173.3414,
+        213.487,
+        222.6326
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        173.3414,
+        213.487,
+        222.6326
+      ]
+    },
+    {
+      "camera_id": "Mound_04",
+      "mode": "corrected",
+      "size_px": [
+        1400,
+        875
+      ],
+      "v2_png_sha256": "645bf34e9fc1c55894d7657770cce462c3fea99f52cf95bc7da8c7de818d70b6",
+      "v3_png_sha256": "896f624e4f641bf2f5eb61844d0c6e05b6af8264a0aa0f32c4cc74c18df30da1",
+      "changed_pixels": 0,
+      "foreground_pixels": 974406,
+      "percent_changed_in_foreground": 0.0,
+      "mean_abs_rgb_foreground_codes": 0.0,
+      "max_abs_rgb_codes": 0,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        171.0514,
+        215.7626,
+        225.2796
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        171.0514,
+        215.7626,
+        225.2796
+      ]
+    },
+    {
+      "camera_id": "Mound_05",
+      "mode": "corrected",
+      "size_px": [
+        1400,
+        875
+      ],
+      "v2_png_sha256": "40a77811012f8e5025a2a9aaca33796b40d258ad94a6d4d5aacd1a443219ff0a",
+      "v3_png_sha256": "575e5cd13242b196a8345702d3b6c0f811ff00de2d87bcdfef3c9b25657082c2",
+      "changed_pixels": 0,
+      "foreground_pixels": 974043,
+      "percent_changed_in_foreground": 0.0,
+      "mean_abs_rgb_foreground_codes": 0.0,
+      "max_abs_rgb_codes": 0,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        172.19699999999997,
+        206.1196,
+        220.9752
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        172.19699999999997,
+        206.1196,
+        220.9752
+      ]
+    },
+    {
+      "camera_id": "Thermal_Basin",
+      "mode": "corrected",
+      "size_px": [
+        1400,
+        875
+      ],
+      "v2_png_sha256": "bf931904e5816a12217679502bbef3f28b5534b16d476dde74d8fbe8376053fd",
+      "v3_png_sha256": "bba112c8a9490e3c7dc3a47ce6ed1c4de8938414648b73d011d64d89f11fc40e",
+      "changed_pixels": 420321,
+      "foreground_pixels": 988045,
+      "percent_changed_in_foreground": 42.5182,
+      "mean_abs_rgb_foreground_codes": 8.35457393134928,
+      "max_abs_rgb_codes": 103,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        136.36339999999998,
+        168.2058,
+        221.1878
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        122.98679999999999,
+        162.631,
+        221.1878
+      ]
+    },
+    {
+      "camera_id": "Thermal_Basin",
+      "mode": "unlit",
+      "size_px": [
+        1400,
+        875
+      ],
+      "v2_png_sha256": "5ac05c14db5665d4a11716ebc4e50ddd0f6e3cf08f60f4f15217d7587dc00bf4",
+      "v3_png_sha256": "30e68685cdfbc1394e247f001be05d1634e8150a38306b452cca3340f3fb109e",
+      "changed_pixels": 420767,
+      "foreground_pixels": 988089,
+      "percent_changed_in_foreground": 42.5623,
+      "mean_abs_rgb_foreground_codes": 8.752169085983144,
+      "max_abs_rgb_codes": 107,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        154.06539999999998,
+        175.9106,
+        219.6326
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        134.4488,
+        169.7898,
+        219.6326
+      ]
+    },
+    {
+      "camera_id": "Pad_Main",
+      "mode": "corrected",
+      "size_px": [
+        1400,
+        875
+      ],
+      "v2_png_sha256": "12f5a8cdc5da2743056e94455c59b4fbbbff9f7ef4c8c694ed779aefc3aae5d4",
+      "v3_png_sha256": "879a631d529061ef2aa27c60c19678f94769cf6d969e6a9bc26f9dd4353426de",
+      "changed_pixels": 436462,
+      "foreground_pixels": 1002240,
+      "percent_changed_in_foreground": 43.5292,
+      "mean_abs_rgb_foreground_codes": 7.856716621434653,
+      "max_abs_rgb_codes": 97,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        143.85680000000002,
+        156.77139999999997,
+        171.2018
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        142.7754,
+        161.126,
+        188.2018
+      ]
+    },
+    {
+      "camera_id": "Pad_Main",
+      "mode": "unlit",
+      "size_px": [
+        1400,
+        875
+      ],
+      "v2_png_sha256": "f45d57a7f9cdd117c505ef47dfd7c93b271d716a19b740c153c1f362581f314d",
+      "v3_png_sha256": "cb7613a1980f1cf4c2e8b7c465a560c0a71fdb2f968486a2e226277fdfd02a83",
+      "changed_pixels": 436487,
+      "foreground_pixels": 1002247,
+      "percent_changed_in_foreground": 43.5291,
+      "mean_abs_rgb_foreground_codes": 8.206760076774156,
+      "max_abs_rgb_codes": 105,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        151.0196,
+        162.7124,
+        179.917
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        149.988,
+        166.4276,
+        199.4104
+      ]
+    },
+    {
+      "camera_id": "Pad_Backup_1",
+      "mode": "corrected",
+      "size_px": [
+        1400,
+        875
+      ],
+      "v2_png_sha256": "923865597d98c8da292a0b1f31ecb1cbbb5e3fe6008fb204e11184bb0e3fcb83",
+      "v3_png_sha256": "ebe2d45dd182492d9b42407dba3f1a159d77f856b072f4148e65a6f9f2461010",
+      "changed_pixels": 0,
+      "foreground_pixels": 1049324,
+      "percent_changed_in_foreground": 0.0,
+      "mean_abs_rgb_foreground_codes": 0.0,
+      "max_abs_rgb_codes": 0,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        192.77179999999996,
+        196.81119999999996,
+        204.1012
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        192.77179999999996,
+        196.81119999999996,
+        204.1012
+      ]
+    },
+    {
+      "camera_id": "Pad_Backup_2",
+      "mode": "corrected",
+      "size_px": [
+        1400,
+        875
+      ],
+      "v2_png_sha256": "d586ea3122fa6bdc1c7acfdef8f5fecf517aaff14c6fa0423618d321757dc185",
+      "v3_png_sha256": "e8cacbcf630788040f39360e2e0fc4f5154a8bd93c14b22ca1691744a5dbce9f",
+      "changed_pixels": 0,
+      "foreground_pixels": 1049460,
+      "percent_changed_in_foreground": 0.0,
+      "mean_abs_rgb_foreground_codes": 0.0,
+      "max_abs_rgb_codes": 0,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        144.8752,
+        150.5944,
+        153.8202
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        144.8752,
+        150.5944,
+        153.8202
+      ]
+    },
+    {
+      "camera_id": "Walk_Mound_Top",
+      "mode": "corrected",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "9e541b5fcc9f1e6a2150db5ad855dd3523874f41273902d038b822c2adeedc95",
+      "v3_png_sha256": "12119f0a3d5df119a8e6e8b45814e5eee864c850f0e7e865566d347b3176f39b",
+      "changed_pixels": 0,
+      "foreground_pixels": 615538,
+      "percent_changed_in_foreground": 0.0,
+      "mean_abs_rgb_foreground_codes": 0.0,
+      "max_abs_rgb_codes": 0,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        72.64059999999999,
+        143.98440000000002,
+        193.1734
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        72.64059999999999,
+        143.98440000000002,
+        193.1734
+      ]
+    },
+    {
+      "camera_id": "Walk_Mound_Approach",
+      "mode": "corrected",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "32944e3a6e3a5093f9e57a6fd8c6c60f8407ced9d2ee87f2017a6c5ae612b10d",
+      "v3_png_sha256": "1573dfbd64b20cac0501d02855e594ece48fbcb309138b938df17d31e4a1f7ef",
+      "changed_pixels": 0,
+      "foreground_pixels": 702847,
+      "percent_changed_in_foreground": 0.0,
+      "mean_abs_rgb_foreground_codes": 0.0,
+      "max_abs_rgb_codes": 0,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        194.68,
+        210.1156,
+        224.546
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        194.68,
+        210.1156,
+        224.546
+      ]
+    },
+    {
+      "camera_id": "Walk_Maze_Floor",
+      "mode": "corrected",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "d7bd4b8d1af618522b2175032998464f495cb9e5379394ccd84ec79357ba051d",
+      "v3_png_sha256": "ba2acb743b0e74436eaf6c2ad03f26aa48e99cd619d14419d3fb6f1519d224a1",
+      "changed_pixels": 849995,
+      "foreground_pixels": 847910,
+      "percent_changed_in_foreground": 99.9985,
+      "mean_abs_rgb_foreground_codes": 41.13576912644031,
+      "max_abs_rgb_codes": 78,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        138.44080000000002,
+        159.219,
+        172.3738
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        92.3256,
+        111.9554,
+        143.31359999999998
+      ]
+    },
+    {
+      "camera_id": "Walk_Maze_Floor",
+      "mode": "unlit",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "fe864e5000847d9e70a7686c8102e2d45ebfa9259d1c281a6f3d4a44fbb9b1a6",
+      "v3_png_sha256": "e620921599f1b2574cb6699e698d875a95772ecc5a4ef440d31613ddc3f229f8",
+      "changed_pixels": 850119,
+      "foreground_pixels": 847962,
+      "percent_changed_in_foreground": 99.9998,
+      "mean_abs_rgb_foreground_codes": 42.49222449433662,
+      "max_abs_rgb_codes": 78,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        150.43159999999997,
+        165.37779999999998,
+        173.7268
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        98.61039999999998,
+        118.16799999999999,
+        143.5944
+      ]
+    },
+    {
+      "camera_id": "Walk_Maze_Saddle",
+      "mode": "corrected",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "cbe4fadce00929c50c8f0a9fec443f3236e3d72c19a33e73b7b25d0fedd1b94a",
+      "v3_png_sha256": "a86bc36ad2444112639e67f0e8d614df3580099cc386893b7c21245267cf1183",
+      "changed_pixels": 670278,
+      "foreground_pixels": 668574,
+      "percent_changed_in_foreground": 99.9906,
+      "mean_abs_rgb_foreground_codes": 29.72416616061448,
+      "max_abs_rgb_codes": 77,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        115.43560000000001,
+        139.2892,
+        169.43679999999998
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        85.61039999999998,
+        105.22699999999999,
+        147.12439999999998
+      ]
+    },
+    {
+      "camera_id": "Walk_Maze_Saddle",
+      "mode": "unlit",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "85f34457a220d2d3a5cb4bddab51f26665870fc2d8ec4f93cd6a83e7a41c519b",
+      "v3_png_sha256": "065a2b69f59771e5bb1e32d5d2ae8ee93b1da1b8536e67d984131f537aff8a3d",
+      "changed_pixels": 670367,
+      "foreground_pixels": 668661,
+      "percent_changed_in_foreground": 99.9937,
+      "mean_abs_rgb_foreground_codes": 33.28767342494926,
+      "max_abs_rgb_codes": 78,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        144.1508,
+        159.0156,
+        174.44199999999998
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        105.46600000000001,
+        121.3938,
+        156.921
+      ]
+    },
+    {
+      "camera_id": "Walk_Maze_Wall",
+      "mode": "corrected",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "8af69d966909f88dc3dc124b3f5c91a2fd5b514ca2c41eb79c42a11157c13adb",
+      "v3_png_sha256": "043890eea95be62e8369bd8a628b7ff70efeb161f82dacd61cd729aec84d6b0d",
+      "changed_pixels": 828726,
+      "foreground_pixels": 826618,
+      "percent_changed_in_foreground": 100.0,
+      "mean_abs_rgb_foreground_codes": 35.336069784753455,
+      "max_abs_rgb_codes": 63,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        135.8568,
+        143.9474,
+        161.7268
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        101.172,
+        105.74680000000001,
+        130.5984
+      ]
+    },
+    {
+      "camera_id": "Walk_Maze_Wall",
+      "mode": "unlit",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "d80bcff96599fa2b96ae5d3b446178d79efdffdd463ac4cae576237c2e75ab3a",
+      "v3_png_sha256": "cc909e60f9363eef36a6786561c3b0a84e461320a30c96ffbe5ffd6000757e5e",
+      "changed_pixels": 828796,
+      "foreground_pixels": 826690,
+      "percent_changed_in_foreground": 100.0,
+      "mean_abs_rgb_foreground_codes": 37.618029329817304,
+      "max_abs_rgb_codes": 66,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        149.72560000000001,
+        154.7216,
+        171.57319999999999
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        108.0316,
+        113.88719999999999,
+        145.5944
+      ]
+    },
+    {
+      "camera_id": "Walk_Entrance",
+      "mode": "corrected",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "d8f44c075b6a526140cb44c02dd2bf6397f0118d1f3102145e717599a2500e4d",
+      "v3_png_sha256": "f051bb87ff0eb55f655b8fb41de7b27d0848cf27bf907c869201d554d2b97ab9",
+      "changed_pixels": 799187,
+      "foreground_pixels": 797639,
+      "percent_changed_in_foreground": 99.9703,
+      "mean_abs_rgb_foreground_codes": 38.49054187838525,
+      "max_abs_rgb_codes": 93,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        157.0694,
+        168.2058,
+        179.9892
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        105.76,
+        118.4752,
+        169.46820000000002
+      ]
+    },
+    {
+      "camera_id": "Walk_Entrance",
+      "mode": "unlit",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "64e17ae666f9b346d94c1c474c17f8c1d1d35ecdc3344074413715257dd1482e",
+      "v3_png_sha256": "354e351e0da437b6dd1f28ceaaa8af80c50cae48b2d1ddd4f99389a9412ad0ac",
+      "changed_pixels": 799292,
+      "foreground_pixels": 797686,
+      "percent_changed_in_foreground": 99.9678,
+      "mean_abs_rgb_foreground_codes": 40.72406059527182,
+      "max_abs_rgb_codes": 99,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        167.13760000000002,
+        178.56799999999998,
+        189.9892
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        112.9004,
+        126.26259999999999,
+        178.5954
+      ]
+    },
+    {
+      "camera_id": "Walk_Entrance_Main",
+      "mode": "corrected",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "df28d6cfff8d93a9340a6ac6f53883508e933e657c5c9fcfbd19d2ff67ace40d",
+      "v3_png_sha256": "a1aafd3a5c00d161b4907bf69ec45b661406913c9d9cde569794157ac6f6cfa7",
+      "changed_pixels": 748687,
+      "foreground_pixels": 746725,
+      "percent_changed_in_foreground": 100.0,
+      "mean_abs_rgb_foreground_codes": 15.41849230528865,
+      "max_abs_rgb_codes": 41,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        146.48940000000002,
+        156.61659999999998,
+        159.2596
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        147.3186,
+        172.45499999999998,
+        178.3828
+      ]
+    },
+    {
+      "camera_id": "Walk_Entrance_Main",
+      "mode": "unlit",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "e2d5cc0ee01dc19789be00c411c69606f52f4fcaf5af47229998400e546d5108",
+      "v3_png_sha256": "9844fd219596e4a49039b2cd3ebda39bab194ebf673c5f6d55a653032e55d4e3",
+      "changed_pixels": 748988,
+      "foreground_pixels": 746843,
+      "percent_changed_in_foreground": 100.0,
+      "mean_abs_rgb_foreground_codes": 16.227253920837445,
+      "max_abs_rgb_codes": 43,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        154.5576,
+        165.25959999999998,
+        167.76219999999998
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        154.67159999999998,
+        181.9484,
+        188.5914
+      ]
+    },
+    {
+      "camera_id": "Walk_Main_Route",
+      "mode": "corrected",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "0c559490d5ca9e67bf2d292711bae3b0263939cbf82eacd388063ea7495a3231",
+      "v3_png_sha256": "fcb493a1eebee634e2b60b5a63de0b012ffac79f5f4654055f6b9b0499e83420",
+      "changed_pixels": 643672,
+      "foreground_pixels": 641447,
+      "percent_changed_in_foreground": 100.0,
+      "mean_abs_rgb_foreground_codes": 18.443803878834366,
+      "max_abs_rgb_codes": 44,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        150.3634,
+        153.219,
+        167.1428
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        167.20579999999998,
+        174.34619999999998,
+        183.274
+      ]
+    },
+    {
+      "camera_id": "Walk_Main_Route",
+      "mode": "unlit",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "9122500a193266cd8e718543ceca59feb8ef689be02a6910e7114721b6cd520c",
+      "v3_png_sha256": "e284c8527537643203d67cccfaf0ca5a051ef4e9708f70019b505b53a71998f6",
+      "changed_pixels": 643886,
+      "foreground_pixels": 641572,
+      "percent_changed_in_foreground": 100.0,
+      "mean_abs_rgb_foreground_codes": 19.569278792299748,
+      "max_abs_rgb_codes": 48,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        160.5038,
+        163.219,
+        178.12959999999998
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        177.4184,
+        186.20180000000002,
+        195.34219999999996
+      ]
+    },
+    {
+      "camera_id": "Walk_Entrance_Rim",
+      "mode": "corrected",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "e4906e4b7290dbd99c91426a85342669b421ca55267b5c8e58fa91fa9d6b8444",
+      "v3_png_sha256": "e475909472ad002427092f5037850cf7dec7857130d6b3975f38bde1070b4eb0",
+      "changed_pixels": 714159,
+      "foreground_pixels": 748621,
+      "percent_changed_in_foreground": 95.1977,
+      "mean_abs_rgb_foreground_codes": 16.8797433325185,
+      "max_abs_rgb_codes": 97,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        134.4894,
+        146.7662,
+        174.4866
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        113.6878,
+        141.1782,
+        165.31459999999998
+      ]
+    },
+    {
+      "camera_id": "Walk_Entrance_Rim",
+      "mode": "unlit",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "5492c09484b060bdaa8ca75fa5cc77250b4364e14a9a648988ebec6da5a7faf5",
+      "v3_png_sha256": "937cbb746ef38ce2f8f61b5f530cb206ed7122c61498540c821e2cbec6b4078a",
+      "changed_pixels": 714163,
+      "foreground_pixels": 748683,
+      "percent_changed_in_foreground": 95.1974,
+      "mean_abs_rgb_foreground_codes": 18.690297940962108,
+      "max_abs_rgb_codes": 106,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        153.5576,
+        167.4,
+        190.0614
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        128.3226,
+        161.59939999999997,
+        185.9484
+      ]
+    },
+    {
+      "camera_id": "Holdout_Maze",
+      "mode": "corrected",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "f491ca85b1fca74cb2ab9a7aea13d76be6bbfe81fc08007b9c191e9a3989e504",
+      "v3_png_sha256": "e9f5225f692669da65e1fa250e921b0d0abc3799df4a6b89f91fd82a0ef34025",
+      "changed_pixels": 645510,
+      "foreground_pixels": 643489,
+      "percent_changed_in_foreground": 99.9869,
+      "mean_abs_rgb_foreground_codes": 17.711684789224577,
+      "max_abs_rgb_codes": 55,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        109.5078,
+        128.3634,
+        148.15200000000002
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        91.3714,
+        118.71640000000001,
+        146.83559999999997
+      ]
+    },
+    {
+      "camera_id": "Holdout_Maze",
+      "mode": "unlit",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "7907d266ebf041447d35f9d27ac40157cdb76d49e0aa06a20e450cfd0f9d363c",
+      "v3_png_sha256": "a2d1459b9ba893ec8e9e32feea8f5bafd0f9dfe3b77fa9d241d51fd943c93c19",
+      "changed_pixels": 645561,
+      "foreground_pixels": 643541,
+      "percent_changed_in_foreground": 99.9905,
+      "mean_abs_rgb_foreground_codes": 20.8140299789239,
+      "max_abs_rgb_codes": 68,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        140.929,
+        152.3646,
+        167.57319999999999
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        114.227,
+        143.45399999999998,
+        169.3972
+      ]
+    },
+    {
+      "camera_id": "Holdout_Entrance",
+      "mode": "corrected",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "263f15444cc74d16ec1e901824767fb98ae2c621f48adcea08f2a9cf0d596d8b",
+      "v3_png_sha256": "3cf94589677b58f563b750e74cbb8e5b2d5c6230c570c3e0d7e20ba71f1f6462",
+      "changed_pixels": 572474,
+      "foreground_pixels": 647285,
+      "percent_changed_in_foreground": 88.3705,
+      "mean_abs_rgb_foreground_codes": 23.50924142121837,
+      "max_abs_rgb_codes": 100,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        151.9158,
+        166.6402,
+        179.70839999999998
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        105.6878,
+        154.2464,
+        172.56560000000002
+      ]
+    },
+    {
+      "camera_id": "Holdout_Entrance",
+      "mode": "unlit",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "813e9c7ecc83b7e24f139e08c8a95e8c454c8c02b0f1608c39222b28ce4f08f7",
+      "v3_png_sha256": "86ede1a78e23996ef7111e72706f661d782dec2401a8550d59b1fa2f6a0cb958",
+      "changed_pixels": 572595,
+      "foreground_pixels": 647287,
+      "percent_changed_in_foreground": 88.382,
+      "mean_abs_rgb_foreground_codes": 25.384367367180246,
+      "max_abs_rgb_codes": 107,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        167.4316,
+        182.7806,
+        197.11639999999997
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        114.3256,
+        172.808,
+        189.8762
+      ]
+    },
+    {
+      "camera_id": "Holdout_South",
+      "mode": "corrected",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "f6e58ddf472ec7a4fc230d102b27245386301760f6c13ca323d5e8231ce82069",
+      "v3_png_sha256": "4906460f18ddf5a6545fc5c98220dfb5634070c3b51a5a1eabece40201259390",
+      "changed_pixels": 0,
+      "foreground_pixels": 609836,
+      "percent_changed_in_foreground": 0.0,
+      "mean_abs_rgb_foreground_codes": 0.0,
+      "max_abs_rgb_codes": 0,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        189.90179999999998,
+        200.33219999999997,
+        215.4778
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        189.90179999999998,
+        200.33219999999997,
+        215.4778
+      ]
+    },
+    {
+      "camera_id": "Holdout_South",
+      "mode": "unlit",
+      "size_px": [
+        1440,
+        900
+      ],
+      "v2_png_sha256": "77326dc629bfed35cc339dde8d8fbd778ffe0b306877aba1e9d4e5d32c67a89d",
+      "v3_png_sha256": "846745f84756e5e310bcac909a5bd3c07a6786dd853ad94cca4a557f19c38ac3",
+      "changed_pixels": 0,
+      "foreground_pixels": 609891,
+      "percent_changed_in_foreground": 0.0,
+      "mean_abs_rgb_foreground_codes": 0.0,
+      "max_abs_rgb_codes": 0,
+      "encoded_srgb_luma_P10_P50_P90_V2": [
+        201.4674,
+        209.89779999999996,
+        225.33339999999998
+      ],
+      "encoded_srgb_luma_P10_P50_P90_V3": [
+        201.4674,
+        209.89779999999996,
+        225.33339999999998
+      ]
+    }
+  ],
+  "boards": {
+    "Entrance_Walk_V2_V3.png": [
+      {
+        "camera": "Walk_Entrance",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Walk_Entrance.png"
+      },
+      {
+        "camera": "Walk_Entrance",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Walk_Entrance.png"
+      },
+      {
+        "camera": "Walk_Entrance",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Walk_Entrance.png"
+      },
+      {
+        "camera": "Walk_Entrance",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Walk_Entrance.png"
+      },
+      {
+        "camera": "Walk_Entrance_Rim",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Walk_Entrance_Rim.png"
+      },
+      {
+        "camera": "Walk_Entrance_Rim",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Walk_Entrance_Rim.png"
+      },
+      {
+        "camera": "Walk_Entrance_Rim",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Walk_Entrance_Rim.png"
+      },
+      {
+        "camera": "Walk_Entrance_Rim",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Walk_Entrance_Rim.png"
+      },
+      {
+        "camera": "Walk_Entrance_Main",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Walk_Entrance_Main.png"
+      },
+      {
+        "camera": "Walk_Entrance_Main",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Walk_Entrance_Main.png"
+      },
+      {
+        "camera": "Walk_Entrance_Main",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Walk_Entrance_Main.png"
+      },
+      {
+        "camera": "Walk_Entrance_Main",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Walk_Entrance_Main.png"
+      },
+      {
+        "camera": "Walk_Main_Route",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Walk_Main_Route.png"
+      },
+      {
+        "camera": "Walk_Main_Route",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Walk_Main_Route.png"
+      },
+      {
+        "camera": "Walk_Main_Route",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Walk_Main_Route.png"
+      },
+      {
+        "camera": "Walk_Main_Route",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Walk_Main_Route.png"
+      }
+    ],
+    "Maze_Walk_V2_V3.png": [
+      {
+        "camera": "Walk_Maze_Floor",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Walk_Maze_Floor.png"
+      },
+      {
+        "camera": "Walk_Maze_Floor",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Walk_Maze_Floor.png"
+      },
+      {
+        "camera": "Walk_Maze_Floor",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Walk_Maze_Floor.png"
+      },
+      {
+        "camera": "Walk_Maze_Floor",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Walk_Maze_Floor.png"
+      },
+      {
+        "camera": "Walk_Maze_Saddle",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Walk_Maze_Saddle.png"
+      },
+      {
+        "camera": "Walk_Maze_Saddle",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Walk_Maze_Saddle.png"
+      },
+      {
+        "camera": "Walk_Maze_Saddle",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Walk_Maze_Saddle.png"
+      },
+      {
+        "camera": "Walk_Maze_Saddle",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Walk_Maze_Saddle.png"
+      },
+      {
+        "camera": "Walk_Maze_Wall",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Walk_Maze_Wall.png"
+      },
+      {
+        "camera": "Walk_Maze_Wall",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Walk_Maze_Wall.png"
+      },
+      {
+        "camera": "Walk_Maze_Wall",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Walk_Maze_Wall.png"
+      },
+      {
+        "camera": "Walk_Maze_Wall",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Walk_Maze_Wall.png"
+      }
+    ],
+    "Holdout_V2_V3.png": [
+      {
+        "camera": "Holdout_Entrance",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Holdout_Entrance.png"
+      },
+      {
+        "camera": "Holdout_Entrance",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Holdout_Entrance.png"
+      },
+      {
+        "camera": "Holdout_Entrance",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Holdout_Entrance.png"
+      },
+      {
+        "camera": "Holdout_Entrance",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Holdout_Entrance.png"
+      },
+      {
+        "camera": "Holdout_Maze",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Holdout_Maze.png"
+      },
+      {
+        "camera": "Holdout_Maze",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Holdout_Maze.png"
+      },
+      {
+        "camera": "Holdout_Maze",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Holdout_Maze.png"
+      },
+      {
+        "camera": "Holdout_Maze",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Holdout_Maze.png"
+      },
+      {
+        "camera": "Holdout_South",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Holdout_South.png"
+      },
+      {
+        "camera": "Holdout_South",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Holdout_South.png"
+      },
+      {
+        "camera": "Holdout_South",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Holdout_South.png"
+      },
+      {
+        "camera": "Holdout_South",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Holdout_South.png"
+      }
+    ],
+    "Orbit_Regression_V2_V3.png": [
+      {
+        "camera": "Orbit_Front",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Orbit_Front.png"
+      },
+      {
+        "camera": "Orbit_Front",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Orbit_Front.png"
+      },
+      {
+        "camera": "Orbit_Front",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Orbit_Front.png"
+      },
+      {
+        "camera": "Orbit_Front",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Orbit_Front.png"
+      },
+      {
+        "camera": "Orbit_East",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Orbit_East.png"
+      },
+      {
+        "camera": "Orbit_East",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Orbit_East.png"
+      },
+      {
+        "camera": "Orbit_East",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Orbit_East.png"
+      },
+      {
+        "camera": "Orbit_East",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Orbit_East.png"
+      },
+      {
+        "camera": "Orbit_Back",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Orbit_Back.png"
+      },
+      {
+        "camera": "Orbit_Back",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Orbit_Back.png"
+      },
+      {
+        "camera": "Orbit_Back",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Orbit_Back.png"
+      },
+      {
+        "camera": "Orbit_Back",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Orbit_Back.png"
+      },
+      {
+        "camera": "Orbit_West",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Orbit_West.png"
+      },
+      {
+        "camera": "Orbit_West",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Orbit_West.png"
+      },
+      {
+        "camera": "Orbit_West",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Orbit_West.png"
+      },
+      {
+        "camera": "Orbit_West",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Orbit_West.png"
+      },
+      {
+        "camera": "Orbit_North",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Orbit_North.png"
+      },
+      {
+        "camera": "Orbit_North",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Orbit_North.png"
+      },
+      {
+        "camera": "Orbit_North",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Orbit_North.png"
+      },
+      {
+        "camera": "Orbit_North",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Orbit_North.png"
+      },
+      {
+        "camera": "Orbit_South",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Orbit_South.png"
+      },
+      {
+        "camera": "Orbit_South",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Orbit_South.png"
+      },
+      {
+        "camera": "Orbit_South",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Orbit_South.png"
+      },
+      {
+        "camera": "Orbit_South",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Orbit_South.png"
+      }
+    ],
+    "Terrain_Overview_V2_V3.png": [
+      {
+        "camera": "Thermal_Basin",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Thermal_Basin.png"
+      },
+      {
+        "camera": "Thermal_Basin",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Thermal_Basin.png"
+      },
+      {
+        "camera": "Thermal_Basin",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Thermal_Basin.png"
+      },
+      {
+        "camera": "Thermal_Basin",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Thermal_Basin.png"
+      },
+      {
+        "camera": "Pad_Main",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Pad_Main.png"
+      },
+      {
+        "camera": "Pad_Main",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Pad_Main.png"
+      },
+      {
+        "camera": "Pad_Main",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Pad_Main.png"
+      },
+      {
+        "camera": "Pad_Main",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Pad_Main.png"
+      },
+      {
+        "camera": "Maze_Oblique",
+        "version": "V2",
+        "mode": "corrected",
+        "png": "previews/V2/corrected/Maze_Oblique.png"
+      },
+      {
+        "camera": "Maze_Oblique",
+        "version": "V3",
+        "mode": "corrected",
+        "png": "previews/V3/corrected/Maze_Oblique.png"
+      },
+      {
+        "camera": "Maze_Oblique",
+        "version": "V2",
+        "mode": "unlit",
+        "png": "previews/V2/unlit/Maze_Oblique.png"
+      },
+      {
+        "camera": "Maze_Oblique",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Maze_Oblique.png"
+      }
+    ],
+    "Unlit_Closeups_V3.png": [
+      {
+        "camera": "Walk_Entrance",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Walk_Entrance.png"
+      },
+      {
+        "camera": "Walk_Entrance_Rim",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Walk_Entrance_Rim.png"
+      },
+      {
+        "camera": "Walk_Entrance_Main",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Walk_Entrance_Main.png"
+      },
+      {
+        "camera": "Walk_Main_Route",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Walk_Main_Route.png"
+      },
+      {
+        "camera": "Walk_Maze_Floor",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Walk_Maze_Floor.png"
+      },
+      {
+        "camera": "Walk_Maze_Saddle",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Walk_Maze_Saddle.png"
+      },
+      {
+        "camera": "Walk_Maze_Wall",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Walk_Maze_Wall.png"
+      },
+      {
+        "camera": "Holdout_Entrance",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Holdout_Entrance.png"
+      },
+      {
+        "camera": "Holdout_Maze",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Holdout_Maze.png"
+      },
+      {
+        "camera": "Holdout_South",
+        "version": "V3",
+        "mode": "unlit",
+        "png": "previews/V3/unlit/Holdout_South.png"
+      }
+    ]
+  },
+  "viewer": {
+    "html_glb_sha256": "cd22613c07f2cac2951425320b23223032aca36971b747c2a0cf5d9f3958fce5",
+    "html_sha256": "ca30b880c025f54dfa9e511039badf23acacbb39a9a29309cd7e5fbc76dae50c",
+    "vertex_shader_sha256": "012d6457a3ca6ee49d7a95c861a5e6cd98633ea20f7e78035d975b0ba57163cf",
+    "fragment_shader_sha256": "28e62f742242b9bbc2b444d93cb1a59f209529b117b6ec46bbcbea955cf740da",
+    "viewer_shader_text_byte_identical": true,
+    "initial_mode": "Receiver-plane PCF correction active on first open, matching the V3 comparison boards. 恢复原阴影采样 switches to the legacy V2 mode, and 校正阴影采样 returns to the initial state."
+  }
+}

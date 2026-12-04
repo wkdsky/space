@@ -1,0 +1,60 @@
+{
+  "glb_sha256": "a57d2514eb45abc54420bc4a2cd79a32b828c1c7c4e87abb0039424c7c5ec459",
+  "source_v1_blend_corner_normals_unchanged": true,
+  "v1_blend_corner_normal_sha256": "40317e4b01bb916ac51af706bfb8abf067b7dbe4fc061142e9f5bd44224b3995",
+  "embedded_fbx_matches_png": true,
+  "formats": [
+    {
+      "roughness": 0.800000011920929,
+      "metallic": 0.0,
+      "format": "blend",
+      "triangles": 10450,
+      "physical_vertices": 5227,
+      "max_vertex_error_m": 0.0,
+      "max_loop_uv_error": 0.0,
+      "max_corner_shading_normal_error_deg": 0.24866574646782538,
+      "winding_preserved": true,
+      "image_dimensions": [
+        2048,
+        2048
+      ],
+      "packed_png_sha256": "4db652a4ace6f07e59c46f28fe63a896a6b16904c2a39a0d6188ec985ad1e281",
+      "reexport_to_glb": {
+        "triangles": 10450,
+        "winding_preserved": true,
+        "max_vertex_error_m": 0.0,
+        "max_corner_normal_error_deg": 0.2494658145565963,
+        "max_uv_error": 2.9802322387695312e-08,
+        "metallic": 0,
+        "roughness": 0.800000011920929,
+        "embedded_image_sha256": "4db652a4ace6f07e59c46f28fe63a896a6b16904c2a39a0d6188ec985ad1e281"
+      }
+    },
+    {
+      "roughness": 0.800000011920929,
+      "metallic": 0.0,
+      "format": "fbx",
+      "triangles": 10450,
+      "physical_vertices": 5227,
+      "max_vertex_error_m": 4.4649885239778087e-05,
+      "max_loop_uv_error": 0.0,
+      "max_corner_shading_normal_error_deg": 0.24868164063131512,
+      "winding_preserved": true,
+      "image_dimensions": [
+        2048,
+        2048
+      ],
+      "packed_png_sha256": "4db652a4ace6f07e59c46f28fe63a896a6b16904c2a39a0d6188ec985ad1e281",
+      "reexport_to_glb": {
+        "triangles": 10450,
+        "winding_preserved": true,
+        "max_vertex_error_m": 0.0,
+        "max_corner_normal_error_deg": 0.2494658145565963,
+        "max_uv_error": 2.9802322387695312e-08,
+        "metallic": 0,
+        "roughness": 0.800000011920929,
+        "embedded_image_sha256": "4db652a4ace6f07e59c46f28fe63a896a6b16904c2a39a0d6188ec985ad1e281"
+      }
+    }
+  ]
+}

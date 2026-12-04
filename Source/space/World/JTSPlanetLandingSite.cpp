@@ -13,6 +13,7 @@
 #include "ProceduralMeshComponent.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSPlanetLandingManager.h"
+#include "space/Core/JTSGameState.h"
 #include "space/World/JTSSpaceWorldManager.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
@@ -52,6 +53,11 @@ AJTSPlanetLandingSite::AJTSPlanetLandingSite()
 void AJTSPlanetLandingSite::BeginPlay()
 {
 	Super::BeginPlay();
+	if (!RequiredCoordinate.IsNone())
+	{
+		GetWorld()->GameStateSetEvent.AddUObject(this, &ThisClass::BindCoordinateState);
+		BindCoordinateState(GetWorld()->GetGameState());
+	}
 
 	if (AJTSPlanetLandingManager* const LandingManager = AJTSPlanetLandingManager::FindPlanetLandingManager(this))
 	{
@@ -64,6 +70,24 @@ void AJTSPlanetLandingSite::BeginPlay()
 	}
 
 	BuildRuntimeLandingMarker();
+}
+
+void AJTSPlanetLandingSite::BindCoordinateState(AGameStateBase* NewState)
+{
+	if (auto* State = CoordinateState.Get()) State->OnExpeditionStateChanged.RemoveAll(this);
+	CoordinateState = Cast<AJTSGameState>(NewState);
+	if (auto* State = CoordinateState.Get())
+		State->OnExpeditionStateChanged.AddUniqueDynamic(this, &ThisClass::RefreshCoordinateMarker);
+	RefreshCoordinateMarker();
+}
+
+void AJTSPlanetLandingSite::RefreshCoordinateMarker()
+{
+	if (IsLandingEnabled() != bMarkerUnlocked)
+	{
+		bMarkerUnlocked = IsLandingEnabled();
+		BuildRuntimeLandingMarker();
+	}
 }
 
 void AJTSPlanetLandingSite::RefreshRuntimeLandingMarker()
@@ -79,6 +103,8 @@ void AJTSPlanetLandingSite::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		LandingManager->UnregisterLandingSite(this);
 	}
 
+	GetWorld()->GameStateSetEvent.RemoveAll(this);
+	if (auto* State = CoordinateState.Get()) State->OnExpeditionStateChanged.RemoveAll(this);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -159,7 +185,7 @@ void AJTSPlanetLandingSite::BuildRuntimeLandingMarker()
 	}
 
 	RuntimeLandingMarker->ClearAllMeshSections();
-	if (!bShowRuntimeLandingMarker || !bEnabled)
+	if (!bShowRuntimeLandingMarker || !IsLandingEnabled())
 	{
 		return;
 	}
@@ -338,12 +364,13 @@ FName AJTSPlanetLandingSite::GetPlanetId() const
 
 bool AJTSPlanetLandingSite::IsLandingEnabled() const
 {
-	return bEnabled;
+	const auto* State = GetWorld() ? GetWorld()->GetGameState<AJTSGameState>() : nullptr;
+	return bEnabled && (RequiredCoordinate.IsNone() || (State && State->LoadedCoordinateIds.Contains(RequiredCoordinate)));
 }
 
 bool AJTSPlanetLandingSite::IsLocationInsideLandingArea(const FVector& Location) const
 {
-	if (!bEnabled)
+	if (!IsLandingEnabled())
 	{
 		return false;
 	}
@@ -363,7 +390,7 @@ bool AJTSPlanetLandingSite::IsLocationInsideLandingArea(const FVector& Location)
 
 bool AJTSPlanetLandingSite::FindClosestPointInLandingArea(const FVector& Location, FVector& OutLocation) const
 {
-	if (!bEnabled)
+	if (!IsLandingEnabled())
 	{
 		return false;
 	}
@@ -398,7 +425,7 @@ bool AJTSPlanetLandingSite::FindRandomValidRespawnPoint(
 	FVector& OutLocation,
 	int32 MaxAttempts) const
 {
-	if (!bEnabled)
+	if (!IsLandingEnabled())
 	{
 		return false;
 	}

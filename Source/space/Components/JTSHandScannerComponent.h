@@ -6,6 +6,7 @@
 #include "JTSHandScannerComponent.generated.h"
 
 class AJTSWorldPickupActor;
+class AJTSPlanetSurfaceCreature;
 class UProceduralMeshComponent;
 
 USTRUCT(BlueprintType)
@@ -14,6 +15,7 @@ struct FJTSHandScanResult
 	GENERATED_BODY()
 
 	UPROPERTY(BlueprintReadOnly) TObjectPtr<AJTSWorldPickupActor> Pickup;
+	UPROPERTY(BlueprintReadOnly) TObjectPtr<AJTSPlanetSurfaceCreature> Creature;
 	UPROPERTY(BlueprintReadOnly) float Coverage = 0.f;
 	UPROPERTY(BlueprintReadOnly) bool bIdentified = false;
 };
@@ -28,6 +30,7 @@ struct FJTSHandScanState
 	UPROPERTY() double FeedbackUntil = 0.;
 	UPROPERTY() int32 IdentifiedCount = 0;
 	UPROPERTY() int32 IncompleteCount = 0;
+	UPROPERTY() bool bInterrupted = false;
 	UPROPERTY() FVector_NetQuantizeNormal Aim = FVector::ForwardVector;
 };
 
@@ -52,9 +55,12 @@ public:
 	UFUNCTION(BlueprintPure, Category="Hand Scanner")
 	TArray<FJTSHandScanResult> GetLastScanResults() const { return LastScanResults; }
 
+	bool CanUseScanner() const;
 	bool CanScan() const;
+	FVector GetAimPoint(FVector& Camera, const FVector& Direction) const;
+	FVector GetReplicatedBeamDirection() const { return Scan.Aim; }
 	FText GetFeedback() const;
-	const TArray<TWeakObjectPtr<AJTSWorldPickupActor>>& GetVisibleScanPickups() const { return VisibleScanPickups; }
+	const TArray<TWeakObjectPtr<AActor>>& GetVisibleScanTargets() const { return VisibleScanTargets; }
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -65,7 +71,6 @@ private:
 		FVector Camera;
 		FVector CameraDirection;
 		FTransform Beam;
-		FVector EmitterRow;
 		float EmitterHalfWidth = 0.f;
 	};
 
@@ -75,8 +80,9 @@ private:
 
 	struct FCandidate
 	{
-		TWeakObjectPtr<AJTSWorldPickupActor> Pickup;
+		TWeakObjectPtr<AActor> Target;
 		FGuid InstanceId;
+		FVector LocalCenter = FVector::ZeroVector;
 		TArray<FVector, TInlineAllocator<SampleCount>> LocalSamples;
 		uint32 Covered = 0;
 	};
@@ -93,7 +99,6 @@ private:
 	double ServerTime() const;
 	float SweepPitch(float Progress) const;
 	bool BuildSweepFrame(FSweepFrame& Frame) const;
-	void FindNearbyPickups(const FSweepFrame& Frame, TArray<AJTSWorldPickupActor*>& OutPickups) const;
 	void GatherCandidates(const FSweepFrame& Frame);
 	void SampleSweep(const FSweepFrame& Frame, float FromPitch, float ToPitch);
 	void FinishScan(bool bCompleted);
@@ -124,7 +129,7 @@ private:
 	TObjectPtr<UProceduralMeshComponent> Projection;
 
 	TArray<FCandidate> Candidates;
-	TArray<TWeakObjectPtr<AJTSWorldPickupActor>> VisibleScanPickups;
+	TArray<TWeakObjectPtr<AActor>> VisibleScanTargets;
 	FGuid CommunicatorInstance;
 	double NextRequestAt = 0.;
 	double NextGatherAt = 0.;

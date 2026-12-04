@@ -1,0 +1,3794 @@
+{
+  "source_glb": {
+    "glb_sha256": "a4b9d3fd05af2bcb67f06a98134b2bee1d86e221e2aa6f4cc5aca5728bda1834",
+    "serialized_vertices": 7123,
+    "exact_position_welded_vertices": 6780,
+    "material_indices": [
+      0
+    ],
+    "material_definitions": [
+      {
+        "doubleSided": true,
+        "name": "M_Callisto_RockIce",
+        "pbrMetallicRoughness": {
+          "baseColorTexture": {
+            "index": 0
+          },
+          "metallicFactor": 0,
+          "roughnessFactor": 0.88
+        }
+      }
+    ],
+    "instance_mesh_count": 1
+  },
+  "project_radius_m": 350.0,
+  "checks": {
+    "topology": true,
+    "center_radius_348m": true,
+    "all_pads_domain_slopes": true,
+    "k4_access_within_main_pad": true,
+    "center_three_footprints_disjoint": true,
+    "all_four_routes": true,
+    "all_craters_measured_range": true,
+    "all_four_cardinal_troughs_16m_le6deg": true,
+    "k1_access_preserved": true,
+    "single_material_index": true,
+    "undisturbed_crests_4_to_5_5_on_all_sampled_sections": true,
+    "all_sampled_non_saddle_crests_including_erosion_4_to_5_5m": true,
+    "four_continuous_closed_troughs_20m_width_at_6deg": true
+  },
+  "method": {
+    "mesh": "Final GLB POSITION transformed through the active scene graph; coordinates converted back to Blender. Seam vertices welded only for bit-identical decoded positions.",
+    "slope": "acos(n_face dot unit(position)); outward geometric normal of the actual planar triangle, independent of shading normals.",
+    "cap": "All spherical triangle/cap overlaps: vertices, edge/small-circle intersections, interior cap centre, and analytic small-circle extrema. Separate bound uses the whole of every intersecting face.",
+    "fit": "Uniform-solid-angle least-squares plane. Residual extrema evaluated over the exact intersection of each triangle with the footprint cone, including analytical stationary points on elliptical arcs.",
+    "corridor": "Declared polyline follows the minor great-circle arcs between published directions. An exhaustive outer cover of disks (half-width plus half adjacent station spacing) is intersected with spherical triangles. Each included whole face must meet 22 degrees. The independently measured lower bound on available width uses distance to all faces whose whole-face maximum exceeds 22 degrees, truncated at an 84 m search width. Width is reported for the designed strip, with lateral clearance listed independently.",
+    "routes_connectivity": "Face-edge breadth/depth traversal on welded indexed triangles in the certified swept region; tested center to outer edge and antenna to trough and center.",
+    "crater": "72 probes around each center. Each rim point is the first sample within 0.12 m of the local high near the rim (0.65 to 1.28 x nominal radius); diameter is the median of 36 opposite-rim pairs. Depth is median rim radius minus lowest inner-floor radius. Wall slope uses the entire 1.35-radius cone covering the rim and transitions.",
+    "section_floor": "The floor is a contiguous low-slope interval near the specified trough midline, within 1.35 m of its local floor. Eight fixed meridians enumerate exact great-circle/triangle-edge intersections. Other sections use 0.05° stations; widths use 350 m arc lengths and count whole-face maximum slope. No interpolation of a gap between disconnected floor intervals.",
+    "rings": "Peak is the highest GLB ray hit within ±2° of the designed ridge axis; relief above the following measured floor. Statistics exclude saddle shoulders only where explicitly labelled. Passes, broken sectors, and cardinal directions are reported separately."
+  },
+  "topology": {
+    "triangles": 13556,
+    "vertices": 6780,
+    "edges": 20334,
+    "euler_characteristic": 2,
+    "nonmanifold_edges": 0,
+    "nonmanifold_vertex_fans": 0,
+    "duplicate_directed_edges": 0,
+    "exterior_facing_errors": 0,
+    "zero_area_faces": 0,
+    "edge_connected_shells": 1,
+    "min_triangle_area_m2": 2.68776077,
+    "max_triangle_area_m2": 1095.08587674,
+    "welded_only_identical_positions": true
+  },
+  "vertex_radius_stats_m": {
+    "min": 341.83951693,
+    "median": 348.80203396,
+    "max": 356.23736996
+  },
+  "pads": {
+    "main": {
+      "intersecting_faces": 535,
+      "whole_intersecting_faces_max_deg": 2.64870218,
+      "full_domain_max_deg": 2.64870218,
+      "worst_face": 7003,
+      "worst_direction": [
+        0.99893165,
+        -0.00092381,
+        -0.04620288
+      ],
+      "worst_point_blender_m": [
+        348.0,
+        -0.32182926,
+        -16.09579659
+      ],
+      "fit_plane_max_abs_residual_m": 1.26644619,
+      "direction_blender": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "direction_glb": [
+        1.0,
+        0.0,
+        -0.0
+      ],
+      "blender_z_up_m": [
+        348.0,
+        0.0,
+        0.0
+      ],
+      "glb_y_up_m": [
+        348.0,
+        0.0,
+        -0.0
+      ],
+      "measured_radius_m": 348.0,
+      "lat_deg": 0.0,
+      "lon_deg": 0.0,
+      "theta_from_plus_x_deg": 0.0,
+      "azimuth_plus_y_toward_plus_z_deg": null,
+      "point_slope_deg": 0.0,
+      "face_id": 2815,
+      "design_arc_radius_m": 42.0,
+      "angular_radius_deg": 6.87549354,
+      "fit_plane_normal_blender": [
+        1.0,
+        5.065e-05,
+        -7.414e-05
+      ],
+      "fit_plane_origin_m": [
+        347.03548067,
+        0.0164039,
+        -0.00894291
+      ],
+      "fit_plane_rms_residual_m": 0.71714627,
+      "plane_fit_weight": "1200 equal-solid-angle Fibonacci rays; extrema over every clipped face",
+      "fit_plane_radial_tilt_at_center_deg": 0.00514479,
+      "slope_limit_deg": 4,
+      "pass_slope": true
+    },
+    "landing": {
+      "intersecting_faces": 68,
+      "whole_intersecting_faces_max_deg": 2.64870218,
+      "full_domain_max_deg": 2.45553341,
+      "worst_face": 7152,
+      "worst_direction": [
+        0.99908177,
+        0.02341129,
+        -0.03588205
+      ],
+      "worst_point_blender_m": [
+        348.0,
+        8.15461791,
+        -12.49843108
+      ],
+      "fit_plane_max_abs_residual_m": 0.0,
+      "direction_blender": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "direction_glb": [
+        1.0,
+        0.0,
+        -0.0
+      ],
+      "blender_z_up_m": [
+        348.0,
+        0.0,
+        0.0
+      ],
+      "glb_y_up_m": [
+        348.0,
+        0.0,
+        -0.0
+      ],
+      "measured_radius_m": 348.0,
+      "lat_deg": 0.0,
+      "lon_deg": 0.0,
+      "theta_from_plus_x_deg": 0.0,
+      "azimuth_plus_y_toward_plus_z_deg": null,
+      "point_slope_deg": 0.0,
+      "face_id": 2815,
+      "design_arc_radius_m": 15.0,
+      "angular_radius_deg": 2.45553341,
+      "fit_plane_normal_blender": [
+        1.0,
+        -0.0,
+        0.0
+      ],
+      "fit_plane_origin_m": [
+        348.0,
+        0.00587315,
+        -0.00322224
+      ],
+      "fit_plane_rms_residual_m": 0.0,
+      "plane_fit_weight": "1200 equal-solid-angle Fibonacci rays; extrema over every clipped face",
+      "fit_plane_radial_tilt_at_center_deg": 0.0,
+      "slope_limit_deg": 4,
+      "pass_slope": true,
+      "edge_connected_to_main_center": true
+    },
+    "building": {
+      "intersecting_faces": 24,
+      "whole_intersecting_faces_max_deg": 1.49773796,
+      "full_domain_max_deg": 1.22806634,
+      "worst_face": 12511,
+      "worst_direction": [
+        0.99511271,
+        0.07275926,
+        0.06675909
+      ],
+      "worst_point_blender_m": [
+        346.62740659,
+        25.34421899,
+        23.25418151
+      ],
+      "fit_plane_max_abs_residual_m": 0.00048413,
+      "direction_blender": [
+        0.99632878,
+        0.07260086,
+        0.04536605
+      ],
+      "direction_glb": [
+        0.99632878,
+        0.04536605,
+        -0.07260086
+      ],
+      "blender_z_up_m": [
+        346.97131357,
+        25.28323664,
+        15.79871969
+      ],
+      "glb_y_up_m": [
+        346.97131357,
+        15.79871969,
+        -25.28323664
+      ],
+      "measured_radius_m": 348.24981556,
+      "lat_deg": 2.6001758,
+      "lon_deg": 4.16768438,
+      "theta_from_plus_x_deg": 4.91106682,
+      "azimuth_plus_y_toward_plus_z_deg": 32.0,
+      "point_slope_deg": 0.00010654,
+      "face_id": 7163,
+      "design_arc_radius_m": 7.5,
+      "angular_radius_deg": 1.2277667,
+      "fit_plane_normal_blender": [
+        0.99632919,
+        0.07259633,
+        0.04536425
+      ],
+      "fit_plane_origin_m": [
+        346.9711627,
+        25.28617097,
+        15.79710943
+      ],
+      "fit_plane_rms_residual_m": 5.256e-05,
+      "plane_fit_weight": "1200 equal-solid-angle Fibonacci rays; extrema over every clipped face",
+      "fit_plane_radial_tilt_at_center_deg": 0.00028025,
+      "slope_limit_deg": 4,
+      "pass_slope": true,
+      "edge_connected_to_main_center": true
+    },
+    "k4": {
+      "intersecting_faces": 20,
+      "whole_intersecting_faces_max_deg": 1.25730216,
+      "full_domain_max_deg": 1.06412551,
+      "worst_face": 11080,
+      "worst_direction": [
+        0.99450103,
+        -0.10337789,
+        -0.01675442
+      ],
+      "worst_point_blender_m": [
+        346.40448021,
+        -36.00857431,
+        -5.83589645
+      ],
+      "fit_plane_max_abs_residual_m": 1.363e-05,
+      "direction_blender": [
+        0.99555839,
+        -0.08953824,
+        -0.02909274
+      ],
+      "direction_glb": [
+        0.99555839,
+        -0.02909274,
+        0.08953824
+      ],
+      "blender_z_up_m": [
+        346.71298216,
+        -31.18257176,
+        -10.13183174
+      ],
+      "glb_y_up_m": [
+        346.71298216,
+        -10.13183174,
+        31.18257176
+      ],
+      "measured_radius_m": 348.25981507,
+      "lat_deg": -1.66712636,
+      "lon_deg": -5.13922428,
+      "theta_from_plus_x_deg": 5.4021735,
+      "azimuth_plus_y_toward_plus_z_deg": 198.0,
+      "point_slope_deg": 0.000348,
+      "face_id": 9234,
+      "design_arc_radius_m": 6.5,
+      "angular_radius_deg": 1.06406448,
+      "fit_plane_normal_blender": [
+        0.99555848,
+        -0.08953775,
+        -0.02909123
+      ],
+      "fit_plane_origin_m": [
+        346.71317353,
+        -31.18003303,
+        -10.13322795
+      ],
+      "fit_plane_rms_residual_m": 4.72e-06,
+      "plane_fit_weight": "1200 equal-solid-angle Fibonacci rays; extrema over every clipped face",
+      "fit_plane_radial_tilt_at_center_deg": 9.1e-05,
+      "slope_limit_deg": 4,
+      "pass_slope": true,
+      "edge_connected_to_main_center": true
+    },
+    "secondary": {
+      "intersecting_faces": 96,
+      "whole_intersecting_faces_max_deg": 0.92177349,
+      "full_domain_max_deg": 0.92177349,
+      "worst_face": 10733,
+      "worst_direction": [
+        -0.67393576,
+        0.67393576,
+        0.30268989
+      ],
+      "worst_point_blender_m": [
+        -235.18185425,
+        235.18185425,
+        105.62901306
+      ],
+      "fit_plane_max_abs_residual_m": 0.58470491,
+      "direction_blender": [
+        -0.6830127,
+        0.6830127,
+        0.25881905
+      ],
+      "direction_glb": [
+        -0.6830127,
+        0.25881905,
+        -0.6830127
+      ],
+      "blender_z_up_m": [
+        -238.34941135,
+        238.34941135,
+        90.31950193
+      ],
+      "glb_y_up_m": [
+        -238.34941135,
+        90.31950193,
+        -238.34941135
+      ],
+      "measured_radius_m": 348.96775812,
+      "lat_deg": 15.0,
+      "lon_deg": 135.0,
+      "theta_from_plus_x_deg": 133.07951714,
+      "azimuth_plus_y_toward_plus_z_deg": 20.75357098,
+      "point_slope_deg": 0.70876305,
+      "face_id": 13114,
+      "design_arc_radius_m": 28.0,
+      "angular_radius_deg": 4.58366236,
+      "fit_plane_normal_blender": [
+        -0.68303907,
+        0.68299147,
+        0.25880548
+      ],
+      "fit_plane_origin_m": [
+        -237.95891154,
+        237.94339337,
+        90.16235127
+      ],
+      "fit_plane_rms_residual_m": 0.3236655,
+      "plane_fit_weight": "1200 equal-solid-angle Fibonacci rays; extrema over every clipped face",
+      "fit_plane_radial_tilt_at_center_deg": 0.0020896,
+      "slope_limit_deg": 5,
+      "pass_slope": true
+    },
+    "Antenna_1": {
+      "intersecting_faces": 31,
+      "whole_intersecting_faces_max_deg": 1.83044456,
+      "full_domain_max_deg": 1.63727221,
+      "worst_face": 10928,
+      "worst_direction": [
+        0.91238123,
+        0.38455045,
+        0.14029056
+      ],
+      "worst_point_blender_m": [
+        317.7716243,
+        133.93438675,
+        48.86154893
+      ],
+      "fit_plane_max_abs_residual_m": 1.802e-05,
+      "direction_blender": [
+        0.90988571,
+        0.39846719,
+        0.11546381
+      ],
+      "direction_glb": [
+        0.90988571,
+        0.11546381,
+        -0.39846719
+      ],
+      "blender_z_up_m": [
+        316.77312999,
+        138.72478224,
+        40.19826993
+      ],
+      "glb_y_up_m": [
+        316.77312999,
+        40.19826993,
+        -138.72478224
+      ],
+      "measured_radius_m": 348.14606417,
+      "lat_deg": 6.63037743,
+      "lon_deg": 23.65010293,
+      "theta_from_plus_x_deg": 24.51043725,
+      "azimuth_plus_y_toward_plus_z_deg": 16.15999864,
+      "point_slope_deg": 0.00031124,
+      "face_id": 13523,
+      "design_arc_radius_m": 10.0,
+      "angular_radius_deg": 1.63702227,
+      "fit_plane_normal_blender": [
+        0.90988558,
+        0.39846746,
+        0.11546396
+      ],
+      "fit_plane_origin_m": [
+        316.7717778,
+        138.72846485,
+        40.19613488
+      ],
+      "fit_plane_rms_residual_m": 7.42e-06,
+      "plane_fit_weight": "1200 equal-solid-angle Fibonacci rays; extrema over every clipped face",
+      "fit_plane_radial_tilt_at_center_deg": 1.947e-05,
+      "slope_limit_deg": 6,
+      "pass_slope": true,
+      "trough": 2,
+      "sector": 1
+    },
+    "Antenna_2": {
+      "intersecting_faces": 31,
+      "whole_intersecting_faces_max_deg": 1.83030826,
+      "full_domain_max_deg": 1.63713607,
+      "worst_face": 4609,
+      "worst_direction": [
+        0.83913837,
+        0.1480822,
+        0.52337219
+      ],
+      "worst_point_blender_m": [
+        292.75683393,
+        51.66260576,
+        182.59299193
+      ],
+      "fit_plane_max_abs_residual_m": 1.31e-05,
+      "direction_blender": [
+        0.82381243,
+        0.14703442,
+        0.54746137
+      ],
+      "direction_glb": [
+        0.82381243,
+        0.54746137,
+        -0.14703442
+      ],
+      "blender_z_up_m": [
+        287.29263695,
+        51.27612284,
+        190.91921417
+      ],
+      "glb_y_up_m": [
+        287.29263695,
+        190.91921417,
+        -51.27612284
+      ],
+      "measured_radius_m": 348.73549627,
+      "lat_deg": 33.19302638,
+      "lon_deg": 10.11962069,
+      "theta_from_plus_x_deg": 34.5317259,
+      "azimuth_plus_y_toward_plus_z_deg": 74.96655244,
+      "point_slope_deg": 0.00020989,
+      "face_id": 6780,
+      "design_arc_radius_m": 10.0,
+      "angular_radius_deg": 1.63702227,
+      "fit_plane_normal_blender": [
+        0.82381232,
+        0.14703422,
+        0.5474616
+      ],
+      "fit_plane_origin_m": [
+        287.29311595,
+        51.28019272,
+        190.9174189
+      ],
+      "fit_plane_rms_residual_m": 4.76e-06,
+      "plane_fit_weight": "1200 equal-solid-angle Fibonacci rays; extrema over every clipped face",
+      "fit_plane_radial_tilt_at_center_deg": 1.864e-05,
+      "slope_limit_deg": 6,
+      "pass_slope": true,
+      "trough": 3,
+      "sector": 2
+    },
+    "Antenna_3": {
+      "intersecting_faces": 31,
+      "whole_intersecting_faces_max_deg": 1.83027925,
+      "full_domain_max_deg": 1.63711055,
+      "worst_face": 2762,
+      "worst_direction": [
+        0.70517896,
+        -0.67116472,
+        -0.22860566
+      ],
+      "worst_point_blender_m": [
+        245.83397314,
+        -233.9761952,
+        -79.6947182
+      ],
+      "fit_plane_max_abs_residual_m": 1.057e-05,
+      "direction_blender": [
+        0.7232328,
+        -0.65753096,
+        -0.21115716
+      ],
+      "direction_glb": [
+        0.7232328,
+        -0.21115716,
+        0.65753096
+      ],
+      "blender_z_up_m": [
+        252.02485726,
+        -229.12974387,
+        -73.58191183
+      ],
+      "glb_y_up_m": [
+        252.02485726,
+        -73.58191183,
+        229.12974387
+      ],
+      "measured_radius_m": 348.46989246,
+      "lat_deg": -12.19017322,
+      "lon_deg": -42.27571003,
+      "theta_from_plus_x_deg": 43.67796424,
+      "azimuth_plus_y_toward_plus_z_deg": 197.80371745,
+      "point_slope_deg": 7.415e-05,
+      "face_id": 4196,
+      "design_arc_radius_m": 10.0,
+      "angular_radius_deg": 1.63702227,
+      "fit_plane_normal_blender": [
+        0.72323274,
+        -0.657531,
+        -0.21115725
+      ],
+      "fit_plane_origin_m": [
+        252.02716028,
+        -229.12654058,
+        -73.58401435
+      ],
+      "fit_plane_rms_residual_m": 2.65e-06,
+      "plane_fit_weight": "1200 equal-solid-angle Fibonacci rays; extrema over every clipped face",
+      "fit_plane_radial_tilt_at_center_deg": 6.57e-06,
+      "slope_limit_deg": 6,
+      "pass_slope": true,
+      "trough": 4,
+      "sector": 3
+    },
+    "Antenna_4": {
+      "intersecting_faces": 31,
+      "whole_intersecting_faces_max_deg": 1.83036908,
+      "full_domain_max_deg": 1.63719795,
+      "worst_face": 12363,
+      "worst_direction": [
+        0.91018204,
+        -0.12768296,
+        -0.39403772
+      ],
+      "worst_point_blender_m": [
+        316.45341521,
+        -44.39299712,
+        -136.99960762
+      ],
+      "fit_plane_max_abs_residual_m": 1.293e-05,
+      "direction_blender": [
+        0.9109142,
+        -0.09982536,
+        -0.40033763
+      ],
+      "direction_glb": [
+        0.9109142,
+        -0.40033763,
+        0.09982536
+      ],
+      "blender_z_up_m": [
+        316.57870755,
+        -34.6932588,
+        -139.13315763
+      ],
+      "glb_y_up_m": [
+        316.57870755,
+        -139.13315763,
+        34.6932588
+      ],
+      "measured_radius_m": 347.53954571,
+      "lat_deg": -23.59928698,
+      "lon_deg": -6.25397942,
+      "theta_from_plus_x_deg": 24.36800541,
+      "azimuth_plus_y_toward_plus_z_deg": 255.99865604,
+      "point_slope_deg": 0.00013521,
+      "face_id": 13053,
+      "design_arc_radius_m": 10.0,
+      "angular_radius_deg": 1.63702227,
+      "fit_plane_normal_blender": [
+        0.91091426,
+        -0.09982578,
+        -0.4003374
+      ],
+      "fit_plane_origin_m": [
+        316.5782872,
+        -34.68928036,
+        -139.13512606
+      ],
+      "fit_plane_rms_residual_m": 5.12e-06,
+      "plane_fit_weight": "1200 equal-solid-angle Fibonacci rays; extrema over every clipped face",
+      "fit_plane_radial_tilt_at_center_deg": 2.775e-05,
+      "slope_limit_deg": 6,
+      "pass_slope": true,
+      "trough": 2,
+      "sector": 4
+    }
+  },
+  "center_curvature": {
+    "radius_basis_m": 350.0,
+    "curve": "zonal least-squares x = intercept + b*(y²+z²), 15 radii x 144 azimuths",
+    "plus_x_height_shift_center_to_edge_mean_m": 2.21971131,
+    "inverse_radius_estimate_per_m": 0.0026509,
+    "effective_paraboloid_radius_m": 377.23106923,
+    "curvature_fit_rms_m": 0.10738081,
+    "full_disk_max_departure_from_best_plane_m": 1.26644619,
+    "stations": [
+      {
+        "arc_radius_m": 0.0,
+        "mean_x_m": 348.0,
+        "x_stats_m": {
+          "min": 348.0,
+          "median": 348.0,
+          "max": 348.0
+        },
+        "radius_stats_m": {
+          "min": 348.0,
+          "median": 348.0,
+          "max": 348.0
+        },
+        "point_slope_stats_deg": {
+          "min": 0.0,
+          "median": 0.0,
+          "max": 0.0
+        },
+        "mean_squared_tangent_radius_m2": 0.0
+      },
+      {
+        "arc_radius_m": 3.0,
+        "mean_x_m": 348.0,
+        "x_stats_m": {
+          "min": 348.0,
+          "median": 348.0,
+          "max": 348.0
+        },
+        "radius_stats_m": {
+          "min": 348.01278406,
+          "median": 348.01278406,
+          "max": 348.01278406
+        },
+        "point_slope_stats_deg": {
+          "min": 0.49110668,
+          "median": 0.49110668,
+          "max": 0.49110668
+        },
+        "mean_squared_tangent_radius_m2": 8.89787255
+      },
+      {
+        "arc_radius_m": 6.0,
+        "mean_x_m": 348.0,
+        "x_stats_m": {
+          "min": 348.0,
+          "median": 348.0,
+          "max": 348.0
+        },
+        "radius_stats_m": {
+          "min": 348.05114096,
+          "median": 348.05114096,
+          "max": 348.05114096
+        },
+        "point_slope_stats_deg": {
+          "min": 0.98221336,
+          "median": 0.98221336,
+          "max": 0.98221336
+        },
+        "mean_squared_tangent_radius_m2": 35.59672079
+      },
+      {
+        "arc_radius_m": 9.0,
+        "mean_x_m": 348.0,
+        "x_stats_m": {
+          "min": 348.0,
+          "median": 348.0,
+          "max": 348.0
+        },
+        "radius_stats_m": {
+          "min": 348.11508477,
+          "median": 348.11508477,
+          "max": 348.11508477
+        },
+        "point_slope_stats_deg": {
+          "min": 1.47332004,
+          "median": 1.47332004,
+          "max": 1.47332004
+        },
+        "mean_squared_tangent_radius_m2": 80.11224306
+      },
+      {
+        "arc_radius_m": 12.0,
+        "mean_x_m": 348.0,
+        "x_stats_m": {
+          "min": 348.0,
+          "median": 348.0,
+          "max": 348.0
+        },
+        "radius_stats_m": {
+          "min": 348.20463901,
+          "median": 348.20463901,
+          "max": 348.20463901
+        },
+        "point_slope_stats_deg": {
+          "min": 1.96442673,
+          "median": 1.96442673,
+          "max": 1.96442673
+        },
+        "mean_squared_tangent_radius_m2": 142.47062508
+      },
+      {
+        "arc_radius_m": 15.0,
+        "mean_x_m": 348.0,
+        "x_stats_m": {
+          "min": 348.0,
+          "median": 348.0,
+          "max": 348.0
+        },
+        "radius_stats_m": {
+          "min": 348.31983661,
+          "median": 348.31983661,
+          "max": 348.31983661
+        },
+        "point_slope_stats_deg": {
+          "min": 2.45553341,
+          "median": 2.45553341,
+          "max": 2.45553341
+        },
+        "mean_squared_tangent_radius_m2": 222.70857264
+      },
+      {
+        "arc_radius_m": 18.0,
+        "mean_x_m": 347.92119738,
+        "x_stats_m": {
+          "min": 347.89819841,
+          "median": 347.91996713,
+          "max": 347.97929162
+        },
+        "radius_stats_m": {
+          "min": 348.35878359,
+          "median": 348.38058113,
+          "max": 348.43998417
+        },
+        "point_slope_stats_deg": {
+          "min": 0.04858903,
+          "median": 0.60216687,
+          "max": 2.34628377
+        },
+        "mean_squared_tangent_radius_m2": 320.72805439
+      },
+      {
+        "arc_radius_m": 21.0,
+        "mean_x_m": 347.77297054,
+        "x_stats_m": {
+          "min": 347.7373659,
+          "median": 347.77352028,
+          "max": 347.79195697
+        },
+        "radius_stats_m": {
+          "min": 348.36423342,
+          "median": 348.40045298,
+          "max": 348.41892291
+        },
+        "point_slope_stats_deg": {
+          "min": 0.88075284,
+          "median": 1.82013487,
+          "max": 2.52110065
+        },
+        "mean_squared_tangent_radius_m2": 436.45285053
+      },
+      {
+        "arc_radius_m": 24.0,
+        "mean_x_m": 347.50188538,
+        "x_stats_m": {
+          "min": 347.47758693,
+          "median": 347.49789032,
+          "max": 347.55247952
+        },
+        "radius_stats_m": {
+          "min": 348.2961174,
+          "median": 348.31646862,
+          "max": 348.37118642
+        },
+        "point_slope_stats_deg": {
+          "min": 0.16880086,
+          "median": 1.51208949,
+          "max": 2.24258179
+        },
+        "mean_squared_tangent_radius_m2": 569.59163381
+      },
+      {
+        "arc_radius_m": 27.0,
+        "mean_x_m": 347.24924949,
+        "x_stats_m": {
+          "min": 347.22695508,
+          "median": 347.24197493,
+          "max": 347.3114517
+        },
+        "radius_stats_m": {
+          "min": 348.2627005,
+          "median": 348.27776515,
+          "max": 348.34744917
+        },
+        "point_slope_stats_deg": {
+          "min": 0.0669805,
+          "median": 0.28903056,
+          "max": 1.34790155
+        },
+        "mean_squared_tangent_radius_m2": 720.44273426
+      },
+      {
+        "arc_radius_m": 30.0,
+        "mean_x_m": 347.0071083,
+        "x_stats_m": {
+          "min": 346.97141011,
+          "median": 347.0008035,
+          "max": 347.06641582
+        },
+        "radius_stats_m": {
+          "min": 348.24991246,
+          "median": 348.27941415,
+          "max": 348.34526824
+        },
+        "point_slope_stats_deg": {
+          "min": 0.0427417,
+          "median": 0.37980113,
+          "max": 1.32292772
+        },
+        "mean_squared_tangent_radius_m2": 889.02500246
+      },
+      {
+        "arc_radius_m": 33.0,
+        "mean_x_m": 346.73473835,
+        "x_stats_m": {
+          "min": 346.71309876,
+          "median": 346.72961898,
+          "max": 346.80083746
+        },
+        "radius_stats_m": {
+          "min": 348.25993219,
+          "median": 348.27652612,
+          "max": 348.34806233
+        },
+        "point_slope_stats_deg": {
+          "min": 0.00578298,
+          "median": 0.23554415,
+          "max": 1.39044287
+        },
+        "mean_squared_tangent_radius_m2": 1075.14171585
+      },
+      {
+        "arc_radius_m": 36.0,
+        "mean_x_m": 346.44781137,
+        "x_stats_m": {
+          "min": 346.43208247,
+          "median": 346.44244282,
+          "max": 346.50969387
+        },
+        "radius_stats_m": {
+          "min": 348.2727506,
+          "median": 348.28316599,
+          "max": 348.35077436
+        },
+        "point_slope_stats_deg": {
+          "min": 0.17173186,
+          "median": 0.3565042,
+          "max": 1.32517663
+        },
+        "mean_squared_tangent_radius_m2": 1278.83716039
+      },
+      {
+        "arc_radius_m": 39.0,
+        "mean_x_m": 346.12796911,
+        "x_stats_m": {
+          "min": 346.11603312,
+          "median": 346.12126361,
+          "max": 346.19276105
+        },
+        "radius_stats_m": {
+          "min": 348.27595084,
+          "median": 348.28121397,
+          "max": 348.35315759
+        },
+        "point_slope_stats_deg": {
+          "min": 0.0491832,
+          "median": 0.28099648,
+          "max": 1.53613204
+        },
+        "mean_squared_tangent_radius_m2": 1499.93300289
+      },
+      {
+        "arc_radius_m": 42.0,
+        "mean_x_m": 345.78028869,
+        "x_stats_m": {
+          "min": 345.77323228,
+          "median": 345.77789894,
+          "max": 345.81130506
+        },
+        "radius_stats_m": {
+          "min": 348.27782495,
+          "median": 348.2825254,
+          "max": 348.3161735
+        },
+        "point_slope_stats_deg": {
+          "min": 0.01945655,
+          "median": 0.23816941,
+          "max": 1.55024339
+        },
+        "mean_squared_tangent_radius_m2": 1738.38613716
+      }
+    ]
+  },
+  "center_reserved_edge_clearance": [
+    {
+      "pair": [
+        "landing",
+        "building"
+      ],
+      "edge_clearance_m": 7.5
+    },
+    {
+      "pair": [
+        "landing",
+        "k4"
+      ],
+      "edge_clearance_m": 11.5
+    },
+    {
+      "pair": [
+        "building",
+        "k4"
+      ],
+      "edge_clearance_m": 48.53022433
+    }
+  ],
+  "corridors": [
+    {
+      "sector": 1,
+      "nominal_cardinal_azimuth_deg": 0,
+      "declared_width_m": 17.0,
+      "certified_effective_width_m": 17.0,
+      "minimum_geometric_clearance_width_lower_bound_m": 29.66659696,
+      "face_cover_max_radial_slope_deg": 19.28463293,
+      "worst_cell_arc_m": 263.63707149,
+      "centerline_point_slope_max_deg": 13.79732963,
+      "strip_intersecting_or_conservatively_included_faces": 378,
+      "edge_connected_start_to_outer_edge": true,
+      "travel_length_m": 304.59341128,
+      "max_centerline_step_m": 1.767451,
+      "saddles": [
+        {
+          "ring": 1,
+          "station_arc_m": 63.5825465,
+          "dir_blender": [
+            0.98361608,
+            0.16129471,
+            0.08051968
+          ],
+          "dir_glb": [
+            0.98361608,
+            0.08051968,
+            -0.16129471
+          ],
+          "blender_z_up_m": [
+            345.10333216,
+            56.5905174,
+            28.25046339
+          ],
+          "glb_y_up_m": [
+            345.10333216,
+            28.25046339,
+            -56.5905174
+          ],
+          "measured_radius_m": 350.85165699,
+          "point_slope_deg": 8.29887601,
+          "face_id": 4309,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 11.63074341,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 84,
+          "theta_deg": 10.38583115,
+          "crossing_station_count": 22,
+          "complete_crossing_max_whole_face_deg": 13.21489014,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 84,
+          "azimuth_deg": 26.52875683
+        },
+        {
+          "ring": 2,
+          "station_arc_m": 123.99104863,
+          "dir_blender": [
+            0.93948644,
+            0.32480039,
+            0.10894924
+          ],
+          "dir_glb": [
+            0.93948644,
+            0.10894924,
+            -0.32480039
+          ],
+          "blender_z_up_m": [
+            330.11671269,
+            114.12834937,
+            38.28258082
+          ],
+          "glb_y_up_m": [
+            330.11671269,
+            38.28258082,
+            -114.12834937
+          ],
+          "measured_radius_m": 351.37996545,
+          "point_slope_deg": 13.79732963,
+          "face_id": 6241,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 15.97700419,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 84,
+          "theta_deg": 20.03451126,
+          "crossing_station_count": 23,
+          "complete_crossing_max_whole_face_deg": 15.97700419,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 73.81905048,
+          "azimuth_deg": 18.54322737
+        },
+        {
+          "ring": 3,
+          "station_arc_m": 184.53133583,
+          "dir_blender": [
+            0.86982473,
+            0.48190149,
+            0.10571613
+          ],
+          "dir_glb": [
+            0.86982473,
+            0.10571613,
+            -0.48190149
+          ],
+          "blender_z_up_m": [
+            304.76133508,
+            168.84429362,
+            37.0398632
+          ],
+          "glb_y_up_m": [
+            304.76133508,
+            37.0398632,
+            -168.84429362
+          ],
+          "measured_radius_m": 350.37097242,
+          "point_slope_deg": 8.28447748,
+          "face_id": 12291,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 10.25489772,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 36.79470119,
+          "theta_deg": 29.56172208,
+          "crossing_station_count": 21,
+          "complete_crossing_max_whole_face_deg": 10.25489772,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 33.42837508,
+          "azimuth_deg": 12.37314285
+        },
+        {
+          "ring": 4,
+          "station_arc_m": 253.14461887,
+          "dir_blender": [
+            0.76310118,
+            0.63097288,
+            0.13982065
+          ],
+          "dir_glb": [
+            0.76310118,
+            0.13982065,
+            -0.63097288
+          ],
+          "blender_z_up_m": [
+            266.77423639,
+            220.58320906,
+            48.88021275
+          ],
+          "glb_y_up_m": [
+            266.77423639,
+            48.88021275,
+            -220.58320906
+          ],
+          "measured_radius_m": 349.59222034,
+          "point_slope_deg": 6.82307427,
+          "face_id": 7233,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 7.23386352,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 45.87175509,
+          "theta_deg": 40.26164074,
+          "crossing_station_count": 22,
+          "complete_crossing_max_whole_face_deg": 19.28463293,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 30.5838424,
+          "azimuth_deg": 12.49457609
+        }
+      ],
+      "antenna_index": 1,
+      "antenna_edge_connected_to_center": true,
+      "antenna_edge_connected_to_trough_bottom": true,
+      "antenna_offset_from_centerline_m": 0.0,
+      "adjacent_trough_midpoint": {
+        "direction_blender": [
+          0.90771966,
+          0.40336588,
+          0.11550317
+        ],
+        "direction_glb": [
+          0.90771966,
+          0.11550317,
+          -0.40336588
+        ],
+        "blender_z_up_m": [
+          316.02355508,
+          140.43225348,
+          40.21255173
+        ],
+        "glb_y_up_m": [
+          316.02355508,
+          40.21255173,
+          -140.43225348
+        ],
+        "measured_radius_m": 348.15105127,
+        "lat_deg": 6.63264824,
+        "lon_deg": 23.95905825,
+        "theta_from_plus_x_deg": 24.80789618,
+        "azimuth_plus_y_toward_plus_z_deg": 15.97898054,
+        "point_slope_deg": 0.30667492,
+        "face_id": 13523
+      },
+      "width_and_slope_pass": true
+    },
+    {
+      "sector": 2,
+      "nominal_cardinal_azimuth_deg": 90,
+      "declared_width_m": 17.0,
+      "certified_effective_width_m": 17.0,
+      "minimum_geometric_clearance_width_lower_bound_m": 31.14310238,
+      "face_cover_max_radial_slope_deg": 19.54892762,
+      "worst_cell_arc_m": 254.22339403,
+      "centerline_point_slope_max_deg": 14.70199274,
+      "strip_intersecting_or_conservatively_included_faces": 371,
+      "edge_connected_start_to_outer_edge": true,
+      "travel_length_m": 301.98558026,
+      "max_centerline_step_m": 1.74040309,
+      "saddles": [
+        {
+          "ring": 1,
+          "station_arc_m": 63.12800973,
+          "dir_blender": [
+            0.9838398,
+            0.07397902,
+            0.16305319
+          ],
+          "dir_glb": [
+            0.9838398,
+            0.16305319,
+            -0.07397902
+          ],
+          "blender_z_up_m": [
+            345.57126182,
+            25.98494625,
+            57.27202346
+          ],
+          "glb_y_up_m": [
+            345.57126182,
+            57.27202346,
+            -25.98494625
+          ],
+          "measured_radius_m": 351.24748981,
+          "point_slope_deg": 9.45079354,
+          "face_id": 11233,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 15.2244793,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 42.22793568,
+          "theta_deg": 10.31448453,
+          "crossing_station_count": 20,
+          "complete_crossing_max_whole_face_deg": 15.55393891,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 38.31397782,
+          "azimuth_deg": 65.59568228
+        },
+        {
+          "ring": 2,
+          "station_arc_m": 116.02905647,
+          "dir_blender": [
+            0.94700627,
+            0.09461235,
+            0.30696518
+          ],
+          "dir_glb": [
+            0.94700627,
+            0.30696518,
+            -0.09461235
+          ],
+          "blender_z_up_m": [
+            332.33678429,
+            33.20269882,
+            107.72454543
+          ],
+          "glb_y_up_m": [
+            332.33678429,
+            107.72454543,
+            -33.20269882
+          ],
+          "measured_radius_m": 350.93408938,
+          "point_slope_deg": 9.98257595,
+          "face_id": 7075,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 10.24084341,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 32.84271271,
+          "theta_deg": 18.73642275,
+          "crossing_station_count": 19,
+          "complete_crossing_max_whole_face_deg": 13.98646535,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 32.00015578,
+          "azimuth_deg": 72.86973346
+        },
+        {
+          "ring": 3,
+          "station_arc_m": 183.29250443,
+          "dir_blender": [
+            0.86937107,
+            0.13417679,
+            0.47559492
+          ],
+          "dir_glb": [
+            0.86937107,
+            0.47559492,
+            -0.13417679
+          ],
+          "blender_z_up_m": [
+            304.47358179,
+            46.99177348,
+            166.5641924
+          ],
+          "glb_y_up_m": [
+            304.47358179,
+            166.5641924,
+            -46.99177348
+          ],
+          "measured_radius_m": 350.22281332,
+          "point_slope_deg": 5.43675943,
+          "face_id": 4669,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 7.58902627,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 36.19513395,
+          "theta_deg": 29.61436422,
+          "crossing_station_count": 21,
+          "complete_crossing_max_whole_face_deg": 7.58902627,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 34.42398012,
+          "azimuth_deg": 74.2449615
+        },
+        {
+          "ring": 4,
+          "station_arc_m": 241.52126816,
+          "dir_blender": [
+            0.78090011,
+            0.12788981,
+            0.61142393
+          ],
+          "dir_glb": [
+            0.78090011,
+            0.61142393,
+            -0.12788981
+          ],
+          "blender_z_up_m": [
+            274.23233727,
+            44.9116628,
+            214.71659563
+          ],
+          "glb_y_up_m": [
+            274.23233727,
+            214.71659563,
+            -44.9116628
+          ],
+          "measured_radius_m": 351.17466978,
+          "point_slope_deg": 10.9739887,
+          "face_id": 10852,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 11.3993535,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 45.44365024,
+          "theta_deg": 38.6569376,
+          "crossing_station_count": 20,
+          "complete_crossing_max_whole_face_deg": 19.54892762,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 31.26376614,
+          "azimuth_deg": 78.18593067
+        }
+      ],
+      "antenna_index": 2,
+      "antenna_edge_connected_to_center": true,
+      "antenna_edge_connected_to_trough_bottom": true,
+      "antenna_offset_from_centerline_m": 0.0,
+      "adjacent_trough_midpoint": {
+        "direction_blender": [
+          0.82651228,
+          0.14739753,
+          0.54327841
+        ],
+        "direction_glb": [
+          0.82651228,
+          0.54327841,
+          -0.14739753
+        ],
+        "blender_z_up_m": [
+          288.2377625,
+          51.40339241,
+          189.46282666
+        ],
+        "glb_y_up_m": [
+          288.2377625,
+          189.46282666,
+          -51.40339241
+        ],
+        "measured_radius_m": 348.73984454,
+        "lat_deg": 32.90709422,
+        "lon_deg": 10.11164183,
+        "theta_from_plus_x_deg": 34.25788632,
+        "azimuth_plus_y_toward_plus_z_deg": 74.8204248,
+        "point_slope_deg": 0.28611829,
+        "face_id": 6780
+      },
+      "width_and_slope_pass": true
+    },
+    {
+      "sector": 3,
+      "nominal_cardinal_azimuth_deg": 180,
+      "declared_width_m": 17.0,
+      "certified_effective_width_m": 17.0,
+      "minimum_geometric_clearance_width_lower_bound_m": 34.5585992,
+      "face_cover_max_radial_slope_deg": 14.94643889,
+      "worst_cell_arc_m": 220.93422996,
+      "centerline_point_slope_max_deg": 12.96865539,
+      "strip_intersecting_or_conservatively_included_faces": 383,
+      "edge_connected_start_to_outer_edge": true,
+      "travel_length_m": 303.16700481,
+      "max_centerline_step_m": 1.8394874,
+      "saddles": [
+        {
+          "ring": 1,
+          "station_arc_m": 63.80238535,
+          "dir_blender": [
+            0.98346077,
+            -0.16173124,
+            -0.08153485
+          ],
+          "dir_glb": [
+            0.98346077,
+            -0.08153485,
+            0.16173124
+          ],
+          "blender_z_up_m": [
+            344.72347996,
+            -56.69016616,
+            -28.579662
+          ],
+          "glb_y_up_m": [
+            344.72347996,
+            -28.579662,
+            56.69016616
+          ],
+          "measured_radius_m": 350.52082628,
+          "point_slope_deg": 9.43437671,
+          "face_id": 9218,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 12.36458569,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 35.57881127,
+          "theta_deg": 10.43507891,
+          "crossing_station_count": 20,
+          "complete_crossing_max_whole_face_deg": 12.74269097,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 34.5585992,
+          "azimuth_deg": 206.75440499
+        },
+        {
+          "ring": 2,
+          "station_arc_m": 118.81765412,
+          "dir_blender": [
+            0.94490359,
+            -0.31223919,
+            -0.09830514
+          ],
+          "dir_glb": [
+            0.94490359,
+            -0.09830514,
+            0.31223919
+          ],
+          "blender_z_up_m": [
+            330.43141116,
+            -109.18959008,
+            -34.37716502
+          ],
+          "glb_y_up_m": [
+            330.43141116,
+            -34.37716502,
+            109.18959008
+          ],
+          "measured_radius_m": 349.69854666,
+          "point_slope_deg": 8.72238932,
+          "face_id": 9144,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 9.81632682,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 52.6907606,
+          "theta_deg": 19.10793481,
+          "crossing_station_count": 20,
+          "complete_crossing_max_whole_face_deg": 9.81632682,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 47.81727867,
+          "azimuth_deg": 197.4760463
+        },
+        {
+          "ring": 3,
+          "station_arc_m": 179.26241506,
+          "dir_blender": [
+            0.87567103,
+            -0.46913602,
+            -0.1145061
+          ],
+          "dir_glb": [
+            0.87567103,
+            -0.1145061,
+            0.46913602
+          ],
+          "blender_z_up_m": [
+            306.85450981,
+            -164.39564527,
+            -40.12547165
+          ],
+          "glb_y_up_m": [
+            306.85450981,
+            -40.12547165,
+            164.39564527
+          ],
+          "measured_radius_m": 350.42213379,
+          "point_slope_deg": 9.00452318,
+          "face_id": 6064,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 12.30665675,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 45.66117646,
+          "theta_deg": 28.8755088,
+          "crossing_station_count": 20,
+          "complete_crossing_max_whole_face_deg": 13.05843049,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 42.26025916,
+          "azimuth_deg": 193.71649136
+        },
+        {
+          "ring": 4,
+          "station_arc_m": 242.98915813,
+          "dir_blender": [
+            0.77795973,
+            -0.59672871,
+            -0.19670667
+          ],
+          "dir_glb": [
+            0.77795973,
+            -0.19670667,
+            0.59672871
+          ],
+          "blender_z_up_m": [
+            273.36470632,
+            -209.68253439,
+            -69.12010946
+          ],
+          "glb_y_up_m": [
+            273.36470632,
+            -69.12010946,
+            209.68253439
+          ],
+          "measured_radius_m": 351.38670638,
+          "point_slope_deg": 12.49939965,
+          "face_id": 4230,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 13.41739328,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 84,
+          "theta_deg": 38.92585231,
+          "crossing_station_count": 20,
+          "complete_crossing_max_whole_face_deg": 13.41739328,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 84,
+          "azimuth_deg": 198.24437554
+        }
+      ],
+      "antenna_index": 3,
+      "antenna_edge_connected_to_center": true,
+      "antenna_edge_connected_to_trough_bottom": true,
+      "antenna_offset_from_centerline_m": 0.0,
+      "adjacent_trough_midpoint": {
+        "direction_blender": [
+          0.72347234,
+          -0.65725103,
+          -0.21120809
+        ],
+        "direction_glb": [
+          0.72347234,
+          -0.21120809,
+          0.65725103
+        ],
+        "blender_z_up_m": [
+          252.10834608,
+          -229.03221134,
+          -73.59966623
+        ],
+        "glb_y_up_m": [
+          252.10834608,
+          -73.59966623,
+          229.03221134
+        ],
+        "measured_radius_m": 348.46991672,
+        "lat_deg": -12.19315891,
+        "lon_deg": -42.25412311,
+        "theta_from_plus_x_deg": 43.65808755,
+        "azimuth_plus_y_toward_plus_z_deg": 197.81484601,
+        "point_slope_deg": 0.02138128,
+        "face_id": 8353
+      },
+      "width_and_slope_pass": true
+    },
+    {
+      "sector": 4,
+      "nominal_cardinal_azimuth_deg": 270,
+      "declared_width_m": 17.0,
+      "certified_effective_width_m": 17.0,
+      "minimum_geometric_clearance_width_lower_bound_m": 33.38423335,
+      "face_cover_max_radial_slope_deg": 13.20274697,
+      "worst_cell_arc_m": 131.80786257,
+      "centerline_point_slope_max_deg": 12.32979435,
+      "strip_intersecting_or_conservatively_included_faces": 359,
+      "edge_connected_start_to_outer_edge": true,
+      "travel_length_m": 303.33519895,
+      "max_centerline_step_m": 1.7597966,
+      "saddles": [
+        {
+          "ring": 1,
+          "station_arc_m": 65.39183818,
+          "dir_blender": [
+            0.98270586,
+            -0.08531425,
+            -0.16434923
+          ],
+          "dir_glb": [
+            0.98270586,
+            -0.16434923,
+            0.08531425
+          ],
+          "blender_z_up_m": [
+            343.87955089,
+            -29.85412711,
+            -57.51094257
+          ],
+          "glb_y_up_m": [
+            343.87955089,
+            -57.51094257,
+            29.85412711
+          ],
+          "measured_radius_m": 349.93131175,
+          "point_slope_deg": 7.94334916,
+          "face_id": 11067,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 10.34893534,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 48.71756063,
+          "theta_deg": 10.67124268,
+          "crossing_station_count": 19,
+          "complete_crossing_max_whole_face_deg": 11.13046765,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 36.48266544,
+          "azimuth_deg": 242.56601939
+        },
+        {
+          "ring": 2,
+          "station_arc_m": 117.29961244,
+          "dir_blender": [
+            0.94672475,
+            -0.10288306,
+            -0.30516771
+          ],
+          "dir_glb": [
+            0.94672475,
+            -0.30516771,
+            0.10288306
+          ],
+          "blender_z_up_m": [
+            331.18149414,
+            -35.99036139,
+            -106.75320247
+          ],
+          "glb_y_up_m": [
+            331.18149414,
+            -106.75320247,
+            35.99036139
+          ],
+          "measured_radius_m": 349.81814477,
+          "point_slope_deg": 9.9922415,
+          "face_id": 12664,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 10.97199993,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 38.48775133,
+          "theta_deg": 18.78657477,
+          "crossing_station_count": 19,
+          "complete_crossing_max_whole_face_deg": 12.37346267,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 33.38423335,
+          "azimuth_deg": 251.36917969
+        },
+        {
+          "ring": 3,
+          "station_arc_m": 182.7200484,
+          "dir_blender": [
+            0.87274136,
+            -0.11147659,
+            -0.47528464
+          ],
+          "dir_glb": [
+            0.87274136,
+            -0.47528464,
+            0.11147659
+          ],
+          "blender_z_up_m": [
+            305.65624358,
+            -39.04194031,
+            -166.45678327
+          ],
+          "glb_y_up_m": [
+            305.65624358,
+            -166.45678327,
+            39.04194031
+          ],
+          "measured_radius_m": 350.2254603,
+          "point_slope_deg": 12.02616448,
+          "face_id": 8119,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 12.57201372,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 84,
+          "theta_deg": 29.2212173,
+          "crossing_station_count": 19,
+          "complete_crossing_max_whole_face_deg": 12.57201372,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 84,
+          "azimuth_deg": 256.80004755
+        },
+        {
+          "ring": 4,
+          "station_arc_m": 239.61169763,
+          "dir_blender": [
+            0.78287861,
+            -0.12514391,
+            -0.60945884
+          ],
+          "dir_glb": [
+            0.78287861,
+            -0.60945884,
+            0.12514391
+          ],
+          "blender_z_up_m": [
+            273.75738094,
+            -43.76038486,
+            -213.1158706
+          ],
+          "glb_y_up_m": [
+            273.75738094,
+            -213.1158706,
+            43.76038486
+          ],
+          "measured_radius_m": 349.68049589,
+          "point_slope_deg": 11.51735762,
+          "face_id": 13303,
+          "declared_width_m": 17.0,
+          "whole_faces_covering_cell_max_deg": 11.91411536,
+          "guaranteed_width_to_22deg_face_m_capped_at_84": 34.43792928,
+          "theta_deg": 38.47510079,
+          "crossing_station_count": 21,
+          "complete_crossing_max_whole_face_deg": 11.91411536,
+          "complete_crossing_design_width_m": 17.0,
+          "complete_crossing_guaranteed_clearance_width_m": 34.01919976,
+          "azimuth_deg": 258.39639372
+        }
+      ],
+      "antenna_index": 4,
+      "antenna_edge_connected_to_center": true,
+      "antenna_edge_connected_to_trough_bottom": true,
+      "antenna_offset_from_centerline_m": 0.0,
+      "adjacent_trough_midpoint": {
+        "direction_blender": [
+          0.91373706,
+          -0.09928206,
+          -0.39398942
+        ],
+        "direction_glb": [
+          0.91373706,
+          -0.39398942,
+          0.09928206
+        ],
+        "blender_z_up_m": [
+          317.567477,
+          -34.50528162,
+          -136.93023012
+        ],
+        "glb_y_up_m": [
+          317.567477,
+          -136.93023012,
+          34.50528162
+        ],
+        "measured_radius_m": 347.54798924,
+        "lat_deg": -23.20296157,
+        "lon_deg": -6.20114365,
+        "theta_from_plus_x_deg": 23.97299562,
+        "azimuth_plus_y_toward_plus_z_deg": 255.85640361,
+        "point_slope_deg": 0.39938644,
+        "face_id": 13053
+      },
+      "width_and_slope_pass": true
+    }
+  ],
+  "k1_reserve": {
+    "intersecting_faces": 22,
+    "whole_intersecting_faces_max_deg": 4.80061353,
+    "full_domain_max_deg": 4.80061353,
+    "worst_face": 9598,
+    "worst_direction": [
+      0.69185658,
+      0.48779973,
+      0.53234002
+    ],
+    "worst_point_blender_m": [
+      241.8193512,
+      170.49691772,
+      186.06474304
+    ],
+    "fit_plane_max_abs_residual_m": 0.44274204,
+    "direction_blender": [
+      0.70401472,
+      0.47520677,
+      0.52777059
+    ],
+    "direction_glb": [
+      0.70401472,
+      0.52777059,
+      -0.47520677
+    ],
+    "blender_z_up_m": [
+      245.78619866,
+      165.90457808,
+      184.25570068
+    ],
+    "glb_y_up_m": [
+      245.78619866,
+      184.25570068,
+      -165.90457808
+    ],
+    "measured_radius_m": 349.12082108,
+    "lat_deg": 31.85494577,
+    "lon_deg": 34.01917287,
+    "theta_from_plus_x_deg": 45.25,
+    "azimuth_plus_y_toward_plus_z_deg": 48.0,
+    "point_slope_deg": 3.56028831,
+    "face_id": 7371,
+    "design_arc_radius_m": 13.0,
+    "angular_radius_deg": 2.12812895,
+    "fit_plane_normal_blender": [
+      0.72692876,
+      0.45941475,
+      0.51040441
+    ],
+    "fit_plane_origin_m": [
+      245.57536169,
+      165.77218622,
+      184.10064797
+    ],
+    "fit_plane_rms_residual_m": 0.16904665,
+    "plane_fit_weight": "1200 equal-solid-angle Fibonacci rays; extrema over every clipped face",
+    "fit_plane_radial_tilt_at_center_deg": 1.87954776
+  },
+  "k1_access": {
+    "source_sector": 1,
+    "edge_connected_over_faces_le_22deg": true,
+    "centerline_max_deg": 3.75670399,
+    "nearest_main_centerline_clearance_m": 101.52760395
+  },
+  "crater_measurements": [
+    {
+      "id": "Crater_01",
+      "direction_blender": [
+        -0.7313537,
+        0.49878203,
+        0.46512176
+      ],
+      "direction_glb": [
+        -0.7313537,
+        0.46512176,
+        -0.49878203
+      ],
+      "blender_z_up_m": [
+        -252.0333996,
+        171.88636521,
+        160.28662866
+      ],
+      "glb_y_up_m": [
+        -252.0333996,
+        160.28662866,
+        -171.88636521
+      ],
+      "measured_radius_m": 344.61218839,
+      "lat_deg": 27.71810263,
+      "lon_deg": 145.70607629,
+      "theta_from_plus_x_deg": 137.0,
+      "azimuth_plus_y_toward_plus_z_deg": 43.0,
+      "point_slope_deg": 5.92489761,
+      "face_id": 10702,
+      "mask_radius_m": 32.4,
+      "design_diameter_m": 48.0,
+      "measured_rim_to_rim_median_m": 43.99550562,
+      "rim_to_rim_range_m": {
+        "min": 42.06741573,
+        "median": 43.99550562,
+        "max": 46.6247191
+      },
+      "measured_depth_m": 5.40907987,
+      "measured_floor_radius_m": 344.61218839,
+      "measured_median_rim_radius_m": 350.02126825,
+      "wall_max_radial_slope_deg": 23.27552362,
+      "wall_whole_face_upper_bound_deg": 23.27552362,
+      "intersecting_wall_mask_faces": 251,
+      "wall_worst_face": 8853,
+      "pass_measured_range": true
+    },
+    {
+      "id": "Crater_02",
+      "direction_blender": [
+        -0.77494449,
+        0.39344749,
+        0.49463129
+      ],
+      "direction_glb": [
+        -0.77494449,
+        0.49463129,
+        -0.39344749
+      ],
+      "blender_z_up_m": [
+        -268.42754431,
+        136.28349585,
+        171.33183578
+      ],
+      "glb_y_up_m": [
+        -268.42754431,
+        171.33183578,
+        -136.28349585
+      ],
+      "measured_radius_m": 346.38293223,
+      "lat_deg": 29.64543997,
+      "lon_deg": 153.08261443,
+      "theta_from_plus_x_deg": 140.8,
+      "azimuth_plus_y_toward_plus_z_deg": 51.5,
+      "point_slope_deg": 4.32933112,
+      "face_id": 6648,
+      "mask_radius_m": 22.275,
+      "design_diameter_m": 33.0,
+      "measured_rim_to_rim_median_m": 29.64438202,
+      "rim_to_rim_range_m": {
+        "min": 28.68033708,
+        "median": 29.64438202,
+        "max": 30.8494382
+      },
+      "measured_depth_m": 3.8253815,
+      "measured_floor_radius_m": 346.22742775,
+      "measured_median_rim_radius_m": 350.05280926,
+      "wall_max_radial_slope_deg": 24.6283578,
+      "wall_whole_face_upper_bound_deg": 24.6283578,
+      "intersecting_wall_mask_faces": 168,
+      "wall_worst_face": 6603,
+      "pass_measured_range": true
+    },
+    {
+      "id": "Crater_03",
+      "direction_blender": [
+        -0.8571673,
+        -0.43677706,
+        0.2729286
+      ],
+      "direction_glb": [
+        -0.8571673,
+        0.2729286,
+        0.43677706
+      ],
+      "blender_z_up_m": [
+        -299.58673118,
+        -152.65702648,
+        95.3906972
+      ],
+      "glb_y_up_m": [
+        -299.58673118,
+        95.3906972,
+        152.65702648
+      ],
+      "measured_radius_m": 349.50788595,
+      "lat_deg": 15.83861007,
+      "lon_deg": -152.99848738,
+      "theta_from_plus_x_deg": 149.0,
+      "azimuth_plus_y_toward_plus_z_deg": 148.0,
+      "point_slope_deg": 6.11942782,
+      "face_id": 12107,
+      "mask_radius_m": 29.025,
+      "design_diameter_m": 43.0,
+      "measured_rim_to_rim_median_m": 37.84241573,
+      "rim_to_rim_range_m": {
+        "min": 35.17303371,
+        "median": 37.84241573,
+        "max": 41.45393258
+      },
+      "measured_depth_m": 4.66455301,
+      "measured_floor_radius_m": 349.50788595,
+      "measured_median_rim_radius_m": 354.17243896,
+      "wall_max_radial_slope_deg": 23.57324683,
+      "wall_whole_face_upper_bound_deg": 23.57324683,
+      "intersecting_wall_mask_faces": 214,
+      "wall_worst_face": 10695,
+      "pass_measured_range": true
+    },
+    {
+      "id": "Crater_04",
+      "direction_blender": [
+        -0.57357644,
+        -0.53741209,
+        -0.6182219
+      ],
+      "direction_glb": [
+        -0.57357644,
+        -0.6182219,
+        0.53741209
+      ],
+      "blender_z_up_m": [
+        -196.07109226,
+        -183.70869118,
+        -211.33267446
+      ],
+      "glb_y_up_m": [
+        -196.07109226,
+        -211.33267446,
+        183.70869118
+      ],
+      "measured_radius_m": 341.83951751,
+      "lat_deg": -38.18640381,
+      "lon_deg": -136.86440516,
+      "theta_from_plus_x_deg": 125.0,
+      "azimuth_plus_y_toward_plus_z_deg": 229.0,
+      "point_slope_deg": 7.73591894,
+      "face_id": 6452,
+      "mask_radius_m": 24.975,
+      "design_diameter_m": 37.0,
+      "measured_rim_to_rim_median_m": 34.31853933,
+      "rim_to_rim_range_m": {
+        "min": 33.77808989,
+        "median": 34.31853933,
+        "max": 34.85898876
+      },
+      "measured_depth_m": 4.07001254,
+      "measured_floor_radius_m": 341.83951751,
+      "measured_median_rim_radius_m": 345.90953005,
+      "wall_max_radial_slope_deg": 22.28359839,
+      "wall_whole_face_upper_bound_deg": 22.28359839,
+      "intersecting_wall_mask_faces": 182,
+      "wall_worst_face": 10583,
+      "pass_measured_range": true
+    },
+    {
+      "id": "Crater_05",
+      "direction_blender": [
+        -0.90630779,
+        0.30908343,
+        -0.28822496
+      ],
+      "direction_glb": [
+        -0.90630779,
+        -0.28822496,
+        -0.30908343
+      ],
+      "blender_z_up_m": [
+        -313.70608627,
+        106.9850161,
+        -99.7651415
+      ],
+      "glb_y_up_m": [
+        -313.70608627,
+        -99.7651415,
+        -106.9850161
+      ],
+      "measured_radius_m": 346.13636864,
+      "lat_deg": -16.75171686,
+      "lon_deg": 161.16878459,
+      "theta_from_plus_x_deg": 155.0,
+      "azimuth_plus_y_toward_plus_z_deg": 317.0,
+      "point_slope_deg": 4.16744952,
+      "face_id": 9654,
+      "mask_radius_m": 31.725,
+      "design_diameter_m": 47.0,
+      "measured_rim_to_rim_median_m": 43.76544944,
+      "rim_to_rim_range_m": {
+        "min": 39.13146067,
+        "median": 43.76544944,
+        "max": 47.02640449
+      },
+      "measured_depth_m": 5.12114863,
+      "measured_floor_radius_m": 346.13636864,
+      "measured_median_rim_radius_m": 351.25751727,
+      "wall_max_radial_slope_deg": 22.62298913,
+      "wall_whole_face_upper_bound_deg": 22.62298913,
+      "intersecting_wall_mask_faces": 234,
+      "wall_worst_face": 12078,
+      "pass_measured_range": true
+    },
+    {
+      "id": "Crater_06",
+      "direction_blender": [
+        0.01745241,
+        0.29232718,
+        -0.95615911
+      ],
+      "direction_glb": [
+        0.01745241,
+        -0.95615911,
+        -0.29232718
+      ],
+      "blender_z_up_m": [
+        5.99737966,
+        100.45589191,
+        -328.57641708
+      ],
+      "glb_y_up_m": [
+        5.99737966,
+        -328.57641708,
+        -100.45589191
+      ],
+      "measured_radius_m": 343.64198906,
+      "lat_deg": -72.97148037,
+      "lon_deg": 86.58340443,
+      "theta_from_plus_x_deg": 89.0,
+      "azimuth_plus_y_toward_plus_z_deg": 287.0,
+      "point_slope_deg": 7.57858086,
+      "face_id": 13179,
+      "mask_radius_m": 27.675,
+      "design_diameter_m": 41.0,
+      "measured_rim_to_rim_median_m": 35.63314607,
+      "rim_to_rim_range_m": {
+        "min": 32.33932584,
+        "median": 35.63314607,
+        "max": 39.8252809
+      },
+      "measured_depth_m": 4.43649117,
+      "measured_floor_radius_m": 343.64198906,
+      "measured_median_rim_radius_m": 348.07848023,
+      "wall_max_radial_slope_deg": 25.30798441,
+      "wall_whole_face_upper_bound_deg": 25.30798441,
+      "intersecting_wall_mask_faces": 211,
+      "wall_worst_face": 12601,
+      "pass_measured_range": true
+    },
+    {
+      "id": "Crater_07",
+      "direction_blender": [
+        0.30901699,
+        -0.14877802,
+        0.93934743
+      ],
+      "direction_glb": [
+        0.30901699,
+        0.93934743,
+        0.14877802
+      ],
+      "blender_z_up_m": [
+        107.64949453,
+        -51.82847111,
+        327.23208795
+      ],
+      "glb_y_up_m": [
+        107.64949453,
+        327.23208795,
+        51.82847111
+      ],
+      "measured_radius_m": 348.36108203,
+      "lat_deg": 69.94225341,
+      "lon_deg": -25.70875821,
+      "theta_from_plus_x_deg": 72.0,
+      "azimuth_plus_y_toward_plus_z_deg": 99.0,
+      "point_slope_deg": 6.7002327,
+      "face_id": 13459,
+      "mask_radius_m": 23.625,
+      "design_diameter_m": 35.0,
+      "measured_rim_to_rim_median_m": 31.69662921,
+      "rim_to_rim_range_m": {
+        "min": 31.18539326,
+        "median": 31.69662921,
+        "max": 32.71910112
+      },
+      "measured_depth_m": 3.91087379,
+      "measured_floor_radius_m": 348.36108203,
+      "measured_median_rim_radius_m": 352.27195582,
+      "wall_max_radial_slope_deg": 22.46648378,
+      "wall_whole_face_upper_bound_deg": 22.46648378,
+      "intersecting_wall_mask_faces": 176,
+      "wall_worst_face": 12719,
+      "pass_measured_range": true
+    },
+    {
+      "id": "Crater_08",
+      "direction_blender": [
+        -0.22495105,
+        -0.97066229,
+        0.08492195
+      ],
+      "direction_glb": [
+        -0.22495105,
+        0.08492195,
+        0.97066229
+      ],
+      "blender_z_up_m": [
+        -77.68066763,
+        -335.19156044,
+        29.32546165
+      ],
+      "glb_y_up_m": [
+        -77.68066763,
+        29.32546165,
+        335.19156044
+      ],
+      "measured_radius_m": 345.32253187,
+      "lat_deg": 4.87153652,
+      "lon_deg": -103.0479618,
+      "theta_from_plus_x_deg": 103.0,
+      "azimuth_plus_y_toward_plus_z_deg": 175.0,
+      "point_slope_deg": 7.97411622,
+      "face_id": 7856,
+      "mask_radius_m": 20.25,
+      "design_diameter_m": 30.0,
+      "measured_rim_to_rim_median_m": 26.9494382,
+      "rim_to_rim_range_m": {
+        "min": 24.97752809,
+        "median": 26.9494382,
+        "max": 28.92134831
+      },
+      "measured_depth_m": 3.31605362,
+      "measured_floor_radius_m": 345.32253187,
+      "measured_median_rim_radius_m": 348.63858549,
+      "wall_max_radial_slope_deg": 24.94826801,
+      "wall_whole_face_upper_bound_deg": 24.94826801,
+      "intersecting_wall_mask_faces": 139,
+      "wall_worst_face": 7870,
+      "pass_measured_range": true
+    },
+    {
+      "id": "Crater_09",
+      "direction_blender": [
+        0.17364818,
+        0.91939724,
+        0.35292354
+      ],
+      "direction_glb": [
+        0.17364818,
+        0.35292354,
+        -0.91939724
+      ],
+      "blender_z_up_m": [
+        60.57957458,
+        320.74447626,
+        123.12226887
+      ],
+      "glb_y_up_m": [
+        60.57957458,
+        123.12226887,
+        -320.74447626
+      ],
+      "measured_radius_m": 348.863866,
+      "lat_deg": 20.6662362,
+      "lon_deg": 79.30443673,
+      "theta_from_plus_x_deg": 80.0,
+      "azimuth_plus_y_toward_plus_z_deg": 21.0,
+      "point_slope_deg": 4.56297426,
+      "face_id": 13131,
+      "mask_radius_m": 29.7,
+      "design_diameter_m": 44.0,
+      "measured_rim_to_rim_median_m": 40.97191011,
+      "rim_to_rim_range_m": {
+        "min": 38.88314607,
+        "median": 40.97191011,
+        "max": 43.06067416
+      },
+      "measured_depth_m": 4.78589225,
+      "measured_floor_radius_m": 348.863866,
+      "measured_median_rim_radius_m": 353.64975825,
+      "wall_max_radial_slope_deg": 22.16058066,
+      "wall_whole_face_upper_bound_deg": 22.16058066,
+      "intersecting_wall_mask_faces": 221,
+      "wall_worst_face": 13097,
+      "pass_measured_range": true
+    }
+  ],
+  "ring_relief_summary": [
+    {
+      "ring": 1,
+      "number_of_azimuths": 72,
+      "clear_of_four_saddle_shoulders": 37,
+      "undisturbed_section_count": 22,
+      "mapped_erosion_section_count": 15,
+      "undisturbed_relief_m": {
+        "min": 4.33896145,
+        "median": 4.86417609,
+        "max": 5.08781842
+      },
+      "mapped_erosion_relief_m": {
+        "min": 4.288176,
+        "median": 4.53053146,
+        "max": 4.64465421
+      },
+      "undisturbed_flank_max_radial_slope_deg": {
+        "min": 18.40085733,
+        "median": 20.94504556,
+        "max": 23.22427286
+      },
+      "non_saddle_trough_floor_width_m": {
+        "min": 21.99114858,
+        "median": 22.90744643,
+        "max": 32.68129024
+      },
+      "non_saddle_trough_whole_face_slope_deg": {
+        "min": 0.99969158,
+        "median": 1.13091012,
+        "max": 1.27740015
+      },
+      "non_saddle_relief_m": {
+        "min": 4.288176,
+        "median": 4.60037854,
+        "max": 5.08781842
+      },
+      "non_saddle_fraction_in_4_to_5_5_m": 1.0,
+      "non_saddle_flank_max_radial_slope_deg": {
+        "min": 17.64502093,
+        "median": 20.32597794,
+        "max": 23.22427286
+      },
+      "saddle_and_shoulder_relief_m": {
+        "min": 2.09436057,
+        "median": 2.68623479,
+        "max": 4.57264635
+      },
+      "trough_floor_width_72_meridians_m": {
+        "min": 21.99114858,
+        "median": 22.29658119,
+        "max": 32.68129024
+      }
+    },
+    {
+      "ring": 2,
+      "number_of_azimuths": 72,
+      "clear_of_four_saddle_shoulders": 49,
+      "undisturbed_section_count": 19,
+      "mapped_erosion_section_count": 30,
+      "undisturbed_relief_m": {
+        "min": 4.79970133,
+        "median": 4.97768315,
+        "max": 5.2305696
+      },
+      "mapped_erosion_relief_m": {
+        "min": 4.48831037,
+        "median": 4.54879234,
+        "max": 4.8785436
+      },
+      "undisturbed_flank_max_radial_slope_deg": {
+        "min": 20.91096455,
+        "median": 21.40519446,
+        "max": 23.13576647
+      },
+      "non_saddle_trough_floor_width_m": {
+        "min": 21.99114858,
+        "median": 30.54326191,
+        "max": 43.37143191
+      },
+      "non_saddle_trough_whole_face_slope_deg": {
+        "min": 0.82903152,
+        "median": 1.22761393,
+        "max": 1.56604111
+      },
+      "non_saddle_relief_m": {
+        "min": 4.48831037,
+        "median": 4.65426103,
+        "max": 5.2305696
+      },
+      "non_saddle_fraction_in_4_to_5_5_m": 1.0,
+      "non_saddle_flank_max_radial_slope_deg": {
+        "min": 19.0187684,
+        "median": 21.04761835,
+        "max": 23.13576647
+      },
+      "saddle_and_shoulder_relief_m": {
+        "min": 1.83148174,
+        "median": 3.08988291,
+        "max": 5.00031121
+      },
+      "trough_floor_width_72_meridians_m": {
+        "min": 21.99114858,
+        "median": 31.76499239,
+        "max": 43.67686453
+      }
+    },
+    {
+      "ring": 3,
+      "number_of_azimuths": 72,
+      "clear_of_four_saddle_shoulders": 57,
+      "undisturbed_section_count": 24,
+      "mapped_erosion_section_count": 33,
+      "undisturbed_relief_m": {
+        "min": 4.62893652,
+        "median": 4.94782645,
+        "max": 5.14419046
+      },
+      "mapped_erosion_relief_m": {
+        "min": 4.3930692,
+        "median": 4.60361307,
+        "max": 5.12484255
+      },
+      "undisturbed_flank_max_radial_slope_deg": {
+        "min": 19.63348387,
+        "median": 21.40714664,
+        "max": 23.86745281
+      },
+      "non_saddle_trough_floor_width_m": {
+        "min": 21.99114858,
+        "median": 29.32153143,
+        "max": 44.28772977
+      },
+      "non_saddle_trough_whole_face_slope_deg": {
+        "min": 0.90497004,
+        "median": 1.26715029,
+        "max": 1.48737725
+      },
+      "non_saddle_relief_m": {
+        "min": 4.3930692,
+        "median": 4.74131491,
+        "max": 5.14419046
+      },
+      "non_saddle_fraction_in_4_to_5_5_m": 1.0,
+      "non_saddle_flank_max_radial_slope_deg": {
+        "min": 17.42140117,
+        "median": 21.12878479,
+        "max": 24.79466187
+      },
+      "saddle_and_shoulder_relief_m": {
+        "min": 1.49567842,
+        "median": 2.87106447,
+        "max": 4.62356426
+      },
+      "trough_floor_width_72_meridians_m": {
+        "min": 21.99114858,
+        "median": 28.8633825,
+        "max": 44.28772977
+      }
+    },
+    {
+      "ring": 4,
+      "number_of_azimuths": 72,
+      "clear_of_four_saddle_shoulders": 61,
+      "undisturbed_section_count": 23,
+      "mapped_erosion_section_count": 38,
+      "undisturbed_relief_m": {
+        "min": 4.60242817,
+        "median": 4.77599617,
+        "max": 5.13377852
+      },
+      "mapped_erosion_relief_m": {
+        "min": 4.43315825,
+        "median": 4.61617956,
+        "max": 5.08259892
+      },
+      "undisturbed_flank_max_radial_slope_deg": {
+        "min": 18.71945093,
+        "median": 19.6435802,
+        "max": 22.78094346
+      },
+      "non_saddle_trough_floor_width_m": {
+        "min": 21.38028334,
+        "median": 28.09980096,
+        "max": 34.81931858
+      },
+      "non_saddle_trough_whole_face_slope_deg": {
+        "min": 1.11315027,
+        "median": 1.67582973,
+        "max": 3.33536445
+      },
+      "non_saddle_relief_m": {
+        "min": 4.43315825,
+        "median": 4.69201415,
+        "max": 5.13377852
+      },
+      "non_saddle_fraction_in_4_to_5_5_m": 1.0,
+      "non_saddle_flank_max_radial_slope_deg": {
+        "min": 18.26771668,
+        "median": 20.51053502,
+        "max": 26.89869001
+      },
+      "saddle_and_shoulder_relief_m": {
+        "min": 1.43505143,
+        "median": 2.46355143,
+        "max": 4.68472326
+      },
+      "trough_floor_width_72_meridians_m": {
+        "min": 21.38028334,
+        "median": 28.40523358,
+        "max": 34.81931858
+      }
+    }
+  ],
+  "non_saddle_including_mapped_erosion_all_4_to_5_5_m": true,
+  "geological_classification": "Undisturbed sample: outside each saddle shoulder and outside two angular standard deviations of every designed erosion lobe. No measured elevation is used to select this class. Every raw profile is retained.",
+  "continuous_trough_summary": [
+    {
+      "trough": 1,
+      "station_count": 1440,
+      "closed": true,
+      "surveyed_playable_width_m": 20.0,
+      "continuous_min_clear_width_lower_bound_m": 21.59514811,
+      "limiting_station_azimuth_deg": 58.25,
+      "worst_whole_face_slope_on_20m_floor_band_deg": 1.28228619,
+      "max_centerline_point_slope_deg": 0.90601645,
+      "pass_width_and_slope": true
+    },
+    {
+      "trough": 2,
+      "station_count": 1440,
+      "closed": true,
+      "surveyed_playable_width_m": 20.0,
+      "continuous_min_clear_width_lower_bound_m": 21.40619495,
+      "limiting_station_azimuth_deg": 316.75,
+      "worst_whole_face_slope_on_20m_floor_band_deg": 2.90477273,
+      "max_centerline_point_slope_deg": 2.3906668,
+      "pass_width_and_slope": true
+    },
+    {
+      "trough": 3,
+      "station_count": 1440,
+      "closed": true,
+      "surveyed_playable_width_m": 20.0,
+      "continuous_min_clear_width_lower_bound_m": 21.346734,
+      "limiting_station_azimuth_deg": 228.5,
+      "worst_whole_face_slope_on_20m_floor_band_deg": 2.88091396,
+      "max_centerline_point_slope_deg": 1.85518366,
+      "pass_width_and_slope": true
+    },
+    {
+      "trough": 4,
+      "station_count": 1440,
+      "closed": true,
+      "surveyed_playable_width_m": 20.0,
+      "continuous_min_clear_width_lower_bound_m": 21.45800928,
+      "limiting_station_azimuth_deg": 28.75,
+      "worst_whole_face_slope_on_20m_floor_band_deg": 4.80061353,
+      "max_centerline_point_slope_deg": 3.40333654,
+      "pass_width_and_slope": true
+    }
+  ],
+  "ring_trough_continuous_full_circumference_report": "Callisto_trough_loop_validation.json",
+  "sections": {
+    "meridian_0": [
+      {
+        "ring": 1,
+        "sample_track": "meridian",
+        "crest_theta_deg": 10.25,
+        "crest_azimuth_deg": 0.0,
+        "crest_radius_m": 353.24915419,
+        "trough_min_radius_m": 348.24786557,
+        "crest_above_following_trough_m": 5.00128861,
+        "core_flank_max_point_deg": 21.14766232,
+        "floor_from_theta_deg": 13.05,
+        "floor_to_theta_deg": 16.7,
+        "floor_width_meridional_m": 22.29658119,
+        "floor_max_whole_face_deg": 1.10793931,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 2,
+        "sample_track": "meridian",
+        "crest_theta_deg": 19.65,
+        "crest_azimuth_deg": 0.0,
+        "crest_radius_m": 353.23632728,
+        "trough_min_radius_m": 348.00575768,
+        "crest_above_following_trough_m": 5.2305696,
+        "core_flank_max_point_deg": 21.27976921,
+        "floor_from_theta_deg": 21.95,
+        "floor_to_theta_deg": 27.1,
+        "floor_width_meridional_m": 31.45955977,
+        "floor_max_whole_face_deg": 1.20770398,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 3,
+        "sample_track": "meridian",
+        "crest_theta_deg": 29.3,
+        "crest_azimuth_deg": 0.0,
+        "crest_radius_m": 352.90349823,
+        "trough_min_radius_m": 347.95242758,
+        "crest_above_following_trough_m": 4.95107065,
+        "core_flank_max_point_deg": 21.85177302,
+        "floor_from_theta_deg": 32.2,
+        "floor_to_theta_deg": 37.1,
+        "floor_width_meridional_m": 29.93239667,
+        "floor_max_whole_face_deg": 1.1495948,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 4,
+        "sample_track": "meridian",
+        "crest_theta_deg": 40.0,
+        "crest_azimuth_deg": 0.0,
+        "crest_radius_m": 352.6884554,
+        "trough_min_radius_m": 347.98437969,
+        "crest_above_following_trough_m": 4.70407571,
+        "core_flank_max_point_deg": 18.85784172,
+        "floor_from_theta_deg": 42.4,
+        "floor_to_theta_deg": 46.0,
+        "floor_width_meridional_m": 21.99114858,
+        "floor_max_whole_face_deg": 1.8117183,
+        "sampling_step_m": 0.30543262
+      }
+    ],
+    "meridian_45": [
+      {
+        "ring": 1,
+        "sample_track": "meridian",
+        "crest_theta_deg": 10.85,
+        "crest_azimuth_deg": 45.0,
+        "crest_radius_m": 351.99977017,
+        "trough_min_radius_m": 348.53737258,
+        "crest_above_following_trough_m": 3.46239759,
+        "core_flank_max_point_deg": 18.81530472,
+        "floor_from_theta_deg": 13.6,
+        "floor_to_theta_deg": 17.25,
+        "floor_width_meridional_m": 22.29658119,
+        "floor_max_whole_face_deg": 1.05769884,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 2,
+        "sample_track": "meridian",
+        "crest_theta_deg": 19.85,
+        "crest_azimuth_deg": 45.0,
+        "crest_radius_m": 352.97549562,
+        "trough_min_radius_m": 348.48013562,
+        "crest_above_following_trough_m": 4.49536,
+        "core_flank_max_point_deg": 21.40596228,
+        "floor_from_theta_deg": 22.05,
+        "floor_to_theta_deg": 27.6,
+        "floor_width_meridional_m": 33.90302072,
+        "floor_max_whole_face_deg": 1.25818331,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 3,
+        "sample_track": "meridian",
+        "crest_theta_deg": 29.85,
+        "crest_azimuth_deg": 45.0,
+        "crest_radius_m": 353.03364352,
+        "trough_min_radius_m": 348.58379979,
+        "crest_above_following_trough_m": 4.44984373,
+        "core_flank_max_point_deg": 20.35411568,
+        "floor_from_theta_deg": 32.75,
+        "floor_to_theta_deg": 36.75,
+        "floor_width_meridional_m": 24.43460953,
+        "floor_max_whole_face_deg": 1.12640449,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 4,
+        "sample_track": "meridian",
+        "crest_theta_deg": 40.2,
+        "crest_azimuth_deg": 45.0,
+        "crest_radius_m": 353.16939917,
+        "trough_min_radius_m": 348.55148222,
+        "crest_above_following_trough_m": 4.61791695,
+        "core_flank_max_point_deg": 21.26763124,
+        "floor_from_theta_deg": 42.3,
+        "floor_to_theta_deg": 46.0,
+        "floor_width_meridional_m": 22.60201381,
+        "floor_max_whole_face_deg": 3.33536445,
+        "sampling_step_m": 0.30543262
+      }
+    ],
+    "meridian_90": [
+      {
+        "ring": 1,
+        "sample_track": "meridian",
+        "crest_theta_deg": 10.0,
+        "crest_azimuth_deg": 90.0,
+        "crest_radius_m": 353.25316606,
+        "trough_min_radius_m": 348.76737686,
+        "crest_above_following_trough_m": 4.4857892,
+        "core_flank_max_point_deg": 23.53901975,
+        "floor_from_theta_deg": 12.4,
+        "floor_to_theta_deg": 16.15,
+        "floor_width_meridional_m": 22.90744643,
+        "floor_max_whole_face_deg": 1.06633026,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 2,
+        "sample_track": "meridian",
+        "crest_theta_deg": 18.7,
+        "crest_azimuth_deg": 90.0,
+        "crest_radius_m": 353.64520902,
+        "trough_min_radius_m": 348.83395417,
+        "crest_above_following_trough_m": 4.81125486,
+        "core_flank_max_point_deg": 21.24504678,
+        "floor_from_theta_deg": 20.9,
+        "floor_to_theta_deg": 27.2,
+        "floor_width_meridional_m": 38.48451001,
+        "floor_max_whole_face_deg": 1.25316359,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 3,
+        "sample_track": "meridian",
+        "crest_theta_deg": 29.3,
+        "crest_azimuth_deg": 90.0,
+        "crest_radius_m": 353.66306274,
+        "trough_min_radius_m": 348.81634823,
+        "crest_above_following_trough_m": 4.8467145,
+        "core_flank_max_point_deg": 21.82970504,
+        "floor_from_theta_deg": 31.85,
+        "floor_to_theta_deg": 36.15,
+        "floor_width_meridional_m": 26.26720524,
+        "floor_max_whole_face_deg": 1.07578247,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 4,
+        "sample_track": "meridian",
+        "crest_theta_deg": 38.7,
+        "crest_azimuth_deg": 90.0,
+        "crest_radius_m": 353.69218473,
+        "trough_min_radius_m": 348.67225451,
+        "crest_above_following_trough_m": 5.01993022,
+        "core_flank_max_point_deg": 21.97065725,
+        "floor_from_theta_deg": 40.85,
+        "floor_to_theta_deg": 46.0,
+        "floor_width_meridional_m": 31.45955977,
+        "floor_max_whole_face_deg": 1.54611521,
+        "sampling_step_m": 0.30543262
+      }
+    ],
+    "meridian_135": [
+      {
+        "ring": 1,
+        "sample_track": "meridian",
+        "crest_theta_deg": 10.3,
+        "crest_azimuth_deg": 135.0,
+        "crest_radius_m": 352.9421581,
+        "trough_min_radius_m": 348.59868871,
+        "crest_above_following_trough_m": 4.34346938,
+        "core_flank_max_point_deg": 20.44648417,
+        "floor_from_theta_deg": 12.45,
+        "floor_to_theta_deg": 16.1,
+        "floor_width_meridional_m": 22.29658119,
+        "floor_max_whole_face_deg": 1.12955547,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 2,
+        "sample_track": "meridian",
+        "crest_theta_deg": 18.55,
+        "crest_azimuth_deg": 135.0,
+        "crest_radius_m": 353.07679659,
+        "trough_min_radius_m": 348.52488886,
+        "crest_above_following_trough_m": 4.55190773,
+        "core_flank_max_point_deg": 19.26212944,
+        "floor_from_theta_deg": 21.2,
+        "floor_to_theta_deg": 25.45,
+        "floor_width_meridional_m": 25.96177262,
+        "floor_max_whole_face_deg": 1.23518003,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 3,
+        "sample_track": "meridian",
+        "crest_theta_deg": 28.05,
+        "crest_azimuth_deg": 135.0,
+        "crest_radius_m": 353.24373022,
+        "trough_min_radius_m": 348.33094799,
+        "crest_above_following_trough_m": 4.91278223,
+        "core_flank_max_point_deg": 18.88101926,
+        "floor_from_theta_deg": 30.75,
+        "floor_to_theta_deg": 35.75,
+        "floor_width_meridional_m": 30.54326191,
+        "floor_max_whole_face_deg": 1.41308727,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 4,
+        "sample_track": "meridian",
+        "crest_theta_deg": 38.55,
+        "crest_azimuth_deg": 135.0,
+        "crest_radius_m": 352.83493676,
+        "trough_min_radius_m": 348.04889781,
+        "crest_above_following_trough_m": 4.78603895,
+        "core_flank_max_point_deg": 18.89313583,
+        "floor_from_theta_deg": 41.2,
+        "floor_to_theta_deg": 46.0,
+        "floor_width_meridional_m": 29.32153143,
+        "floor_max_whole_face_deg": 1.71956741,
+        "sampling_step_m": 0.30543262
+      }
+    ],
+    "meridian_180": [
+      {
+        "ring": 1,
+        "sample_track": "meridian",
+        "crest_theta_deg": 9.95,
+        "crest_azimuth_deg": 180.0,
+        "crest_radius_m": 353.14775762,
+        "trough_min_radius_m": 348.10893164,
+        "crest_above_following_trough_m": 5.03882598,
+        "core_flank_max_point_deg": 22.59407239,
+        "floor_from_theta_deg": 12.8,
+        "floor_to_theta_deg": 16.55,
+        "floor_width_meridional_m": 22.90744643,
+        "floor_max_whole_face_deg": 1.2446132,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 2,
+        "sample_track": "meridian",
+        "crest_theta_deg": 18.95,
+        "crest_azimuth_deg": 180.0,
+        "crest_radius_m": 353.14283269,
+        "trough_min_radius_m": 347.99685985,
+        "crest_above_following_trough_m": 5.14597284,
+        "core_flank_max_point_deg": 21.69727303,
+        "floor_from_theta_deg": 21.25,
+        "floor_to_theta_deg": 26.35,
+        "floor_width_meridional_m": 31.15412715,
+        "floor_max_whole_face_deg": 1.18221376,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 3,
+        "sample_track": "meridian",
+        "crest_theta_deg": 28.7,
+        "crest_azimuth_deg": 180.0,
+        "crest_radius_m": 352.96070713,
+        "trough_min_radius_m": 348.13962978,
+        "crest_above_following_trough_m": 4.82107735,
+        "core_flank_max_point_deg": 20.01502113,
+        "floor_from_theta_deg": 31.55,
+        "floor_to_theta_deg": 36.45,
+        "floor_width_meridional_m": 29.93239667,
+        "floor_max_whole_face_deg": 1.31195355,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 4,
+        "sample_track": "meridian",
+        "crest_theta_deg": 38.95,
+        "crest_azimuth_deg": 180.0,
+        "crest_radius_m": 353.12193265,
+        "trough_min_radius_m": 348.49699258,
+        "crest_above_following_trough_m": 4.62494007,
+        "core_flank_max_point_deg": 18.73525889,
+        "floor_from_theta_deg": 41.35,
+        "floor_to_theta_deg": 46.0,
+        "floor_width_meridional_m": 28.40523358,
+        "floor_max_whole_face_deg": 2.17328924,
+        "sampling_step_m": 0.30543262
+      }
+    ],
+    "meridian_225": [
+      {
+        "ring": 1,
+        "sample_track": "meridian",
+        "crest_theta_deg": 11.05,
+        "crest_azimuth_deg": 225.0,
+        "crest_radius_m": 351.17737877,
+        "trough_min_radius_m": 347.78603588,
+        "crest_above_following_trough_m": 3.39134288,
+        "core_flank_max_point_deg": 18.1974744,
+        "floor_from_theta_deg": 13.5,
+        "floor_to_theta_deg": 17.15,
+        "floor_width_meridional_m": 22.29658119,
+        "floor_max_whole_face_deg": 1.18571023,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 2,
+        "sample_track": "meridian",
+        "crest_theta_deg": 19.4,
+        "crest_azimuth_deg": 225.0,
+        "crest_radius_m": 352.21582041,
+        "trough_min_radius_m": 347.49121607,
+        "crest_above_following_trough_m": 4.72460434,
+        "core_flank_max_point_deg": 20.47706139,
+        "floor_from_theta_deg": 21.7,
+        "floor_to_theta_deg": 28.8,
+        "floor_width_meridional_m": 43.37143191,
+        "floor_max_whole_face_deg": 1.53159506,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 3,
+        "sample_track": "meridian",
+        "crest_theta_deg": 30.7,
+        "crest_azimuth_deg": 225.0,
+        "crest_radius_m": 352.02706419,
+        "trough_min_radius_m": 347.5890754,
+        "crest_above_following_trough_m": 4.43798879,
+        "core_flank_max_point_deg": 24.35819011,
+        "floor_from_theta_deg": 32.75,
+        "floor_to_theta_deg": 36.4,
+        "floor_width_meridional_m": 22.29658119,
+        "floor_max_whole_face_deg": 1.24060476,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 4,
+        "sample_track": "meridian",
+        "crest_theta_deg": 38.45,
+        "crest_azimuth_deg": 225.0,
+        "crest_radius_m": 352.22833877,
+        "trough_min_radius_m": 347.76300007,
+        "crest_above_following_trough_m": 4.4653387,
+        "core_flank_max_point_deg": 24.02966241,
+        "floor_from_theta_deg": 40.75,
+        "floor_to_theta_deg": 46.0,
+        "floor_width_meridional_m": 32.07042501,
+        "floor_max_whole_face_deg": 2.37844883,
+        "sampling_step_m": 0.30543262
+      }
+    ],
+    "meridian_270": [
+      {
+        "ring": 1,
+        "sample_track": "meridian",
+        "crest_theta_deg": 9.8,
+        "crest_azimuth_deg": 270.0,
+        "crest_radius_m": 353.11055466,
+        "trough_min_radius_m": 348.02273624,
+        "crest_above_following_trough_m": 5.08781842,
+        "core_flank_max_point_deg": 20.87198246,
+        "floor_from_theta_deg": 12.15,
+        "floor_to_theta_deg": 16.0,
+        "floor_width_meridional_m": 23.51831167,
+        "floor_max_whole_face_deg": 1.15918202,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 2,
+        "sample_track": "meridian",
+        "crest_theta_deg": 18.75,
+        "crest_azimuth_deg": 270.0,
+        "crest_radius_m": 352.71640928,
+        "trough_min_radius_m": 347.73872612,
+        "crest_above_following_trough_m": 4.97768315,
+        "core_flank_max_point_deg": 21.80846122,
+        "floor_from_theta_deg": 20.85,
+        "floor_to_theta_deg": 26.3,
+        "floor_width_meridional_m": 33.29215548,
+        "floor_max_whole_face_deg": 1.41668338,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 3,
+        "sample_track": "meridian",
+        "crest_theta_deg": 28.65,
+        "crest_azimuth_deg": 270.0,
+        "crest_radius_m": 352.50236418,
+        "trough_min_radius_m": 347.60312668,
+        "crest_above_following_trough_m": 4.8992375,
+        "core_flank_max_point_deg": 19.76313368,
+        "floor_from_theta_deg": 31.05,
+        "floor_to_theta_deg": 35.5,
+        "floor_width_meridional_m": 27.1835031,
+        "floor_max_whole_face_deg": 1.33578145,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 4,
+        "sample_track": "meridian",
+        "crest_theta_deg": 38.4,
+        "crest_azimuth_deg": 270.0,
+        "crest_radius_m": 352.45302997,
+        "trough_min_radius_m": 347.49324925,
+        "crest_above_following_trough_m": 4.95978072,
+        "core_flank_max_point_deg": 22.78094346,
+        "floor_from_theta_deg": 40.45,
+        "floor_to_theta_deg": 46.0,
+        "floor_width_meridional_m": 33.90302072,
+        "floor_max_whole_face_deg": 1.68016442,
+        "sampling_step_m": 0.30543262
+      }
+    ],
+    "meridian_315": [
+      {
+        "ring": 1,
+        "sample_track": "meridian",
+        "crest_theta_deg": 10.0,
+        "crest_azimuth_deg": 315.0,
+        "crest_radius_m": 352.75610296,
+        "trough_min_radius_m": 348.2255715,
+        "crest_above_following_trough_m": 4.53053146,
+        "core_flank_max_point_deg": 19.15439774,
+        "floor_from_theta_deg": 12.45,
+        "floor_to_theta_deg": 17.55,
+        "floor_width_meridional_m": 31.15412715,
+        "floor_max_whole_face_deg": 1.1362541,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 2,
+        "sample_track": "meridian",
+        "crest_theta_deg": 19.75,
+        "crest_azimuth_deg": 315.0,
+        "crest_radius_m": 352.6602729,
+        "trough_min_radius_m": 348.15808546,
+        "crest_above_following_trough_m": 4.50218743,
+        "core_flank_max_point_deg": 21.40866609,
+        "floor_from_theta_deg": 22.1,
+        "floor_to_theta_deg": 25.75,
+        "floor_width_meridional_m": 22.29658119,
+        "floor_max_whole_face_deg": 0.87351221,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 3,
+        "sample_track": "meridian",
+        "crest_theta_deg": 27.95,
+        "crest_azimuth_deg": 315.0,
+        "crest_radius_m": 352.79740628,
+        "trough_min_radius_m": 348.08498858,
+        "crest_above_following_trough_m": 4.7124177,
+        "core_flank_max_point_deg": 21.69038348,
+        "floor_from_theta_deg": 30.65,
+        "floor_to_theta_deg": 37.5,
+        "floor_width_meridional_m": 41.84426882,
+        "floor_max_whole_face_deg": 1.45462025,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 4,
+        "sample_track": "meridian",
+        "crest_theta_deg": 39.75,
+        "crest_azimuth_deg": 315.0,
+        "crest_radius_m": 352.64689136,
+        "trough_min_radius_m": 348.16774897,
+        "crest_above_following_trough_m": 4.4791424,
+        "core_flank_max_point_deg": 21.21463657,
+        "floor_from_theta_deg": 42.1,
+        "floor_to_theta_deg": 46.0,
+        "floor_width_meridional_m": 23.82374429,
+        "floor_max_whole_face_deg": 1.24033539,
+        "sampling_step_m": 0.30543262
+      }
+    ],
+    "route_1": [
+      {
+        "ring": 1,
+        "sample_track": "path",
+        "crest_theta_deg": 10.4,
+        "crest_azimuth_deg": 26.52335376,
+        "crest_radius_m": 350.83904202,
+        "trough_min_radius_m": 348.35683797,
+        "crest_above_following_trough_m": 2.48220405,
+        "core_flank_max_point_deg": 11.05114082,
+        "floor_from_theta_deg": 13.2,
+        "floor_to_theta_deg": 16.85,
+        "floor_width_meridional_m": 22.29658119,
+        "floor_max_whole_face_deg": 1.09338915,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 2,
+        "sample_track": "path",
+        "crest_theta_deg": 20.05,
+        "crest_azimuth_deg": 18.53414459,
+        "crest_radius_m": 351.35658093,
+        "trough_min_radius_m": 348.1460702,
+        "crest_above_following_trough_m": 3.21051072,
+        "core_flank_max_point_deg": 13.78179288,
+        "floor_from_theta_deg": 22.05,
+        "floor_to_theta_deg": 27.25,
+        "floor_width_meridional_m": 31.76499239,
+        "floor_max_whole_face_deg": 3.26169829,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 3,
+        "sample_track": "path",
+        "crest_theta_deg": 29.55,
+        "crest_azimuth_deg": 12.38256524,
+        "crest_radius_m": 350.37192382,
+        "trough_min_radius_m": 348.07773749,
+        "crest_above_following_trough_m": 2.29418632,
+        "core_flank_max_point_deg": 10.04160803,
+        "floor_from_theta_deg": 32.45,
+        "floor_to_theta_deg": 39.2,
+        "floor_width_meridional_m": 41.23340358,
+        "floor_max_whole_face_deg": 5.50400342,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 4,
+        "sample_track": "path",
+        "crest_theta_deg": 40.25,
+        "crest_azimuth_deg": 12.48453621,
+        "crest_radius_m": 349.59131466,
+        "trough_min_radius_m": 348.18349349,
+        "crest_above_following_trough_m": 1.40782116,
+        "core_flank_max_point_deg": 6.78896929,
+        "floor_from_theta_deg": 42.5,
+        "floor_to_theta_deg": 46.0,
+        "floor_width_meridional_m": 21.38028334,
+        "floor_max_whole_face_deg": 1.73347327,
+        "sampling_step_m": 0.30543262
+      }
+    ],
+    "route_2": [
+      {
+        "ring": 1,
+        "sample_track": "path",
+        "crest_theta_deg": 10.3,
+        "crest_azimuth_deg": 65.59227326,
+        "crest_radius_m": 351.23874739,
+        "trough_min_radius_m": 348.70854774,
+        "crest_above_following_trough_m": 2.53019965,
+        "core_flank_max_point_deg": 14.75076932,
+        "floor_from_theta_deg": 12.85,
+        "floor_to_theta_deg": 16.35,
+        "floor_width_meridional_m": 21.38028334,
+        "floor_max_whole_face_deg": 0.9769201,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 2,
+        "sample_track": "path",
+        "crest_theta_deg": 18.75,
+        "crest_azimuth_deg": 72.88231744,
+        "crest_radius_m": 350.91960919,
+        "trough_min_radius_m": 348.73656138,
+        "crest_above_following_trough_m": 2.1830478,
+        "core_flank_max_point_deg": 9.96913491,
+        "floor_from_theta_deg": 20.95,
+        "floor_to_theta_deg": 27.45,
+        "floor_width_meridional_m": 39.70624048,
+        "floor_max_whole_face_deg": 1.30739103,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 3,
+        "sample_track": "path",
+        "crest_theta_deg": 29.6,
+        "crest_azimuth_deg": 74.24798352,
+        "crest_radius_m": 350.2147458,
+        "trough_min_radius_m": 348.73551614,
+        "crest_above_following_trough_m": 1.47922967,
+        "core_flank_max_point_deg": 7.25816705,
+        "floor_from_theta_deg": 32.0,
+        "floor_to_theta_deg": 36.2,
+        "floor_width_meridional_m": 25.65634,
+        "floor_max_whole_face_deg": 1.86985876,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 4,
+        "sample_track": "path",
+        "crest_theta_deg": 38.65,
+        "crest_azimuth_deg": 78.17985693,
+        "crest_radius_m": 351.17884098,
+        "trough_min_radius_m": 348.67437903,
+        "crest_above_following_trough_m": 2.50446195,
+        "core_flank_max_point_deg": 10.94732896,
+        "floor_from_theta_deg": 40.85,
+        "floor_to_theta_deg": 46.0,
+        "floor_width_meridional_m": 31.45955977,
+        "floor_max_whole_face_deg": 1.35669225,
+        "sampling_step_m": 0.30543262
+      }
+    ],
+    "route_3": [
+      {
+        "ring": 1,
+        "sample_track": "path",
+        "crest_theta_deg": 10.45,
+        "crest_azimuth_deg": 206.74483955,
+        "crest_radius_m": 350.50561683,
+        "trough_min_radius_m": 347.93011038,
+        "crest_above_following_trough_m": 2.57550644,
+        "core_flank_max_point_deg": 12.18389535,
+        "floor_from_theta_deg": 13.05,
+        "floor_to_theta_deg": 16.6,
+        "floor_width_meridional_m": 21.68571596,
+        "floor_max_whole_face_deg": 1.18150913,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 2,
+        "sample_track": "path",
+        "crest_theta_deg": 19.1,
+        "crest_azimuth_deg": 197.48249178,
+        "crest_radius_m": 349.69487023,
+        "trough_min_radius_m": 347.84115943,
+        "crest_above_following_trough_m": 1.8537108,
+        "core_flank_max_point_deg": 8.67951267,
+        "floor_from_theta_deg": 21.3,
+        "floor_to_theta_deg": 26.75,
+        "floor_width_meridional_m": 33.29215548,
+        "floor_max_whole_face_deg": 1.29184809,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 3,
+        "sample_track": "path",
+        "crest_theta_deg": 28.9,
+        "crest_azimuth_deg": 193.71701148,
+        "crest_radius_m": 350.39845904,
+        "trough_min_radius_m": 348.06386381,
+        "crest_above_following_trough_m": 2.33459523,
+        "core_flank_max_point_deg": 11.81464698,
+        "floor_from_theta_deg": 31.65,
+        "floor_to_theta_deg": 36.5,
+        "floor_width_meridional_m": 29.62696405,
+        "floor_max_whole_face_deg": 1.45038444,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 4,
+        "sample_track": "path",
+        "crest_theta_deg": 38.9,
+        "crest_azimuth_deg": 198.23501039,
+        "crest_radius_m": 351.36099584,
+        "trough_min_radius_m": 348.46992231,
+        "crest_above_following_trough_m": 2.89107352,
+        "core_flank_max_point_deg": 13.11702827,
+        "floor_from_theta_deg": 41.25,
+        "floor_to_theta_deg": 46.0,
+        "floor_width_meridional_m": 29.01609881,
+        "floor_max_whole_face_deg": 3.01373679,
+        "sampling_step_m": 0.30543262
+      }
+    ],
+    "route_4": [
+      {
+        "ring": 1,
+        "sample_track": "path",
+        "crest_theta_deg": 10.65,
+        "crest_azimuth_deg": 242.55952018,
+        "crest_radius_m": 349.91785592,
+        "trough_min_radius_m": 347.83363489,
+        "crest_above_following_trough_m": 2.08422103,
+        "core_flank_max_point_deg": 9.17177334,
+        "floor_from_theta_deg": 12.95,
+        "floor_to_theta_deg": 16.4,
+        "floor_width_meridional_m": 21.07485072,
+        "floor_max_whole_face_deg": 1.28228619,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 2,
+        "sample_track": "path",
+        "crest_theta_deg": 18.8,
+        "crest_azimuth_deg": 251.38676866,
+        "crest_radius_m": 349.80327958,
+        "trough_min_radius_m": 347.5395634,
+        "crest_above_following_trough_m": 2.26371619,
+        "core_flank_max_point_deg": 9.97841246,
+        "floor_from_theta_deg": 20.95,
+        "floor_to_theta_deg": 26.9,
+        "floor_width_meridional_m": 36.34648167,
+        "floor_max_whole_face_deg": 2.72357482,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 3,
+        "sample_track": "path",
+        "crest_theta_deg": 29.2,
+        "crest_azimuth_deg": 256.79694804,
+        "crest_radius_m": 350.21271845,
+        "trough_min_radius_m": 347.35127973,
+        "crest_above_following_trough_m": 2.86143872,
+        "core_flank_max_point_deg": 12.53000997,
+        "floor_from_theta_deg": 31.6,
+        "floor_to_theta_deg": 35.5,
+        "floor_width_meridional_m": 23.82374429,
+        "floor_max_whole_face_deg": 1.2007538,
+        "sampling_step_m": 0.30543262
+      },
+      {
+        "ring": 4,
+        "sample_track": "path",
+        "crest_theta_deg": 38.45,
+        "crest_azimuth_deg": 258.40045261,
+        "crest_radius_m": 349.66792155,
+        "trough_min_radius_m": 347.25691539,
+        "crest_above_following_trough_m": 2.41100616,
+        "core_flank_max_point_deg": 11.49236845,
+        "floor_from_theta_deg": 40.55,
+        "floor_to_theta_deg": 46.0,
+        "floor_width_meridional_m": 33.29215548,
+        "floor_max_whole_face_deg": 1.68426253,
+        "sampling_step_m": 0.30543262
+      }
+    ]
+  },
+  "exact_meridian_trough_profiles": {
+    "0": [
+      {
+        "ring": 1,
+        "from_theta_deg": 13.0366949,
+        "to_theta_deg": 16.74184597,
+        "contiguous_floor_width_m": 22.63347992,
+        "clipped_profile_max_deg": 0.97292166,
+        "conservative_whole_face_max_deg": 1.10793931,
+        "floor_faces": [
+          10454,
+          10453,
+          6227,
+          4314,
+          4313,
+          6219
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 2,
+        "from_theta_deg": 21.93374148,
+        "to_theta_deg": 27.14206873,
+        "contiguous_floor_width_m": 31.81586064,
+        "clipped_profile_max_deg": 1.15331043,
+        "conservative_whole_face_max_deg": 1.20770398,
+        "floor_faces": [
+          12015,
+          12869,
+          13358,
+          13357,
+          13359,
+          13360
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 3,
+        "from_theta_deg": 32.18018436,
+        "to_theta_deg": 37.10474034,
+        "contiguous_floor_width_m": 30.08240065,
+        "clipped_profile_max_deg": 0.97942782,
+        "conservative_whole_face_max_deg": 1.1495948,
+        "floor_faces": [
+          10405,
+          8456,
+          6234,
+          6233,
+          5392,
+          5391
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 4,
+        "from_theta_deg": 42.38712483,
+        "to_theta_deg": 46.0,
+        "contiguous_floor_width_m": 22.06979853,
+        "clipped_profile_max_deg": 1.8117183,
+        "conservative_whole_face_max_deg": 1.8117183,
+        "floor_faces": [
+          7760,
+          9884,
+          9883,
+          5418,
+          5415
+        ],
+        "fully_covered": true
+      }
+    ],
+    "45": [
+      {
+        "ring": 1,
+        "from_theta_deg": 13.58642535,
+        "to_theta_deg": 17.27949837,
+        "contiguous_floor_width_m": 22.55969925,
+        "clipped_profile_max_deg": 0.77186895,
+        "conservative_whole_face_max_deg": 1.05769884,
+        "floor_faces": [
+          13411,
+          13412,
+          13415,
+          13414,
+          12999,
+          12996
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 2,
+        "from_theta_deg": 22.02484679,
+        "to_theta_deg": 27.61588945,
+        "contiguous_floor_width_m": 34.15373605,
+        "clipped_profile_max_deg": 1.17271962,
+        "conservative_whole_face_max_deg": 1.25818331,
+        "floor_faces": [
+          10816,
+          10817,
+          12215,
+          12214,
+          12213,
+          10833
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 3,
+        "from_theta_deg": 32.74823003,
+        "to_theta_deg": 36.78906566,
+        "contiguous_floor_width_m": 24.68406018,
+        "clipped_profile_max_deg": 0.95847281,
+        "conservative_whole_face_max_deg": 1.12640449,
+        "floor_faces": [
+          10806,
+          10805,
+          10803,
+          10804,
+          6700,
+          5061
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 4,
+        "from_theta_deg": 42.29196386,
+        "to_theta_deg": 46.0,
+        "contiguous_floor_width_m": 22.6511038,
+        "clipped_profile_max_deg": 2.95471916,
+        "conservative_whole_face_max_deg": 3.33536445,
+        "floor_faces": [
+          11362,
+          12529,
+          12530,
+          12531,
+          9596
+        ],
+        "fully_covered": true
+      }
+    ],
+    "90": [
+      {
+        "ring": 1,
+        "from_theta_deg": 12.38831274,
+        "to_theta_deg": 16.16050112,
+        "contiguous_floor_width_m": 23.04298755,
+        "clipped_profile_max_deg": 0.82909673,
+        "conservative_whole_face_max_deg": 1.06633026,
+        "floor_faces": [
+          4857,
+          7038,
+          7037,
+          4856,
+          9309,
+          9310
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 2,
+        "from_theta_deg": 20.86608335,
+        "to_theta_deg": 27.24577397,
+        "contiguous_floor_width_m": 38.97131229,
+        "clipped_profile_max_deg": 1.17228713,
+        "conservative_whole_face_max_deg": 1.25316359,
+        "floor_faces": [
+          6803,
+          6802,
+          6799,
+          6800,
+          4685,
+          6725
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 3,
+        "from_theta_deg": 31.84856069,
+        "to_theta_deg": 36.16123867,
+        "contiguous_floor_width_m": 26.34465061,
+        "clipped_profile_max_deg": 0.97693189,
+        "conservative_whole_face_max_deg": 1.07578247,
+        "floor_faces": [
+          1098,
+          1099,
+          1096,
+          1967,
+          1970,
+          1969
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 4,
+        "from_theta_deg": 40.82787703,
+        "to_theta_deg": 45.97860591,
+        "contiguous_floor_width_m": 31.46401225,
+        "clipped_profile_max_deg": 1.19630948,
+        "conservative_whole_face_max_deg": 1.32839451,
+        "floor_faces": [
+          6747,
+          6746,
+          6744,
+          4647,
+          3877
+        ],
+        "fully_covered": true
+      }
+    ],
+    "135": [
+      {
+        "ring": 1,
+        "from_theta_deg": 12.43702072,
+        "to_theta_deg": 16.12500838,
+        "contiguous_floor_width_m": 22.52863463,
+        "clipped_profile_max_deg": 0.64722876,
+        "conservative_whole_face_max_deg": 1.12955547,
+        "floor_faces": [
+          4902,
+          2001,
+          2003,
+          1997,
+          4849,
+          4848
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 2,
+        "from_theta_deg": 21.19011503,
+        "to_theta_deg": 25.47565327,
+        "contiguous_floor_width_m": 26.17886336,
+        "clipped_profile_max_deg": 0.99344253,
+        "conservative_whole_face_max_deg": 1.23518003,
+        "floor_faces": [
+          6390,
+          4405,
+          4399,
+          4400,
+          4402,
+          4403
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 3,
+        "from_theta_deg": 30.70772701,
+        "to_theta_deg": 35.78389231,
+        "contiguous_floor_width_m": 31.00852924,
+        "clipped_profile_max_deg": 1.0198782,
+        "conservative_whole_face_max_deg": 1.41308727,
+        "floor_faces": [
+          6168,
+          6167,
+          6165,
+          6166,
+          5715,
+          5716
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 4,
+        "from_theta_deg": 41.17382006,
+        "to_theta_deg": 46.0,
+        "contiguous_floor_width_m": 29.48145561,
+        "clipped_profile_max_deg": 1.44191206,
+        "conservative_whole_face_max_deg": 1.71956741,
+        "floor_faces": [
+          5735,
+          9964,
+          9963,
+          5736,
+          3825
+        ],
+        "fully_covered": true
+      }
+    ],
+    "180": [
+      {
+        "ring": 1,
+        "from_theta_deg": 12.77960388,
+        "to_theta_deg": 16.59302964,
+        "contiguous_floor_width_m": 23.29489233,
+        "clipped_profile_max_deg": 1.19351459,
+        "conservative_whole_face_max_deg": 1.2446132,
+        "floor_faces": [
+          6338,
+          10491,
+          10492,
+          10493,
+          8517,
+          12307
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 2,
+        "from_theta_deg": 21.21099831,
+        "to_theta_deg": 26.36858194,
+        "contiguous_floor_width_m": 31.50588553,
+        "clipped_profile_max_deg": 1.0874956,
+        "conservative_whole_face_max_deg": 1.18221376,
+        "floor_faces": [
+          6365,
+          6364,
+          6366,
+          6367,
+          3086,
+          4765
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 3,
+        "from_theta_deg": 31.51694227,
+        "to_theta_deg": 36.47023605,
+        "contiguous_floor_width_m": 30.25794987,
+        "clipped_profile_max_deg": 1.17998279,
+        "conservative_whole_face_max_deg": 1.31195355,
+        "floor_faces": [
+          9099,
+          3084,
+          1978,
+          1752,
+          1751,
+          2782
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 4,
+        "from_theta_deg": 41.33161996,
+        "to_theta_deg": 45.89731116,
+        "contiguous_floor_width_m": 27.8902204,
+        "clipped_profile_max_deg": 1.67933435,
+        "conservative_whole_face_max_deg": 1.67933435,
+        "floor_faces": [
+          4164,
+          4165,
+          4167,
+          8300,
+          8299
+        ],
+        "fully_covered": true
+      }
+    ],
+    "225": [
+      {
+        "ring": 1,
+        "from_theta_deg": 13.4841733,
+        "to_theta_deg": 17.17771318,
+        "contiguous_floor_width_m": 22.56255115,
+        "clipped_profile_max_deg": 1.05259049,
+        "conservative_whole_face_max_deg": 1.18571023,
+        "floor_faces": [
+          12316,
+          12820,
+          12828,
+          12827,
+          12825,
+          12823
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 2,
+        "from_theta_deg": 21.6970641,
+        "to_theta_deg": 28.83722502,
+        "contiguous_floor_width_m": 43.61676103,
+        "clipped_profile_max_deg": 1.33483814,
+        "conservative_whole_face_max_deg": 1.53159506,
+        "floor_faces": [
+          11919,
+          11920,
+          11918,
+          10272,
+          10270,
+          8234
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 3,
+        "from_theta_deg": 32.74391062,
+        "to_theta_deg": 36.43297492,
+        "contiguous_floor_width_m": 22.53521145,
+        "clipped_profile_max_deg": 0.90344218,
+        "conservative_whole_face_max_deg": 1.24060476,
+        "floor_faces": [
+          12813,
+          12812,
+          10254,
+          10255,
+          10252,
+          12803
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 4,
+        "from_theta_deg": 40.70500415,
+        "to_theta_deg": 46.0,
+        "contiguous_floor_width_m": 32.345289,
+        "clipped_profile_max_deg": 2.37844883,
+        "conservative_whole_face_max_deg": 2.37844883,
+        "floor_faces": [
+          8064,
+          8076,
+          11752,
+          11753,
+          11755
+        ],
+        "fully_covered": true
+      }
+    ],
+    "270": [
+      {
+        "ring": 1,
+        "from_theta_deg": 12.12465891,
+        "to_theta_deg": 16.04616314,
+        "contiguous_floor_width_m": 23.95510615,
+        "clipped_profile_max_deg": 1.04159421,
+        "conservative_whole_face_max_deg": 1.15918202,
+        "floor_faces": [
+          11034,
+          11035,
+          11029,
+          11028,
+          9194,
+          6963
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 2,
+        "from_theta_deg": 20.8126287,
+        "to_theta_deg": 26.32169311,
+        "contiguous_floor_width_m": 33.65295943,
+        "clipped_profile_max_deg": 1.14352044,
+        "conservative_whole_face_max_deg": 1.41668338,
+        "floor_faces": [
+          9768,
+          12648,
+          12651,
+          7570,
+          5353,
+          7700
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 3,
+        "from_theta_deg": 31.03584116,
+        "to_theta_deg": 35.53874992,
+        "contiguous_floor_width_m": 27.50670431,
+        "clipped_profile_max_deg": 1.12134277,
+        "conservative_whole_face_max_deg": 1.33578145,
+        "floor_faces": [
+          7675,
+          7676,
+          7669,
+          4082,
+          4080,
+          4079
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 4,
+        "from_theta_deg": 40.41331435,
+        "to_theta_deg": 46.0,
+        "contiguous_floor_width_m": 34.12712058,
+        "clipped_profile_max_deg": 1.37331788,
+        "conservative_whole_face_max_deg": 1.68016442,
+        "floor_faces": [
+          6002,
+          11866,
+          11865,
+          11872,
+          11874
+        ],
+        "fully_covered": true
+      }
+    ],
+    "315": [
+      {
+        "ring": 1,
+        "from_theta_deg": 12.41074419,
+        "to_theta_deg": 17.56837527,
+        "contiguous_floor_width_m": 31.50617534,
+        "clipped_profile_max_deg": 1.02274772,
+        "conservative_whole_face_max_deg": 1.1362541,
+        "floor_faces": [
+          11568,
+          11569,
+          11571,
+          11573,
+          11565,
+          11567
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 2,
+        "from_theta_deg": 22.0804001,
+        "to_theta_deg": 25.76498498,
+        "contiguous_floor_width_m": 22.50784816,
+        "clipped_profile_max_deg": 0.83480814,
+        "conservative_whole_face_max_deg": 0.87351221,
+        "floor_faces": [
+          13201,
+          13202,
+          12617,
+          13191,
+          13190,
+          13449
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 3,
+        "from_theta_deg": 30.64488675,
+        "to_theta_deg": 37.54527108,
+        "contiguous_floor_width_m": 42.15204919,
+        "clipped_profile_max_deg": 1.15586149,
+        "conservative_whole_face_max_deg": 1.45462025,
+        "floor_faces": [
+          3461,
+          3460,
+          5214,
+          5211,
+          5212,
+          11619
+        ],
+        "fully_covered": true
+      },
+      {
+        "ring": 4,
+        "from_theta_deg": 42.05734225,
+        "to_theta_deg": 45.74188956,
+        "contiguous_floor_width_m": 22.5076187,
+        "clipped_profile_max_deg": 1.0820462,
+        "conservative_whole_face_max_deg": 1.08685033,
+        "floor_faces": [
+          9792,
+          5260,
+          5259,
+          5261,
+          5262
+        ],
+        "fully_covered": true
+      }
+    ]
+  },
+  "connected_source_files": [
+    "diagnostics/sections.csv",
+    "diagnostics/corridor_centerlines.json",
+    "diagnostics/ring_sections_72_azimuths.json"
+  ]
+}

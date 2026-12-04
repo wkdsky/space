@@ -71,7 +71,7 @@ public:
 	bool HasActiveRangedWeapon() const;
 
 	UFUNCTION(BlueprintPure, Category = "Ranged|Aim")
-	bool IsAiming() const { return bIsAiming && (HasActiveRangedWeapon() || IsEmptyHanded()) && CanUseWeapon(); }
+	bool IsAiming() const { return bIsAiming && CanAim(); }
 
 	/** True while the owner is holding the fire button, including the local predicted hold. */
 	UFUNCTION(BlueprintPure, Category = "Ranged")
@@ -168,6 +168,7 @@ private:
 	const UJTSItemDefinition* GetActiveRangedDefinition() const;
 	bool IsEmptyHanded() const;
 	bool CanUseWeapon() const;
+	bool CanAim() const;
 	bool FireOnce();
 	/** Plays the local trigger feedback unless one already played this interval. Returns whether it played. */
 	bool PlayLocalShotFeedback(const UJTSItemDefinition* Definition);

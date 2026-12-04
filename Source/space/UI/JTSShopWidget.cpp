@@ -1460,6 +1460,7 @@ void UJTSShopWidget::RefreshCatalog()
 			case EJTSItemId::GrenadeLauncher: BuyButton->OnClicked.AddDynamic(this, &UJTSShopWidget::HandleGrenadeLauncherBuy); break;
 			case EJTSItemId::ArcGun: BuyButton->OnClicked.AddDynamic(this, &UJTSShopWidget::HandleArcGunBuy); break;
 			case EJTSItemId::WaistLamp: BuyButton->OnClicked.AddDynamic(this, &UJTSShopWidget::HandleWaistLampBuy); break;
+			case EJTSItemId::ClimbingRope: BuyButton->OnClicked.AddDynamic(this, &UJTSShopWidget::HandleClimbingRopeBuy); break;
 			default: break;
 			}
 		}
@@ -1907,6 +1908,7 @@ void UJTSShopWidget::HandleHeavyMachineGunBuy() { RequestPurchase(EJTSItemId::He
 void UJTSShopWidget::HandleGrenadeLauncherBuy() { RequestPurchase(EJTSItemId::GrenadeLauncher); }
 void UJTSShopWidget::HandleArcGunBuy() { RequestPurchase(EJTSItemId::ArcGun); }
 void UJTSShopWidget::HandleWaistLampBuy() { RequestPurchase(EJTSItemId::WaistLamp); }
+void UJTSShopWidget::HandleClimbingRopeBuy() { RequestPurchase(EJTSItemId::ClimbingRope); }
 void UJTSShopWidget::HandleDebugResourcesClicked()
 {
 	if (AJTSPlayerController* const Controller = Cast<AJTSPlayerController>(GetOwningPlayer()))

@@ -50,6 +50,9 @@ void UJTSCreatureTacticsComponent::BeginPlay()
         RefreshPresentation();
         return;
     }
+    if (!BodyMesh && (Tactic == EJTSCreatureTactic::FeignWreck || Tactic == EJTSCreatureTactic::HeavyMiner)
+        && GetNetMode() != NM_DedicatedServer)
+        GridBUGMaterial = C->Mesh->CreateDynamicMaterialInstance(0);
     if (Tactic==EJTSCreatureTactic::None || !BodyMesh) { RefreshPresentation(); return; }
     C->Mesh->SetVisibility(false);
     Visual=NewObject<UStaticMeshComponent>(GetOwner(),TEXT("TacticVisual")); Visual->SetupAttachment(C->GetRootComponent());
@@ -69,6 +72,8 @@ void UJTSCreatureTacticsComponent::SetPosture(EJTSCreaturePosture P,float Durati
 {
     if (Tactic == EJTSCreatureTactic::BurrowBite && P == EJTSCreaturePosture::Attack)
         BurrowAttackStarted = GetBurrowTime();
+    if (RoomWormMode != EJTSRoomWormMode::None && P == EJTSCreaturePosture::Retreat)
+        RoomWormDiveAt = GetBurrowTime();
     Posture=P; StateUntil=GetWorld()->GetTimeSeconds()+Duration; bHit=false; OnRep_Posture(); GetOwner()->ForceNetUpdate();
 }
 void UJTSCreatureTacticsComponent::OnRep_Posture()
@@ -130,10 +135,11 @@ void UJTSCreatureTacticsComponent::RefreshPresentation()
     }
     if (Tactic == EJTSCreatureTactic::BurrowBite)
     {
-        const bool bDead = C->Health->IsDead();
-        const bool bExposed = Posture == EJTSCreaturePosture::Attack || bDead;
+        const bool bDead = C->State == EJTSForagerState::Dead || C->Health->IsDead();
+        const bool bExposed = Posture == EJTSCreaturePosture::Attack || bDead
+            || (RoomWormMode != EJTSRoomWormMode::None && Posture == EJTSCreaturePosture::Retreat);
         auto& Timers = GetWorld()->GetTimerManager();
-        if (bExposed && !bDead && GetNetMode() != NM_DedicatedServer)
+        if (bExposed && !bDead && (RoomWormMode != EJTSRoomWormMode::None || GetNetMode() != NM_DedicatedServer))
         {
             if (!Timers.IsTimerActive(BurrowPoseTimer))
                 Timers.SetTimer(BurrowPoseTimer, this, &ThisClass::UpdateBurrowPose, 1.f / 30.f, true);
@@ -141,12 +147,23 @@ void UJTSCreatureTacticsComponent::RefreshPresentation()
         }
         else Timers.ClearTimer(BurrowPoseTimer);
         C->SetActorEnableCollision(bExposed);
-        if (BurrowWarning) BurrowWarning->SetVisibility(!bDead && Posture == EJTSCreaturePosture::Warning);
+        if (bDead && BurrowHitBox) BurrowHitBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        if (BurrowWarning)
+        {
+            const bool bShowWarning = !bDead && Posture == EJTSCreaturePosture::Warning;
+            BurrowWarning->SetVisibility(bShowWarning && (RoomWormMode == EJTSRoomWormMode::None || PrepareRoomBurrowWarning()));
+        }
         C->Mesh->SetVisibility(bExposed && !Visual);
         if (Visual)
         {
-            Visual->SetVisibility(bExposed);
-            if (bDead) Visual->SetRelativeRotation(FRotator(0, 0, 90));
+            if (bDead && !bBurrowDeathPlaying)
+            {
+                USkeletalMeshComponent* Body = nullptr;
+                bBurrowDeathPlaying = BurrowDeathPose.Play(*Visual, C->GetActorLocation(), C->GetActorQuat(), &Body);
+                BurrowDeathVisual = Body;
+            }
+            Visual->SetVisibility(bExposed && !bBurrowDeathPlaying);
+            if (bDead && !bBurrowDeathPlaying) Visual->SetRelativeRotation(FRotator(0, 0, 90));
         }
         return;
     }
@@ -160,15 +177,15 @@ void UJTSCreatureTacticsComponent::RefreshPresentation()
         return;
     }
     const bool Dead=C->Health->IsDead();
+    if (GridBUGMaterial)
+    {
+        const bool bAlert = Posture == EJTSCreaturePosture::Warning || Posture == EJTSCreaturePosture::Attack;
+        GridBUGMaterial->SetScalarParameterValue(TEXT("Alert"), Dead ? -1.f : float(bAlert));
+    }
     if (Tactic == EJTSCreatureTactic::GridBUG)
     {
         C->Body->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
         C->CombatBody->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-        if (GridBUGMaterial)
-        {
-            const bool bAlert = Posture == EJTSCreaturePosture::Warning || Posture == EJTSCreaturePosture::Attack;
-            GridBUGMaterial->SetScalarParameterValue(TEXT("Alert"), Dead ? -1.f : float(bAlert));
-        }
         return;
     }
     if (!Visual) return;
@@ -176,6 +193,13 @@ void UJTSCreatureTacticsComponent::RefreshPresentation()
     Visual->SetVisibility(Tactic!=EJTSCreatureTactic::LightFlock || Dead);
     if (Flock) Flock->SetVisibility(!Dead);
     if (Dead) Visual->SetRelativeRotation(FRotator(0,0,90));
+}
+
+const UPrimitiveComponent* UJTSCreatureTacticsComponent::GetScannableBody() const
+{
+    if (const auto* Corpse = BurrowDeathVisual.Get(); Corpse && Corpse->IsVisible()) return Corpse;
+    if (Visual && Visual->IsVisible()) return Visual;
+    return Flock && Flock->IsVisible() ? Flock.Get() : nullptr;
 }
 void UJTSCreatureTacticsComponent::UpdateRollVisual()
 {
@@ -238,7 +262,8 @@ void UJTSCreatureTacticsComponent::UpdateStunEffect()
 float UJTSCreatureTacticsComponent::DamageMultiplier() const
 {
     if ((Tactic == EJTSCreatureTactic::IceAmbush || Tactic == EJTSCreatureTactic::BurrowBite)
-        && Posture != EJTSCreaturePosture::Attack) return 0;
+        && Posture != EJTSCreaturePosture::Attack
+        && !(RoomWormMode == EJTSRoomWormMode::Ambush && Posture == EJTSCreaturePosture::Retreat)) return 0;
     if (Tactic==EJTSCreatureTactic::HeavyMiner) return .5f;
     if (Tactic == EJTSCreatureTactic::Roll && Posture == EJTSCreaturePosture::Stunned) return 2.f;
     return 1;
@@ -252,7 +277,18 @@ void UJTSCreatureTacticsComponent::RallyTo(AActor* Target, float Seconds)
 bool UJTSCreatureTacticsComponent::Update(AJTSPlanetAnchor* P,float Dt)
 {
     auto* C=Cast<AJTSPlanetSurfaceCreature>(GetOwner()); if (!C || !C->HasAuthority() || Tactic==EJTSCreatureTactic::None || !P) return false;
-    if (!bInitialized) { Home=C->GetActorLocation(); bInitialized=true; }
+    if (!bInitialized)
+    {
+        Home = C->GetActorLocation();
+        bInitialized = true;
+        if (bSpawnAsRoomHatchling && RoomWormMode == EJTSRoomWormMode::None)
+            ConfigureRoomWorm(AJTSInteriorZone::FindAt(GetWorld(), Home), &Home);
+    }
+    if (RoomWormMode != EJTSRoomWormMode::None)
+    {
+        UpdateRoomWorm(*C, Dt);
+        return true;
+    }
     const double Now=GetWorld()->GetTimeSeconds();
     if (Tactic == EJTSCreatureTactic::GridBUG)
     {
@@ -311,6 +347,42 @@ bool UJTSCreatureTacticsComponent::Update(AJTSPlanetAnchor* P,float Dt)
         RallyUntil=0;
         SetPosture(EJTSCreaturePosture::Retreat,3);
     }
+    if (!BodyMesh && (Tactic == EJTSCreatureTactic::HeavyMiner || Tactic == EJTSCreatureTactic::FeignWreck))
+    {
+        if ((C->State == EJTSForagerState::Hit || C->State == EJTSForagerState::Attack
+            || C->State == EJTSForagerState::Startle) && Now < C->StateEnd)
+            return true;
+        if (Tactic == EJTSCreatureTactic::FeignWreck && !bAwake)
+        {
+            bAwake = (Target && Best < FMath::Square(450.f)) || C->State == EJTSForagerState::Hit;
+            if (bAwake)
+            {
+                SetPosture(EJTSCreaturePosture::Warning, 0);
+                C->SetState(EJTSForagerState::Startle, 0);
+            }
+            return true;
+        }
+        const auto DesiredPosture = Target ? EJTSCreaturePosture::Attack : EJTSCreaturePosture::Rest;
+        if (Posture != DesiredPosture) SetPosture(DesiredPosture, 0);
+        if (Target)
+        {
+            const double PreviousHit = NextHit;
+            Hurt(Tactic == EJTSCreatureTactic::HeavyMiner ? 300.f : 170.f);
+            if (NextHit != PreviousHit)
+            {
+                C->SetState(EJTSForagerState::Attack, 0);
+                return true;
+            }
+            if (C->State != EJTSForagerState::Walk) C->SetState(EJTSForagerState::Walk, 0);
+            C->MoveTowards(Target->GetActorLocation(), AttackSpeed, Dt);
+        }
+        else if (C->State != EJTSForagerState::Idle)
+        {
+            C->SetState(EJTSForagerState::Idle, 0);
+            bAwake = false;
+        }
+        return true;
+    }
     if (Tactic==EJTSCreatureTactic::FeignWreck || Tactic==EJTSCreatureTactic::CeilingRunner)
     {
         bAwake|=(Target && Best<FMath::Square(450.f)) || C->Health->GetHealthNormalized()<1;
@@ -333,5 +405,9 @@ void UJTSCreatureTacticsComponent::GetLifetimeReplicatedProps(TArray<FLifetimePr
     DOREPLIFETIME(UJTSCreatureTacticsComponent, RollMeleeStartedAt);
     DOREPLIFETIME(UJTSCreatureTacticsComponent, ObscuredPlayer);
     DOREPLIFETIME(UJTSCreatureTacticsComponent, BurrowAttackStarted);
+    DOREPLIFETIME(UJTSCreatureTacticsComponent, RoomWormMode);
+    DOREPLIFETIME(UJTSCreatureTacticsComponent, RoomBurrowPlanes);
+    DOREPLIFETIME(UJTSCreatureTacticsComponent, RoomWormBiteAt);
+    DOREPLIFETIME(UJTSCreatureTacticsComponent, RoomWormDiveAt);
     DOREPLIFETIME(UJTSCreatureTacticsComponent, bBurrowSweep);
 }

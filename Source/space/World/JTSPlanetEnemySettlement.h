@@ -69,6 +69,9 @@ protected:
 	TArray<TObjectPtr<AActor>> SpawnAnchors;
 	UPROPERTY(EditAnywhere, Category = "Planet|Enemy Settlement|Population")
 	FName ReductionFlag;
+	/** Retires an anchored population after the expedition clears its source. */
+	UPROPERTY(EditAnywhere, Category="Planet|Enemy Settlement|Population")
+	FName SuppressionFlag;
 	UPROPERTY(EditAnywhere, Category = "Planet|Enemy Settlement|Population", meta = (ClampMin = "0"))
 	float IndividualRespawnDelay = 90.f;
 

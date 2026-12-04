@@ -140,7 +140,8 @@ void AJTSPlanetEnemySettlement::UpdateAnchoredPopulation()
 	if (!Planet) { Deactivate(); return; }
 	const auto* Instance = GetGameInstance();
 	const auto* Expedition = Instance ? Instance->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr;
-	const int32 Capacity = FMath::Min(SpawnSlots.Num(), FMath::Max(0, EnemyCount));
+	const bool bSuppressed = Expedition && !SuppressionFlag.IsNone() && Expedition->GetSnapshot().FacilityFlagIds.Contains(SuppressionFlag);
+	const int32 Capacity = bSuppressed ? 0 : FMath::Min(SpawnSlots.Num(), FMath::Max(0, EnemyCount));
 	const int32 ActiveCount = Expedition && !ReductionFlag.IsNone() && Expedition->GetSnapshot().FacilityFlagIds.Contains(ReductionFlag)
 		? FMath::DivideAndRoundUp(Capacity, 2) : Capacity;
 	if (EnabledAnchorCount != ActiveCount)

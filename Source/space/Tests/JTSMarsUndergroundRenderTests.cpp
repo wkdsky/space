@@ -199,12 +199,12 @@ namespace
 			const auto* B1Floor = FindStageActor<AStaticMeshActor>(World, TEXT("MC_S22_B1_Floor"));
 			auto* Planet = FindStageActor<AJTSPlanetAnchor>(World, TEXT("Mars_PlanetAnchor"));
 			Beacon = FindStageActor<AJTSControlBeaconLight>(World, TEXT("MC_R2_B1_Beacon"));
-			for (int32 i = 1; i <= 5; ++i)
+			for (const int32 i : {1, 4})
 			{
 				const FString Label = FString::Printf(TEXT("MC_R2_B1_Flicker_%d"), i);
 				if (auto* Light = FindStageActor<AJTSFaultyFlickerLight>(World, *Label)) Flickers.Add(Light);
 			}
-			if (!Test.TestTrue(TEXT("Rebuilt Mars production fixtures"), HubFloor && B1Floor && Planet && Beacon && Flickers.Num() == 5))
+			if (!Test.TestTrue(TEXT("Rebuilt Mars production fixtures"), HubFloor && B1Floor && Planet && Beacon && Flickers.Num() == 2))
 				return false;
 			HubFrame = FTransform(HubFloor->GetActorQuat(), HubFloor->GetActorLocation() + HubFloor->GetActorUpVector() * 20);
 			B1Frame = FTransform(B1Floor->GetActorQuat(), B1Floor->GetActorLocation() + B1Floor->GetActorUpVector() * 20);

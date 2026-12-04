@@ -15,6 +15,7 @@
 #include "space/Items/JTSItemDefinition.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Player/JTSCharacter.h"
+#include "space/Planets/Mars/JTSMarsB4Devices.h"
 #include "space/Player/JTSPlayerState.h"
 
 float UJTSAnimInstance::GetAimPitch() const
@@ -59,6 +60,20 @@ void UJTSAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	PoseDeltaSeconds = DeltaSeconds;
 
 	const AJTSCharacter* const Character = Cast<AJTSCharacter>(TryGetPawnOwner());
+	const auto* Turner = Character ? Character->GetActiveWindrowTurner() : nullptr;
+	bIsPushingWindrowTurner = IsValid(Turner);
+	if (bIsPushingWindrowTurner)
+	{
+		Turner->GetGripTransforms(LeftHandIKTarget, RightHandIKTarget);
+		const double Speed = FVector::DotProduct(Character->GetVelocity(), Turner->GetPushDirection());
+		PushSpeedRatio = FMath::Clamp(Speed / FMath::Max(1.f, Turner->GetEffectiveTravelSpeed()), 0., 1.);
+	}
+	else PushSpeedRatio = 0.f;
+	HandIKAlpha = FMath::FInterpConstantTo(HandIKAlpha, bIsPushingWindrowTurner ? 1.f : 0.f, DeltaSeconds,
+		bIsPushingWindrowTurner ? 8.f : 1.f / .22f);
+	PushForwardLeanAngle = FMath::FInterpConstantTo(PushForwardLeanAngle,
+		bIsPushingWindrowTurner ? FMath::Lerp(10.f, 19.f, PushSpeedRatio) : 0.f, DeltaSeconds, 19.f / .22f);
+
 	AimYaw = 0.0f;
 	TurnShuffleAlpha = 0.0f;
 	bWeaponAiming = false;
@@ -174,13 +189,15 @@ void UJTSAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		const float SprintLimit = Character->GetSprintSpeedLimit();
 		const float TargetRun = FMath::SmoothStep(WalkLimit * 0.90f, SprintLimit, GroundSpeed);
 		const float TravelWeight = FMath::SmoothStep(12.0f, 125.0f, GroundSpeed);
-		const float TargetGait = bGroundEligible ? TravelWeight * (1.0f + TargetRun) : 0.0f;
+		const float TargetGait = bGroundEligible ? (bIsPushingWindrowTurner
+			? FMath::SmoothStep(4.f, 45.f, GroundSpeed) : TravelWeight * (1.f + TargetRun)) : 0.f;
 		GaitBlend = FMath::FInterpTo(GaitBlend, TargetGait, DeltaSeconds, TargetGait > GaitBlend ? 16.0f : 12.0f);
 		LocomotionSpeed = bGroundEligible ? GroundSpeed : 0.0f;
 		const float TargetRate = FMath::GetMappedRangeValueClamped(FVector2D(200.0f, 800.0f),
 			FVector2D(0.86f, 1.88f), GroundSpeed) + FMath::Max(0.0f, GroundSpeed - 800.0f) / 900.0f;
 		LocomotionPlayRate = FMath::FInterpTo(LocomotionPlayRate,
-			FMath::Lerp(1.0f, TargetRate, TravelWeight), DeltaSeconds, 16.0f);
+			bIsPushingWindrowTurner ? FMath::Clamp(GroundSpeed / 200.f, .12f, 1.6f)
+			: FMath::Lerp(1.0f, TargetRate, TravelWeight), DeltaSeconds, 16.0f);
 
 		const UJTSMeleeComponent* const Melee = Character->FindComponentByClass<UJTSMeleeComponent>();
 		const auto* Mining = Character->FindComponentByClass<UJTSMiningStrikeComponent>();
@@ -659,6 +676,30 @@ void UJTSAnimInstance::ApplyFacingPose()
 	const FVector HeadRight = FVector::CrossProduct(PoseUp, HeadForward).GetSafeNormal();
 	TurnBone(TEXT("Head"), HeadRight, -AimPitch * 0.85f);
 
+	auto PlaceLimb = [&](const FName RootName, const FName MidName, const FName EndName,
+		const FVector& Target, const FVector& BendPole)
+	{
+		const int32 Root = Mesh->GetBoneIndex(RootName);
+		const int32 Mid = Mesh->GetBoneIndex(MidName);
+		const int32 End = Mesh->GetBoneIndex(EndName);
+		if (!Pose.IsValidIndex(Root) || !Pose.IsValidIndex(Mid) || !Pose.IsValidIndex(End)) return;
+		const FVector Origin = Pose[Root].GetLocation();
+		const float Upper = FVector::Distance(Origin, Pose[Mid].GetLocation());
+		const float Lower = FVector::Distance(Pose[Mid].GetLocation(), Pose[End].GetLocation());
+		if (Upper < 1.0f || Lower < 1.0f) return;
+		const FVector Goal = Target - Origin;
+		const FVector Along = Goal.GetSafeNormal();
+		if (Along.IsNearlyZero()) return;
+		const float Distance = FMath::Clamp(Goal.Size(), FMath::Abs(Upper - Lower) + 0.5f, Upper + Lower - 0.5f);
+		const float JointAlong = (Upper * Upper - Lower * Lower + Distance * Distance) / (2.0f * Distance);
+		const float JointOut = FMath::Sqrt(FMath::Max(0.0f, Upper * Upper - JointAlong * JointAlong));
+		FVector Pole = FVector::VectorPlaneProject(BendPole, Along).GetSafeNormal();
+		if (Pole.IsNearlyZero()) Pole = FVector::CrossProduct(Along, ActorRight).GetSafeNormal();
+		const FVector Elbow = Origin + Along * JointAlong + Pole * JointOut;
+		AimSegment(RootName, MidName, Elbow - Origin);
+		AimSegment(MidName, EndName, Origin + Along * Distance - Pose[Mid].GetLocation());
+	};
+
 	const AJTSCharacter* const PoseCharacter = Cast<AJTSCharacter>(Mesh->GetOwner());
 	const UJTSWallClimbComponent* const Climb = PoseCharacter != nullptr
 		? PoseCharacter->FindComponentByClass<UJTSWallClimbComponent>()
@@ -734,29 +775,6 @@ void UJTSAnimInstance::ApplyFacingPose()
 			AimSegment(TEXT("Abdomen"), TEXT("Torso"), PoseUp + Front * (0.10f + 0.12f * Steepness));
 		}
 
-		auto PlaceLimb = [&](const FName RootName, const FName MidName, const FName EndName,
-			const FVector& Target, const FVector& BendPole)
-		{
-			const int32 Root = Mesh->GetBoneIndex(RootName);
-			const int32 Mid = Mesh->GetBoneIndex(MidName);
-			const int32 End = Mesh->GetBoneIndex(EndName);
-			if (!Pose.IsValidIndex(Root) || !Pose.IsValidIndex(Mid) || !Pose.IsValidIndex(End)) return;
-			const FVector Origin = Pose[Root].GetLocation();
-			const float Upper = FVector::Distance(Origin, Pose[Mid].GetLocation());
-			const float Lower = FVector::Distance(Pose[Mid].GetLocation(), Pose[End].GetLocation());
-			if (Upper < 1.0f || Lower < 1.0f) return;
-			const FVector Goal = Target - Origin;
-			const FVector Along = Goal.GetSafeNormal();
-			if (Along.IsNearlyZero()) return;
-			const float Distance = FMath::Clamp(Goal.Size(), FMath::Abs(Upper - Lower) + 0.5f, Upper + Lower - 0.5f);
-			const float JointAlong = (Upper * Upper - Lower * Lower + Distance * Distance) / (2.0f * Distance);
-			const float JointOut = FMath::Sqrt(FMath::Max(0.0f, Upper * Upper - JointAlong * JointAlong));
-			FVector Pole = FVector::VectorPlaneProject(BendPole, Along).GetSafeNormal();
-			if (Pole.IsNearlyZero()) Pole = FVector::CrossProduct(Along, Side).GetSafeNormal();
-			const FVector Elbow = Origin + Along * JointAlong + Pole * JointOut;
-			AimSegment(RootName, MidName, Elbow - Origin);
-			AimSegment(MidName, EndName, Origin + Along * Distance - Pose[Mid].GetLocation());
-		};
 		auto SeatShoeBranch = [&](const int32 Root, const FVector& NewRoot)
 		{
 			if (!Pose.IsValidIndex(Root)) return;
@@ -1135,6 +1153,41 @@ void UJTSAnimInstance::ApplyFacingPose()
 		}
 	}
 	BlendArmTransitions(Pose, *Skeleton, *Mesh, bWallPose);
+	if (!bWallPose && HandIKAlpha > UE_KINDA_SMALL_NUMBER)
+	{
+		const int32 Abdomen = Mesh->GetBoneIndex(TEXT("Abdomen"));
+		if (Pose.IsValidIndex(Abdomen))
+		{
+			const FVector Pivot = Pose[Abdomen].GetLocation();
+			RotateBranch(TEXT("Abdomen"), Pivot, FQuat(ActorRight, FMath::DegreesToRadians(PushForwardLeanAngle)));
+		}
+		const TArray<FTransform> BasePose = Pose;
+		const FTransform MeshToWorld = Mesh->GetComponentTransform();
+		const FTransform* Handles[] = {&LeftHandIKTarget, &RightHandIKTarget};
+		const FName Shoulders[] = {TEXT("UpperArm_L"), TEXT("UpperArm_R")};
+		const FName Elbows[] = {TEXT("LowerArm_L"), TEXT("LowerArm_R")};
+		const FName Wrists[] = {TEXT("Wrist_L"), TEXT("Wrist_R")};
+		const FName Knuckles[] = {TEXT("Middle1_L"), TEXT("Middle1_R")};
+		for (int32 Index = 0; Index < 2; ++Index)
+		{
+			const float Side = Index == 0 ? -1.f : 1.f;
+			const FTransform& Handle = *Handles[Index];
+			const FVector Forward = MeshToWorld.InverseTransformVectorNoScale(Handle.GetUnitAxis(EAxis::X));
+			const FVector Up = MeshToWorld.InverseTransformVectorNoScale(Handle.GetUnitAxis(EAxis::Z));
+			const FVector Center = MeshToWorld.InverseTransformPosition(Handle.GetLocation());
+			PlaceLimb(Shoulders[Index], Elbows[Index], Wrists[Index], Center - Forward * 8. + Up * 3.,
+				-Up + ActorRight * (Side * .65f));
+			AimSegment(Wrists[Index], Knuckles[Index], Forward - Up * .20);
+			CloseGrip(Index == 1);
+			const int32 Shoulder = Mesh->GetBoneIndex(Shoulders[Index]);
+			for (int32 Bone = Shoulder; Bone >= 0 && Bone < Pose.Num(); ++Bone)
+				if (IsUnder(Bone, Shoulder))
+				{
+					const FTransform GripPose = Pose[Bone];
+					Pose[Bone].Blend(BasePose[Bone], GripPose, HandIKAlpha);
+				}
+		}
+	}
 
 	// Rebuild component space so a rotated shoulder carries the forearm and hand with it.
 	// Do not call ApplyEditedComponentSpaceTransforms here. In the editor it flips the double

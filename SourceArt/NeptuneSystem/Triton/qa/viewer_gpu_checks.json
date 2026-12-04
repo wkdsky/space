@@ -1,0 +1,63 @@
+{
+  "glb_sha256": "cd22613c07f2cac2951425320b23223032aca36971b747c2a0cf5d9f3958fce5",
+  "viewer_sha256": "ca30b880c025f54dfa9e511039badf23acacbb39a9a29309cd7e5fbc76dae50c",
+  "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+  "payload": "Compiled the exact vertex and fragment shader source embedded in the HTML. Triangles, normals, UV, image and camera matrices were decoded from the HTML. EGL/GLES3 framebuffer readbacks are compared at native resolution to formal/diagnostic PNGs.",
+  "scope": "GPU and embedded payload only. Refer to viewer_checks.json for independent JavaScript and DOM event contracts.",
+  "checks": [
+    {
+      "camera": "Orbit_South",
+      "albedo": false,
+      "correct_receiver": true,
+      "reference": "V3/corrected/Orbit_South.png",
+      "max_abs_rgb": 0,
+      "mean_abs_rgb": 0.0,
+      "changed_pixel_count": 0
+    },
+    {
+      "camera": "Orbit_South",
+      "albedo": true,
+      "correct_receiver": true,
+      "reference": "V3/unlit/Orbit_South.png",
+      "max_abs_rgb": 0,
+      "mean_abs_rgb": 0.0,
+      "changed_pixel_count": 0
+    },
+    {
+      "camera": "Walk_Maze_Saddle",
+      "albedo": false,
+      "correct_receiver": true,
+      "reference": "V3/corrected/Walk_Maze_Saddle.png",
+      "max_abs_rgb": 0,
+      "mean_abs_rgb": 0.0,
+      "changed_pixel_count": 0
+    },
+    {
+      "camera": "Walk_Entrance_Main",
+      "albedo": true,
+      "correct_receiver": true,
+      "reference": "V3/unlit/Walk_Entrance_Main.png",
+      "max_abs_rgb": 0,
+      "mean_abs_rgb": 0.0,
+      "changed_pixel_count": 0
+    },
+    {
+      "camera": "Holdout_Entrance",
+      "albedo": true,
+      "correct_receiver": true,
+      "reference": "V3/unlit/Holdout_Entrance.png",
+      "max_abs_rgb": 0,
+      "mean_abs_rgb": 0.0,
+      "changed_pixel_count": 0
+    },
+    {
+      "camera": "Holdout_Maze",
+      "albedo": false,
+      "correct_receiver": true,
+      "reference": "V3/corrected/Holdout_Maze.png",
+      "max_abs_rgb": 0,
+      "mean_abs_rgb": 0.0,
+      "changed_pixel_count": 0
+    }
+  ]
+}

@@ -6,8 +6,8 @@ from build_mars_surface_lift import Assembly, configure_export, radial
 MATERIALS = ('ReviewDesk', 'IceEggShell', 'IceEggVeil')
 
 
-def terminal():
-    part = Assembly('ReviewTerminal')
+def terminal(single_cradle=False):
+    part = Assembly('ReviewTerminalSingleCradle' if single_cradle else 'ReviewTerminal')
     for side in (-1, 1):
         x = side * 105
         part.box((x, 9, 8), (64, 83, 16), 'Graphite', 5)
@@ -24,13 +24,14 @@ def terminal():
     part.box((0, 0, 97), (305, 113, 23), 'Graphite', 8)
     part.box((0, -1, 106), (287, 111, 9), 'ReviewDesk', 4)
     part.box((0, -56, 101), (265, 5, 17), 'Black', 3)
-    for x in (-85, 85):
-        part.box((x, -59, 102), (84, 1.4, 3.5), 'Cyan', .6)
-    for x in (-87, 87):
-        part.box((x, -21, 112), (82, 39, 4), 'Black', 3)
-        for dx in (-27, -9, 9, 27):
-            for y in (-31, -18):
-                part.box((x + dx, y, 115), (13, 8, 2.5), 'Alloy' if dx != 27 else 'Cyan', .8)
+    if not single_cradle:
+        for x in (-85, 85):
+            part.box((x, -59, 102), (84, 1.4, 3.5), 'Cyan', .6)
+        for x in (-87, 87):
+            part.box((x, -21, 112), (82, 39, 4), 'Black', 3)
+            for dx in (-27, -9, 9, 27):
+                for y in (-31, -18):
+                    part.box((x + dx, y, 115), (13, 8, 2.5), 'Alloy' if dx != 27 else 'Cyan', .8)
     # The raised guides leave the center clear for the elevator tray.
     part.box((0, -26, 111), (58, 47, 2), 'Black', 3)
     for y in (-37, -15):
@@ -94,6 +95,7 @@ def stun_star():
 if __name__ == '__main__':
     configure_export(sys.argv[sys.argv.index('--') + 1], MATERIALS)
     terminal()
+    terminal(single_cradle=True)
     clamp(-1)
     clamp(1)
     tray()

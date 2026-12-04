@@ -47,6 +47,9 @@ public:
 	float GetArenaInset() const;
 	void Die();
 	void ReactToDamage(float Damage);
+    /** Enables vibration lures and impact staggers on level-authored hard surfaces. */
+    UPROPERTY(EditDefaultsOnly, Category="Boss|Combat") FName HardSurfaceTag;
+    void ApproachLure(AActor* Source);
     void HoldStagger(float Seconds);
     UPROPERTY(EditDefaultsOnly,Category="Boss|Combat") bool bStaggerOnChargeObstacle=false;
     UPROPERTY(EditDefaultsOnly,Category="Boss|Combat") float StaggerSeconds=.9f;
@@ -95,6 +98,8 @@ private:
 	UPROPERTY(Replicated) bool bArenaBound = false;
 	UPROPERTY(ReplicatedUsing=OnRep_Action) float ActiveStaggerSeconds = 0;
 	TWeakObjectPtr<AJTSPlanetBoss> Boss;
+	TWeakObjectPtr<AActor> Lure;
+	double LureUntil = 0;
 	TWeakObjectPtr<APawn> Target;
 	FTransform Home = FTransform::Identity;
 	FVector AttackOrigin = FVector::ZeroVector;

@@ -204,6 +204,12 @@ bool FJTSMarsGardenMapTest::RunTest(const FString&)
             {return Zone.Center==Expected && Zone.Radius>0;}));
     }
     int32 Inner=0,Outer=0,Trees=0;
+    for (const TCHAR* Label : {TEXT("MC_Noctis_Landing"), TEXT("MC_Noctis_ExitShaft_Surface")})
+    {
+        AActor* Center = Actors.FindRef(Label);
+        TestTrue(Label, Center && Source->Exclusions.ContainsByPredicate([Center](const FJTSDustExclusion& Zone)
+            { return Zone.Center == Center && Zone.Radius >= 1200.f; }));
+    }
     const auto Frame=Dome->GetActorTransform();
     for (const auto& Pair:Actors)
     {

@@ -18,6 +18,7 @@
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSHandScannerComponent.h"
 #include "space/Components/JTSCombatFacingComponent.h"
 #include "space/Components/JTSStellarWeaponComponent.h"
 #include "space/Components/JTSCriticalDamageType.h"
@@ -208,7 +209,8 @@ bool UJTSRangedWeaponComponent::CanUseWeapon() const
 	if (!IsValid(Pawn)) return false;
 	if (const AJTSCharacter* Character = Cast<AJTSCharacter>(Pawn))
 	{
-		if (Character->IsBoarded() || Character->IsWindCarried() || UJTSMarsPerceptionSubsystem::IsSubmerged(Character)) return false;
+		if (Character->IsBoarded() || Character->IsWindCarried() || Character->GetActiveWindrowTurner()
+			|| UJTSMarsPerceptionSubsystem::IsSubmerged(Character)) return false;
 		if (const UJTSWallClimbComponent* Climb = Character->FindComponentByClass<UJTSWallClimbComponent>();
 			IsValid(Climb) && Climb->IsClimbing()) return false;
 	}
@@ -219,6 +221,13 @@ bool UJTSRangedWeaponComponent::CanUseWeapon() const
 bool UJTSRangedWeaponComponent::HasActiveRangedWeapon() const
 {
 	return GetActiveRangedDefinition() != nullptr;
+}
+
+bool UJTSRangedWeaponComponent::CanAim() const
+{
+	if (!CanUseWeapon()) return false;
+	const auto* Scanner = GetOwner()->FindComponentByClass<UJTSHandScannerComponent>();
+	return HasActiveRangedWeapon() || IsEmptyHanded() || (Scanner && Scanner->CanUseScanner());
 }
 
 bool UJTSRangedWeaponComponent::IsEmptyHanded() const
@@ -240,22 +249,15 @@ float UJTSRangedWeaponComponent::GetActiveAimFOV() const
 
 void UJTSRangedWeaponComponent::StartAim()
 {
-	if (!CanUseWeapon()) return;
+	if (!CanAim()) return;
 	FVector Offset, Direction;
 	GetViewIntent(Offset, Direction);
 	if (GetOwner() != nullptr && !GetOwner()->HasAuthority())
 	{
-		if (HasActiveRangedWeapon() || IsEmptyHanded())
-		{
-			bIsAiming = true;
-			if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->PrepareAttack();
-			ServerStartAim(Offset, Direction);
-		}
-		return;
+		ServerStartAim(Offset, Direction);
 	}
-	bIsAiming = HasActiveRangedWeapon() || IsEmptyHanded();
-	if (bIsAiming)
-		if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->PrepareAttack();
+	bIsAiming = true;
+	if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>()) Facing->PrepareAttack();
 }
 
 void UJTSRangedWeaponComponent::StopAim()
