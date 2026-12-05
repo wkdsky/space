@@ -19,6 +19,7 @@ public:
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="BM") TArray<TObjectPtr<UWidgetComponent>> MainScreens;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="BM") TObjectPtr<UWidgetComponent> UpgradeScreen;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="BM") TObjectPtr<UWidgetComponent> StandbyScreen;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="BM", meta=(DeprecatedProperty, DeprecationMessage="Use MainScreens or UpgradeScreen")) TObjectPtr<UWidgetComponent> StatsScreen;
     UPROPERTY(EditDefaultsOnly, Category="BM|Presentation") FName CorePresentationTag;
 

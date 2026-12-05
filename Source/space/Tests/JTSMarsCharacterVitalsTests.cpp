@@ -31,11 +31,14 @@
 #include "UObject/UnrealType.h"
 #include "space/Components/JTSCharacterVitalsComponent.h"
 #include "space/Components/JTSCharacterVitalsVisualComponent.h"
+#include "space/Components/JTSDiscoveryComponent.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Core/JTSExpeditionTypes.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSWorldPickupActor.h"
+#include "space/Interaction/InteractionComponent.h"
+#include "space/Planets/Mars/JTSBMRecycler.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/World/Facility/JTSInteriorZone.h"
@@ -200,6 +203,104 @@ bool FJTSMarsCharacterVitals::RunTest(const FString&)
 	TestTrue(TEXT("Boarding refills both vitals"), Character->EnterBoardedState(Ship)
 		&& Vitals->GetSatiety() == 100.0f && Vitals->GetHydration() == 100.0f);
 
+	World->EndPlay(EEndPlayReason::Quit);
+	GI->Shutdown();
+	World->DestroyWorld(false);
+	GEngine->DestroyWorldContext(World);
+	GFrameCounter = PreviousFrame;
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsBioRecycler, "JTS.Mars.BioRecycler",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FJTSMarsBioRecycler::RunTest(const FString&)
+{
+	const uint64 PreviousFrame = GFrameCounter;
+	auto* GI = NewObject<UGameInstance>(GEngine);
+	GI->InitializeStandalone();
+	auto* World = GI->GetWorld();
+	World->InitializeActorsForPlay(FURL());
+	auto* Recycler = World->SpawnActor<AJTSBMRecycler>();
+	Recycler->JuvenileSeconds = .4f;
+	Recycler->AdultSeconds = .6f;
+	auto* Character = World->SpawnActor<AJTSCharacter>(FVector(140, 0, 0), FRotator(0, 180, 0));
+	auto* Inventory = Character->GetInventoryComponent();
+	auto* Vitals = Character->GetVitalsComponent();
+	auto* Interaction = Character->FindComponentByClass<UInteractionComponent>();
+	World->BeginPlay();
+	World->GetWorldSettings()->NotifyBeginPlay();
+	Character->GetCharacterMovement()->DisableMovement();
+	SetFloat(Vitals, TEXT("SatietyDrainPerSecond"), 0.f);
+	SetFloat(Vitals, TEXT("HydrationDrainPerSecond"), 0.f);
+	const auto Advance = [&](float Time)
+	{
+		for (float Step = 0.f; Step < Time; Step += .05f)
+		{
+			++GFrameCounter;
+			World->Tick(LEVELTICK_All, .05f);
+		}
+	};
+	const FName Worm(TEXT("TestWorm"));
+	auto Adult = UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::MoonAntCorpse, 2);
+	Adult.SpecimenId = Worm;
+	auto Juvenile = UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::MoonAntCorpse, 2);
+	Juvenile.SpecimenId = Worm;
+	Juvenile.CreatureLifeStage = EJTSCreatureLifeStage::Juvenile;
+	TestFalse(TEXT("Same species and different maturity each use a separate slot"), Adult.CanStackWith(Juvenile));
+	TestEqual(TEXT("Unidentified samples retain the death suffix"), UJTSDiscoveryComponent::DisplayName(World, Juvenile).ToString(),
+		FString(TEXT("???[死亡]")));
+	Inventory->RestoreItems({Adult, Juvenile}, 0);
+	Advance(.15f);
+	TestEqual(TEXT("Standing within reach leaves the selected stack intact"), Inventory->GetItemAtSlot(0).StackCount, 2);
+	TestTrue(TEXT("Standing within reach leaves the queue empty"), Recycler->GetState().Queue.IsEmpty());
+	Inventory->SelectQuickbarSlot(1);
+	Interaction->ServerTryInteract(Recycler);
+	TestTrue(TEXT("E consumes the entire selected juvenile stack"), Inventory->GetItemAtSlot(1).IsEmpty());
+	TestEqual(TEXT("E leaves the other corpse slot intact"), Inventory->GetItemAtSlot(0).StackCount, 2);
+	Inventory->SelectQuickbarSlot(0);
+	Interaction->ServerTryInteract(Recycler);
+	TestEqual(TEXT("The recycler separates juvenile and adult batches"), Recycler->GetState().Queue.Num(), 2);
+	Advance(.2f);
+	TestTrue(TEXT("Processing progress advances before output delivery"), Recycler->GetProgress() > 0.f && Recycler->GetState().Food == 0);
+	Advance(.85f);
+	TestEqual(TEXT("Two juveniles produce two food"), Recycler->GetState().Food, 2);
+	TestEqual(TEXT("Two juveniles produce four water"), Recycler->GetState().Water, 4);
+	Advance(1.40f);
+	TestTrue(TEXT("Both adult corpses are processed"), Recycler->GetState().Queue.IsEmpty());
+	TestEqual(TEXT("Two adults add six food"), Recycler->GetState().Food, 8);
+	TestEqual(TEXT("Two adults add two water"), Recycler->GetState().Water, 6);
+	Interaction->ServerTryInteract(Recycler);
+	TestEqual(TEXT("Collection moves food into inventory"), Inventory->GetItemCount(EJTSItemId::Food), 8);
+	TestEqual(TEXT("Collection moves water into inventory"), Inventory->GetItemCount(EJTSItemId::Water), 6);
+	TestEqual(TEXT("Collected food disappears from the storage bin"), Recycler->GetState().Food, 0);
+
+	Juvenile.StackCount = 3;
+	Inventory->RestoreItems({Juvenile}, 0);
+	Vitals->RestoreVitals(20.f, 0.f);
+	TestTrue(TEXT("G consumes one raw corpse"), Vitals->TryConsumeHeldSupply());
+	TestEqual(TEXT("One raw juvenile restores half of one food"), Vitals->GetSatiety(), 37.5f);
+	TestEqual(TEXT("One raw juvenile restores half of two water"), Vitals->GetHydration(), 40.f);
+	TestEqual(TEXT("First raw meal costs 15% capacity"), Vitals->GetNauseaPenalty(), .15f);
+	TestTrue(TEXT("A second meal can be eaten while already nauseated"), Vitals->TryConsumeHeldSupply());
+	TestEqual(TEXT("Second raw meal totals 20% capacity"), Vitals->GetNauseaPenalty(), .2f);
+	TestTrue(TEXT("A third meal can be eaten"), Vitals->TryConsumeHeldSupply());
+	TestEqual(TEXT("Third meal retains the same penalty ceiling"), Vitals->GetNauseaPenalty(), .2f);
+	Vitals->RestoreVitals(59.f, 24.f);
+	TestTrue(TEXT("Re-entering hunger clears nausea"), Vitals->IsHungry() && Vitals->GetNauseaPenalty() == 0.f);
+	TestTrue(TEXT("Low hydration has its own thirst status"), Vitals->IsThirsty());
+	Inventory->RestoreItems({Adult}, 0);
+	TestTrue(TEXT("Raw adult can be consumed"), Vitals->TryConsumeHeldSupply());
+	TestEqual(TEXT("One raw adult restores half of one water"), Vitals->GetHydration(), 44.f);
+	TestTrue(TEXT("Processed food clears nausea even with a full stomach"),
+		Vitals->TryConsumeSupply(EJTSItemId::Food) && Vitals->GetNauseaPenalty() == 0.f);
+	TestTrue(TEXT("A later raw meal starts a new nausea cycle"), Vitals->TryConsumeHeldSupply() && Vitals->GetNauseaPenalty() == .15f);
+	TestTrue(TEXT("Processed water also clears nausea"),
+		Vitals->TryConsumeSupply(EJTSItemId::Water) && Vitals->GetNauseaPenalty() == 0.f);
+	Vitals->SetNauseaSeverity(2);
+	auto* Health = Character->GetHealthComponent();
+	Health->ApplyDamage(Health->GetMaxHealth(), nullptr, nullptr, true);
+	TestEqual(TEXT("Death clears nausea"), Vitals->GetNauseaPenalty(), 0.f);
 	World->EndPlay(EEndPlayReason::Quit);
 	GI->Shutdown();
 	World->DestroyWorld(false);

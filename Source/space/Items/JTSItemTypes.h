@@ -142,6 +142,13 @@ enum class EJTSWearableSlot : uint8
 	Accessory UMETA(Hidden)
 };
 
+UENUM(BlueprintType)
+enum class EJTSCreatureLifeStage : uint8
+{
+	Adult,
+	Juvenile
+};
+
 /** Runtime payload: definition identity stays data driven, while count/durability remain per-instance state. */
 USTRUCT(BlueprintType)
 struct SPACE_API FJTSItemInstance
@@ -204,11 +211,15 @@ struct SPACE_API FJTSItemInstance
 	UPROPERTY() bool bNeedsHandScan = false;
 	/** Original creature geometry part. It changes presentation, never species/stack identity. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 CorpsePartIndex = INDEX_NONE;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) EJTSCreatureLifeStage CreatureLifeStage = EJTSCreatureLifeStage::Adult;
+
+	bool IsBiologicalCorpse() const { return ItemId == EJTSItemId::MoonAntCorpse && !IsEmpty(); }
 
 	bool IsStellar() const { return ItemId == EJTSItemId::StellarText || ItemId == EJTSItemId::StellarWeapon; }
 	bool CanStackWith(const FJTSItemInstance& Other) const
 	{
 		if (IsEmpty() || Other.IsEmpty() || ItemId != Other.ItemId || SpecimenId != Other.SpecimenId) return false;
+		if (IsBiologicalCorpse() && CreatureLifeStage != Other.CreatureLifeStage) return false;
 		if (CredentialIds != Other.CredentialIds || bNeedsHandScan != Other.bNeedsHandScan) return false;
 		if (!IsStellar()) return true;
 		if (StellarItemId != Other.StellarItemId || StellarCoreId != Other.StellarCoreId
@@ -247,6 +258,7 @@ struct SPACE_API FJTSItemInstance
 		ObservedPlanetIds.Reset(); SpecimenId=NAME_None; SampleSpanCm=0; SampleVisualVariant=0;
 		bNeedsHandScan = false;
 		CorpsePartIndex=INDEX_NONE;
+		CreatureLifeStage = EJTSCreatureLifeStage::Adult;
 		CredentialIds.Reset();
 	}
 };

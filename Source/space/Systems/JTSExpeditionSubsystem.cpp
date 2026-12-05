@@ -286,9 +286,8 @@ bool UJTSExpeditionSubsystem::LoadSnapshotFromSaveGameSlot(const FString& Physic
 
 	Snapshot = SaveGame->Snapshot;
 	if (Snapshot.MarsBMBattery.CrewSize == 0) Snapshot.MarsBMBattery.UpdateCrewSize(Snapshot.Players.Num());
-	Snapshot.MarsBMBattery.ClampReserve();
 	const FName BmPowerFlag = UJTSMarsPerceptionSubsystem::UndergroundPowerFlag;
-	if (!Snapshot.MarsBMBattery.bPowered || !Snapshot.MarsBMBattery.HasIgnitionCharge()
+	if (!Snapshot.MarsBMBattery.bPowered || !Snapshot.MarsBMBattery.HasFuel()
 		|| !Snapshot.FacilityFlagIds.Contains(BmPowerFlag))
 	{
 		Snapshot.MarsBMBattery.bPowered = false;
@@ -376,6 +375,7 @@ void UJTSExpeditionSubsystem::CaptureWorldState(const AJTSGameState* GameState, 
 			PlayerSnapshot.ExperienceInCurrentLevel = PlayerState->GetExperienceInCurrentLevel();
 			PlayerSnapshot.UnspentAbilityPoints = PlayerState->GetUnspentAbilityPoints();
 			PlayerSnapshot.InventorySlotAbilityRank = PlayerState->GetAbilityRank(EJTSPlayerAbility::InventorySlots);
+			PlayerSnapshot.StackLimitAbilityRank = PlayerState->GetAbilityRank(EJTSPlayerAbility::StackLimit);
 			PlayerSnapshot.RunSpeedAbilityRank = PlayerState->GetAbilityRank(EJTSPlayerAbility::RunSpeed);
 			PlayerSnapshot.StaminaAbilityRank = PlayerState->GetAbilityRank(EJTSPlayerAbility::Stamina);
 			PlayerSnapshot.CriticalChanceAbilityRank = PlayerState->GetAbilityRank(EJTSPlayerAbility::CriticalChance);
@@ -394,6 +394,7 @@ void UJTSExpeditionSubsystem::CaptureWorldState(const AJTSGameState* GameState, 
 			{
 				PlayerSnapshot.Satiety = Character->GetVitalsComponent()->GetSatiety();
 				PlayerSnapshot.Hydration = Character->GetVitalsComponent()->GetHydration();
+				PlayerSnapshot.NauseaSeverity = Character->GetVitalsComponent()->GetNauseaSeverity();
 			}
 			if (const UJTSInventoryComponent* const Inventory = Character != nullptr ? Character->GetInventoryComponent() : nullptr)
 			{
@@ -475,6 +476,7 @@ void UJTSExpeditionSubsystem::RestorePlayerState(AJTSPlayerState* PlayerState, A
 		SavedPlayer->HealthAbilityRank,
 		SavedPlayer->DefenseAbilityRank);
 	Character->GetVitalsComponent()->RestoreVitals(SavedPlayer->Satiety, SavedPlayer->Hydration);
+	Character->GetVitalsComponent()->SetNauseaSeverity(SavedPlayer->NauseaSeverity);
 	if (UJTSHealthComponent* const Health = Character->GetHealthComponent())
 	{
 		Health->RestoreAuthoritativeHealth(SavedPlayer->Health);

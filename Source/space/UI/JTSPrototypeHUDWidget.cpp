@@ -1,5 +1,6 @@
 #include "space/UI/JTSPrototypeHUDWidget.h"
 #include "space/UI/JTSExpeditionOverlay.h"
+#include "space/UI/JTSVitalsRowWidget.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
@@ -38,6 +39,8 @@
 #include "Brushes/SlateColorBrush.h"
 #include "space/Components/JTSCarryComponent.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSCharacterVitalsComponent.h"
+#include "space/Planets/Mars/JTSWormInfestation.h"
 #include "space/Components/JTSStaminaComponent.h"
 #include "space/Components/JTSWallClimbComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
@@ -955,6 +958,9 @@ void UJTSPrototypeHUDWidget::BuildWidgetTree()
 			PlayerHealthAmountText = MakeTextBlock(WidgetTree, TEXT("PlayerHealthAmountText"), TEXT("10 / 10"), 13.0f, FLinearColor(0.88f, 0.95f, 1.0f, 1.0f), ETextJustify::Center);
 			AddCanvasChild(PlayerHealthCanvas, PlayerHealthAmountText, FAnchors(0.5f, 0.0f), FVector2D(0.0f, 48.0f), FVector2D(145.0f, 20.0f), FVector2D(0.5f, 0.0f));
 		}
+		PlayerVitalsRow = WidgetTree->ConstructWidget<UJTSVitalsRowWidget>(UJTSVitalsRowWidget::StaticClass(), TEXT("PlayerVitalsRow"));
+		AddCanvasChild(GameplayLayer, PlayerVitalsRow, FAnchors(0.f), FVector2D(132.f, 141.f), FVector2D(238.f, 44.f));
+		PlayerVitalsRow->SetVisibility(ESlateVisibility::Collapsed);
 		PlayerStaminaBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), TEXT("PlayerStaminaBar"));
 		if (PlayerStaminaBar != nullptr)
 		{
@@ -1396,6 +1402,8 @@ void UJTSPrototypeHUDWidget::BindPlayerHealth()
 	if (IsValid(NewHealthComponent))
 	{
 		NewHealthComponent->OnHealthChanged.AddDynamic(this, &UJTSPrototypeHUDWidget::HandlePlayerHealthChanged);
+		PlayerCharacter->GetVitalsComponent()->OnVitalsChanged.AddUObject(this, &UJTSPrototypeHUDWidget::HandlePlayerVitalsChanged);
+		PlayerCharacter->GetInventoryComponent()->OnInventoryChanged.AddDynamic(this, &UJTSPrototypeHUDWidget::HandlePlayerInventoryChanged);
 		RefreshPlayerHealth(NewHealthComponent->GetHealth(), NewHealthComponent->GetMaxHealth());
 	}
 	else
@@ -1409,6 +1417,11 @@ void UJTSPrototypeHUDWidget::UnbindPlayerHealth()
 	if (UJTSHealthComponent* const PreviousHealthComponent = BoundPlayerHealthComponent.Get())
 	{
 		PreviousHealthComponent->OnHealthChanged.RemoveDynamic(this, &UJTSPrototypeHUDWidget::HandlePlayerHealthChanged);
+		if (const auto* Character = Cast<AJTSCharacter>(PreviousHealthComponent->GetOwner()))
+		{
+			Character->GetVitalsComponent()->OnVitalsChanged.RemoveAll(this);
+			Character->GetInventoryComponent()->OnInventoryChanged.RemoveDynamic(this, &UJTSPrototypeHUDWidget::HandlePlayerInventoryChanged);
+		}
 	}
 	BoundPlayerHealthComponent.Reset();
 }
@@ -1568,6 +1581,34 @@ void UJTSPrototypeHUDWidget::RefreshPlayerHealth(float CurrentHealth, float MaxH
 			FMath::RoundToInt(FMath::Max(0.0f, CurrentHealth)),
 			FMath::RoundToInt(FMath::Max(0.0f, MaxHealth)))));
 	}
+	RefreshPlayerVitalsRow();
+}
+
+void UJTSPrototypeHUDWidget::RefreshPlayerVitalsRow()
+{
+	if (!PlayerVitalsRow) return;
+
+	const auto* Health = BoundPlayerHealthComponent.Get();
+	const auto* Character = Health ? Cast<AJTSCharacter>(Health->GetOwner()) : nullptr;
+	const bool bVisible = Character && PlayerCardPanel && PlayerCardPanel->IsVisible();
+	PlayerVitalsRow->SetVisibility(bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	if (!Character) return;
+
+	const auto* Inventory = Character->GetInventoryComponent();
+	const auto* Vitals = Character->GetVitalsComponent();
+	const bool bAlive = !Health->IsDead();
+	PlayerVitalsRow->SetVitals(Inventory->GetItemCount(EJTSItemId::Food), Inventory->GetItemCount(EJTSItemId::Water),
+		bAlive && Vitals->IsHungry(), bAlive && Vitals->IsThirsty(), bAlive && Vitals->GetNauseaPenalty() > 0.f);
+}
+
+void UJTSPrototypeHUDWidget::HandlePlayerVitalsChanged(float, float)
+{
+	RefreshPlayerVitalsRow();
+}
+
+void UJTSPrototypeHUDWidget::HandlePlayerInventoryChanged(int32, int32)
+{
+	RefreshPlayerVitalsRow();
 }
 
 void UJTSPrototypeHUDWidget::HandlePlayerHealthChanged(float CurrentHealth, float MaxHealth)
@@ -1661,6 +1702,7 @@ void UJTSPrototypeHUDWidget::RefreshPhaseView(EJTSGameplayPhase NewGameplayPhase
 	ApplyLayerVisibility(TimeText, bEarthCollection);
 	ApplyLayerVisibility(FlightTelemetryText, bSpaceFlight);
 	ApplyLayerVisibility(PlayerCardPanel, bGameplaySurface);
+	RefreshPlayerVitalsRow();
 	ApplyLayerVisibility(InventoryPanel, bGameplaySurface);
 	ApplyLayerVisibility(StellarRow, bGameplaySurface);
 	ApplyLayerVisibility(RightSidebarPanel, bGameplaySurface);
@@ -2327,7 +2369,10 @@ void UJTSPrototypeHUDWidget::RefreshInventorySlots()
 				FString::Printf(TEXT("%d\n%s"), VisualSlotIndex + 1, *SlotLabel)));
 			InventorySlotTexts[VisualSlotIndex]->SetFont(FCoreStyle::GetDefaultFontStyle(
 				FName(TEXT("Bold")), FMath::Max(1, FMath::RoundToInt(14.0f * Layout.StellarScale))));
-			InventorySlotBorders[VisualSlotIndex]->SetToolTipText(FText::FromString(SlotLabel));
+			const FText SlotTooltip = Item.IsBiologicalCorpse()
+				? FText::Format(NSLOCTEXT("JTS", "CorpseQuickbarTooltip", "{0}\n[G] 生吃"), FText::FromString(SlotLabel))
+				: FText::FromString(SlotLabel);
+			InventorySlotBorders[VisualSlotIndex]->SetToolTipText(SlotTooltip);
 			InventorySlotTexts[VisualSlotIndex]->SetAutoWrapText(false);
 			InventorySlotTexts[VisualSlotIndex]->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
 			const FLinearColor TextColor = bRejectStellarDrop
@@ -2378,17 +2423,22 @@ int32 UJTSPrototypeHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometr
 		if (!Target || Target == PreviousPromptPickup.Get() || (Interaction && Interaction->GetCurrentInteractable() == Target)) continue;
 		const auto* Pickup = Cast<AJTSWorldPickupActor>(Target);
 		const auto* Creature = Cast<AJTSPlanetSurfaceCreature>(Target);
-		if (!Pickup && !Creature) continue;
+		const auto* Clinger = Cast<AJTSWormInfestation>(Target);
+		if (!Pickup && !Creature && !Clinger) continue;
 		FJTSItemInstance Sample;
 		const UPrimitiveComponent* Body = nullptr;
 		if (Creature && !Creature->GetHandScanSample(Sample, Body)) continue;
+		if (Clinger && !Clinger->GetHandScanSample(Sample, Body)) continue;
 		const FVector Anchor = Pickup ? Pickup->GetInteractionAnchorWorldLocation()
-			: Body->Bounds.Origin + Creature->GetActorUpVector() * Body->Bounds.BoxExtent.GetMin();
+			: Body->Bounds.Origin + Target->GetActorUpVector() * Body->Bounds.BoxExtent.GetMin();
 		FVector2D Position;
 		if (!ProjectWorldToViewportWidget(Anchor, Position)) continue;
+		const bool bDead = (Creature && !Creature->IsAlive()) || (Clinger && Clinger->Health->IsDead())
+			|| (Pickup && Pickup->GetItemInstance().IsBiologicalCorpse());
+		const double Width = bDead ? 78. : 34.;
 		FSlateDrawElement::MakeText(Elements, LastLayer + 1,
-			Geometry.ToPaintGeometry(FVector2D(34., 20.), FSlateLayoutTransform(Position - FVector2D(13., 22.))),
-			TEXT("???"), Font, ESlateDrawEffect::None, FLinearColor(.65f, .92f, .93f));
+			Geometry.ToPaintGeometry(FVector2D(Width, 20.), FSlateLayoutTransform(Position - FVector2D(Width * .5, 22.))),
+			bDead ? TEXT("???[死亡]") : TEXT("???"), Font, ESlateDrawEffect::None, FLinearColor(.65f, .92f, .93f));
 	}
 	return LastLayer + 1;
 }
@@ -2446,6 +2496,11 @@ void UJTSPrototypeHUDWidget::RefreshEquipmentHint()
 				Hint = Inventory->IsWaistLampEquipped()
 					? FText::FromString(TEXT("[F] 关掉头灯"))
 					: FText::FromString(TEXT("[F] 打开头灯"));
+			}
+			else if (PlayerCharacter->GetInventoryComponent()->GetActiveItem().IsBiologicalCorpse()
+				&& PlayerCharacter->GetVitalsComponent()->CanConsumeSupply(EJTSItemId::MoonAntCorpse))
+			{
+				Hint = NSLOCTEXT("JTS", "EatRawCorpseHint", "[G] 生吃");
 			}
 		}
 	}
@@ -2632,9 +2687,14 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 	PreviousPromptPickup = PromptPickup;
 	const FDiscoveryRevealStyle Reveal(RevealAge);
 	if (Reveal.bHideName) TargetName = FText::FromString(TEXT("???"));
+	const int32 PickupCount = PromptPickup ? PromptPickup->GetDisplayStackCount() : 0;
+	if (PickupCount > 0)
+		TargetName = FText::Format(NSLOCTEXT("JTS", "GroundPickupStack", "{0} ×{1}"), TargetName, PickupCount);
 	const bool bWorkEnabled = WorkHabitat && WorkHabitat->IsSpeciesAnalyzed();
 	FVector2D PromptScreenPosition = FVector2D::ZeroVector;
 	const bool bProjected = bHasPromptAnchor && ProjectWorldToViewportWidget(PromptAnchor, PromptScreenPosition);
+	// A focused stack keeps its quantity prompt while the world anchor cannot be projected.
+	bUseCenteredPrompt |= PickupCount > 0 && !bProjected;
 	const bool bShowPrompt = !TargetName.IsEmpty() && (bUseCenteredPrompt || bProjected);
 	if (EntranceProgressWidget)
 	{

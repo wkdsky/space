@@ -532,6 +532,7 @@ int32 AJTSPlayerState::GetAbilityRank(const EJTSPlayerAbility Ability) const
 	switch (Ability)
 	{
 	case EJTSPlayerAbility::InventorySlots: return InventorySlotAbilityRank;
+	case EJTSPlayerAbility::StackLimit: return StackLimitAbilityRank;
 	case EJTSPlayerAbility::RunSpeed: return RunSpeedAbilityRank;
 	case EJTSPlayerAbility::Stamina: return StaminaAbilityRank;
 	case EJTSPlayerAbility::CriticalChance: return CriticalChanceAbilityRank;
@@ -548,7 +549,7 @@ int32 AJTSPlayerState::GetInventorySlotCapacityBonus() const
 
 int32 AJTSPlayerState::GetItemStackLimit() const
 {
-	return FJTSPlayerProgressionRules::ItemStackLimit;
+	return FJTSPlayerProgressionRules::GetSupplyCarryLimit(StackLimitAbilityRank);
 }
 
 float AJTSPlayerState::GetRunSpeedBonus() const
@@ -689,7 +690,7 @@ bool AJTSPlayerState::GrantDebugLevels()
 bool AJTSPlayerState::AreAbilityRanksMaxed() const
 {
 	constexpr int32 MaxRank = FJTSPlayerProgressionRules::MaximumAbilityRank;
-	return InventorySlotAbilityRank == MaxRank && RunSpeedAbilityRank == MaxRank
+	return InventorySlotAbilityRank == MaxRank && StackLimitAbilityRank == MaxRank && RunSpeedAbilityRank == MaxRank
 		&& StaminaAbilityRank == MaxRank && CriticalChanceAbilityRank == MaxRank
 		&& HealthAbilityRank == MaxRank && DefenseAbilityRank == MaxRank;
 }
@@ -700,6 +701,7 @@ void AJTSPlayerState::MaxAbilityRanks()
 
 	constexpr int32 MaxRank = FJTSPlayerProgressionRules::MaximumAbilityRank;
 	InventorySlotAbilityRank = MaxRank;
+	StackLimitAbilityRank = MaxRank;
 	RunSpeedAbilityRank = MaxRank;
 	StaminaAbilityRank = MaxRank;
 	CriticalChanceAbilityRank = MaxRank;
@@ -717,7 +719,7 @@ bool AJTSPlayerState::CommitAbilityAllocation(const FJTSAbilityAllocation& Alloc
 	{
 		return Increase >= 0 && Increase <= FJTSPlayerProgressionRules::MaximumAbilityRank - CurrentRank;
 	};
-	if (!HasAuthority() || Allocation.StackLimitRanks != 0
+	if (!HasAuthority() || !IsValidIncrease(StackLimitAbilityRank, Allocation.StackLimitRanks)
 		|| !IsValidIncrease(InventorySlotAbilityRank, Allocation.InventorySlotRanks)
 		|| !IsValidIncrease(RunSpeedAbilityRank, Allocation.RunSpeedRanks)
 		|| !IsValidIncrease(StaminaAbilityRank, Allocation.StaminaRanks)
@@ -735,6 +737,7 @@ bool AJTSPlayerState::CommitAbilityAllocation(const FJTSAbilityAllocation& Alloc
 	}
 
 	InventorySlotAbilityRank += Allocation.InventorySlotRanks;
+	StackLimitAbilityRank += Allocation.StackLimitRanks;
 	RunSpeedAbilityRank += Allocation.RunSpeedRanks;
 	StaminaAbilityRank += Allocation.StaminaRanks;
 	CriticalChanceAbilityRank += Allocation.CriticalChanceRanks;
@@ -767,9 +770,8 @@ void AJTSPlayerState::RestoreProgression(
 	ExperienceInCurrentLevel = ProgressionLevel >= FJTSPlayerProgressionRules::MaximumLevel
 		? 0
 		: FMath::Clamp(NewExperienceInCurrentLevel, 0, FMath::Max(0, GetExperienceRequiredForNextLevel() - 1));
-	// Old snapshots keep the retired stack rank solely so its points can be refunded once.
-	const int32 RefundedStackPoints = FMath::Clamp(NewStackLimitRank, 0, FJTSPlayerProgressionRules::MaximumAbilityRank);
-	UnspentAbilityPoints = FMath::Min(MAX_int32 - RefundedStackPoints, FMath::Max(0, NewUnspentAbilityPoints)) + RefundedStackPoints;
+	UnspentAbilityPoints = FMath::Max(0, NewUnspentAbilityPoints);
+	StackLimitAbilityRank = FMath::Clamp(NewStackLimitRank, 0, FJTSPlayerProgressionRules::MaximumAbilityRank);
 	InventorySlotAbilityRank = FMath::Clamp(NewInventorySlotRank, 0, FJTSPlayerProgressionRules::MaximumAbilityRank);
 	RunSpeedAbilityRank = FMath::Clamp(NewRunSpeedRank, 0, FJTSPlayerProgressionRules::MaximumAbilityRank);
 	StaminaAbilityRank = FMath::Clamp(NewStaminaRank, 0, FJTSPlayerProgressionRules::MaximumAbilityRank);
@@ -821,6 +823,7 @@ void AJTSPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(AJTSPlayerState, ExperienceInCurrentLevel);
 	DOREPLIFETIME(AJTSPlayerState, UnspentAbilityPoints);
 	DOREPLIFETIME(AJTSPlayerState, InventorySlotAbilityRank);
+	DOREPLIFETIME(AJTSPlayerState, StackLimitAbilityRank);
 	DOREPLIFETIME(AJTSPlayerState, RunSpeedAbilityRank);
 	DOREPLIFETIME(AJTSPlayerState, StaminaAbilityRank);
 	DOREPLIFETIME(AJTSPlayerState, CriticalChanceAbilityRank);
@@ -847,6 +850,7 @@ void AJTSPlayerState::CopyProperties(APlayerState* PlayerState)
 		Target->ExperienceInCurrentLevel = ExperienceInCurrentLevel;
 		Target->UnspentAbilityPoints = UnspentAbilityPoints;
 		Target->InventorySlotAbilityRank = InventorySlotAbilityRank;
+		Target->StackLimitAbilityRank = StackLimitAbilityRank;
 		Target->RunSpeedAbilityRank = RunSpeedAbilityRank;
 		Target->StaminaAbilityRank = StaminaAbilityRank;
 		Target->CriticalChanceAbilityRank = CriticalChanceAbilityRank;
@@ -877,6 +881,7 @@ void AJTSPlayerState::OverrideWith(APlayerState* PlayerState)
 		ExperienceInCurrentLevel = Source->ExperienceInCurrentLevel;
 		UnspentAbilityPoints = Source->UnspentAbilityPoints;
 		InventorySlotAbilityRank = Source->InventorySlotAbilityRank;
+		StackLimitAbilityRank = Source->StackLimitAbilityRank;
 		RunSpeedAbilityRank = Source->RunSpeedAbilityRank;
 		StaminaAbilityRank = Source->StaminaAbilityRank;
 		CriticalChanceAbilityRank = Source->CriticalChanceAbilityRank;

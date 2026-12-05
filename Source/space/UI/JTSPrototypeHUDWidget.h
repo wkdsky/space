@@ -82,6 +82,9 @@ private:
 	bool IsLocalFlightDriver(const AJTSSpacecraftActor* Spacecraft) const;
 	void SetFlightNavigationVisible(bool bVisible);
 	void RefreshPlayerHealth(float CurrentHealth, float MaxHealth);
+	UFUNCTION() void HandlePlayerInventoryChanged(int32 UsedSlots, int32 Capacity);
+	void RefreshPlayerVitalsRow();
+	void HandlePlayerVitalsChanged(float Satiety, float Hydration);
 	void RefreshPlayerStamina(float CurrentStamina, float MaxStamina);
 	void UpdatePlayerStaminaBarPosition(AJTSCharacter* Character);
 	void RefreshShipResourcesSidebar();
@@ -299,6 +302,8 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> PlayerHealthAmountText;
+
+	UPROPERTY(Transient) TObjectPtr<class UJTSVitalsRowWidget> PlayerVitalsRow;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UProgressBar> PlayerStaminaBar;

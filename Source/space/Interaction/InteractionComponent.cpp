@@ -21,6 +21,8 @@
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
 #include "space/World/Facility/JTSControlTerminal.h"
 #include "space/Planets/Mars/JTSBMControlIsland.h"
+#include "space/Planets/Mars/JTSBMRecycler.h"
+#include "space/Planets/Mars/JTSWormInfestation.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Systems/JTSWorldPickupRegistrySubsystem.h"
@@ -560,6 +562,8 @@ bool UInteractionComponent::CanServerInteractWith(APawn* InteractingPawn, AActor
 
 FVector UInteractionComponent::GetInteractionTargetWorldLocation(const AActor* Candidate, const FVector& ReferenceLocation) const
 {
+	if (const auto* Recycler = Cast<AJTSBMRecycler>(Candidate)) return Recycler->GetInteractionPromptAnchor_Implementation();
+	if (const auto* Clinger = Cast<AJTSWormInfestation>(Candidate)) return Clinger->GetInteractionPromptAnchor_Implementation();
 	if (const AJTSShipDockActor* Dock = Cast<AJTSShipDockActor>(Candidate)) return Dock->GetInteractionWorldLocation(ReferenceLocation);
 	if (const auto* Door = Cast<AJTSAutomaticAccessDoor>(Candidate)) return Door->GetInteractionTargetWorldLocation();
 	if (const auto* Device = Cast<AJTSPortableCredentialDock>(Candidate)) return Device->GetInteractionTargetWorldLocation();

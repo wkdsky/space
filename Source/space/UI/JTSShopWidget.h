@@ -118,6 +118,8 @@ private:
 	UFUNCTION() void HandleCombineStellarWeaponClicked();
 	UFUNCTION() void HandleInventorySlotsDecrease();
 	UFUNCTION() void HandleInventorySlotsIncrease();
+	UFUNCTION() void HandleStackLimitDecrease();
+	UFUNCTION() void HandleStackLimitIncrease();
 	UFUNCTION() void HandleRunSpeedDecrease();
 	UFUNCTION() void HandleRunSpeedIncrease();
 	UFUNCTION() void HandleStaminaDecrease();

@@ -96,9 +96,10 @@ float FJTSBMBatteryState::UnlockedCapacityRatio() const
     return CapacityStage == EJTSBMCapacityStage::Medium ? MediumCapacityRatio : StartingCapacityRatio;
 }
 
-void FJTSBMBatteryState::ClampReserve()
+void FJTSBMBatteryState::ConsumeFuel(float ElapsedSeconds)
 {
-    ReserveSeconds = FMath::Clamp(ReserveSeconds, 0.f, UnlockedCapacitySeconds());
+    if (bPowered)
+        ReserveSeconds = FMath::Max(0.f, ReserveSeconds - ElapsedSeconds * DrainPerSecond());
 }
 float FJTSBMBatteryState::ChargePerKilogram() const
 {
@@ -155,8 +156,7 @@ float FJTSBMBatteryState::TurnerSpeedBonus() const { return TurnerSpeedStep * Ge
 float FJTSBMBatteryState::ReserveRatio() const { return FMath::Clamp(ReserveSeconds / CapacitySeconds(), 0.f, UnlockedCapacityRatio()); }
 float FJTSBMBatteryState::RemainingRuntime() const
 {
-    return FMath::Max(0.f, FMath::Min(ReserveSeconds, UnlockedCapacitySeconds()) - CapacitySeconds() * IgnitionRatio)
-        / DrainPerSecond();
+    return FMath::Max(0.f, ReserveSeconds) / DrainPerSecond();
 }
 
 bool FJTSBMBatteryState::HasIgnitionCharge() const { return ReserveSeconds >= CapacitySeconds() * IgnitionRatio; }
@@ -164,7 +164,7 @@ bool FJTSBMBatteryState::CanIgnite() const { return !bPowered && HasIgnitionChar
 
 EJTSBMLightingTier FJTSBMBatteryState::LightingTier() const
 {
-    if (!bPowered || !HasIgnitionCharge()) return EJTSBMLightingTier::Off;
+    if (!bPowered || !HasFuel()) return EJTSBMLightingTier::Off;
     const float Available = FMath::Min(ReserveSeconds, UnlockedCapacitySeconds());
     const float Capacity = CapacitySeconds();
     if (Available >= Capacity * FullLightingRatio) return EJTSBMLightingTier::Full;
@@ -274,7 +274,6 @@ FJTSBMIntakeCue FJTSBMBatteryState::Deposit(int32 Count, FRandomStream& Random)
 
     const float Charge = ChargePerKilogram() + (Count >= BatchMinimumItems ? BatchChargeBonusPerKilogram() : 0.f)
         + (Cue.bSurge ? BaseChargePerKilogram : 0.f);
-    ClampReserve();
     const int64 Credit = int64(Cue.WeightGrams) * XPPerKilogram + XPFraction;
     XP += int32(Credit / GramsPerKilogram);
     XPFraction = int32(Credit % GramsPerKilogram);
@@ -283,9 +282,9 @@ FJTSBMIntakeCue FJTSBMBatteryState::Deposit(int32 Count, FRandomStream& Random)
         XP -= NextLevelXP();
         GrantUpgradePoint(Random);
     }
-    Cue.GrantedSeconds = FMath::Min(Cue.WeightGrams / float(GramsPerKilogram) * Charge,
-        FMath::Max(0.f, UnlockedCapacitySeconds() - ReserveSeconds));
-    ReserveSeconds += Cue.GrantedSeconds;
+    const float AddedFuel = Cue.WeightGrams / float(GramsPerKilogram) * Charge;
+    ReserveSeconds += AddedFuel;
+    Cue.GrantedSeconds = AddedFuel / DrainPerSecond();
     return Cue;
 }
 

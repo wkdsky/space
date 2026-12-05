@@ -175,6 +175,7 @@ public:
 
 private:
 	bool InsertIntoSlots(TArray<FJTSItemInstance>& InOutSlots, const FJTSItemInstance& Item, int32 Capacity, int32& OutRemaining) const;
+	int32 GetRemainingSupplyCapacity(EJTSItemId ItemId, int32 ReplacedCount = 0) const;
 	void EnsureSlotCount();
 	void NotifyInventoryChanged();
 

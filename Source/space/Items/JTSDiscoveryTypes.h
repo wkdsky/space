@@ -27,6 +27,7 @@ struct SPACE_API FJTSAnalysisEntry
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) TArray<FJTSAnalysisTag> Tags;
 	/** Manufactured supplies may be identified from the beginning. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bInitiallyKnown = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) bool bHasCreatureLifeStages = false;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMesh> SampleMesh;
 	/** Reuse the living creature and its authored death animation; never a separate corpse asset. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) TObjectPtr<USkeletalMesh> SpecimenMesh;

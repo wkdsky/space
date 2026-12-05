@@ -6,6 +6,7 @@
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Player/JTSCharacter.h"
+#include "space/Items/JTSBiologicalYield.h"
 
 UJTSCharacterVitalsComponent::UJTSCharacterVitalsComponent()
 {
@@ -40,13 +41,30 @@ void UJTSCharacterVitalsComponent::GetLifetimeReplicatedProps(TArray<FLifetimePr
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(UJTSCharacterVitalsComponent, Satiety);
 	DOREPLIFETIME(UJTSCharacterVitalsComponent, Hydration);
+	DOREPLIFETIME_CONDITION(UJTSCharacterVitalsComponent, NauseaSeverity, COND_OwnerOnly);
 }
 
 float UJTSCharacterVitalsComponent::GetHealthCapacityMultiplier() const
 {
-	if (Satiety >= 60.0f) return 1.0f;
-	if (Satiety >= 30.0f) return 0.8f;
-	return 0.5f;
+	const float SatietyCapacity = !IsHungry() ? 1.f : (Satiety >= 30.f ? .8f : .5f);
+	return SatietyCapacity * (1.f - GetNauseaPenalty());
+}
+
+float UJTSCharacterVitalsComponent::GetNauseaPenalty() const
+{
+	return NauseaSeverity == 0 ? 0.f : (NauseaSeverity == 1 ? .15f : .20f);
+}
+
+void UJTSCharacterVitalsComponent::SetNauseaSeverity(uint8 Severity)
+{
+	auto* Character = Cast<AJTSCharacter>(GetOwner());
+	if (!Character || !Character->HasAuthority()) return;
+	Severity = FMath::Min<uint8>(Severity, 2);
+	if (NauseaSeverity == Severity) return;
+	NauseaSeverity = Severity;
+	Character->RefreshVitalsHealthCapacity();
+	Character->ForceNetUpdate();
+	OnRep_Vitals();
 }
 
 bool UJTSCharacterVitalsComponent::CanConsumeSupply(EJTSItemId ItemId) const
@@ -54,15 +72,25 @@ bool UJTSCharacterVitalsComponent::CanConsumeSupply(EJTSItemId ItemId) const
 	const auto* Character = Cast<AJTSCharacter>(GetOwner());
 	return Character && !Character->IsBoarded() && !Character->IsWindCarried()
 		&& !Character->GetHealthComponent()->IsDead()
-		&& ((ItemId == EJTSItemId::Food && Satiety < 100.0f)
-			|| (ItemId == EJTSItemId::Water && Hydration < 100.0f));
+		&& ((ItemId == EJTSItemId::Food && (Satiety < 100.f || NauseaSeverity > 0))
+			|| (ItemId == EJTSItemId::Water && (Hydration < 100.f || NauseaSeverity > 0))
+			|| (ItemId == EJTSItemId::MoonAntCorpse && (Satiety < 100.f || Hydration < 100.f)));
 }
 
-bool UJTSCharacterVitalsComponent::TryConsumeSupply(EJTSItemId ItemId)
+bool UJTSCharacterVitalsComponent::TryConsumeSupply(EJTSItemId ItemId, EJTSCreatureLifeStage Stage)
 {
 	if (!GetOwner()->HasAuthority() || !CanConsumeSupply(ItemId)) return false;
-	RestoreVitals(Satiety + (ItemId == EJTSItemId::Food ? 35.0f : 0.0f),
-		Hydration + (ItemId == EJTSItemId::Water ? 40.0f : 0.0f));
+	if (ItemId == EJTSItemId::MoonAntCorpse)
+	{
+		const auto Yield = FJTSBiologicalYield::ForCorpse(Stage);
+		RestoreVitals(Satiety + .5f * Yield.Food * FJTSBiologicalYield::SatietyPerFood,
+			Hydration + .5f * Yield.Water * FJTSBiologicalYield::HydrationPerWater);
+		SetNauseaSeverity(NauseaSeverity + 1);
+		return true;
+	}
+	SetNauseaSeverity(0);
+	RestoreVitals(Satiety + (ItemId == EJTSItemId::Food ? FJTSBiologicalYield::SatietyPerFood : 0.f),
+		Hydration + (ItemId == EJTSItemId::Water ? FJTSBiologicalYield::HydrationPerWater : 0.f));
 	return true;
 }
 
@@ -71,8 +99,9 @@ bool UJTSCharacterVitalsComponent::TryConsumeHeldSupply()
 	auto* Character = Cast<AJTSCharacter>(GetOwner());
 	if (!Character || !Character->HasAuthority()) return false;
 	auto* Inventory = Character->GetInventoryComponent();
-	const EJTSItemId HeldItem = Inventory->GetActiveItemId();
-	return CanConsumeSupply(HeldItem) && Inventory->TryConsumeActiveItem(HeldItem, 1) && TryConsumeSupply(HeldItem);
+	const FJTSItemInstance Item = Inventory->GetActiveItem();
+	return CanConsumeSupply(Item.ItemId) && Inventory->TryConsumeActiveItem(Item.ItemId, 1)
+		&& TryConsumeSupply(Item.ItemId, Item.CreatureLifeStage);
 }
 
 void UJTSCharacterVitalsComponent::RestoreVitals(float SavedSatiety, float SavedHydration)
@@ -85,8 +114,10 @@ void UJTSCharacterVitalsComponent::RestoreVitals(float SavedSatiety, float Saved
 	const float NewSatiety = FMath::Clamp(SavedSatiety, 0.0f, 100.0f);
 	const float NewHydration = FMath::Clamp(SavedHydration, 0.0f, 100.0f);
 	if (Satiety == NewSatiety && Hydration == NewHydration) return;
+	const bool bWasHungry = IsHungry();
 	Satiety = NewSatiety;
 	Hydration = NewHydration;
+	if (!bWasHungry && IsHungry()) NauseaSeverity = 0;
 	if (PreviousCapacity != GetHealthCapacityMultiplier()) Character->RefreshVitalsHealthCapacity();
 	OnRep_Vitals();
 }
@@ -122,7 +153,7 @@ void UJTSCharacterVitalsComponent::UpdateVitals()
 		RestoreVitals(Satiety - Elapsed * SatietyDrainPerSecond * (bSprinting ? SprintSatietyMultiplier : 1.0f),
 			Hydration - Elapsed * HydrationDrainPerSecond * (bSprinting ? SprintHydrationMultiplier : 1.0f));
 	}
-	if (Hydration >= 25.0f && Health->GetHealth() < Health->GetMaxHealth())
+	if (!IsThirsty() && Health->GetHealth() < Health->GetMaxHealth())
 	{
 		const float EligibleTime = FMath::Max(0.0, Now - FMath::Max(PreviousUpdate, LastDamageTime + OutOfCombatRegenDelay));
 		Health->Heal(EligibleTime * MaxRegenPerSecond * Hydration / 100.0f);

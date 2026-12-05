@@ -321,12 +321,16 @@ private:
 
     bool VerifyBrightness() const
     {
+        const auto* Circuit = Find<AJTSFacilityLightingGroup>(Server, TEXT("MC_V3_BM_MainLightingCircuit"));
+        if (!Circuit || Circuit->FullPowerBrightness <= 0.f) return false;
         const auto Full = ServerView.Intensities();
         for (int32 Index = 0; Index < Full.Num(); ++Index)
         {
             const bool bDeferred = ServerView.DeferredLights.Contains(ServerView.MainLights[Index]);
-            const float ExpectedLow = bDeferred ? 0.f : .22f;
-            const float ExpectedMedium = bDeferred ? .22f : .60f;
+            const float ExpectedLow = (bDeferred ? Circuit->LowPowerBrightness.Y : Circuit->LowPowerBrightness.X)
+                / Circuit->FullPowerBrightness;
+            const float ExpectedMedium = (bDeferred ? Circuit->MediumPowerBrightness.Y : Circuit->MediumPowerBrightness.X)
+                / Circuit->FullPowerBrightness;
             if (Full[Index] <= 0.f || !FMath::IsNearlyEqual(LowIntensities[Index] / Full[Index], ExpectedLow, .02f)
                 || !FMath::IsNearlyEqual(MediumIntensities[Index] / Full[Index], ExpectedMedium, .02f)) return false;
         }

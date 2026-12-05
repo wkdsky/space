@@ -1,5 +1,7 @@
 #include "space/UI/JTSBMPanelWidget.h"
 
+#include "space/Components/JTSDiscoveryComponent.h"
+#include "space/Core/JTSBMRecyclerState.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateNoResource.h"
 #include "Fonts/FontMeasure.h"
@@ -24,6 +26,7 @@ const FLinearColor Muted(.57f, .73f, .78f);
 const FLinearColor Red(.98f, .24f, .18f);
 const FLinearColor Yellow(1.f, .74f, .23f);
 const FLinearColor Green(.34f, .90f, .52f);
+constexpr int32 RecyclerRows = 5;
 
 TSharedRef<STextBlock> Text(int32 Size, const FText& Value = {}, FLinearColor Color = White, bool bBold = false)
 {
@@ -167,7 +170,89 @@ TSharedRef<SWidget> UJTSBMPanelWidget::BuildPanel()
     {
     case EJTSBMPanel::Upgrades: return BuildUpgrades();
     case EJTSBMPanel::Stats: return BuildStats();
+    case EJTSBMPanel::Recycler: return BuildRecycler();
+    case EJTSBMPanel::Standby: return BuildStandby();
     default: return BuildMain();
+    }
+}
+
+TSharedRef<SWidget> UJTSBMPanelWidget::BuildRecycler()
+{
+    auto Body = SNew(SVerticalBox);
+    auto Active = Text(42, NSLOCTEXT("BM", "RecyclerIdle", "等待投料"), White, true);
+    auto Output = Text(34, FText::GetEmpty(), Cyan, true);
+    auto Wait = Text(30, FText::GetEmpty(), Muted, true);
+    auto Bar = SNew(SProgressBar).Style(&GaugeStyle()).FillColorAndOpacity(Green);
+    Labels.Append({Active, Output, Wait});
+    Bars.Add(Bar);
+
+    Body->AddSlot().AutoHeight().Padding(0, 0, 0, 12)
+    [
+        SNew(SHorizontalBox)
+        + SHorizontalBox::Slot().FillWidth(1)[Text(39, NSLOCTEXT("BM", "RecyclerName", "生物回收装置"), Green, true)]
+        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Output]
+    ];
+    Body->AddSlot().AutoHeight().Padding(0, 0, 0, 15)
+    [
+        SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor(Surface).Padding(FMargin(20, 10))
+        [
+            SNew(SVerticalBox)
+            + SVerticalBox::Slot().AutoHeight()[Active]
+            + SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[SNew(SBox).HeightOverride(12)[Bar]]
+        ]
+    ];
+    Body->AddSlot().AutoHeight().Padding(0, 0, 0, 4)[Wait];
+    for (int32 Index = 0; Index < RecyclerRows; ++Index)
+    {
+        auto Row = Text(30);
+        Labels.Add(Row);
+        Body->AddSlot().AutoHeight().Padding(0, 0, 0, 2)[Row];
+    }
+    return Body;
+}
+
+TSharedRef<SWidget> UJTSBMPanelWidget::BuildStandby()
+{
+    return SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor(Surface)
+        .HAlign(HAlign_Center).VAlign(VAlign_Center)
+        [Text(46, NSLOCTEXT("BM", "AuxiliaryStandby", "待配置"), Muted, true)];
+}
+
+void UJTSBMPanelWidget::RefreshRecycler(const FJTSBMRecyclerState& State, float Progress, double ServerTime)
+{
+    if (Panel != EJTSBMPanel::Recycler || Labels.Num() < 3 + RecyclerRows || Bars.IsEmpty()) return;
+    const auto Name = [this](const FJTSBMCorpseBatch& Batch)
+    {
+        return UJTSDiscoveryComponent::CreatureName(this, Batch.Species, Batch.LifeStage, true);
+    };
+    Labels[0]->SetText(State.Queue.IsEmpty() ? NSLOCTEXT("BM", "RecyclerIdle", "等待投料")
+        : FText::Format(NSLOCTEXT("BM", "RecyclerActive", "{0}    {1}%"), Name(State.Queue[0]), Percent(Progress)));
+    Bars[0]->SetPercent(Progress);
+    Labels[1]->SetText(FText::Format(NSLOCTEXT("BM", "RecyclerOutputs", "食物 {0}   ·   水 {1}"), State.Food, State.Water));
+
+    struct FWaitingRow { FJTSBMCorpseBatch Batch; int64 Count; };
+    TArray<FWaitingRow, TInlineAllocator<12>> Waiting;
+    int64 Total = 0;
+    for (int32 Index = 0; Index < State.Queue.Num(); ++Index)
+    {
+        const auto& Batch = State.Queue[Index];
+        const int32 Count = Batch.Count - (Index == 0 ? 1 : 0);
+        if (Count <= 0) continue;
+        auto* Row = Waiting.FindByPredicate([&Batch](const auto& Entry) { return Entry.Batch.IsSameKind(Batch); });
+        if (Row) Row->Count += Count;
+        else Waiting.Add({Batch, Count});
+        Total += Count;
+    }
+    const int32 Pages = FMath::Max(1, FMath::DivideAndRoundUp(Waiting.Num(), RecyclerRows));
+    const int32 Page = int32(FMath::Max(0., ServerTime) / 5.) % Pages;
+    Labels[2]->SetText(Pages == 1 ? FText::Format(NSLOCTEXT("BM", "RecyclerWaiting", "待处理  {0}"), Total)
+        : FText::Format(NSLOCTEXT("BM", "RecyclerWaitingPages", "待处理  {0}    ·    {1}/{2}"), Total, Page + 1, Pages));
+    for (int32 Index = 0; Index < RecyclerRows; ++Index)
+    {
+        const int32 RowIndex = Page * RecyclerRows + Index;
+        Labels[3 + Index]->SetText(Waiting.IsValidIndex(RowIndex)
+            ? FText::Format(NSLOCTEXT("BM", "RecyclerQueuedCorpse", "{0}  ×{1}"), Name(Waiting[RowIndex].Batch), Waiting[RowIndex].Count)
+            : FText::GetEmpty());
     }
 }
 
@@ -189,9 +274,11 @@ TSharedRef<SWidget> UJTSBMPanelWidget::BuildMain()
         + SVerticalBox::Slot().AutoHeight()
         [
             SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 14, 0)
+            [ Text(32, NSLOCTEXT("BM", "OutputStrength", "发电强度"), Muted) ]
             + SHorizontalBox::Slot().FillWidth(1)[ Labels[1].ToSharedRef() ]
             + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12, 0)
-            [ Text(32, NSLOCTEXT("BM", "Runtime", "剩余供电"), Muted) ]
+            [ Text(32, NSLOCTEXT("BM", "Runtime", "可供电时长"), Muted) ]
             + SHorizontalBox::Slot().AutoWidth()[ Labels[2].ToSharedRef() ]
         ]
         + SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 3)[ SAssignNew(ChargeGauge, SJTSPowerReserveGauge) ]
@@ -266,12 +353,13 @@ void UJTSBMPanelWidget::Refresh(const FJTSBMBatteryState& Battery, bool bSolarPo
         const float Ratio = Battery.ReserveRatio();
         const float Capacity = Battery.UnlockedCapacityRatio();
         const auto Tier = Battery.LightingTier();
-        const bool bNearCutoff = Battery.bPowered && Ratio < Battery.IgnitionRatio + .05f;
+        const bool bNearCutoff = Battery.bPowered && Battery.RemainingRuntime() < 10.f;
         FText Status = FText::Format(NSLOCTEXT("BM", "StandbyThreshold", "待机 · 达到 {0}% 后可启动"), Percent(Battery.IgnitionRatio));
         if (!bSolarPower) Status = NSLOCTEXT("BM", "NoSolar", "等待地表太阳能供电");
         else if (Tier >= EJTSBMLightingTier::Medium)
         {
-            const float ReadWindow = (Ratio - FBattery::MediumLightingRatio) * Battery.CapacitySeconds() / Battery.DrainPerSecond();
+            const float ReadWindow = Battery.RemainingRuntime()
+                - FBattery::MediumLightingRatio * Battery.CapacitySeconds() / Battery.DrainPerSecond();
             Status = FText::Format(Tier == EJTSBMLightingTier::Full
                 ? NSLOCTEXT("BM", "FullLightingReadWindow", "供电中 · 全亮    权限可读 {0}")
                 : NSLOCTEXT("BM", "MediumLightingReadWindow", "供电中 · 中亮    权限可读 {0}"),
@@ -282,11 +370,11 @@ void UJTSBMPanelWidget::Refresh(const FJTSBMBatteryState& Battery, bool bSolarPo
         Labels[0]->SetText(Status);
         Labels[1]->SetText(FText::Format(NSLOCTEXT("BM", "Percent", "{0}%"), FMath::FloorToInt(Ratio * 100.f + .0001f)));
         Labels[1]->SetColorAndOpacity(bNearCutoff && bWarningPhase ? Red : White);
-        Labels[2]->SetText(FJTSBMBatteryState::FormatTime(Battery.bPowered ? Battery.RemainingRuntime() : 0.f));
+        Labels[2]->SetText(FJTSBMBatteryState::FormatTime(Battery.RemainingRuntime()));
         Labels[3]->SetText(Battery.PendingOffers.IsEmpty() ? Battery.GetUpgradeProgressText()
             : FText::Format(NSLOCTEXT("BM", "PendingUpgrades", "团队 Lv.{0}   ·   待选 {1}"),
                 Battery.Level, Battery.PendingOffers.Num()));
-        Labels[4]->SetText(FText::Format(NSLOCTEXT("BM", "CrewUnlockedCapacity", "{0} 人小队  ·  容量上限 {1}%"),
+        Labels[4]->SetText(FText::Format(NSLOCTEXT("BM", "CrewUnlockedCapacity", "{0} 人小队  ·  输出上限 {1}%"),
             Battery.GetCrewSize(), Percent(Capacity)));
         const bool bNeedsMedium = Battery.CapacityStage == EJTSBMCapacityStage::Starting;
         const int32 NeededLevel = bNeedsMedium ? Battery.MediumCapacityLevel() : Battery.FullCapacityLevel();

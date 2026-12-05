@@ -1,6 +1,7 @@
 #include "space/Planets/Mars/JTSWormInfestation.h"
 
 #include "Components/BoxComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -9,7 +10,10 @@
 #include "TimerManager.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSCreatureTacticsComponent.h"
+#include "space/Components/JTSDiscoveryComponent.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSInventoryComponent.h"
+#include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/World/JTSPlanetSettlementEnemy.h"
@@ -142,14 +146,72 @@ void AJTSWormInfestation::CollapseClinger()
         const FVector Up = Zone->GetGravityUp(GetActorLocation());
         const FVector Outward = FVector::VectorPlaneProject(GetActorLocation() - Fixture->GetActorLocation(), Up).GetSafeNormal();
         const FVector DropPoint = GetActorLocation() + Outward * 95.f;
+        USkeletalMeshComponent* Corpse = nullptr;
         if (AJTSInteriorZone::GroundFrame(Zone->Planet, DropPoint, Outward, Ground)
-            && ClingerDeathPose.Play(*Shell, Ground.Location, Ground.Transform.GetRotation()))
+            && ClingerDeathPose.Play(*Shell, Ground.Location, Ground.Transform.GetRotation(), &Corpse))
         {
+            ClingerCorpse = Corpse;
+            if (!ClingerSpecimenId.IsNone())
+                GetWorldTimerManager().SetTimer(ProximityTimer, this, &ThisClass::EnableClingerCorpseInteraction, 1.f, false);
             if (HasAuthority()) SetLifeSpan(60.f);
             return;
         }
     }
-    if (HasAuthority()) Destroy();
+    if (!ClingerSpecimenId.IsNone())
+    {
+        EnableClingerCorpseInteraction();
+        if (HasAuthority()) SetLifeSpan(60.f);
+    }
+    else if (HasAuthority()) Destroy();
+}
+
+void AJTSWormInfestation::EnableClingerCorpseInteraction()
+{
+    const auto* Corpse = ClingerCorpse.Get();
+    const auto& Bounds = Corpse ? Corpse->Bounds : Shell->Bounds;
+    HitBox->SetAbsolute(true, true, true);
+    HitBox->SetWorldTransform(FTransform(FQuat::Identity, Bounds.Origin));
+    HitBox->SetBoxExtent(Bounds.BoxExtent.ComponentMax(FVector(10.f)));
+    HitBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+}
+
+bool AJTSWormInfestation::CanInteract_Implementation(APawn* Pawn) const
+{
+    return !ClingerSpecimenId.IsNone() && !HatchlingClass && Health->IsDead() && HitBox->IsQueryCollisionEnabled()
+        && UJTSMarsPerceptionSubsystem::IsActivePlayer(Cast<AJTSCharacter>(Pawn))
+        && Pawn->GetWorld() == GetWorld()
+        && FVector::DistSquared(Pawn->GetActorLocation(), HitBox->GetComponentLocation()) <= FMath::Square(300.f);
+}
+
+void AJTSWormInfestation::Interact_Implementation(APawn* Pawn)
+{
+    if (!HasAuthority() || !CanInteract_Implementation(Pawn)) return;
+    FJTSItemInstance Sample;
+    const UPrimitiveComponent* Visual = nullptr;
+    if (!GetHandScanSample(Sample, Visual)) return;
+    Sample.InstanceId = FGuid::NewGuid();
+    UJTSDiscoveryComponent::StampPickup(this, Sample, Visual->Bounds.BoxExtent.GetMax() * 2.f, 0);
+    auto* Inventory = Pawn->FindComponentByClass<UJTSInventoryComponent>();
+    if (!Inventory || !Inventory->CanAddItemInstance(Sample)) return;
+    int32 Remaining = 0;
+    if (!Inventory->TryAddItem(Sample, Remaining)) return;
+    if (auto* Discovery = UJTSDiscoveryComponent::Find(this)) Discovery->ObservePickup(Sample);
+    Destroy();
+}
+
+FText AJTSWormInfestation::GetInteractionPrompt_Implementation(APawn*) const
+{
+    return NSLOCTEXT("BM", "CarryClingerCorpse", "[E] 携带样本");
+}
+
+FText AJTSWormInfestation::GetInteractionLabel_Implementation() const
+{
+    return GetMeleeTargetDisplayName_Implementation();
+}
+
+FVector AJTSWormInfestation::GetInteractionPromptAnchor_Implementation() const
+{
+    return HitBox->GetComponentLocation();
 }
 
 bool AJTSWormInfestation::CanReceiveMeleeHit_Implementation(APawn* Pawn) const
@@ -165,7 +227,22 @@ void AJTSWormInfestation::ReceiveMeleeHit_Implementation(APawn* Pawn, EJTSMeleeA
 
 FText AJTSWormInfestation::GetMeleeTargetDisplayName_Implementation() const
 {
-    return HatchlingClass ? NSLOCTEXT("BM", "WormEgg", "蠕虫卵") : FText::GetEmpty();
+    if (HatchlingClass) return NSLOCTEXT("BM", "WormEgg", "蠕虫卵");
+    return ClingerSpecimenId.IsNone() ? FText::GetEmpty() : UJTSDiscoveryComponent::CreatureName(
+        this, ClingerSpecimenId, EJTSCreatureLifeStage::Juvenile, Health->IsDead());
+}
+
+bool AJTSWormInfestation::GetHandScanSample(FJTSItemInstance& OutSample, const UPrimitiveComponent*& OutVisual) const
+{
+    if (ClingerSpecimenId.IsNone() || HatchlingClass || !HitBox->IsQueryCollisionEnabled()) return false;
+    OutSample = {};
+    OutSample.ItemId = EJTSItemId::MoonAntCorpse;
+    OutSample.StackCount = 1;
+    OutSample.SpecimenId = ClingerSpecimenId;
+    OutSample.CreatureLifeStage = EJTSCreatureLifeStage::Juvenile;
+    const auto* Corpse = ClingerCorpse.Get();
+    OutVisual = Corpse ? static_cast<const UPrimitiveComponent*>(Corpse) : Shell.Get();
+    return true;
 }
 
 FVector AJTSWormInfestation::GetMeleeTargetAnchorWorldLocation_Implementation() const

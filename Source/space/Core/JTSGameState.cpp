@@ -186,7 +186,7 @@ FJTSBMBatteryState AJTSGameState::GetMarsBMBattery() const
 	if (Battery.bPowered)
 	{
 		const double Elapsed = FMath::Max(0., GetSynchronizedServerTimeSeconds() - MarsBMBattery.ServerTime);
-		Battery.ReserveSeconds = FMath::Max(0.f, Battery.ReserveSeconds - float(Elapsed) * Battery.DrainPerSecond());
+		Battery.ConsumeFuel(float(Elapsed));
 	}
 	return Battery;
 }

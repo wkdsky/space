@@ -18,12 +18,17 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Vitals") float GetSatiety() const { return Satiety; }
 	UFUNCTION(BlueprintPure, Category = "Vitals") float GetHydration() const { return Hydration; }
 	UFUNCTION(BlueprintPure, Category = "Vitals") float GetHealthCapacityMultiplier() const;
+	UFUNCTION(BlueprintPure, Category = "Vitals") bool IsHungry() const { return Satiety < 60.f; }
+	UFUNCTION(BlueprintPure, Category = "Vitals") bool IsThirsty() const { return Hydration < 25.f; }
+	UFUNCTION(BlueprintPure, Category = "Vitals") float GetNauseaPenalty() const;
 	UFUNCTION(BlueprintPure, Category = "Vitals") bool CanConsumeSupply(EJTSItemId ItemId) const;
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Vitals") void Refill();
 
-	bool TryConsumeSupply(EJTSItemId ItemId);
+	bool TryConsumeSupply(EJTSItemId ItemId, EJTSCreatureLifeStage Stage = EJTSCreatureLifeStage::Adult);
 	bool TryConsumeHeldSupply();
 	void RestoreVitals(float SavedSatiety, float SavedHydration);
+	uint8 GetNauseaSeverity() const { return NauseaSeverity; }
+	void SetNauseaSeverity(uint8 Severity);
 
 	FJTSVitalsChanged OnVitalsChanged;
 
@@ -39,6 +44,7 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_Vitals) float Satiety = 100.0f;
 	UPROPERTY(ReplicatedUsing = OnRep_Vitals) float Hydration = 100.0f;
+	UPROPERTY(ReplicatedUsing = OnRep_Vitals) uint8 NauseaSeverity = 0;
 	UPROPERTY(EditDefaultsOnly, Category = "Vitals", meta = (ClampMin = "0")) float SatietyDrainPerSecond = 0.055f;
 	UPROPERTY(EditDefaultsOnly, Category = "Vitals", meta = (ClampMin = "0")) float HydrationDrainPerSecond = 0.083f;
 	UPROPERTY(EditDefaultsOnly, Category = "Vitals", meta = (ClampMin = "1")) float SprintSatietyMultiplier = 1.4f;

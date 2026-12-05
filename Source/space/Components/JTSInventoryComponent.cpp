@@ -302,13 +302,17 @@ bool UJTSInventoryComponent::TryAddItem(const FJTSItemInstance& Item, int32& Out
 
 bool UJTSInventoryComponent::TryAddItemById(EJTSItemId ItemId, int32 Count)
 {
+	const FJTSItemInstance Item = UJTSItemDefinitionLibrary::MakeInstance(ItemId, Count);
+	// Callers without an overflow result retain the entire source stack if it cannot fit.
+	if (Count > 1 && !CanAddItemInstance(Item)) return false;
 	int32 Remaining = Count;
-	return TryAddItem(UJTSItemDefinitionLibrary::MakeInstance(ItemId, Count), Remaining) && Remaining == 0;
+	return TryAddItem(Item, Remaining);
 }
 
 bool UJTSInventoryComponent::TryTakeIntoQuickbar(EJTSItemId ItemId)
 {
-	if (!GetOwner() || !GetOwner()->HasAuthority() || !UJTSItemDefinitionLibrary::IsGameplayItemAvailable(ItemId))
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !UJTSItemDefinitionLibrary::IsGameplayItemAvailable(ItemId)
+		|| GetRemainingSupplyCapacity(ItemId) == 0)
 		return false;
 
 	EnsureSlotCount();
@@ -439,6 +443,15 @@ bool UJTSInventoryComponent::RecordItemCredential(EJTSItemId ItemId, FName Crede
 		{ Item.CredentialIds.Add(CredentialId); Changed=true; }
 	if (Changed) NotifyInventoryChanged();
 	return Changed;
+}
+
+int32 UJTSInventoryComponent::GetRemainingSupplyCapacity(EJTSItemId ItemId, int32 ReplacedCount) const
+{
+	if (ItemId != EJTSItemId::Food && ItemId != EJTSItemId::Water) return MAX_int32;
+	const auto* Pawn = Cast<APawn>(GetOwner());
+	const auto* State = Pawn ? Pawn->GetPlayerState<AJTSPlayerState>() : nullptr;
+	const int32 Limit = State ? State->GetItemStackLimit() : FJTSPlayerProgressionRules::GetSupplyCarryLimit(0);
+	return FMath::Max(0, Limit - (GetItemCount(ItemId) - ReplacedCount));
 }
 
 int32 UJTSInventoryComponent::GetEffectiveStackLimit(const EJTSItemId ItemId) const
@@ -598,6 +611,9 @@ bool UJTSInventoryComponent::TryExchangeItemAtSlot(int32 SlotIndex, FGuid Expect
 	const FJTSItemInstance& CurrentItem = ItemSlots[SlotIndex];
 	if (CurrentItem.IsEmpty() ? ExpectedInstanceId.IsValid()
 		: !ExpectedInstanceId.IsValid() || CurrentItem.InstanceId != ExpectedInstanceId) return false;
+	const int32 ReplacedCount = CurrentItem.ItemId == IncomingItem.ItemId ? CurrentItem.StackCount : 0;
+	if (IncomingItem.StackCount > ReplacedCount
+		&& IncomingItem.StackCount > GetRemainingSupplyCapacity(IncomingItem.ItemId, ReplacedCount)) return false;
 	OutReplacedItem = CurrentItem;
 	ItemSlots[SlotIndex] = IncomingItem;
 	ClearWaistLampIfAbsent();
@@ -665,6 +681,7 @@ bool UJTSInventoryComponent::DropItemQuantityAtSlot(int32 SlotIndex, int32 Count
 	{
 		return false;
 	}
+	Pickup->MarkPlayerDiscard();
 	ItemSlots[SlotIndex].StackCount -= Count;
 	if (ItemSlots[SlotIndex].StackCount <= 0)
 	{
@@ -844,6 +861,9 @@ bool UJTSInventoryComponent::InsertIntoSlots(TArray<FJTSItemInstance>& InOutSlot
 		return false;
 	}
 	InOutSlots.SetNum(FMath::Max(InOutSlots.Num(), Capacity));
+	// Existing supplies count toward the limit across every stack, including restored inventory.
+	const int32 ExcessSupply = FMath::Max(0, OutRemaining - GetRemainingSupplyCapacity(Item.ItemId));
+	OutRemaining -= ExcessSupply;
 	const int32 StackLimit = GetEffectiveStackLimit(Item.ItemId);
 	const int32 QuickbarCapacity = FMath::Min(MaximumQuickbarSlots, Capacity);
 	const bool bStackInQuickbarFirst = Item.ItemId == EJTSItemId::Vermicake;
@@ -916,6 +936,7 @@ bool UJTSInventoryComponent::InsertIntoSlots(TArray<FJTSItemInstance>& InOutSlot
 		FillEmptySlotRange(QuickbarCapacity, Capacity);
 		FillEmptySlotRange(0, QuickbarCapacity);
 	}
+	OutRemaining += ExcessSupply;
 	return true;
 }
 

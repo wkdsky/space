@@ -49,6 +49,7 @@ struct SPACE_API FJTSBMBatteryState
     static constexpr float MediumCapacityRatio = .70f;
     static constexpr int32 BaseExcavationFrequency = 5;
 
+    // Total fuel remaining, including fuel in excess of the currently unlocked output.
     UPROPERTY(BlueprintReadOnly) float ReserveSeconds = 0.f;
     UPROPERTY(BlueprintReadOnly) bool bPowered = false;
     UPROPERTY(BlueprintReadOnly) int32 Level = 0;
@@ -78,7 +79,7 @@ struct SPACE_API FJTSBMBatteryState
     void RefreshCapacityUnlocks();
     float UnlockedCapacityRatio() const;
     float UnlockedCapacitySeconds() const { return CapacitySeconds() * UnlockedCapacityRatio(); }
-    void ClampReserve();
+    void ConsumeFuel(float ElapsedSeconds);
     float ChargePerKilogram() const;
     float BatchChargeBonusPerKilogram() const;
     float DrainPerSecond() const;
@@ -90,6 +91,7 @@ struct SPACE_API FJTSBMBatteryState
     float TurnerSpeedBonus() const;
     float ReserveRatio() const;
     float RemainingRuntime() const;
+    bool HasFuel() const { return ReserveSeconds > 0.f; }
     bool HasIgnitionCharge() const;
     bool CanIgnite() const;
     EJTSBMLightingTier LightingTier() const;

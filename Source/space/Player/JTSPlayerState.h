@@ -219,6 +219,9 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_Progression, VisibleInstanceOnly, BlueprintReadOnly, Category = "Progression", meta = (AllowPrivateAccess = "true"))
 	int32 InventorySlotAbilityRank = 0;
 
+	UPROPERTY(ReplicatedUsing = OnRep_Progression)
+	int32 StackLimitAbilityRank = 0;
+
 	UPROPERTY(ReplicatedUsing = OnRep_Progression, VisibleInstanceOnly, BlueprintReadOnly, Category = "Progression", meta = (AllowPrivateAccess = "true"))
 	int32 RunSpeedAbilityRank = 0;
 

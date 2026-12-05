@@ -10,18 +10,15 @@
 #include "space/Components/JTSFacilityConditionComponent.h"
 #include "space/Core/JTSGameState.h"
 
-namespace
-{
-FVector2f GetBrightness(EJTSBMLightingTier Tier)
+FVector2f AJTSFacilityLightingGroup::GetBrightness(EJTSBMLightingTier Tier) const
 {
     switch (Tier)
     {
-    case EJTSBMLightingTier::Low: return {.22f, 0.f};
-    case EJTSBMLightingTier::Medium: return {.60f, .22f};
-    case EJTSBMLightingTier::Full: return {1.f, 1.f};
+    case EJTSBMLightingTier::Low: return FVector2f(LowPowerBrightness);
+    case EJTSBMLightingTier::Medium: return FVector2f(MediumPowerBrightness);
+    case EJTSBMLightingTier::Full: return FVector2f(FullPowerBrightness);
     default: return FVector2f::ZeroVector;
     }
-}
 }
 
 AJTSFacilityLightingGroup::AJTSFacilityLightingGroup()
@@ -189,7 +186,7 @@ void AJTSFacilityLightingGroup::PresentCircuit()
         ApplyBank(Bank, Output.X, Output.Y);
     }
     const float Backup = bPowered ? 0.f : (bTransition ? FadeIn(BlackoutSeconds, EmergencyRiseSeconds) : 1.f);
-    ApplyBank(EmergencyBank, Backup, Backup);
+    ApplyBank(EmergencyBank, Backup * EmergencyBrightness, Backup * EmergencyBrightness);
 
     auto& Timers = GetWorldTimerManager();
     if (!bInProgress) Timers.ClearTimer(TransitionTimer);

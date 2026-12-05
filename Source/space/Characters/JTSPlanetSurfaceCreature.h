@@ -64,6 +64,7 @@ public:
 	virtual FText GetMeleeTargetPrompt_Implementation(APawn* AttackingPawn) const override;
 	virtual FVector GetMeleeTargetAnchorWorldLocation_Implementation() const override;
 	virtual bool CanInteract_Implementation(APawn* Pawn) const override;
+	virtual FText GetInteractionLabel_Implementation() const override;
 	virtual FText GetInteractionPrompt_Implementation(APawn* Pawn) const override;
 	virtual void Interact_Implementation(APawn* Pawn) override;
 	FVector GetCorpseInteractionLocation() const;
@@ -93,6 +94,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Creature|Analysis") FName SpecimenId;
 	UPROPERTY(EditDefaultsOnly, Category="Creature|Analysis", meta=(ClampMin="60")) float CorpseRetentionSeconds=1800;
 	UPROPERTY(Replicated) FJTSItemInstance CorpseSample;
+	UPROPERTY(Replicated) EJTSCreatureLifeStage LifeStage = EJTSCreatureLifeStage::Adult;
 	bool bCorpseCollected=false;
 	UPROPERTY(EditDefaultsOnly, Category="Creature|Appearance", meta=(ClampMin="0.1")) float BodyScale = 1;
 	UPROPERTY(EditDefaultsOnly, Category="Creature|Motion", meta=(ClampMin="1")) float WalkSpeed = 65;

@@ -573,7 +573,8 @@ AJTSWorldPickupActor* AJTSWorldPickupActor::SpawnGameplayDrop(
 	}
 
 	const bool bCommunicator = NewItem.ItemId == EJTSItemId::PortableCommunicator;
-	if (World && World->GetNetMode() != NM_Client && (bCommunicator || (SafetyPawn && SourceActor == SafetyPawn)))
+	if (World && World->GetNetMode() != NM_Client
+		&& (bCommunicator || NewItem.IsBiologicalCorpse() || (SafetyPawn && SourceActor == SafetyPawn)))
 	{
 		if (const auto* Interior = AJTSInteriorZone::FindAt(World, Origin); Interior && Interior->Planet)
 		{
@@ -708,7 +709,7 @@ EJTSWorldPickupItemType AJTSWorldPickupActor::GetItemType() const
 FText AJTSWorldPickupActor::GetItemDisplayName() const
 {
 	const EJTSItemId Id=ItemInstance.IsEmpty()?ItemTypeToItemId(ItemType):ItemInstance.ItemId;
-	if (ItemInstance.bNeedsHandScan) return UJTSDiscoveryComponent::DisplayName(this, ItemInstance);
+	if (ItemInstance.IsBiologicalCorpse() || ItemInstance.bNeedsHandScan) return UJTSDiscoveryComponent::DisplayName(this, ItemInstance);
 	if(!UJTSDiscoveryComponent::IsKnown(this,Id,ItemInstance.SpecimenId) || ItemInstance.CustomDisplayName.IsEmpty()) return UJTSDiscoveryComponent::DisplayName(this,Id,ItemInstance.SpecimenId);
 	return ItemInstance.CustomDisplayName;
 }
@@ -1052,6 +1053,12 @@ FText AJTSWorldPickupActor::GetInteractionPrompt_Implementation(APawn* Interacti
 	{
 		return FailureFeedback;
 	}
+	if (ItemInstance.IsBiologicalCorpse())
+	{
+		const auto* Vitals = InteractingPawn->FindComponentByClass<UJTSCharacterVitalsComponent>();
+		if (Vitals && Vitals->CanConsumeSupply(ItemInstance.ItemId))
+			return NSLOCTEXT("JTS", "CorpsePickupAndConsume", "[E] 拾取   [G] 生吃");
+	}
 	return FText::FromString(TEXT("[E] 拾取"));
 }
 
@@ -1088,7 +1095,7 @@ bool AJTSWorldPickupActor::TryConsumeSupply(APawn* InteractingPawn)
 	auto* Vitals = InteractingPawn->FindComponentByClass<UJTSCharacterVitalsComponent>();
 	if (!Vitals || !Vitals->CanConsumeSupply(ItemInstance.ItemId)) return false;
 	bPickupConsumed = true;
-	if (!Vitals->TryConsumeSupply(ItemInstance.ItemId))
+	if (!Vitals->TryConsumeSupply(ItemInstance.ItemId, ItemInstance.CreatureLifeStage))
 	{
 		bPickupConsumed = false;
 		return false;
@@ -1260,6 +1267,7 @@ void AJTSWorldPickupActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 	DOREPLIFETIME(AJTSWorldPickupActor, SurfaceUp);
 	DOREPLIFETIME(AJTSWorldPickupActor, SurfaceVisualVariant);
 	DOREPLIFETIME(AJTSWorldPickupActor, bIsDropping);
+	DOREPLIFETIME(AJTSWorldPickupActor, bPlayerDiscard);
 	DOREPLIFETIME(AJTSWorldPickupActor, bPickupConsumed);
 	DOREPLIFETIME(AJTSWorldPickupActor, bUsesRealPlanetSurface);
 	DOREPLIFETIME(AJTSWorldPickupActor, CollectionEffect);

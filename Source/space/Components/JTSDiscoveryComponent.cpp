@@ -47,7 +47,7 @@ bool UJTSDiscoveryComponent::Knows(EJTSItemId Id,FName Species) const
 }
 bool UJTSDiscoveryComponent::IsKnown(const UObject* C,EJTSItemId Id,FName Species)
 {
-	if(Id != EJTSItemId::Vermicake && !AJTSSpaceWorldManager::FindSpaceWorldManager(C)) return true;
+	if(Id != EJTSItemId::Vermicake && Id != EJTSItemId::MoonAntCorpse && !AJTSSpaceWorldManager::FindSpaceWorldManager(C)) return true;
 	if(auto* D=Find(C)) return D->Knows(Id,Species);
 	return IsInitiallyKnownWithoutCatalog(Id);
 }
@@ -56,6 +56,31 @@ FText UJTSDiscoveryComponent::DisplayName(const UObject* C,EJTSItemId Id,FName S
 	if(!IsKnown(C,Id,Species)) return FText::FromString(TEXT("???"));
 	if(auto* D=Find(C)) if(D->Catalog) if(const auto* E=D->Catalog->Find(Id,Species)) return E->Name;
 	return UJTSItemDefinitionLibrary::GetItemDisplayName(Id);
+}
+
+FText UJTSDiscoveryComponent::DisplayName(const UObject* Context, const FJTSItemInstance& Item)
+{
+	if (Item.IsBiologicalCorpse()) return CreatureName(Context, Item.SpecimenId, Item.CreatureLifeStage, true);
+	return Item.bNeedsHandScan ? FText::FromString(TEXT("???")) : DisplayName(Context, Item.ItemId, Item.SpecimenId);
+}
+
+FText UJTSDiscoveryComponent::CreatureName(const UObject* Context, FName Species, EJTSCreatureLifeStage Stage, bool bDead)
+{
+	const EJTSItemId Id = EJTSItemId::MoonAntCorpse;
+	FText Name = DisplayName(Context, Id, Species);
+	if (IsKnown(Context, Id, Species))
+	{
+		const auto* Discovery = Find(Context);
+		const auto* Catalog = Discovery ? Discovery->GetCatalog() : nullptr;
+		const auto* Entry = Catalog ? Catalog->Find(Id, Species) : nullptr;
+		if ((Entry && Entry->bHasCreatureLifeStages) || Stage == EJTSCreatureLifeStage::Juvenile)
+		{
+			Name = FText::Format(Stage == EJTSCreatureLifeStage::Juvenile
+				? NSLOCTEXT("JTS", "JuvenileCreatureName", "{0}（幼年）")
+				: NSLOCTEXT("JTS", "AdultCreatureName", "{0}（成年）"), Name);
+		}
+	}
+	return bDead ? FText::Format(NSLOCTEXT("JTS", "DeadCreatureName", "{0}[死亡]"), Name) : Name;
 }
 void UJTSDiscoveryComponent::StampPickup(const UObject* C,FJTSItemInstance& Item,float Span,int32 Variant)
 {

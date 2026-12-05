@@ -11,7 +11,7 @@ UENUM(BlueprintType)
 enum class EJTSPlayerAbility : uint8
 {
 	InventorySlots UMETA(DisplayName = "背包容量"),
-	StackLimit UMETA(Hidden), // Retain the serialized enum value for old saves/Blueprints.
+	StackLimit UMETA(DisplayName = "同种物品携带上限"),
 	RunSpeed UMETA(DisplayName = "奔跑速度"),
 	Stamina UMETA(DisplayName = "耐力"),
 	CriticalChance UMETA(DisplayName = "暴击率"),
@@ -28,8 +28,7 @@ struct SPACE_API FJTSAbilityAllocation
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression", meta = (ClampMin = "0"))
 	int32 InventorySlotRanks = 0;
 
-	/** Legacy request field. The server rejects nonzero values. */
-	UPROPERTY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression", meta = (ClampMin = "0"))
 	int32 StackLimitRanks = 0;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression", meta = (ClampMin = "0"))
@@ -50,6 +49,7 @@ struct SPACE_API FJTSAbilityAllocation
 	int32 GetTotalPointCost() const
 	{
 		return FMath::Max(0, InventorySlotRanks)
+			+ FMath::Max(0, StackLimitRanks)
 			+ FMath::Max(0, RunSpeedRanks)
 			+ FMath::Max(0, StaminaRanks)
 			+ FMath::Max(0, CriticalChanceRanks)
@@ -71,6 +71,7 @@ struct SPACE_API FJTSPlayerProgressionRules
 	/** Experience needed to advance from the supplied one-based level. Zero means the level cap. */
 	static int32 GetExperienceRequiredForNextLevel(int32 CurrentLevel);
 	static int32 GetInventorySlotBonus(int32 AbilityRank);
+	static int32 GetSupplyCarryLimit(int32 AbilityRank);
 	/** Flat movement speed added to both normal movement and sprint, in cm/s. */
 	static float GetRunSpeedBonus(int32 AbilityRank);
 	static float GetMaxStamina(int32 AbilityRank);

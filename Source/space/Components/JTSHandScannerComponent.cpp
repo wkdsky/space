@@ -18,6 +18,7 @@
 #include "space/Items/JTSItemDefinition.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSWorldPickupActor.h"
+#include "space/Planets/Mars/JTSWormInfestation.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Systems/JTSWorldPickupRegistrySubsystem.h"
 #include "space/World/JTSSurfacePlacementBounds.h"
@@ -52,6 +53,7 @@ struct FScanTarget
 	FVector Center;
 	FVector Extent;
 	const UPrimitiveComponent* Visual = nullptr;
+	bool bCreature = false;
 };
 
 bool ReadScanTarget(const AActor* Actor, FScanTarget& Out)
@@ -66,8 +68,11 @@ bool ReadScanTarget(const AActor* Actor, FScanTarget& Out)
 			: Pickup->FindComponentByClass<UStaticMeshComponent>();
 		return true;
 	}
-	if (const auto* Creature = Cast<AJTSPlanetSurfaceCreature>(Actor);
-		Creature && Creature->GetHandScanSample(Out.Sample, Out.Visual))
+	if (const auto* Creature = Cast<AJTSPlanetSurfaceCreature>(Actor))
+		Out.bCreature = Creature->GetHandScanSample(Out.Sample, Out.Visual);
+	else if (const auto* Clinger = Cast<AJTSWormInfestation>(Actor))
+		Out.bCreature = Clinger->GetHandScanSample(Out.Sample, Out.Visual);
+	if (Out.bCreature)
 	{
 		Out.Center = Out.Visual->Bounds.Origin;
 		Out.Extent = Out.Visual->Bounds.BoxExtent;
@@ -258,7 +263,7 @@ void UJTSHandScannerComponent::GatherCandidates(const FSweepFrame& Frame)
 	{
 		FScanTarget Target;
 		if (!IsValid(Actor) || !ReadScanTarget(Actor, Target)) return;
-		const bool bCreature = Actor->IsA<AJTSPlanetSurfaceCreature>();
+		const bool bCreature = Target.bCreature;
 		if (bCreature ? Discovery && Discovery->Knows(Target.Sample.ItemId, Target.Sample.SpecimenId)
 			: UJTSDiscoveryComponent::IsKnown(this, Target.Sample)) return;
 		const FVector Local = Frame.Beam.InverseTransformPositionNoScale(Target.Center);
@@ -318,6 +323,7 @@ void UJTSHandScannerComponent::GatherCandidates(const FSweepFrame& Frame)
 		for (auto* Pickup : Pickups) Gather(Pickup);
 	}
 	for (auto* Creature : TActorRange<AJTSPlanetSurfaceCreature>(GetWorld())) Gather(Creature);
+	for (auto* Clinger : TActorRange<AJTSWormInfestation>(GetWorld())) Gather(Clinger);
 }
 
 void UJTSHandScannerComponent::SampleSweep(const FSweepFrame& Frame, float FromPitch, float ToPitch)
@@ -332,7 +338,7 @@ void UJTSHandScannerComponent::SampleSweep(const FSweepFrame& Frame, float FromP
 		FCollisionQueryParams Visibility(SCENE_QUERY_STAT(HandScanCoverage), true, GetOwner());
 		Visibility.AddIgnoredActor(Actor);
 		const FTransform& ActorTransform = Actor->GetActorTransform();
-		const FVector BodyMotion = Actor->IsA<AJTSPlanetSurfaceCreature>()
+		const FVector BodyMotion = Target.bCreature
 			? Target.Center - ActorTransform.TransformPosition(Candidate.LocalCenter) : FVector::ZeroVector;
 		for (int32 Index = 0; Index < Candidate.LocalSamples.Num(); ++Index)
 		{
@@ -370,7 +376,7 @@ void UJTSHandScannerComponent::FinishScan(bool bCompleted)
 		AActor* Actor = Candidate.Target.Get();
 		FScanTarget Target;
 		if (!IsValid(Actor) || !ReadScanTarget(Actor, Target) || Target.Sample.InstanceId != Candidate.InstanceId) continue;
-		const bool bCreature = Actor->IsA<AJTSPlanetSurfaceCreature>();
+		const bool bCreature = Target.bCreature;
 		const int32 Covered = FMath::CountBits(Candidate.Covered);
 		const bool bIdentified = bCompleted && Discovery && Covered >= (bCreature ? 5 : MinimumCoveredSamples);
 		FJTSHandScanResult& Result = LastScanResults.AddDefaulted_GetRef();
@@ -394,7 +400,7 @@ void UJTSHandScannerComponent::FinishScan(bool bCompleted)
 	{
 		if (Result.bIdentified || !IsValid(Result.Pickup)) continue;
 		const FJTSItemInstance Item = Result.Pickup->GetItemInstance();
-		if (IdentifiedTypes.Contains({Item.ItemId, Item.SpecimenId})) Result.Pickup->SetNeedsHandScan(true);
+		if (!Item.IsBiologicalCorpse() && IdentifiedTypes.Contains({Item.ItemId, Item.SpecimenId})) Result.Pickup->SetNeedsHandScan(true);
 	}
 
 	Candidates.Reset();

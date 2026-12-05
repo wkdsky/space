@@ -9,8 +9,9 @@ class SProgressBar;
 class STextBlock;
 class SBox;
 class SJTSPowerReserveGauge;
+struct FJTSBMRecyclerState;
 
-enum class EJTSBMPanel : uint8 { Main, Upgrades, Stats };
+enum class EJTSBMPanel : uint8 { Main, Upgrades, Stats, Recycler, Standby };
 
 UCLASS()
 class SPACE_API UJTSBMPanelWidget : public UUserWidget
@@ -20,6 +21,7 @@ class SPACE_API UJTSBMPanelWidget : public UUserWidget
 public:
     void SetPanel(EJTSBMPanel InPanel);
     void Refresh(const FJTSBMBatteryState& Battery, bool bSolarPower, bool bWarningPhase);
+    void RefreshRecycler(const FJTSBMRecyclerState& State, float Progress, double ServerTime);
 
 protected:
     virtual TSharedRef<SWidget> RebuildWidget() override;
@@ -29,6 +31,8 @@ private:
     TSharedRef<SWidget> BuildMain();
     TSharedRef<SWidget> BuildUpgrades();
     TSharedRef<SWidget> BuildStats();
+    TSharedRef<SWidget> BuildRecycler();
+    TSharedRef<SWidget> BuildStandby();
     EJTSBMPanel Panel = EJTSBMPanel::Main;
     TSharedPtr<SBox> Content;
     TSharedPtr<SWidget> UpgradeCards;

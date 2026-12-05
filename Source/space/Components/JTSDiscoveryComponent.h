@@ -15,9 +15,9 @@ public:
 	static bool IsKnown(const UObject* Context, EJTSItemId Id, FName Species=NAME_None);
 	static FText DisplayName(const UObject* Context, EJTSItemId Id, FName Species=NAME_None);
 	static bool IsKnown(const UObject* Context, const FJTSItemInstance& Item)
-	{ return !Item.bNeedsHandScan && IsKnown(Context, Item.ItemId, Item.SpecimenId); }
-	static FText DisplayName(const UObject* Context, const FJTSItemInstance& Item)
-	{ return Item.bNeedsHandScan ? FText::FromString(TEXT("???")) : DisplayName(Context, Item.ItemId, Item.SpecimenId); }
+	{ return (Item.IsBiologicalCorpse() || !Item.bNeedsHandScan) && IsKnown(Context, Item.ItemId, Item.SpecimenId); }
+	static FText DisplayName(const UObject* Context, const FJTSItemInstance& Item);
+	static FText CreatureName(const UObject* Context, FName Species, EJTSCreatureLifeStage Stage, bool bDead);
 	static void StampPickup(const UObject* Context, FJTSItemInstance& Item, float Span, int32 Variant);
 	bool Knows(EJTSItemId Id, FName Species=NAME_None) const;
 	void SetCatalog(UJTSAnalysisCatalog* Value);

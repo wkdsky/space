@@ -46,6 +46,7 @@
 #include "space/UI/JTSFloatingDamageActor.h"
 #include "space/Planets/Mars/JTSBMControlIsland.h"
 #include "space/Planets/Mars/JTSBMIntakeHopper.h"
+#include "space/Planets/Mars/JTSBMRecycler.h"
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSSpaceWorldManager.h"
@@ -106,13 +107,13 @@ bool FJTSMarsV3BMBatteryRules::RunTest(const FString&)
     Battery.ReserveSeconds = 0.f;
     Normal.Reset();
     const auto Pair = Battery.Deposit(2, Normal);
-    TestTrue(TEXT("Two items use the standard rate"), FMath::IsNearlyEqual(Pair.GrantedSeconds, Pair.WeightGrams * .0225f, .001f));
+    TestTrue(TEXT("Two items use the standard rate"), FMath::IsNearlyEqual(Pair.GrantedSeconds * Battery.DrainPerSecond(), Pair.WeightGrams * .0225f, .001f));
     Normal.Reset();
     auto BatchBattery = Battery;
     BatchBattery.CapacityStage = EJTSBMCapacityStage::Full;
     BatchBattery.ReserveSeconds = 0.f;
     const auto Batch = BatchBattery.Deposit(3, Normal);
-    TestTrue(TEXT("Three items use the additive batch rate"), FMath::IsNearlyEqual(Batch.GrantedSeconds, Batch.WeightGrams * .030f, .001f));
+    TestTrue(TEXT("Three items use the additive batch rate"), FMath::IsNearlyEqual(Batch.GrantedSeconds * BatchBattery.DrainPerSecond(), Batch.WeightGrams * .030f, .001f));
     TestEqual(TEXT("Capacity scales by stack"), Battery.CapacitySeconds(), 270.f);
     TestTrue(TEXT("Each drain stack saves .2 per second"), FMath::IsNearlyEqual(Battery.DrainPerSecond(), .6f));
     Battery.ReserveSeconds = Battery.CapacitySeconds() * Battery.IgnitionRatio - .01f;
@@ -120,7 +121,7 @@ bool FJTSMarsV3BMBatteryRules::RunTest(const FString&)
     Battery.ReserveSeconds = Battery.CapacitySeconds() * Battery.IgnitionRatio;
     TestTrue(TEXT("Exactly 10% allows ignition"), Battery.CanIgnite());
     Battery.Deposit(41, Normal);
-    TestEqual(TEXT("Reserve caps at the capacity unlocked by the earned level"), Battery.ReserveSeconds, Battery.UnlockedCapacitySeconds());
+    TestTrue(TEXT("Total fuel exceeds the unlocked output ceiling"), Battery.ReserveSeconds > Battery.UnlockedCapacitySeconds());
     TestTrue(TEXT("Overflow queues multiple picks while retaining XP"), Battery.PendingOffers.Num() >= 4 && Battery.XP > 0);
     for (const auto& Offer : Battery.PendingOffers)
     {
@@ -137,11 +138,23 @@ bool FJTSMarsV3BMBatteryRules::RunTest(const FString&)
     SetStacks(Battery, EJTSBMUpgrade::DrainRate, 30);
     TestEqual(TEXT("Drain has a sensible floor"), Battery.DrainPerSecond(), .2f);
     FJTSBMBatteryState Tiered;
-    TestEqual(TEXT("New batteries can only store 30 percent"), Tiered.UnlockedCapacityRatio(), .30f);
+    TestEqual(TEXT("New batteries can only output 30 percent"), Tiered.UnlockedCapacityRatio(), .30f);
     Tiered.Deposit(6, Normal);
     TestEqual(TEXT("Early intake fills only the first segment"), Tiered.ReserveRatio(), .30f);
+    const float PreviousRuntime = Tiered.RemainingRuntime();
     const auto FullIntake = Tiered.Deposit(1, Normal);
-    TestTrue(TEXT("Intake at capacity still measures XP feedstock"), FullIntake.WeightGrams > 0 && FullIntake.GrantedSeconds == 0.f);
+    const float ExtendedRuntime = Tiered.RemainingRuntime();
+    TestTrue(TEXT("Intake at full output extends remaining runtime"),
+        FullIntake.GrantedSeconds > 0.f && FMath::IsNearlyEqual(ExtendedRuntime - PreviousRuntime, FullIntake.GrantedSeconds, .001f));
+    Tiered.bPowered = true;
+    Tiered.ConsumeFuel(1.f);
+    TestEqual(TEXT("Output stays full while burning the excess fuel"), Tiered.ReserveRatio(), .30f);
+    const float BeforeExpansion = Tiered.RemainingRuntime();
+    Tiered.CapacityStage = EJTSBMCapacityStage::Medium;
+    TestTrue(TEXT("Capacity expansion uses the already loaded fuel"), Tiered.ReserveRatio() > .35f);
+    TestEqual(TEXT("Capacity expansion preserves runtime"), Tiered.RemainingRuntime(), BeforeExpansion);
+    Tiered.ConsumeFuel(BeforeExpansion + 1.f);
+    TestFalse(TEXT("All loaded fuel can be burned"), Tiered.HasFuel());
     for (int32 Players = 1; Players <= 4; ++Players)
     {
         FJTSBMBatteryState Progress;
@@ -178,7 +191,8 @@ bool FJTSMarsV3BMBatteryRules::RunTest(const FString&)
         Tiered.ReserveSeconds = Tiered.CapacitySeconds() * Ratio;
         TestTrue(FString::Printf(TEXT("Bank stage %d at %.1f%% gives lighting tier %d"), int32(Stage), Ratio * 100.f, int32(Expected)), Tiered.LightingTier() == Expected);
     };
-    At(EJTSBMCapacityStage::Starting, .099f, EJTSBMLightingTier::Off);
+    At(EJTSBMCapacityStage::Starting, 0.f, EJTSBMLightingTier::Off);
+    At(EJTSBMCapacityStage::Starting, .099f, EJTSBMLightingTier::Low);
     At(EJTSBMCapacityStage::Starting, .10f, EJTSBMLightingTier::Low);
     At(EJTSBMCapacityStage::Starting, .50f, EJTSBMLightingTier::Low);
     At(EJTSBMCapacityStage::Medium, .349f, EJTSBMLightingTier::Low);
@@ -187,8 +201,7 @@ bool FJTSMarsV3BMBatteryRules::RunTest(const FString&)
     At(EJTSBMCapacityStage::Full, .799f, EJTSBMLightingTier::Medium);
     At(EJTSBMCapacityStage::Full, .80f, EJTSBMLightingTier::Full);
     Tiered.CapacityStage = EJTSBMCapacityStage::Medium;
-    Tiered.ClampReserve();
-    TestEqual(TEXT("Loading an overfilled older battery respects its unlocked ceiling"), Tiered.ReserveRatio(), .70f);
+    TestEqual(TEXT("Power readout respects its unlocked ceiling"), Tiered.ReserveRatio(), .70f);
     TSet<EJTSBMUpgrade> Rolled;
     for (int32 Seed = 0; Seed < 32; ++Seed)
     {
@@ -392,7 +405,6 @@ FAutoConsoleCommandWithWorldAndArgs SetAuditReserve(TEXT("JTS.Mars.BM.AuditReser
         Battery.Level = FMath::Max(0, FCString::Atoi(*Args[0]));
         Battery.RefreshCapacityUnlocks();
         Battery.ReserveSeconds = Battery.CapacitySeconds() * FCString::Atof(*Args[1]);
-        Battery.ClampReserve();
         if (Battery.bPowered) Expedition->SyncProgression();
         else Expedition->TryIgniteMarsBMBattery();
     }));
@@ -531,13 +543,16 @@ private:
         Island = Find<AJTSBMControlIsland>(Server, TEXT("MC_V3_BM_ControlIsland"));
         PeerIsland = Find<AJTSBMControlIsland>(Client, TEXT("MC_V3_BM_ControlIsland"));
         Hopper = Find<AJTSBMIntakeHopper>(Server, TEXT("MC_V3_BM_Intake_01"));
-        LeftIntake = Find<AJTSBMIntakeHopper>(Server, TEXT("MC_V3_BM_Intake_Island_Left"));
-        RightIntake = Find<AJTSBMIntakeHopper>(Server, TEXT("MC_V3_BM_Intake_Island_Right"));
+        FirstAisleIntake = Find<AJTSBMIntakeHopper>(Server, TEXT("MC_V3_BM_Intake_01_Opposite"));
+        LastAisleIntake = Find<AJTSBMIntakeHopper>(Server, TEXT("MC_V3_BM_Intake_05"));
+        auto* Recycler = Find<AJTSBMRecycler>(Server, TEXT("MC_V3_BM_BioRecycler"));
+        auto* PeerRecycler = Find<AJTSBMRecycler>(Client, TEXT("MC_V3_BM_BioRecycler"));
         Turner = Find<AJTSWindrowTurner>(Server, TEXT("MC_MVP_BM_Turner_03"));
         Power = Find<AJTSBMPanelButton>(Server, TEXT("MC_V3_BM_PowerButton_1"));
         Choice = Find<AJTSBMPanelButton>(Server, TEXT("MC_V3_BM_UpgradeButton_2"));
         PeerChoice = Find<AJTSBMPanelButton>(Client, TEXT("MC_V3_BM_UpgradeButton_2"));
-        if (!Island || !PeerIsland || !Hopper || !LeftIntake || !RightIntake || !Turner || !Power || !Choice || !PeerChoice) return;
+        if (!Island || !PeerIsland || !Hopper || !FirstAisleIntake || !LastAisleIntake
+            || !Recycler || !PeerRecycler || !Turner || !Power || !Choice || !PeerChoice) return;
         for (FConstPlayerControllerIterator It = Server->GetPlayerControllerIterator(); It; ++It)
             if (It->Get() && It->Get() != HostPC) Guest = Cast<AJTSCharacter>(It->Get()->GetPawn());
         if (!Guest) return;
@@ -560,10 +575,14 @@ private:
         for (auto* Reactor : {Island, PeerIsland})
         {
             TInlineComponentArray<UWidgetComponent*> Displays(Reactor);
-            Test.TestEqual(TEXT("Reactor has exactly two world-space displays"), Displays.Num(), 2);
-            Test.TestTrue(TEXT("Primary and upgrade displays are active"), Reactor->MainScreens.Num() == 1
-                && Reactor->MainScreens[0]->GetUserWidgetObject() && Reactor->UpgradeScreen->GetUserWidgetObject());
+            Test.TestEqual(TEXT("The island owns three world-space displays"), Displays.Num(), 3);
+            Test.TestTrue(TEXT("Battery, upgrade and standby displays are active"), Reactor->MainScreens.Num() == 1
+                && Reactor->MainScreens[0]->GetUserWidgetObject() && Reactor->UpgradeScreen->GetUserWidgetObject()
+                && Reactor->StandbyScreen->GetUserWidgetObject());
         }
+        Test.TestTrue(TEXT("The fourth face is the attached recycler display on both peers"),
+            Recycler->GetAttachParentActor() == Island && PeerRecycler->GetAttachParentActor() == PeerIsland
+            && Recycler->Screen->GetUserWidgetObject() && PeerRecycler->Screen->GetUserWidgetObject());
         int32 Hoppers = 0;
         TArray<int32> ButtonChoices;
         for (TActorIterator<AJTSBMPanelButton> It(Server); It; ++It)
@@ -572,13 +591,7 @@ private:
         for (TActorIterator<AJTSBMIntakeHopper> It(Server); It; ++It) ++Hoppers;
         Test.TestTrue(TEXT("Exactly one front power button and three distinct rear card buttons"),
             ButtonChoices == TArray<int32>{INDEX_NONE, 0, 1, 2});
-        Test.TestEqual(TEXT("Eight aisle intakes and two reactor intakes"), Hoppers, 10);
-        const FTransform Frame = Island->GetActorTransform();
-        const FVector L = Frame.InverseTransformPosition(LeftIntake->GetActorLocation());
-        const FVector R = Frame.InverseTransformPosition(RightIntake->GetActorLocation());
-        Test.TestTrue(TEXT("The reactor intakes are mirrored and attached to the same island"),
-            L.Equals(FVector(R.X, -R.Y, R.Z), .1) && L.Y < -155.
-            && LeftIntake->GetAttachParentActor() == Island && RightIntake->GetAttachParentActor() == Island);
+        Test.TestEqual(TEXT("Eight aisle intakes remain"), Hoppers, 8);
         Expedition->SetFacilityFlag(Solar);
         Test.TestTrue(TEXT("The authored BM cart begins blocked with two live attachments"),
             Turner->bJammed && Turner->InitialObstructions.Num() == 2 && !Turner->bAllowWormJams);
@@ -586,8 +599,8 @@ private:
             if (auto* Health = IsValid(Obstruction) ? Obstruction->FindComponentByClass<UJTSHealthComponent>() : nullptr)
                 Health->ApplyDamage(Health->GetMaxHealth(), HostPC, Host, true);
         SetStacks(Expedition->GetMutableSnapshot().MarsBMBattery, EJTSBMUpgrade::BatchDepositBonus, 1);
-        Place(*Host, *LeftIntake, FVector(145, 0, 88));
-        Place(*Guest, *RightIntake, FVector(145, 0, 88));
+        Place(*Host, *FirstAisleIntake, FVector(145, 0, 88));
+        Place(*Guest, *LastAisleIntake, FVector(145, 0, 88));
         for (auto* Pawn : {Host, Guest})
         {
             auto* Inventory = Pawn->GetInventoryComponent();
@@ -708,7 +721,7 @@ private:
     {
         if (!AreAllLights(Server, true) || !AreAllLights(Client, true)) return;
         auto& Live = Expedition->GetMutableSnapshot().MarsBMBattery;
-        Live.ReserveSeconds = Live.CapacitySeconds() * Live.IgnitionRatio + 1.5f;
+        Live.ReserveSeconds = 1.5f;
         SetStacks(Live, EJTSBMUpgrade::TurnerSpeed, 2);
         SetStacks(Live, EJTSBMUpgrade::ExtraDropChance, 0);
         Expedition->SyncProgression();
@@ -1152,7 +1165,7 @@ private:
     UJTSExpeditionSubsystem* Expedition = nullptr;
     AJTSBMControlIsland *Island = nullptr, *PeerIsland = nullptr;
     AJTSBMIntakeHopper* Hopper = nullptr;
-    AJTSBMIntakeHopper *LeftIntake = nullptr, *RightIntake = nullptr;
+    AJTSBMIntakeHopper *FirstAisleIntake = nullptr, *LastAisleIntake = nullptr;
     AJTSWindrowTurner *Turner = nullptr, *CheckLane = nullptr;
     AJTSBMPanelButton *Power = nullptr, *Choice = nullptr, *PeerChoice = nullptr;
     EJTSBMUpgrade Chosen = EJTSBMUpgrade::Count;

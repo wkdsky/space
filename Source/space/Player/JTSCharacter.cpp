@@ -3310,6 +3310,7 @@ void AJTSCharacter::HandleHealthDeath(AController* InstigatorController, AActor*
 
 	if (HasAuthority())
 	{
+		VitalsComponent->SetNauseaSeverity(0);
 		if (InventoryComponent) InventoryComponent->DropDeathItems();
 		if (AJTSPlayerState* const State = GetPlayerState<AJTSPlayerState>())
 		{

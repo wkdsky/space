@@ -35,6 +35,7 @@ bool UJTSCreatureTacticsComponent::ConfigureRoomWorm(AJTSInteriorZone* Room, con
     auto* Creature = Cast<AJTSPlanetSurfaceCreature>(GetOwner());
     if (!Creature || !Creature->HasAuthority() || !IsValid(Room) || Tactic != EJTSCreatureTactic::BurrowBite) return false;
     const bool bHatchling = EggExit != nullptr;
+    Creature->LifeStage = bHatchling ? EJTSCreatureLifeStage::Juvenile : EJTSCreatureLifeStage::Adult;
     RoomWormMode = bHatchling ? EJTSRoomWormMode::Hatchling : EJTSRoomWormMode::Ambush;
     WormRoom = Room;
     if (bHatchling)

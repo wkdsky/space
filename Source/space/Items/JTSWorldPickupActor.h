@@ -71,6 +71,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Pickup")
 	FText GetItemDisplayName() const;
 
+	void MarkPlayerDiscard() { bPlayerDiscard = true; }
+	int32 GetDisplayStackCount() const { return bPlayerDiscard || ItemInstance.StackCount > 1 ? ItemInstance.StackCount : 0; }
+
 	UFUNCTION(BlueprintPure, Category = "Pickup")
 	FJTSItemInstance GetItemInstance() const;
 	void SetNeedsHandScan(bool bNeedsScan);
@@ -238,6 +241,9 @@ private:
 	FString FailureFeedbackText;
 	UPROPERTY(ReplicatedUsing = OnRep_DropState)
 	bool bIsDropping = false;
+
+	UPROPERTY(Replicated)
+	bool bPlayerDiscard = false;
 
 	UPROPERTY(ReplicatedUsing = OnRep_ItemState)
 	bool bPickupConsumed = false;

@@ -29,6 +29,8 @@ AJTSBMControlIsland::AJTSBMControlIsland()
     MainScreens.Add(Main);
     UpgradeScreen = CreateDefaultSubobject<UWidgetComponent>(TEXT("UpgradeScreen"));
     Configure(UpgradeScreen, FVector2D(1280, 640));
+    StandbyScreen = CreateDefaultSubobject<UWidgetComponent>(TEXT("StandbyScreen"));
+    Configure(StandbyScreen, FVector2D(1120, 600));
 }
 
 void AJTSBMControlIsland::BeginPlay()
@@ -52,6 +54,7 @@ void AJTSBMControlIsland::BeginPlay()
     };
     for (UWidgetComponent* Screen : MainScreens) Setup(Screen, EJTSBMPanel::Main);
     Setup(UpgradeScreen, EJTSBMPanel::Upgrades);
+    Setup(StandbyScreen, EJTSBMPanel::Standby);
     if (!CorePresentationTag.IsNone())
     {
         TInlineComponentArray<UMeshComponent*> Meshes(this);

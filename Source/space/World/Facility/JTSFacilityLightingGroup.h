@@ -58,6 +58,11 @@ public:
     UPROPERTY(EditInstanceOnly, Category="Lighting|Charge Tiers") bool bUseBMBatteryLightingTiers = false;
     // Authored subset of the main banks. Its lights and matching emitters come online at medium power.
     UPROPERTY(EditInstanceOnly, Category="Lighting|Charge Tiers") FJTSFacilityLightBank MediumPowerFixtures;
+    // X controls the main fixtures. Y controls the fixtures that join at medium power.
+    UPROPERTY(EditInstanceOnly, Category="Lighting|Charge Tiers") FVector2D LowPowerBrightness = FVector2D(.22, 0.);
+    UPROPERTY(EditInstanceOnly, Category="Lighting|Charge Tiers") FVector2D MediumPowerBrightness = FVector2D(.60, .22);
+    UPROPERTY(EditInstanceOnly, Category="Lighting|Charge Tiers", meta=(ClampMin="0", ClampMax="1")) float FullPowerBrightness = 1.f;
+    UPROPERTY(EditInstanceOnly, Category="Lighting|Transition", meta=(ClampMin="0", ClampMax="1")) float EmergencyBrightness = 1.f;
 
 protected:
     virtual void BeginPlay() override;
@@ -68,6 +73,7 @@ private:
     void BindGameState(AGameStateBase* NewState);
     void InitializeCircuit();
     EJTSBMLightingTier ResolveLightingTier() const;
+    FVector2f GetBrightness(EJTSBMLightingTier Tier) const;
     void CacheBank(const FJTSFacilityLightBank& Bank);
     void ApplyBank(const FJTSFacilityLightBank& Bank, float Fraction, float DeferredFraction);
     UFUNCTION() void RefreshLights();

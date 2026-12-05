@@ -968,28 +968,32 @@ void UJTSShopWidget::BuildWidgetTree()
 	auto AddAbilityCard = [this, AbilityCanvas](const EJTSPlayerAbility Ability, const FString& Title, const FName Name, const float X, const float Y)
 	{
 		UBorder* const Card = MakeBorder(WidgetTree, Name, FLinearColor(0.045f, 0.105f, 0.165f, 1.0f));
-		AddCanvas(AbilityCanvas, Card, FAnchors(0.0f, 0.0f), FVector2D(X, Y), FVector2D(600.0f, 108.0f));
+		AddCanvas(AbilityCanvas, Card, FAnchors(0.0f, 0.0f), FVector2D(X, Y), FVector2D(600.0f, 88.0f));
 		UCanvasPanel* const CardCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), *FString::Printf(TEXT("%sCanvas"), *Name.ToString()));
 		Card->SetContent(CardCanvas);
 		AddCanvas(CardCanvas, MakeText(WidgetTree, *FString::Printf(TEXT("%sTitle"), *Name.ToString()), Title, 18.0f, FLinearColor::White), FAnchors(0.0f, 0.0f), FVector2D(20.0f, 12.0f), FVector2D(380.0f, 30.0f));
 		UTextBlock* const Detail = MakeText(WidgetTree, *FString::Printf(TEXT("%sDetail"), *Name.ToString()), TEXT(""), 15.0f, FLinearColor(0.68f, 0.79f, 0.90f, 1.0f));
-		AddCanvas(CardCanvas, Detail, FAnchors(0.0f, 0.0f), FVector2D(20.0f, 62.0f), FVector2D(414.0f, 28.0f));
+		AddCanvas(CardCanvas, Detail, FAnchors(0.0f, 0.0f), FVector2D(20.0f, 48.0f), FVector2D(414.0f, 28.0f));
 		UButton* const Decrease = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), *FString::Printf(TEXT("%sDecrease"), *Name.ToString()));
 		Decrease->SetBackgroundColor(FLinearColor(0.12f, 0.18f, 0.27f, 1.0f));
 		Decrease->SetContent(MakeText(WidgetTree, *FString::Printf(TEXT("%sDecreaseLabel"), *Name.ToString()), TEXT("−"), 18.0f, FLinearColor::White, ETextJustify::Center));
 		UTextBlock* const Rank = MakeText(WidgetTree, *FString::Printf(TEXT("%sRank"), *Name.ToString()), TEXT("0 / 5"), 16.0f, FLinearColor(0.55f, 0.90f, 1.0f, 1.0f), ETextJustify::Center);
 		AddCanvas(CardCanvas, Rank, FAnchors(0.0f, 0.0f), FVector2D(430.0f, 15.0f), FVector2D(150.0f, 26.0f));
-		AddCanvas(CardCanvas, Decrease, FAnchors(0.0f, 0.0f), FVector2D(450.0f, 56.0f), FVector2D(52.0f, 40.0f));
+		AddCanvas(CardCanvas, Decrease, FAnchors(0.0f, 0.0f), FVector2D(450.0f, 44.0f), FVector2D(52.0f, 34.0f));
 		UButton* const Increase = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), *FString::Printf(TEXT("%sIncrease"), *Name.ToString()));
 		Increase->SetBackgroundColor(FLinearColor(0.08f, 0.34f, 0.30f, 1.0f));
 		Increase->SetContent(MakeText(WidgetTree, *FString::Printf(TEXT("%sIncreaseLabel"), *Name.ToString()), TEXT("+"), 18.0f, FLinearColor::White, ETextJustify::Center));
-		AddCanvas(CardCanvas, Increase, FAnchors(0.0f, 0.0f), FVector2D(528.0f, 56.0f), FVector2D(52.0f, 40.0f));
+		AddCanvas(CardCanvas, Increase, FAnchors(0.0f, 0.0f), FVector2D(528.0f, 44.0f), FVector2D(52.0f, 34.0f));
 
 		switch (Ability)
 		{
 		case EJTSPlayerAbility::InventorySlots:
 			Decrease->OnClicked.AddDynamic(this, &UJTSShopWidget::HandleInventorySlotsDecrease);
 			Increase->OnClicked.AddDynamic(this, &UJTSShopWidget::HandleInventorySlotsIncrease);
+			break;
+		case EJTSPlayerAbility::StackLimit:
+			Decrease->OnClicked.AddDynamic(this, &UJTSShopWidget::HandleStackLimitDecrease);
+			Increase->OnClicked.AddDynamic(this, &UJTSShopWidget::HandleStackLimitIncrease);
 			break;
 		case EJTSPlayerAbility::RunSpeed:
 			Decrease->OnClicked.AddDynamic(this, &UJTSShopWidget::HandleRunSpeedDecrease);
@@ -1021,10 +1025,11 @@ void UJTSShopWidget::BuildWidgetTree()
 	};
 	AddAbilityCard(EJTSPlayerAbility::InventorySlots, TEXT("背包容量"), TEXT("ShipAbilityCargo"), 20.0f, 68.0f);
 	AddAbilityCard(EJTSPlayerAbility::RunSpeed, TEXT("奔跑速度"), TEXT("ShipAbilitySpeed"), 640.0f, 68.0f);
-	AddAbilityCard(EJTSPlayerAbility::Stamina, TEXT("耐力"), TEXT("ShipAbilityStamina"), 20.0f, 192.0f);
-	AddAbilityCard(EJTSPlayerAbility::CriticalChance, TEXT("暴击率"), TEXT("ShipAbilityCritical"), 640.0f, 192.0f);
-	AddAbilityCard(EJTSPlayerAbility::Health, TEXT("血量"), TEXT("ShipAbilityHealth"), 20.0f, 316.0f);
-	AddAbilityCard(EJTSPlayerAbility::Defense, TEXT("防御力"), TEXT("ShipAbilityDefense"), 640.0f, 316.0f);
+	AddAbilityCard(EJTSPlayerAbility::Stamina, TEXT("耐力"), TEXT("ShipAbilityStamina"), 20.0f, 164.0f);
+	AddAbilityCard(EJTSPlayerAbility::CriticalChance, TEXT("暴击率"), TEXT("ShipAbilityCritical"), 640.0f, 164.0f);
+	AddAbilityCard(EJTSPlayerAbility::Health, TEXT("血量"), TEXT("ShipAbilityHealth"), 20.0f, 260.0f);
+	AddAbilityCard(EJTSPlayerAbility::Defense, TEXT("防御力"), TEXT("ShipAbilityDefense"), 640.0f, 260.0f);
+	AddAbilityCard(EJTSPlayerAbility::StackLimit, TEXT("同种物品携带上限"), TEXT("ShipAbilityStackLimit"), 20.0f, 356.0f);
 
 	ConfirmAbilitiesButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("ShipAbilityConfirm"));
 	ConfirmAbilitiesButton->SetBackgroundColor(FLinearColor(0.08f, 0.40f, 0.29f, 1.0f));
@@ -1042,7 +1047,7 @@ void UJTSShopWidget::BuildWidgetTree()
 	DebugLevelsButton->SetToolTipText(FText::FromString(TEXT("提升10级并获得10点能力点")));
 	DebugLevelsButton->OnClicked.AddDynamic(this, &UJTSShopWidget::HandleDebugLevelsClicked);
 	AddCanvas(AbilityCanvas, DebugLevelsButton, FAnchors(0.0f, 0.0f), FVector2D(20.0f, 450.0f), FVector2D(160.0f, 46.0f));
-	AbilityStatusText = MakeText(WidgetTree, TEXT("ShipAbilityStatus"), TEXT("每级消耗1点 · 确认后永久生效 · 物品每格最多99个"), 13.0f, FLinearColor(0.72f, 0.82f, 0.92f, 1.0f), ETextJustify::Center);
+	AbilityStatusText = MakeText(WidgetTree, TEXT("ShipAbilityStatus"), TEXT("每级消耗1点 · 确认后永久生效"), 13.0f, FLinearColor(0.72f, 0.82f, 0.92f, 1.0f), ETextJustify::Center);
 	AddCanvas(FrameCanvas, AbilityStatusText, FAnchors(0.5f, 1.0f), FVector2D(0.0f, -19.0f), FVector2D(1060.0f, 24.0f), FVector2D(0.5f, 1.0f));
 
 	MaterialPanel = WidgetTree->ConstructWidget<UJTSMaterialProcessorWidget>(UJTSMaterialProcessorWidget::StaticClass(), TEXT("ShipMaterialProcessor"));
@@ -1127,13 +1132,14 @@ void UJTSShopWidget::RefreshAbilities()
 			: FString::Printf(TEXT("可用点数 %d"), PlayerState->GetUnspentAbilityPoints())));
 	}
 
-	const TArray<EJTSPlayerAbility, TInlineAllocator<6>> Abilities = {
+	const TArray<EJTSPlayerAbility, TInlineAllocator<7>> Abilities = {
 		EJTSPlayerAbility::InventorySlots,
 		EJTSPlayerAbility::RunSpeed,
 		EJTSPlayerAbility::Stamina,
 		EJTSPlayerAbility::CriticalChance,
 		EJTSPlayerAbility::Health,
-		EJTSPlayerAbility::Defense };
+		EJTSPlayerAbility::Defense,
+		EJTSPlayerAbility::StackLimit };
 	for (int32 Index = 0; Index < Abilities.Num(); ++Index)
 	{
 		const EJTSPlayerAbility Ability = Abilities[Index];
@@ -1286,6 +1292,7 @@ bool UJTSShopWidget::AdjustPendingAbility(EJTSPlayerAbility Ability, int32 Delta
 	switch (Ability)
 	{
 	case EJTSPlayerAbility::InventorySlots: PendingRanks = &PendingAbilityAllocation.InventorySlotRanks; break;
+	case EJTSPlayerAbility::StackLimit: PendingRanks = &PendingAbilityAllocation.StackLimitRanks; break;
 	case EJTSPlayerAbility::RunSpeed: PendingRanks = &PendingAbilityAllocation.RunSpeedRanks; break;
 	case EJTSPlayerAbility::Stamina: PendingRanks = &PendingAbilityAllocation.StaminaRanks; break;
 	case EJTSPlayerAbility::CriticalChance: PendingRanks = &PendingAbilityAllocation.CriticalChanceRanks; break;
@@ -1329,6 +1336,7 @@ int32 UJTSShopWidget::GetPendingAbilityRank(EJTSPlayerAbility Ability) const
 	switch (Ability)
 	{
 	case EJTSPlayerAbility::InventorySlots: PendingRanks = PendingAbilityAllocation.InventorySlotRanks; break;
+	case EJTSPlayerAbility::StackLimit: PendingRanks = PendingAbilityAllocation.StackLimitRanks; break;
 	case EJTSPlayerAbility::RunSpeed: PendingRanks = PendingAbilityAllocation.RunSpeedRanks; break;
 	case EJTSPlayerAbility::Stamina: PendingRanks = PendingAbilityAllocation.StaminaRanks; break;
 	case EJTSPlayerAbility::CriticalChance: PendingRanks = PendingAbilityAllocation.CriticalChanceRanks; break;
@@ -1358,6 +1366,12 @@ FString UJTSShopWidget::BuildAbilityDescription(EJTSPlayerAbility Ability) const
 			: FString::Printf(TEXT("额外容量 %d → %d格"),
 				FJTSPlayerProgressionRules::GetInventorySlotBonus(CurrentRank),
 				FJTSPlayerProgressionRules::GetInventorySlotBonus(PreviewRank));
+	case EJTSPlayerAbility::StackLimit:
+		return bMaxRank
+			? FString::Printf(TEXT("已满级 · 食物和水各最多 %d 个"), FJTSPlayerProgressionRules::GetSupplyCarryLimit(CurrentRank))
+			: FString::Printf(TEXT("食物和水各自上限  %d → %d 个"),
+				FJTSPlayerProgressionRules::GetSupplyCarryLimit(CurrentRank),
+				FJTSPlayerProgressionRules::GetSupplyCarryLimit(PreviewRank));
 	case EJTSPlayerAbility::RunSpeed:
 		return bMaxRank
 			? FString::Printf(TEXT("已满级 · 速度 +%.1f米/秒"), FJTSPlayerProgressionRules::GetRunSpeedBonus(CurrentRank) / 100.0f)
@@ -1996,6 +2010,8 @@ void UJTSShopWidget::HandleCombineStellarWeaponClicked()
 }
 void UJTSShopWidget::HandleInventorySlotsDecrease() { AdjustPendingAbility(EJTSPlayerAbility::InventorySlots, -1); }
 void UJTSShopWidget::HandleInventorySlotsIncrease() { AdjustPendingAbility(EJTSPlayerAbility::InventorySlots, 1); }
+void UJTSShopWidget::HandleStackLimitDecrease() { AdjustPendingAbility(EJTSPlayerAbility::StackLimit, -1); }
+void UJTSShopWidget::HandleStackLimitIncrease() { AdjustPendingAbility(EJTSPlayerAbility::StackLimit, 1); }
 void UJTSShopWidget::HandleRunSpeedDecrease() { AdjustPendingAbility(EJTSPlayerAbility::RunSpeed, -1); }
 void UJTSShopWidget::HandleRunSpeedIncrease() { AdjustPendingAbility(EJTSPlayerAbility::RunSpeed, 1); }
 void UJTSShopWidget::HandleStaminaDecrease() { AdjustPendingAbility(EJTSPlayerAbility::Stamina, -1); }

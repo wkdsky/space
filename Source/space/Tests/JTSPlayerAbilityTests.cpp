@@ -63,7 +63,7 @@ bool FJTSFixedStackLimitTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSHealthDefenseAbilityTest, "JTS.Progression.HealthDefenseAndLegacyRefund",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSHealthDefenseAbilityTest, "JTS.Progression.HealthDefenseAndSupplyCarry",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FJTSHealthDefenseAbilityTest::RunTest(const FString& Parameters)
@@ -101,22 +101,40 @@ bool FJTSHealthDefenseAbilityTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Negative rank is rejected"), State->CommitAbilityAllocation(Allocation));
 	Allocation.HealthRanks = 0;
 	Allocation.StackLimitRanks = 1;
-	TestFalse(TEXT("Retired stack allocation is rejected"), State->CommitAbilityAllocation(Allocation));
+	TestTrue(TEXT("The ship terminal accepts a supply carry rank"), State->CommitAbilityAllocation(Allocation));
+	auto* Inventory = Character->GetInventoryComponent();
+	Inventory->RestoreItems({UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::Food, 17),
+		UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::Food, 2)}, 0);
+	TestFalse(TEXT("All-or-nothing sources retain a stack that would exceed the carry limit"),
+		Inventory->TryAddItemById(EJTSItemId::Food, 4));
+	TestEqual(TEXT("Rejected full-stack pickup does not grant a partial stack"), Inventory->GetItemCount(EJTSItemId::Food), 19);
+	int32 Remaining = 0;
+	Inventory->TryAddItem(UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::Food, 4), Remaining);
+	TestEqual(TEXT("One rank caps food at 20 across both stacks"), Inventory->GetItemCount(EJTSItemId::Food), 20);
+	TestEqual(TEXT("Excess supplies remain at their source"), Remaining, 3);
+	Inventory->RestoreItems({UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::Food, 20)}, 0);
+	TestTrue(TEXT("Water has a separate allowance"), Inventory->CanAddItem(EJTSItemId::Water, 20));
 	Allocation.StackLimitRanks = 0;
 	Allocation.DefenseRanks = 3;
 	TestFalse(TEXT("Ability rank cannot exceed five"), State->CommitAbilityAllocation(Allocation));
 	AJTSPlayerState* TravelState = Fixture.World->SpawnActor<AJTSPlayerState>();
 	State->CopyProperties(TravelState);
+	TestEqual(TEXT("Supply carry rank survives seamless travel"), TravelState->GetAbilityRank(EJTSPlayerAbility::StackLimit), 1);
 	TestEqual(TEXT("Health rank survives seamless travel"), TravelState->GetAbilityRank(EJTSPlayerAbility::Health), 2);
 	TestEqual(TEXT("Defense rank survives seamless travel"), TravelState->GetAbilityRank(EJTSPlayerAbility::Defense), 3);
 	AJTSPlayerState* RestoredState = Fixture.World->SpawnActor<AJTSPlayerState>();
 	RestoredState->OverrideWith(TravelState);
 	TestEqual(TEXT("Inactive player restore retains defense"), RestoredState->GetAbilityRank(EJTSPlayerAbility::Defense), 3);
 	State->RestoreProgression(11, 0, 2, 0, 4, 0, 0, 0, 2, 3);
-	TestEqual(TEXT("Old stack points are refunded"), State->GetUnspentAbilityPoints(), 6);
-	TestEqual(TEXT("Retired rank stays zero in new snapshots"), State->GetAbilityRank(EJTSPlayerAbility::StackLimit), 0);
+	TestEqual(TEXT("Loading a rank keeps the saved unspent points"), State->GetUnspentAbilityPoints(), 2);
+	TestEqual(TEXT("Saved supply carry rank restores"), State->GetAbilityRank(EJTSPlayerAbility::StackLimit), 4);
 	TestEqual(TEXT("Health snapshot rank restores"), State->GetAbilityRank(EJTSPlayerAbility::Health), 2);
-	TestEqual(TEXT("Stack cap stays 99 after old-save restore"), State->GetItemStackLimit(), 99);
+	TestEqual(TEXT("Rank four allows 75 units per supply"), State->GetItemStackLimit(), 75);
+	Allocation = FJTSAbilityAllocation();
+	Allocation.StackLimitRanks = 1;
+	TestTrue(TEXT("Last supply rank can be purchased"), State->CommitAbilityAllocation(Allocation));
+	TestEqual(TEXT("Each supply maxes at 99"), State->GetItemStackLimit(), 99);
+	TestFalse(TEXT("A sixth supply rank is rejected"), State->CommitAbilityAllocation(Allocation));
 	Health->ApplyDamage(1000.0f, nullptr, nullptr, true);
 	Allocation = FJTSAbilityAllocation();
 	Allocation.HealthRanks = 1;

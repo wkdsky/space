@@ -13,6 +13,7 @@
 
 #include "space/Items/JTSDiscoveryTypes.h"
 #include "space/Core/JTSBMBatteryState.h"
+#include "space/Core/JTSBMRecyclerState.h"
 #include "JTSExpeditionTypes.generated.h"
 
 class AJTSPlayerState;
@@ -189,6 +190,7 @@ struct SPACE_API FJTSPlayerSnapshot
 
 	UPROPERTY() float Satiety = 100.0f;
 	UPROPERTY() float Hydration = 100.0f;
+	UPROPERTY() uint8 NauseaSeverity = 0;
 
 	UPROPERTY()
 	TArray<FJTSResourceAmount> Inventory;
@@ -320,6 +322,7 @@ struct SPACE_API FJTSExpeditionSnapshot
 	UPROPERTY() TSet<FName> LoadedCoordinateIds;
 	UPROPERTY() TSet<FName> FacilityFlagIds;
 	UPROPERTY() FJTSBMBatteryState MarsBMBattery;
+	UPROPERTY() TMap<FName, FJTSBMRecyclerState> BMRecyclers;
 	/** Communicators left in aggregation cradles, keyed by their authored grant ID. */
 	UPROPERTY() TMap<FName, FJTSItemInstance> AggregationDockedItems;
 	UPROPERTY() TSet<FName> ReadLogIds;

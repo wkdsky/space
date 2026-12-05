@@ -18,6 +18,7 @@
 #include "space/Components/JTSDiscoveryComponent.h"
 #include "space/Components/JTSCorpseMeshComponent.h"
 #include "space/Items/JTSWorldPickupActor.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
@@ -241,10 +242,23 @@ void AJTSPlanetBoss::SeparateCorpse()
 		Sample.SpecimenId=SpecimenId; Sample.CorpsePartIndex=Index;
 		UJTSDiscoveryComponent::StampPickup(this,Sample,Parts[Index].GetSize().GetMax(),0);
 		const FTransform Pose(Mesh->GetComponentQuat(),Mesh->GetComponentTransform().TransformPosition(Parts[Index].GetCenter()));
-		auto* Part=GetWorld()->SpawnActorDeferred<AJTSWorldPickupActor>(AJTSWorldPickupActor::StaticClass(),Pose,Planet,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-		if(!Part) { for(auto* P:Spawned) P->Destroy(); return; }
-		Part->InitializeItemInstance(Sample); Part->FinishSpawning(Pose);
-		if(Planet) Part->PlaceOnPlanetSurface(Planet,Pose.GetLocation(),Mesh->GetForwardVector());
+		AJTSWorldPickupActor* Part = nullptr;
+		if (AJTSInteriorZone::FindAt(GetWorld(), GetActorLocation()))
+		{
+			Part = AJTSWorldPickupActor::SpawnGameplayDrop(GetWorld(), Sample, GetActorLocation(), nullptr, this, Mesh->GetForwardVector());
+		}
+		else
+		{
+			Part = GetWorld()->SpawnActorDeferred<AJTSWorldPickupActor>(AJTSWorldPickupActor::StaticClass(), Pose, Planet, nullptr,
+				ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (Part)
+			{
+				Part->InitializeItemInstance(Sample);
+				Part->FinishSpawning(Pose);
+				if (Planet) Part->PlaceOnPlanetSurface(Planet, Pose.GetLocation(), Mesh->GetForwardVector());
+			}
+		}
+		if (!Part) { for (auto* P : Spawned) P->Destroy(); return; }
 		Part->SetLifeSpan(FMath::Max(60.f,CorpseRetentionSeconds)); Spawned.Add(Part);
 	}
 	bCorpseSeparated=true; OnRep_CorpseSeparated(); ForceNetUpdate();

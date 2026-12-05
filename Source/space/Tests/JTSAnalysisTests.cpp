@@ -101,6 +101,25 @@ bool FJTSAnalysisKnowledgeTest::RunTest(const FString&)
 	auto Corpse=UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::MoonAntCorpse,1); Corpse.SpecimenId=TEXT("Riftlip"); D->Analyze(Corpse);
 	TestTrue(TEXT("Analyzed species is known"),D->Knows(Corpse.ItemId,Corpse.SpecimenId));
 	TestFalse(TEXT("Another species does not inherit identification"),D->Knows(Corpse.ItemId,TEXT("MirrorSkimmer")));
+	auto* Catalog = NewObject<UJTSAnalysisCatalog>(D);
+	auto& WormEntry = Catalog->Entries.AddDefaulted_GetRef();
+	WormEntry.ItemId = EJTSItemId::MoonAntCorpse;
+	WormEntry.SpecimenId = TEXT("TestLifecycle");
+	WormEntry.Name = FText::FromString(TEXT("掘土蠕虫"));
+	WormEntry.bHasCreatureLifeStages = true;
+	D->SetCatalog(Catalog);
+	auto Juvenile = UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::MoonAntCorpse, 1);
+	Juvenile.SpecimenId = WormEntry.SpecimenId;
+	Juvenile.CreatureLifeStage = EJTSCreatureLifeStage::Juvenile;
+	auto Adult = Juvenile;
+	Adult.CreatureLifeStage = EJTSCreatureLifeStage::Adult;
+	TestEqual(TEXT("Unknown adult corpse has only a death suffix"),
+		UJTSDiscoveryComponent::DisplayName(W.State, Adult).ToString(), FString(TEXT("???[死亡]")));
+	TestTrue(TEXT("One juvenile specimen identifies the species"), D->Analyze(Juvenile));
+	TestEqual(TEXT("The original juvenile gets a juvenile label"),
+		UJTSDiscoveryComponent::DisplayName(W.State, Juvenile).ToString(), FString(TEXT("掘土蠕虫（幼年）[死亡]")));
+	TestEqual(TEXT("An adult of that species is known immediately"),
+		UJTSDiscoveryComponent::DisplayName(W.State, Adult).ToString(), FString(TEXT("掘土蠕虫（成年）[死亡]")));
 	auto* Save=NewObject<UJTSExpeditionSaveGame>(); Save->Snapshot.AnalyzedTypes=D->GetRecords(); Save->Snapshot.AnalysisSample.Item=Rock; Save->Snapshot.AnalysisSample.Elapsed=2;
 	TArray<uint8> Bytes; TestTrue(TEXT("Knowledge and held sample serialize"),UGameplayStatics::SaveGameToMemory(Save,Bytes));
 	auto* Loaded=Cast<UJTSExpeditionSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));

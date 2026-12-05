@@ -31,7 +31,6 @@ void UJTSExpeditionSubsystem::AdvanceMarsBMBattery()
     const auto PreviousCapacity = Battery.CapacityStage;
     const bool bCrewChanged = State && !State->IsWaitingToStart() && CrewSize > 0 && Battery.UpdateCrewSize(CrewSize);
     if (Battery.CapacityStage != PreviousCapacity) RequestSave();
-    Battery.ClampReserve();
     if (!Battery.bPowered)
     {
         if (bCrewChanged) State->PublishMarsBMBattery(Battery);
@@ -42,8 +41,8 @@ void UJTSExpeditionSubsystem::AdvanceMarsBMBattery()
     const bool bHasPowerFlag = Snapshot.FacilityFlagIds.Contains(Flag);
     const auto PreviousTier = Battery.LightingTier();
     if (bHasPowerFlag)
-        Battery.ReserveSeconds = FMath::Max(0.f, Battery.ReserveSeconds - Elapsed * Battery.DrainPerSecond());
-    if (bHasPowerFlag && Battery.HasIgnitionCharge())
+        Battery.ConsumeFuel(Elapsed);
+    if (bHasPowerFlag && Battery.HasFuel())
     {
         if (State && (bCrewChanged || Battery.LightingTier() != PreviousTier)) State->PublishMarsBMBattery(Battery);
         return;
@@ -81,7 +80,6 @@ bool UJTSExpeditionSubsystem::TrySelectMarsBMUpgrade(int32 OfferLevel, int32 Cho
     if (!GetWorld() || GetWorld()->GetNetMode() == NM_Client || !Snapshot.FacilityFlagIds.Contains(SolarPower)) return false;
     AdvanceMarsBMBattery();
     if (!Snapshot.MarsBMBattery.SelectUpgrade(OfferLevel, ChoiceIndex)) return false;
-    if (Snapshot.MarsBMBattery.bPowered && !Snapshot.MarsBMBattery.HasIgnitionCharge()) AdvanceMarsBMBattery();
     if (auto* State = GetWorld()->GetGameState<AJTSGameState>()) State->PublishMarsBMBattery(Snapshot.MarsBMBattery);
     RequestSave();
     return true;

@@ -37,6 +37,13 @@ int32 FJTSPlayerProgressionRules::GetInventorySlotBonus(const int32 AbilityRank)
 	return InventorySlotsPerRank * ClampRank(AbilityRank);
 }
 
+int32 FJTSPlayerProgressionRules::GetSupplyCarryLimit(const int32 AbilityRank)
+{
+	constexpr int32 Limits[] = {10, 20, 35, 50, 75, ItemStackLimit};
+	static_assert(UE_ARRAY_COUNT(Limits) == MaximumAbilityRank + 1);
+	return Limits[ClampRank(AbilityRank)];
+}
+
 float FJTSPlayerProgressionRules::GetRunSpeedBonus(const int32 AbilityRank)
 {
 	return RunSpeedPerRank * ClampRank(AbilityRank);

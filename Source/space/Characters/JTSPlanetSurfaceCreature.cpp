@@ -3,7 +3,6 @@
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/Items/JTSWorldPickupActor.h"
 #include "space/Components/JTSDiscoveryComponent.h"
-#include "space/Components/JTSCorpseMeshComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Player/JTSCharacter.h"
@@ -782,21 +781,11 @@ void AJTSPlanetSurfaceCreature::OnDied(AController* InstigatorController, AActor
 	if (auto* Mouth = Cast<AJTSPlanetEcologyHabitat>(RefugeActor.Get())) Mouth->Blockade->UnregisterResident(this, true);
 	GetWorldTimerManager().ClearTimer(BehaviorTimer);
 	SetState(EJTSForagerState::Dead, 0);
-	if (const auto* Tactics = FindComponentByClass<UJTSCreatureTacticsComponent>();
-		Tactics && Tactics->Tactic == EJTSCreatureTactic::GridBUG)
-	{
-		SetLifeSpan(15.f);
-		return;
-	}
 	CorpseSample=UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::MoonAntCorpse,1);
 	CorpseSample.SpecimenId=SpecimenId;
-	float Span=Mesh->Bounds.BoxExtent.GetMax()*2.f;
-	if(const auto* D=UJTSDiscoveryComponent::Find(this)) if(const auto* Catalog=D->GetCatalog())
-		if(const auto* Entry=Catalog->Find(CorpseSample.ItemId,SpecimenId))
-		{
-			const auto Bounds=UJTSCorpseMeshComponent::GetPartBounds(*Entry,GetWorld());
-			if(!Bounds.IsEmpty()) Span=Bounds[0].GetSize().GetMax();
-		}
+	CorpseSample.CreatureLifeStage = LifeStage;
+	const auto* Visual = CreatureTactics->GetScannableBody();
+	const float Span = (Visual ? Visual : Mesh.Get())->Bounds.BoxExtent.GetMax() * 2.f;
 	UJTSDiscoveryComponent::StampPickup(this,CorpseSample,Span,0);
 	MovementSpeed=0;
 	// Preserve the authored pose for a long trip back to the ship.
@@ -814,7 +803,10 @@ float AJTSPlanetSurfaceCreature::TakeDamage(float Damage,const FDamageEvent& Eve
     const auto* T=FindComponentByClass<UJTSCreatureTacticsComponent>();
     return Super::TakeDamage(Damage*(T?T->DamageMultiplier():1),Event,Controller,Causer);
 }
-FText AJTSPlanetSurfaceCreature::GetMeleeTargetDisplayName_Implementation() const { return UJTSDiscoveryComponent::DisplayName(this,EJTSItemId::MoonAntCorpse,SpecimenId); }
+FText AJTSPlanetSurfaceCreature::GetMeleeTargetDisplayName_Implementation() const
+{
+	return UJTSDiscoveryComponent::CreatureName(this, SpecimenId, LifeStage, State == EJTSForagerState::Dead);
+}
 FText AJTSPlanetSurfaceCreature::GetMeleeTargetPrompt_Implementation(APawn* Pawn) const { return FText::FromString(TEXT("攻击")); }
 FVector AJTSPlanetSurfaceCreature::GetMeleeTargetAnchorWorldLocation_Implementation() const
 {
@@ -850,6 +842,7 @@ void AJTSPlanetSurfaceCreature::GetLifetimeReplicatedProps(TArray<FLifetimePrope
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AJTSPlanetSurfaceCreature, State);
 	DOREPLIFETIME(AJTSPlanetSurfaceCreature, CorpseSample);
+	DOREPLIFETIME(AJTSPlanetSurfaceCreature, LifeStage);
 }
 
 bool AJTSPlanetSurfaceCreature::CanInteract_Implementation(APawn* Pawn) const
@@ -859,7 +852,15 @@ bool AJTSPlanetSurfaceCreature::CanInteract_Implementation(APawn* Pawn) const
 		&& FVector::DistSquared(Pawn->GetActorLocation(),GetCorpseInteractionLocation())<=FMath::Square(350.f);
 }
 FVector AJTSPlanetSurfaceCreature::GetCorpseInteractionLocation() const
-{ return Mesh->Bounds.Origin; }
+{
+	const auto* Visual = CreatureTactics->GetScannableBody();
+	return (Visual ? Visual : Mesh.Get())->Bounds.Origin;
+}
+
+FText AJTSPlanetSurfaceCreature::GetInteractionLabel_Implementation() const
+{
+	return UJTSDiscoveryComponent::CreatureName(this, SpecimenId, LifeStage, State == EJTSForagerState::Dead);
+}
 
 bool AJTSPlanetSurfaceCreature::GetHandScanSample(FJTSItemInstance& OutSample, const UPrimitiveComponent*& OutVisual) const
 {
@@ -881,6 +882,7 @@ bool AJTSPlanetSurfaceCreature::GetHandScanSample(FJTSItemInstance& OutSample, c
 	OutSample.ItemId = EJTSItemId::MoonAntCorpse;
 	OutSample.StackCount = 1;
 	OutSample.SpecimenId = SpecimenId;
+	OutSample.CreatureLifeStage = LifeStage;
 	return true;
 }
 
