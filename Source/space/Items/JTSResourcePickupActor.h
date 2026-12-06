@@ -68,6 +68,7 @@ protected:
 private:
 	bool TryPickup(APawn* InteractingPawn);
 	void ApplyResourceAppearance();
+	const UStaticMeshComponent* GetVisibleResourceMesh() const;
 
 	UFUNCTION()
 	void OnRep_ResourceState();
@@ -83,6 +84,9 @@ private:
 	/** Temporary visible primitive for the world resource. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Resource", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UStaticMeshComponent> ResourceMesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "Resource")
+	TObjectPtr<UStaticMeshComponent> SupplyMesh;
 
 	/** Query-only volume lets the shared InteractionComponent discover this manual pickup. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Resource", meta = (AllowPrivateAccess = "true"))

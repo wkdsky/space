@@ -11,8 +11,7 @@ void UJTSMenuActionButton::Invoke()
 {
  if (GetWorld() && GetWorld()->GetGameInstance())
  {
-  auto* P=GetWorld()->GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>()->Profile.Get();
-  if (ClickSound) UGameplayStatics::PlaySound2D(this,ClickSound,P->MasterVolume*P->EffectsVolume);
+  if (ClickSound) UGameplayStatics::PlaySound2D(this,ClickSound);
  }
  OnAction.Broadcast(Action,Index);
 }
@@ -20,7 +19,6 @@ void UJTSMenuActionButton::Hover()
 {
  if (GetWorld() && GetWorld()->GetGameInstance())
  {
-  auto* P=GetWorld()->GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>()->Profile.Get();
-  if (FocusSound) UGameplayStatics::PlaySound2D(this,FocusSound,P->MasterVolume*P->EffectsVolume);
+  if (FocusSound) UGameplayStatics::PlaySound2D(this,FocusSound);
  }
 }

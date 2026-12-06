@@ -1,0 +1,887 @@
+{
+  "source_glb_sha256": "69591853d817488edaa8fd9bf8fc1d821eaeaf789f8627b3cd23b41c4ed67997",
+  "character_glb_sha256": "588b8cc637432c63ffb87293f1d3727b37bd4f4b875c40698c9bd7090019a898",
+  "character_blend_sha256": "866ab4111be57672cedd239309a8057a8267e8bc6318cea8fac45848ca50514e",
+  "source_glb": "SourceAssets\\Role\\Universal Animation Library[Standard]\\Unreal-Godot\\UAL1_Standard.glb",
+  "source_v2_blend_sha256": "bd3f475e1bd6659c64e6278c2a80ebb1b61cd46ad82d0b1512b00b700ec96bea",
+  "source_v2_glb_sha256": "33e5776ad83704a28cf2ffb64269e8a6f4af20b9137c1d9ac46c3081030405c4",
+  "skeleton": {
+    "stock_skin_name": "Armature",
+    "bones": 65,
+    "match_percent": 100,
+    "bone_parent": {
+      "root": null,
+      "pelvis": "root",
+      "spine_01": "pelvis",
+      "spine_02": "spine_01",
+      "spine_03": "spine_02",
+      "neck_01": "spine_03",
+      "Head": "neck_01",
+      "clavicle_l": "spine_03",
+      "upperarm_l": "clavicle_l",
+      "lowerarm_l": "upperarm_l",
+      "hand_l": "lowerarm_l",
+      "index_01_l": "hand_l",
+      "index_02_l": "index_01_l",
+      "index_03_l": "index_02_l",
+      "index_04_leaf_l": "index_03_l",
+      "middle_01_l": "hand_l",
+      "middle_02_l": "middle_01_l",
+      "middle_03_l": "middle_02_l",
+      "middle_04_leaf_l": "middle_03_l",
+      "pinky_01_l": "hand_l",
+      "pinky_02_l": "pinky_01_l",
+      "pinky_03_l": "pinky_02_l",
+      "pinky_04_leaf_l": "pinky_03_l",
+      "ring_01_l": "hand_l",
+      "ring_02_l": "ring_01_l",
+      "ring_03_l": "ring_02_l",
+      "ring_04_leaf_l": "ring_03_l",
+      "thumb_01_l": "hand_l",
+      "thumb_02_l": "thumb_01_l",
+      "thumb_03_l": "thumb_02_l",
+      "thumb_04_leaf_l": "thumb_03_l",
+      "clavicle_r": "spine_03",
+      "upperarm_r": "clavicle_r",
+      "lowerarm_r": "upperarm_r",
+      "hand_r": "lowerarm_r",
+      "index_01_r": "hand_r",
+      "index_02_r": "index_01_r",
+      "index_03_r": "index_02_r",
+      "index_04_leaf_r": "index_03_r",
+      "middle_01_r": "hand_r",
+      "middle_02_r": "middle_01_r",
+      "middle_03_r": "middle_02_r",
+      "middle_04_leaf_r": "middle_03_r",
+      "pinky_01_r": "hand_r",
+      "pinky_02_r": "pinky_01_r",
+      "pinky_03_r": "pinky_02_r",
+      "pinky_04_leaf_r": "pinky_03_r",
+      "ring_01_r": "hand_r",
+      "ring_02_r": "ring_01_r",
+      "ring_03_r": "ring_02_r",
+      "ring_04_leaf_r": "ring_03_r",
+      "thumb_01_r": "hand_r",
+      "thumb_02_r": "thumb_01_r",
+      "thumb_03_r": "thumb_02_r",
+      "thumb_04_leaf_r": "thumb_03_r",
+      "thigh_l": "pelvis",
+      "calf_l": "thigh_l",
+      "foot_l": "calf_l",
+      "ball_l": "foot_l",
+      "ball_leaf_l": "ball_l",
+      "thigh_r": "pelvis",
+      "calf_r": "thigh_r",
+      "foot_r": "calf_r",
+      "ball_r": "foot_r",
+      "ball_leaf_r": "ball_r"
+    },
+    "joint_order": [
+      "root",
+      "pelvis",
+      "spine_01",
+      "spine_02",
+      "spine_03",
+      "neck_01",
+      "Head",
+      "clavicle_l",
+      "upperarm_l",
+      "lowerarm_l",
+      "hand_l",
+      "index_01_l",
+      "index_02_l",
+      "index_03_l",
+      "index_04_leaf_l",
+      "middle_01_l",
+      "middle_02_l",
+      "middle_03_l",
+      "middle_04_leaf_l",
+      "pinky_01_l",
+      "pinky_02_l",
+      "pinky_03_l",
+      "pinky_04_leaf_l",
+      "ring_01_l",
+      "ring_02_l",
+      "ring_03_l",
+      "ring_04_leaf_l",
+      "thumb_01_l",
+      "thumb_02_l",
+      "thumb_03_l",
+      "thumb_04_leaf_l",
+      "clavicle_r",
+      "upperarm_r",
+      "lowerarm_r",
+      "hand_r",
+      "index_01_r",
+      "index_02_r",
+      "index_03_r",
+      "index_04_leaf_r",
+      "middle_01_r",
+      "middle_02_r",
+      "middle_03_r",
+      "middle_04_leaf_r",
+      "pinky_01_r",
+      "pinky_02_r",
+      "pinky_03_r",
+      "pinky_04_leaf_r",
+      "ring_01_r",
+      "ring_02_r",
+      "ring_03_r",
+      "ring_04_leaf_r",
+      "thumb_01_r",
+      "thumb_02_r",
+      "thumb_03_r",
+      "thumb_04_leaf_r",
+      "thigh_l",
+      "calf_l",
+      "foot_l",
+      "ball_l",
+      "ball_leaf_l",
+      "thigh_r",
+      "calf_r",
+      "foot_r",
+      "ball_r",
+      "ball_leaf_r"
+    ],
+    "source_and_character_joint_node_records_identical": true,
+    "original_scene_armature_wrapper_preserved": true,
+    "inverse_bind_matrices_byte_identical": true,
+    "inverse_bind_matrices_sha256": "d493a7a9ff6c3dee5134c3578c90e8fe4feb2c3d09f56526b42fbf8ff01348d9",
+    "stock_hand_and_finger_bones": {
+      "l": [
+        "hand_l",
+        "index_01_l",
+        "index_02_l",
+        "index_03_l",
+        "index_04_leaf_l",
+        "middle_01_l",
+        "middle_02_l",
+        "middle_03_l",
+        "middle_04_leaf_l",
+        "pinky_01_l",
+        "pinky_02_l",
+        "pinky_03_l",
+        "pinky_04_leaf_l",
+        "ring_01_l",
+        "ring_02_l",
+        "ring_03_l",
+        "ring_04_leaf_l",
+        "thumb_01_l",
+        "thumb_02_l",
+        "thumb_03_l",
+        "thumb_04_leaf_l"
+      ],
+      "r": [
+        "hand_r",
+        "index_01_r",
+        "index_02_r",
+        "index_03_r",
+        "index_04_leaf_r",
+        "middle_01_r",
+        "middle_02_r",
+        "middle_03_r",
+        "middle_04_leaf_r",
+        "pinky_01_r",
+        "pinky_02_r",
+        "pinky_03_r",
+        "pinky_04_leaf_r",
+        "ring_01_r",
+        "ring_02_r",
+        "ring_03_r",
+        "ring_04_leaf_r",
+        "thumb_01_r",
+        "thumb_02_r",
+        "thumb_03_r",
+        "thumb_04_leaf_r"
+      ]
+    },
+    "character_animation_count": 0
+  },
+  "mesh": {
+    "material_slots": [
+      "M_JTS_Suit_Base",
+      "M_JTS_RigBars",
+      "M_JTS_Visor_Emote",
+      "M_JTS_Decal_Backpack",
+      "M_JTS_Decal_Patches",
+      "M_JTS_Emissive_Tech"
+    ],
+    "vertices_blend": 8171,
+    "glb_split_vertices": 30986,
+    "triangles": 15986,
+    "height_m": 1.8289999961853027,
+    "unweighted_vertices": 0,
+    "max_influences_per_vertex": 3,
+    "max_abs_weight_sum_minus_one": 3.91155481338501e-08,
+    "influence_count_histogram": {
+      "1": 23798,
+      "2": 6556,
+      "3": 632
+    },
+    "all_weight_sums_normalized_within": 1e-06,
+    "rigid_attachments": {
+      "helmet_visor_headlamp": {
+        "bone": "Head",
+        "vertices": 894,
+        "weight": 1
+      },
+      "backpack_bars_and_decal_plate": {
+        "bone": "spine_03",
+        "vertices": 576,
+        "weight": 1
+      },
+      "chest_pouches": {
+        "bone": "spine_03",
+        "vertices": 264,
+        "weight": 1
+      },
+      "left_forearm_scanner": {
+        "bone": "lowerarm_l",
+        "vertices": 72,
+        "weight": 1
+      }
+    },
+    "non_manifold_edges": 0,
+    "both_wrists_and_gloves_connected_to_pressure_suit": true,
+    "connected_pressure_suit_vertices": 3565,
+    "finger_isolation": {
+      "index_l": {
+        "weights_used": [
+          "hand_l",
+          "index_01_l",
+          "index_02_l",
+          "index_03_l"
+        ],
+        "landmark_center_errors_mm": [
+          9.313225746154785e-07,
+          0.0,
+          5.9604644775390625e-05,
+          4.6566128730773926e-07
+        ]
+      },
+      "middle_l": {
+        "weights_used": [
+          "hand_l",
+          "middle_01_l",
+          "middle_02_l",
+          "middle_03_l"
+        ],
+        "landmark_center_errors_mm": [
+          0.0,
+          9.313225746154785e-07,
+          9.313225746154785e-07,
+          9.313225746154785e-07
+        ]
+      },
+      "ring_l": {
+        "weights_used": [
+          "hand_l",
+          "ring_01_l",
+          "ring_02_l",
+          "ring_03_l"
+        ],
+        "landmark_center_errors_mm": [
+          0.0,
+          4.471318380593435e-05,
+          0.0,
+          0.0
+        ]
+      },
+      "pinky_l": {
+        "weights_used": [
+          "hand_l",
+          "pinky_01_l",
+          "pinky_02_l",
+          "pinky_03_l"
+        ],
+        "landmark_center_errors_mm": [
+          0.0,
+          0.00011957253400760914,
+          6.71586259354649e-05,
+          5.986600622530355e-05
+        ]
+      },
+      "thumb_l": {
+        "weights_used": [
+          "hand_l",
+          "thumb_01_l",
+          "thumb_02_l",
+          "thumb_03_l"
+        ],
+        "landmark_center_errors_mm": [
+          4.6566128730773926e-07,
+          1.7462298274040222e-07,
+          5.9977397012333306e-05,
+          1.7362673010213447e-05
+        ]
+      },
+      "index_r": {
+        "weights_used": [
+          "hand_r",
+          "index_01_r",
+          "index_02_r",
+          "index_03_r"
+        ],
+        "landmark_center_errors_mm": [
+          0.0,
+          2.3283064365386963e-07,
+          2.3283064365386963e-07,
+          4.6566128730773926e-07
+        ]
+      },
+      "middle_r": {
+        "weights_used": [
+          "hand_r",
+          "middle_01_r",
+          "middle_02_r",
+          "middle_03_r"
+        ],
+        "landmark_center_errors_mm": [
+          1.862645149230957e-06,
+          4.6566128730773926e-07,
+          5.225582830289834e-05,
+          9.313225746154785e-07
+        ]
+      },
+      "ring_r": {
+        "weights_used": [
+          "hand_r",
+          "ring_01_r",
+          "ring_02_r",
+          "ring_03_r"
+        ],
+        "landmark_center_errors_mm": [
+          0.0,
+          0.0,
+          0.00010437463019879088,
+          0.0
+        ]
+      },
+      "pinky_r": {
+        "weights_used": [
+          "hand_r",
+          "pinky_01_r",
+          "pinky_02_r",
+          "pinky_03_r"
+        ],
+        "landmark_center_errors_mm": [
+          0.0,
+          6.728765319357977e-05,
+          7.459888009168501e-05,
+          0.0
+        ]
+      },
+      "thumb_r": {
+        "weights_used": [
+          "hand_r",
+          "thumb_01_r",
+          "thumb_02_r",
+          "thumb_03_r"
+        ],
+        "landmark_center_errors_mm": [
+          0.0,
+          7.454217687985917e-06,
+          7.891913502458755e-05,
+          7.454217687985917e-06
+        ]
+      }
+    },
+    "finger_landmark_order": [
+      "01 shared root web",
+      "02 phalanx ring",
+      "03 phalanx ring",
+      "04_leaf tip ring"
+    ],
+    "v2_triangle_indices_and_all_exported_uv_streams_byte_identical": true,
+    "blend_uv_layers": [
+      "UVMap",
+      "RigPreview"
+    ],
+    "rig_bars_gltf_texcoord_0_v_range": [
+      0.0,
+      1.0
+    ],
+    "v2_materials_and_images_preserved": true,
+    "embedded_images": {
+      "T_JTS_Suit_BaseColor": {
+        "size": [
+          2048,
+          2048
+        ],
+        "sha256": "155b8743286562884a4df41603af4b8adac688a8a6e76c5f687992f32268fcf5"
+      },
+      "bar_light": {
+        "size": [
+          1000,
+          1000
+        ],
+        "sha256": "e9dda454d5f195ddeae458a818a23b574903b4ca1d3367abc0778e54e8cd80e8"
+      },
+      "bars": {
+        "size": [
+          1000,
+          1000
+        ],
+        "sha256": "cb8f2aa68ccf38779f77fe8cf32fb096adae95655d727e1732c8cf96dd01f51c"
+      },
+      "face_light": {
+        "size": [
+          1024,
+          1024
+        ],
+        "sha256": "8ad258ae78d4f19f4ee6f2b9af8a3c9ee52674774849739ed988e9da39dd4a72"
+      },
+      "visor": {
+        "size": [
+          1024,
+          1024
+        ],
+        "sha256": "1b0c16c3c905316f49fe94117e718f92206a06124ef379c4b009919276c9f04b"
+      },
+      "rocket": {
+        "size": [
+          1024,
+          1024
+        ],
+        "sha256": "fbc28a40f317954681884422f845378a40b8a80edfeb8f0e725d995573f6495f"
+      },
+      "tech": {
+        "size": [
+          1024,
+          1024
+        ],
+        "sha256": "b1c82590761821e8205d2e315951b7e3506d89cef5c9d8233c6e6b2fd38f5e3c"
+      },
+      "T_JTS_Suit_ColorMask_RGB": {
+        "size": [
+          2048,
+          2048
+        ],
+        "sha256": "80ecdb36fb6cffa2fdfca28fbce96697bcc33022270298aa63b1485c08208a9c"
+      }
+    },
+    "blend_packed_images": {
+      "bar_light.png": true,
+      "bars.png": true,
+      "face_light.png": true,
+      "rocket.png": true,
+      "T_JTS_Suit_BaseColor.png": true,
+      "T_JTS_Suit_ColorMask_RGB.png": true,
+      "tech.png": true,
+      "visor.png": true
+    }
+  },
+  "sockets": {
+    "GripSocket_L": {
+      "parent": "hand_l",
+      "location_cm": [
+        3.2999142737747307,
+        -0.3000250579672808,
+        10.099946038604367
+      ],
+      "rotation_degrees": {
+        "pitch": -0.3722303696917291,
+        "yaw": -3.1035321315989375,
+        "roll": 83.1673060801062
+      },
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "component_rest_cm": [
+        83.9900016784668,
+        -6.840009987354279,
+        140.78006744384766
+      ],
+      "snap_origin_error_cm": 2.842170943040401e-14
+    },
+    "GripSocket_R": {
+      "parent": "hand_r",
+      "location_cm": [
+        -3.299937588256386,
+        -0.3000139012770862,
+        10.099934784705024
+      ],
+      "rotation_degrees": {
+        "pitch": -0.3722301261585324,
+        "yaw": -176.8964562413334,
+        "roll": -83.16730273236206
+      },
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "component_rest_cm": [
+        -83.98997783660889,
+        -6.840004026889801,
+        140.78004360198975
+      ],
+      "snap_origin_error_cm": 2.842170943040401e-14
+    }
+  },
+  "socket_convention": "UE parent-bone space. Location XYZ in cm. Rotation uses FRotator Pitch/Yaw/Roll in degrees. Unit scale. Handle pivot at grip center, +Z along shaft toward index finger, +X toward palm-facing side of the tool. Attach with SnapToTarget, identity relative offset. Socket references are metadata, not additional joints.",
+  "source_clip_count": 43,
+  "source_clips": [
+    "A_TPose",
+    "Crouch_Fwd_Loop",
+    "Crouch_Idle_Loop",
+    "Dance_Loop",
+    "Death01",
+    "Driving_Loop",
+    "Fixing_Kneeling",
+    "Hit_Chest",
+    "Hit_Head",
+    "Idle_Loop",
+    "Idle_Talking_Loop",
+    "Idle_Torch_Loop",
+    "Interact",
+    "Jog_Fwd_Loop",
+    "Jump_Land",
+    "Jump_Loop",
+    "Jump_Start",
+    "PickUp_Table",
+    "Pistol_Aim_Down",
+    "Pistol_Aim_Neutral",
+    "Pistol_Aim_Up",
+    "Pistol_Idle_Loop",
+    "Pistol_Reload",
+    "Pistol_Shoot",
+    "Punch_Cross",
+    "Punch_Jab",
+    "Push_Loop",
+    "Roll",
+    "Sitting_Enter",
+    "Sitting_Exit",
+    "Sitting_Idle_Loop",
+    "Sitting_Talking_Loop",
+    "Spell_Simple_Enter",
+    "Spell_Simple_Exit",
+    "Spell_Simple_Idle_Loop",
+    "Spell_Simple_Shoot",
+    "Sprint_Loop",
+    "Swim_Fwd_Loop",
+    "Swim_Idle_Loop",
+    "Sword_Attack",
+    "Sword_Idle",
+    "Walk_Formal_Loop",
+    "Walk_Loop"
+  ],
+  "renders": {
+    "01_ual1_rest_and_xray.png": {
+      "size": [
+        2070,
+        1060
+      ],
+      "sha256": "513322d75ade480681799bc712cbdfa8ee3b68b767d3d19f91f1d166e7ab54a8",
+      "clips": [
+        {
+          "name": "A_TPose",
+          "frame": 0,
+          "seconds": 0.0
+        }
+      ]
+    },
+    "02_ual1_tool_or_weapon_hold.png": {
+      "size": [
+        1680,
+        1110
+      ],
+      "sha256": "1e20a94378d1d1240a1e576aa474cc8879cacdb3b398736fb130eb50119d3e76",
+      "clips": [
+        {
+          "name": "Sword_Idle",
+          "frame": 5,
+          "seconds": 0.20833333333333334
+        }
+      ]
+    },
+    "03_ual1_two_hand_or_push.png": {
+      "size": [
+        1680,
+        1110
+      ],
+      "sha256": "0eac19e3a5b92df65315e67e5ce8f1cf38090f3a120895b7e8f466bb72c44f0a",
+      "clips": [
+        {
+          "name": "Push_Loop",
+          "frame": 12,
+          "seconds": 0.5
+        }
+      ]
+    },
+    "04_ual1_locomotion_strip.png": {
+      "size": [
+        1640,
+        1432
+      ],
+      "sha256": "6baad0dbc4c86818b83a89862e900826616c72f14dbf9ee21c206b24823fb571",
+      "clips": [
+        {
+          "name": "Idle_Loop",
+          "frame": 10,
+          "seconds": 0.4166666666666667
+        },
+        {
+          "name": "Sprint_Loop",
+          "frame": 4,
+          "seconds": 0.16666666666666666
+        },
+        {
+          "name": "Crouch_Fwd_Loop",
+          "frame": 18,
+          "seconds": 0.75
+        }
+      ]
+    }
+  },
+  "playback": {
+    "source": "Original glTF animation channels sampled through Blender import (same armature rest matrices). Rest sheet uses embedded A_TPose.",
+    "fps": 24.0,
+    "rigid_deformation_checks": {
+      "A_TPose": {
+        "frame": 0,
+        "rigid_max_error_mm": {
+          "helmet_visor_lamp": 7.788125888982762e-05,
+          "backpack_all": 0.00013278334684019307,
+          "chest_carrier_pouches": 6.363354571560928e-05,
+          "scanner": 0.00010321667134412798
+        }
+      },
+      "Sword_Idle": {
+        "frame": 5,
+        "rigid_max_error_mm": {
+          "helmet_visor_lamp": 0.0001575486020371707,
+          "backpack_all": 0.0001699589625964363,
+          "chest_carrier_pouches": 0.0001879342305509419,
+          "scanner": 0.0003090583126511572
+        }
+      },
+      "Push_Loop": {
+        "frame": 12,
+        "rigid_max_error_mm": {
+          "helmet_visor_lamp": 0.00014754924625225545,
+          "backpack_all": 0.00023253462873791824,
+          "chest_carrier_pouches": 0.00020005369233506583,
+          "scanner": 0.00011486010480273203
+        }
+      },
+      "Idle_Loop": {
+        "frame": 10,
+        "rigid_max_error_mm": {
+          "helmet_visor_lamp": 0.00013528899432944193,
+          "backpack_all": 0.000139118916370603,
+          "chest_carrier_pouches": 0.00012743067242779752,
+          "scanner": 0.00015435911869634858
+        }
+      },
+      "Sprint_Loop": {
+        "frame": 4,
+        "rigid_max_error_mm": {
+          "helmet_visor_lamp": 0.00014885105423707276,
+          "backpack_all": 0.0002457506305049248,
+          "chest_carrier_pouches": 0.00022978370689257397,
+          "scanner": 0.0002407718115145784
+        }
+      },
+      "Crouch_Fwd_Loop": {
+        "frame": 18,
+        "rigid_max_error_mm": {
+          "helmet_visor_lamp": 0.00013238256437955533,
+          "backpack_all": 0.00017313115424354744,
+          "chest_carrier_pouches": 0.00016451594272334674,
+          "scanner": 0.0003277035522987048
+        }
+      }
+    },
+    "direct_glb_skin_vs_blender_evaluated_mesh_max_vertex_error_mm": {
+      "A_TPose": 0.0012714034203485792,
+      "Sword_Idle": 0.011548778306580527,
+      "Push_Loop": 0.0017083011487808181,
+      "Idle_Loop": 0.007228255844489607,
+      "Sprint_Loop": 0.0014670012429892946,
+      "Crouch_Fwd_Loop": 0.036590862141974274
+    },
+    "handle": {
+      "parent_bone": "hand_r",
+      "socket": "GripSocket_R",
+      "outer_grip_diameter_mm": 32,
+      "shaft_axis": "+Z",
+      "additional_relative_transform": "identity",
+      "tested_frame": 5
+    }
+  },
+  "unreal": {
+    "engine": "5.8.2-56702186+++UE5+Release-5.8",
+    "importer": "Interchange Generic Assets Pipeline (isolated verification project)",
+    "stock_skeleton": "/Game/Stock/UAL1_Standard_Skeleton.UAL1_Standard_Skeleton",
+    "character_skeletal_mesh": "/Game/Character/SK_JTS_ExoSurveyor_UAL1.SK_JTS_ExoSurveyor_UAL1",
+    "shared_USkeleton_object_identity": true,
+    "reference_local_and_component_transforms_equal_across_all_65_bones": true,
+    "stock_import_errors": 0,
+    "character_import_errors": 0,
+    "character_import_warnings": [
+      "Skinned node below original Armature wrapper. Parent transforms do not affect the skinned mesh.",
+      "Second tech texture object imported as tech1."
+    ],
+    "import_settings": {
+      "skeleton": "Skeleton created by stock GLB import",
+      "allow_non_power_of_two": true,
+      "create_physics_asset": false
+    },
+    "skin_weight_readback": {
+      "vertices": 30986,
+      "unweighted_vertices": 0,
+      "max_influences": 3,
+      "max_sum_error": 3.725290298461914e-08
+    },
+    "material_slots": [
+      "M_JTS_Suit_Base",
+      "M_JTS_RigBars",
+      "M_JTS_Visor_Emote",
+      "M_JTS_Decal_Backpack",
+      "M_JTS_Decal_Patches",
+      "M_JTS_Emissive_Tech"
+    ],
+    "clips_played": 43,
+    "verification": "Each source sequence played on a SkeletalMeshComponent with this character. Checked active sequence, sample time and Skeleton identity. Evaluated component-space bone transforms with this character as the evaluation mesh at 12% and 63% of clip duration.",
+    "sampled_joints": [
+      "Head",
+      "hand_r",
+      "hand_l",
+      "calf_r"
+    ],
+    "clip_checks": {
+      "A_TPose": {
+        "max_sampled_joint_travel_cm": 0.0
+      },
+      "Crouch_Fwd_Loop": {
+        "max_sampled_joint_travel_cm": 43.561763834637716
+      },
+      "Crouch_Idle_Loop": {
+        "max_sampled_joint_travel_cm": 7.38539210053422
+      },
+      "Dance_Loop": {
+        "max_sampled_joint_travel_cm": 20.3049508404947
+      },
+      "Death01": {
+        "max_sampled_joint_travel_cm": 170.3852934419012
+      },
+      "Driving_Loop": {
+        "max_sampled_joint_travel_cm": 0.3011588209108281
+      },
+      "Fixing_Kneeling": {
+        "max_sampled_joint_travel_cm": 24.6196167172651
+      },
+      "Hit_Chest": {
+        "max_sampled_joint_travel_cm": 16.132860423612314
+      },
+      "Hit_Head": {
+        "max_sampled_joint_travel_cm": 6.0743706554611485
+      },
+      "Idle_Loop": {
+        "max_sampled_joint_travel_cm": 0.5721979250815946
+      },
+      "Idle_Talking_Loop": {
+        "max_sampled_joint_travel_cm": 7.049342675094424
+      },
+      "Idle_Torch_Loop": {
+        "max_sampled_joint_travel_cm": 3.8277196844128256
+      },
+      "Interact": {
+        "max_sampled_joint_travel_cm": 32.38489211649813
+      },
+      "Jog_Fwd_Loop": {
+        "max_sampled_joint_travel_cm": 22.869976341413484
+      },
+      "Jump_Land": {
+        "max_sampled_joint_travel_cm": 45.25698874294608
+      },
+      "Jump_Loop": {
+        "max_sampled_joint_travel_cm": 8.848052829833122
+      },
+      "Jump_Start": {
+        "max_sampled_joint_travel_cm": 60.505690663032034
+      },
+      "PickUp_Table": {
+        "max_sampled_joint_travel_cm": 70.15709240006831
+      },
+      "Pistol_Aim_Down": {
+        "max_sampled_joint_travel_cm": 0.0
+      },
+      "Pistol_Aim_Neutral": {
+        "max_sampled_joint_travel_cm": 0.0
+      },
+      "Pistol_Aim_Up": {
+        "max_sampled_joint_travel_cm": 0.0
+      },
+      "Pistol_Idle_Loop": {
+        "max_sampled_joint_travel_cm": 1.5772777159811762
+      },
+      "Pistol_Reload": {
+        "max_sampled_joint_travel_cm": 51.562739499340346
+      },
+      "Pistol_Shoot": {
+        "max_sampled_joint_travel_cm": 4.668649023990537
+      },
+      "Punch_Cross": {
+        "max_sampled_joint_travel_cm": 51.9867262325801
+      },
+      "Punch_Jab": {
+        "max_sampled_joint_travel_cm": 21.252055927833865
+      },
+      "Push_Loop": {
+        "max_sampled_joint_travel_cm": 25.250744779319238
+      },
+      "Roll": {
+        "max_sampled_joint_travel_cm": 99.03427994914009
+      },
+      "Sitting_Enter": {
+        "max_sampled_joint_travel_cm": 37.57819233254052
+      },
+      "Sitting_Exit": {
+        "max_sampled_joint_travel_cm": 37.76917299317624
+      },
+      "Sitting_Idle_Loop": {
+        "max_sampled_joint_travel_cm": 1.2571019005508615
+      },
+      "Sitting_Talking_Loop": {
+        "max_sampled_joint_travel_cm": 7.028322648546073
+      },
+      "Spell_Simple_Enter": {
+        "max_sampled_joint_travel_cm": 69.48490575974125
+      },
+      "Spell_Simple_Exit": {
+        "max_sampled_joint_travel_cm": 55.17113303360292
+      },
+      "Spell_Simple_Idle_Loop": {
+        "max_sampled_joint_travel_cm": 5.261472058941832
+      },
+      "Spell_Simple_Shoot": {
+        "max_sampled_joint_travel_cm": 1.0263385841649237
+      },
+      "Sprint_Loop": {
+        "max_sampled_joint_travel_cm": 28.820995282004212
+      },
+      "Swim_Fwd_Loop": {
+        "max_sampled_joint_travel_cm": 69.65838550784741
+      },
+      "Swim_Idle_Loop": {
+        "max_sampled_joint_travel_cm": 21.315811793105592
+      },
+      "Sword_Attack": {
+        "max_sampled_joint_travel_cm": 129.65060782871566
+      },
+      "Sword_Idle": {
+        "max_sampled_joint_travel_cm": 3.9346731688014547
+      },
+      "Walk_Formal_Loop": {
+        "max_sampled_joint_travel_cm": 19.614132807428305
+      },
+      "Walk_Loop": {
+        "max_sampled_joint_travel_cm": 33.27083179389827
+      }
+    }
+  }
+}

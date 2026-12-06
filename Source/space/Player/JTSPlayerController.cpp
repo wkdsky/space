@@ -3,7 +3,7 @@
 #include "space/UI/JTSReadableDocumentWidget.h"
 #include "space/Items/JTSReadableDocument.h"
 #include "space/Components/JTSShipScannerComponent.h"
-#include "space/UI/JTSFieldGuideWidget.h"
+#include "space/UI/JTSCommunicatorScreen.h"
 #include "Blueprint/SlateBlueprintLibrary.h"
 // Copyright Epic Games, Inc. All Rights Reserved.
 
@@ -41,6 +41,7 @@ void AJTSPlayerController::ShowExpeditionNotice(const FText& Message, float Vert
 #include "space/Core/JTSGameState.h"
 #include "space/Modes/JTSGameplayGameModeBase.h"
 #include "space/Player/JTSCharacter.h"
+#include "space/Components/JTSHandScannerComponent.h"
 #include "space/Player/JTSPlayerState.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Components/JTSHealthComponent.h"
@@ -98,6 +99,8 @@ void AJTSPlayerController::BeginPlayingState()
 void AJTSPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+    if(IsLocalController() && GetGameInstance())
+        GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>()->ApplyAudio(GetWorld());
 	BindGameState();
 	ScheduleGameStateBind();
 	if (const AJTSSpaceWorldManager* const Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(this);
@@ -685,7 +688,6 @@ void AJTSPlayerController::ApplyEarthCollectionInputMode()
 		return;
 	}
 	if (IsStellarItemDialogOpen()) { ApplyModalUIInputMode(StellarItemDialog.Get()); return; }
-	if (FieldGuideWidget) { ApplyModalUIInputMode(FieldGuideWidget); return; }
     if (ReadableDocumentWidget) { ApplyModalUIInputMode(ReadableDocumentWidget); return; }
 	if (bInventoryArrangementMode)
 	{
@@ -752,6 +754,10 @@ void AJTSPlayerController::ApplyModalUIInputMode(UUserWidget* FocusWidget)
 	if (!IsLocalController() || !GetWorld() || GetWorld()->bIsTearingDown || IsActorBeingDestroyed())
 	{
 		return;
+	}
+	if (auto* CrewPawn = Cast<AJTSCharacter>(GetPawn()); CrewPawn && CrewPawn->IsCommunicatorFocused())
+	{
+		CrewPawn->SetCommunicatorFocusHeld(false);
 	}
 	bGameplayInputModeActive = false;
 
@@ -876,7 +882,6 @@ void AJTSPlayerController::OpenSpaceShop(AJTSSpacecraftActor* Spacecraft, AJTSSh
 	if (!Dock) Dock = Spacecraft->GetDockComponent()->GetTerminal();
 	if (!IsValid(Dock) || !Dock->CanUseDock(GetPawn())) return;
 	CloseMoonShop();
-	if(FieldGuideWidget) { FieldGuideWidget->RemoveFromParent(); FieldGuideWidget=nullptr; }
 	if (!IsValid(SpaceShopWidget))
 	{
 		TSubclassOf<UJTSShopWidget> ShopWidgetClass = SpaceShopWidgetClass.IsNull()
@@ -899,7 +904,6 @@ void AJTSPlayerController::OpenSpaceShop(AJTSSpacecraftActor* Spacecraft, AJTSSh
 void AJTSPlayerController::CloseSpaceShop()
 {
     if (ReadableDocumentWidget) { ReadableDocumentWidget->RemoveFromParent(); ReadableDocumentWidget=nullptr; }
-	if(FieldGuideWidget) { FieldGuideWidget->RemoveFromParent(); FieldGuideWidget=nullptr; }
 	if (StellarItemDialog.IsValid()) StellarItemDialog->CloseDialog();
 	if (IsValid(SpaceShopWidget))
 	{
@@ -931,8 +935,7 @@ void AJTSPlayerController::OpenStellarItemDialog(UJTSStellarAttachmentDialog* Di
 void AJTSPlayerController::HandleStellarItemDialogClosed()
 {
 	StellarItemDialog.Reset();
-	if(FieldGuideWidget) ApplyModalUIInputMode(FieldGuideWidget);
-	else if (IsSpaceShopOpen()) ApplyModalUIInputMode(SpaceShopWidget);
+	if (IsSpaceShopOpen()) ApplyModalUIInputMode(SpaceShopWidget);
 	else RestoreGameplayInputAfterModal();
 }
 bool AJTSPlayerController::IsStellarItemDialogOpen() const
@@ -970,7 +973,7 @@ int32 AJTSPlayerController::GetStellarSlotAtScreenPosition(const FVector2D& Scre
 
 bool AJTSPlayerController::IsSpaceShopOpen() const
 {
-	return IsValid(ReadableDocumentWidget) || IsValid(FieldGuideWidget) || (IsValid(SpaceShopWidget) && SpaceShopWidget->IsShopOpen());
+	return IsValid(ReadableDocumentWidget) || (IsValid(SpaceShopWidget) && SpaceShopWidget->IsShopOpen());
 }
 
 void AJTSPlayerController::UpdateShipCarriedDragPreview(const FVector2D& ScreenPosition,const FString& ItemLabel,bool bVisible)
@@ -1141,6 +1144,7 @@ bool AJTSPlayerController::IsGameMenuOpen() const
 
 void AJTSPlayerController::RestoreGameplayInputAfterModal()
 {
+    bGameplayInputModeActive=false;
 	if (!GetWorld() || GetWorld()->bIsTearingDown || IsActorBeingDestroyed()) return;
 	if (const AJTSSpaceWorldManager* const Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(this);
 		IsValid(Manager) && Manager->IsSurfaceGameplayReady())
@@ -1153,12 +1157,56 @@ void AJTSPlayerController::RestoreGameplayInputAfterModal()
 	}
 }
 
+void AJTSPlayerController::PawnLeavingGame()
+{
+    const auto* State=GetPlayerState<AJTSPlayerState>();
+    if(HasAuthority() && State && !State->IsExpeditionHost())
+        if(auto* CrewCharacter=ResolveExpeditionCharacter()) CrewCharacter->StowCommunicatorsOnDeparture();
+    Super::PawnLeavingGame();
+}
+
 bool AJTSPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
-	if(Params.Event==IE_Pressed && Params.Key==EKeys::J && IsNormalGameplayPhase()) { ToggleFieldGuide(); return true; }
-	if (Params.Key == EKeys::LeftAlt || Params.Key == EKeys::RightAlt)
+    auto* CrewPawn = Cast<AJTSCharacter>(GetPawn());
+    const bool bAlt = Params.Key == EKeys::LeftAlt || Params.Key == EKeys::RightAlt;
+    if (Params.Key == CommunicatorHoldKey && Params.Event == IE_Released)
+    {
+        CommunicatorHoldKey = EKeys::Invalid;
+        if (CrewPawn) CrewPawn->SetCommunicatorFocusHeld(false);
+        return true;
+    }
+    if (CrewPawn && CrewPawn->IsCommunicatorFocused())
+    {
+        if (Params.Event == IE_Pressed && CrewPawn->CaptureTerminalKey(Params.Key)) return true;
+        if (Params.Key == EKeys::Escape)
+        {
+            if (Params.Event == IE_Pressed) CrewPawn->SetCommunicatorFocusHeld(false);
+            return true;
+        }
+        if (Params.Key == EKeys::F)
+        {
+            if (Params.Event == IE_Pressed)
+                if (auto* Scanner = CrewPawn->FindComponentByClass<UJTSHandScannerComponent>()) Scanner->RequestScan();
+            return true;
+        }
+        if (!CrewPawn->IsFirstPersonView() || CrewPawn->CanPassCommunicatorKey(Params.Key)) return Super::InputKey(Params);
+        CrewPawn->RouteCommunicatorPointer(Params.Key, Params.Event);
+        return true;
+    }
+    if (Params.Event == IE_Pressed && CrewPawn && CrewPawn->HasCommunicatorInHand()
+        && (bAlt || Params.Key == CrewPawn->GetCommunicatorKey()) && !IsInventoryArrangementMode())
+    {
+        CrewPawn->SetCommunicatorFocusHeld(true);
+        if (CrewPawn->IsCommunicatorFocused())
+        {
+            CommunicatorHoldKey = Params.Key;
+            return true;
+        }
+    }
+	if (bAlt)
 	{
-		SetAltCursorHeld(Params.Event != IE_Released);
+		if (Params.Event == IE_Pressed || Params.Event == IE_Released)
+			SetAltCursorHeld(Params.Event == IE_Pressed);
 		return true;
 	}
 	if (Params.Event == IE_Pressed && Params.Key == EKeys::I && IsNormalGameplayPhase()
@@ -1215,11 +1263,32 @@ void AJTSPlayerController::SetAltCursorHeld(bool bHeld)
 void AJTSPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	if (CommunicatorHoldKey.IsValid() && FSlateApplication::IsInitialized())
+	{
+		const auto& Slate = FSlateApplication::Get();
+		const auto Mods = Slate.GetModifierKeys();
+		if (!Slate.IsActive() || (CommunicatorHoldKey == EKeys::LeftAlt && !Mods.IsLeftAltDown())
+			|| (CommunicatorHoldKey == EKeys::RightAlt && !Mods.IsRightAltDown()))
+		{
+			CommunicatorHoldKey = EKeys::Invalid;
+			if (auto* CrewPawn = Cast<AJTSCharacter>(GetPawn())) CrewPawn->SetCommunicatorFocusHeld(false);
+		}
+	}
 	// Slate still knows physical modifier state when UI-only input owns keyboard focus.
 	// This also recovers after Alt-Tab or releasing Alt while a button/drag has focus.
 	if (IsLocalController() && bAltCursorHeld && FSlateApplication::IsInitialized()
 		&& (!FSlateApplication::Get().GetModifierKeys().IsAltDown() || !FSlateApplication::Get().IsActive()))
 		SetAltCursorHeld(false);
+}
+
+void AJTSPlayerController::UpdateCameraManager(float DeltaSeconds)
+{
+	Super::UpdateCameraManager(DeltaSeconds);
+	if (IsLocalController() && GetViewTarget() == GetPawn())
+	{
+		if (auto* CrewPawn = Cast<AJTSCharacter>(GetPawn()))
+			CrewPawn->UpdateCommunicatorView(*this);
+	}
 }
 
 void AJTSPlayerController::ServerRequestDebugPlanet_Implementation(FName PlanetId, bool bSetDefault)
@@ -1252,7 +1321,7 @@ void AJTSPlayerController::ServerRequestDebugMaxAbilities_Implementation()
 	if (!HasAuthority() || !Debug || !Debug->IsAvailable() || !State) return;
 
 	State->MaxAbilityRanks();
-	if (auto* ControlledCharacter = GetDebugCharacter(); IsValid(ControlledCharacter))
+	if (auto* ControlledCharacter = ResolveExpeditionCharacter(); IsValid(ControlledCharacter))
 	{
 		auto* Health = ControlledCharacter->GetHealthComponent();
 		auto* Stamina = ControlledCharacter->GetStaminaComponent();
@@ -1298,7 +1367,7 @@ bool AJTSPlayerController::IsDebugOneHitKillEnabled() const
 	return Debug && Debug->IsAvailable();
 }
 
-AJTSCharacter* AJTSPlayerController::GetDebugCharacter() const
+AJTSCharacter* AJTSPlayerController::ResolveExpeditionCharacter() const
 {
 	if (const auto* Ship = Cast<AJTSSpacecraftActor>(GetPawn()))
 	{
@@ -1315,7 +1384,7 @@ void AJTSPlayerController::ApplyDebugInvulnerability()
 	if (!HasAuthority()) return;
 	const auto* Debug = AJTSSpaceDebugTravelManager::Find(this);
 	if (!Debug || !Debug->IsAvailable()) bDebugInvulnerable = false;
-	if (auto* ControlledCharacter = GetDebugCharacter(); IsValid(ControlledCharacter))
+	if (auto* ControlledCharacter = ResolveExpeditionCharacter(); IsValid(ControlledCharacter))
 	{
 		if (auto* Health = ControlledCharacter->GetHealthComponent()) Health->SetInvulnerable(bDebugInvulnerable);
 	}
@@ -1597,16 +1666,21 @@ void AJTSPlayerController::ServerRetrieveScannerCargo_Implementation(AJTSSpacecr
 	const bool OK=IsValid(Ship) && Ship->Scanner->RetrieveCargo(GetPawn(),Slot,ExpectedId);
 	ClientAnalysisFeedback(FText::FromString(OK?TEXT("已领取。 "):TEXT("请靠近中央舱屏幕，并为背包腾出空间。")));
 }
-void AJTSPlayerController::ToggleFieldGuide()
-{
-	if(!IsLocalController() || !IsNormalGameplayPhase() || IsGameMenuOpen()) return;
-	if(FieldGuideWidget) { CloseSpaceShop(); return; }
-	CloseInventoryQuantityDialog(); CloseMoonShop(); CloseSpaceShop(); SetInventoryArrangementMode(false);
-	FieldGuideWidget=CreateWidget<UJTSFieldGuideWidget>(this,UJTSFieldGuideWidget::StaticClass());
-	if(FieldGuideWidget) { FieldGuideWidget->AddToViewport(350); ApplyModalUIInputMode(FieldGuideWidget); }
-}
 void AJTSPlayerController::ClientAnalysisFeedback_Implementation(const FText& Message)
-{ if(FieldGuideWidget) FieldGuideWidget->SetFeedback(Message); else if(!Message.IsEmpty()) ClientShowExpeditionNotice(Message); }
+{
+    if (auto* CrewPawn = Cast<AJTSCharacter>(GetPawn()); CrewPawn && CrewPawn->IsCommunicatorFocused())
+    {
+        if (auto* Display = CrewPawn->FindComponentByClass<UJTSCommunicatorDisplay>())
+        {
+            if (auto* Screen = Cast<UJTSCommunicatorScreen>(Display->GetUserWidgetObject()))
+            {
+                Screen->SetAnalysisFeedback(Message);
+                return;
+            }
+        }
+    }
+    if (!Message.IsEmpty()) ClientShowExpeditionNotice(Message);
+}
 
 void AJTSPlayerController::ClientReadDocument_Implementation(UJTSReadableDocumentData* Document)
 {

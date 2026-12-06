@@ -22,9 +22,14 @@ public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Device;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Status;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UBoxComponent> InteractionBounds;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<class UJTSCommunicatorDisplay> Display;
     UFUNCTION(BlueprintPure) FVector GetInteractionTargetWorldLocation() const;
     const FJTSItemInstance& GetDockedItem() const { return DockedItem; }
     void RecordDockedItemCredential(EJTSItemId ItemId, FName CredentialId);
+    void InitializeRackSlot(int32 Index);
+    int32 GetRackSlot() const { return RackSlot; }
+    bool RecoverInventoryDevice(class UJTSInventoryComponent* Inventory,int32 Slot);
+    void SetSocketFocus(bool Focus);
     bool RecoverDroppedDevice(AJTSWorldPickupActor* Pickup);
     UPROPERTY(EditDefaultsOnly) EJTSItemId DeviceItemId = EJTSItemId::PortableCommunicator;
     UPROPERTY(EditDefaultsOnly) TArray<FName> ScannablePermitIds;
@@ -47,7 +52,16 @@ private:
     UPROPERTY(Transient) FJTSItemInstance DockedItem;
     TArray<FName> EarnedPermits() const;
     void Refresh();
-    void RecallDevice();
+
     UFUNCTION() void OnRep_Available();
-    FTimerHandle RefreshTimer;
+    int32 RackSlot=INDEX_NONE;
+    bool bLocalFocus=false;
+    bool bLastOccupied=false;
+    bool bInitialized=false;
+    float Slide=1.f;
+    FVector SeatedPosition=FVector::ZeroVector;
+    virtual void Tick(float Delta) override;
+    void UpdateLamp();
+    FTimerHandle TrackingTimer;
+    void TrackExpeditionDevice();
 };

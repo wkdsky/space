@@ -51,6 +51,7 @@ namespace
 	constexpr float PickupDropSpawnHeight = 85.0f;
 	constexpr float PickupDropHorizontalDamping = 3.5f;
 	constexpr float PickupDropMaximumDuration = 12.0f;
+	constexpr double ShortDropGravity = 780.;
 
 	bool IsInCurrentMoonSurface(const AJTSMoonSurfaceController* SurfaceController, const AActor* Candidate)
 	{
@@ -645,6 +646,38 @@ AJTSWorldPickupActor* AJTSWorldPickupActor::SpawnGameplayDrop(
 	return Pickup;
 }
 
+AJTSWorldPickupActor* AJTSWorldPickupActor::SpawnDispensedPickup(
+	AActor& Dispenser, const FJTSItemInstance& Item, const FTransform& Outlet, const FVector& Gravity)
+{
+	UWorld* World = Dispenser.GetWorld();
+	if (!Dispenser.HasAuthority() || !World || Item.IsEmpty() || Gravity.IsNearlyZero())
+	{
+		return nullptr;
+	}
+
+	auto* Pickup = World->SpawnActorDeferred<AJTSWorldPickupActor>(StaticClass(), Outlet, &Dispenser, nullptr,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Pickup)
+	{
+		return nullptr;
+	}
+
+	Pickup->bManualPickupOnly = true;
+	Pickup->SurfaceUp = -Gravity.GetSafeNormal();
+	Pickup->InitializeItemInstance(Item);
+	Pickup->FinishSpawning(Outlet);
+	const FVector Origin = Outlet.GetLocation();
+	Pickup->StartDropMotion(FVector::ZeroVector, Gravity, Origin, &Dispenser, nullptr);
+	FHitResult Ground;
+	if (!Pickup->TraceDropGround(Origin, Origin - Pickup->SurfaceUp * 250.f, Ground))
+	{
+		Pickup->Destroy();
+		return nullptr;
+	}
+	Pickup->PlannedGroundLocation = Ground.ImpactPoint;
+	return Pickup;
+}
+
 AJTSWorldPickupActor::AJTSWorldPickupActor()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -739,20 +772,21 @@ FVector AJTSWorldPickupActor::GetInteractionTargetWorldLocation() const
 
 FVector AJTSWorldPickupActor::GetInteractionAnchorWorldLocation() const
 {
+	const FVector PromptUp = bManualPickupOnly ? GetActorUpVector() : SurfaceUp;
 	if(OriginalCorpseVisual->IsVisible())
 	{
-		FVector Top; if(JTSSurfacePlacementBounds::GetVisualTopCenter(OriginalCorpseVisual,SurfaceUp,22.f,Top)) return Top;
+		FVector Top; if(JTSSurfacePlacementBounds::GetVisualTopCenter(OriginalCorpseVisual, PromptUp, 22.f, Top)) return Top;
 	}
 	if (IsValid(PickupMesh) && PickupMesh->IsRegistered())
 	{
 		FVector TopCenter;
-		if (JTSSurfacePlacementBounds::GetVisualTopCenter(PickupMesh, SurfaceUp, 22.0f, TopCenter))
+		if (JTSSurfacePlacementBounds::GetVisualTopCenter(PickupMesh, PromptUp, 22.0f, TopCenter))
 		{
 			return TopCenter;
 		}
 	}
 
-	return GetActorLocation() + SurfaceUp * 70.0f;
+	return GetActorLocation() + PromptUp * 70.0f;
 }
 
 void AJTSWorldPickupActor::InitializeItem(EJTSWorldPickupItemType NewItemType)
@@ -875,10 +909,12 @@ float AJTSWorldPickupActor::GetVisualSupportDistance(const FVector& GravityDirec
 	{
 		SafeGravityDirection = FVector::DownVector;
 	}
-	if(OriginalCorpseVisual->IsVisible())
+	if (OriginalCorpseVisual->IsVisible() || bManualPickupOnly)
 	{
+		const UPrimitiveComponent* Visual = OriginalCorpseVisual->IsVisible()
+			? static_cast<const UPrimitiveComponent*>(OriginalCorpseVisual.Get()) : PickupMesh.Get();
 		FJTSSurfaceVisualProjectionBounds Bounds;
-		if(JTSSurfacePlacementBounds::AccumulateVisualProjectionBounds(OriginalCorpseVisual,GetActorLocation(),-SafeGravityDirection,Bounds))
+		if (JTSSurfacePlacementBounds::AccumulateVisualProjectionBounds(Visual, GetActorLocation(), -SafeGravityDirection, Bounds))
 			return Bounds.GetRootToLowestSupport()+3.f;
 	}
 	return FMath::Abs(SafeGravityDirection.X) * VisualExtent.X
@@ -1002,6 +1038,7 @@ void AJTSWorldPickupActor::StartDropMotion(
 	{
 		return;
 	}
+	ShortGroundDrop.Reset();
 	DropVelocity = InitialVelocity;
 	DropGravityAcceleration = GravityAcceleration;
 	PlannedGroundLocation = SafeGroundLocation;
@@ -1034,6 +1071,19 @@ void AJTSWorldPickupActor::StartDropMotion(
 		TEXT("JumpToSpace Pickup Drop: Item=%s Source=%s"),
 		*ItemTypeToString(ItemType),
 		*GetNameSafe(SourceActor));
+}
+
+void AJTSWorldPickupActor::StartShortGroundDrop(const FVector& GroundLocation, const FVector& Up, float BounceHeight)
+{
+	if (!HasAuthority()) return;
+	const FVector Rest = GroundLocation + Up * (GetVisualSupportDistance(-Up) + 2.);
+	const double Height = FMath::Max(0., FVector::DotProduct(GetActorLocation() - Rest, Up));
+	ShortGroundDrop = FShortGroundDrop{Rest, Up, FMath::Sqrt(2. * Height / ShortDropGravity),
+		FMath::Sqrt(2. * FMath::Max(0.f, BounceHeight) / ShortDropGravity)};
+	DropElapsedSeconds = 0.f;
+	bIsDropping = true;
+	SetActorTickEnabled(true);
+	ForceNetUpdate();
 }
 
 bool AJTSWorldPickupActor::CanInteract_Implementation(APawn* InteractingPawn) const
@@ -1073,12 +1123,13 @@ void AJTSWorldPickupActor::Interact_Implementation(APawn* InteractingPawn)
 	FString FailureReason;
 	if (TryPickup(InteractingPawn, FailureReason))
 	{
-		if (AJTSCharacter* const Character = Cast<AJTSCharacter>(InteractingPawn))
+		if (AJTSCharacter* const Character = Cast<AJTSCharacter>(InteractingPawn); Character && !bManualPickupOnly)
 		{
 			// The ship overlap owns material submission. Picking up beside it should fund the
 			// shared wallet immediately, without a second deposit button or interaction.
 			Character->TryDepositCarriedResourcesToNearbySpacecraft();
 		}
+		OnCollected.Broadcast(this);
 		UE_LOG(LogTemp, Log, TEXT("JumpToSpace Pickup: Item=%s Success=true"), *ItemTypeToString(ItemType));
 		Destroy();
 		return;
@@ -1091,7 +1142,7 @@ void AJTSWorldPickupActor::Interact_Implementation(APawn* InteractingPawn)
 
 bool AJTSWorldPickupActor::TryConsumeSupply(APawn* InteractingPawn)
 {
-	if (!HasAuthority() || !CanInteract_Implementation(InteractingPawn) || ItemInstance.IsEmpty()) return false;
+	if (!HasAuthority() || bManualPickupOnly || !CanInteract_Implementation(InteractingPawn) || ItemInstance.IsEmpty()) return false;
 	auto* Vitals = InteractingPawn->FindComponentByClass<UJTSCharacterVitalsComponent>();
 	if (!Vitals || !Vitals->CanConsumeSupply(ItemInstance.ItemId)) return false;
 	bPickupConsumed = true;
@@ -1178,6 +1229,25 @@ void AJTSWorldPickupActor::Tick(float DeltaSeconds)
 
 	const float SafeDeltaSeconds = FMath::Max(0.0f, DeltaSeconds);
 	DropElapsedSeconds += SafeDeltaSeconds;
+	if (ShortGroundDrop.IsSet())
+	{
+		const FShortGroundDrop& Drop = ShortGroundDrop.GetValue();
+		const double Elapsed = DropElapsedSeconds;
+		const double BounceTime = Elapsed - Drop.FallSeconds;
+		const double BounceEnd = 2. * Drop.BounceApexSeconds;
+		const double Height = Elapsed < Drop.FallSeconds
+			? .5 * ShortDropGravity * (FMath::Square(Drop.FallSeconds) - FMath::Square(Elapsed))
+			: .5 * ShortDropGravity * BounceTime * FMath::Max(0., BounceEnd - BounceTime);
+		SetActorLocation(Drop.RestLocation + Drop.Up * Height, false, nullptr, ETeleportType::TeleportPhysics);
+		if (BounceTime >= BounceEnd)
+		{
+			ShortGroundDrop.Reset();
+			bIsDropping = false;
+			SetActorTickEnabled(false);
+			ForceNetUpdate();
+		}
+		return;
+	}
 	if (DropElapsedSeconds >= PickupDropMaximumDuration)
 	{
 		SettleDropOnGround(PlannedGroundLocation);
@@ -1269,6 +1339,7 @@ void AJTSWorldPickupActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 	DOREPLIFETIME(AJTSWorldPickupActor, bIsDropping);
 	DOREPLIFETIME(AJTSWorldPickupActor, bPlayerDiscard);
 	DOREPLIFETIME(AJTSWorldPickupActor, bPickupConsumed);
+	DOREPLIFETIME_CONDITION(AJTSWorldPickupActor, bManualPickupOnly, COND_InitialOnly);
 	DOREPLIFETIME(AJTSWorldPickupActor, bUsesRealPlanetSurface);
 	DOREPLIFETIME(AJTSWorldPickupActor, CollectionEffect);
 }
@@ -1352,7 +1423,7 @@ bool AJTSWorldPickupActor::TraceDropGround(
 		return false;
 	}
 
-	FCollisionQueryParams GroundTraceParams(SCENE_QUERY_STAT(JTSWorldPickupDropGroundTrace), false, this);
+	FCollisionQueryParams GroundTraceParams(SCENE_QUERY_STAT(JTSWorldPickupDropGroundTrace), bManualPickupOnly, this);
 	GroundTraceParams.AddIgnoredActor(this);
 	for (const TWeakObjectPtr<AActor>& IgnoredActor : DropTraceIgnoredActors)
 	{

@@ -78,6 +78,10 @@ private:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Space World|Loadout", meta = (AllowPrivateAccess = "true"))
 	TArray<EJTSItemId> StartingItemIds;
 
+	/** When set, Play In Editor starts with these exact slots and fully upgraded player abilities. */
+	UPROPERTY(Config)
+	TArray<EJTSItemId> EditorTestStartingItemIds;
+
 	/** Per-planet gameplay classes and Data Assets. Blueprint owns all project-specific selection. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Space World|Surface Gameplay", meta = (AllowPrivateAccess = "true"))
 	TArray<FJTSSurfaceGameplayControllerDefinition> SurfaceGameplayControllers;

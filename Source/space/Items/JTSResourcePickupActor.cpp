@@ -2,6 +2,7 @@
 
 #include "space/Items/JTSResourcePickupActor.h"
 #include "space/Components/JTSCharacterVitalsComponent.h"
+#include "space/Items/JTSItemDefinition.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 
 #include "Components/SceneComponent.h"
@@ -31,6 +32,12 @@ AJTSResourcePickupActor::AJTSResourcePickupActor()
 	ResourceMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	ResourceMesh->SetGenerateOverlapEvents(false);
 	ResourceMesh->SetCanEverAffectNavigation(false);
+
+	SupplyMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SupplyMesh"));
+	SupplyMesh->SetupAttachment(ResourceMesh);
+	SupplyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SupplyMesh->SetGenerateOverlapEvents(false);
+	SupplyMesh->SetCanEverAffectNavigation(false);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMeshAsset(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	if (CubeMeshAsset.Succeeded())
@@ -118,9 +125,9 @@ int32 AJTSResourcePickupActor::GetResourceAmount() const
 
 FVector AJTSResourcePickupActor::GetVisualBoundsExtent() const
 {
-	if (IsValid(ResourceMesh) && ResourceMesh->IsRegistered())
+	if (const UStaticMeshComponent* Visual = GetVisibleResourceMesh(); IsValid(Visual) && Visual->IsRegistered())
 	{
-		const FVector BoundsExtent = ResourceMesh->Bounds.BoxExtent.GetAbs();
+		const FVector BoundsExtent = Visual->Bounds.BoxExtent.GetAbs();
 		if (!BoundsExtent.IsNearlyZero())
 		{
 			return BoundsExtent;
@@ -137,10 +144,10 @@ FText AJTSResourcePickupActor::GetInteractionDisplayName() const
 
 FVector AJTSResourcePickupActor::GetInteractionAnchorWorldLocation() const
 {
-	if (IsValid(ResourceMesh) && ResourceMesh->IsRegistered())
+	if (const UStaticMeshComponent* Visual = GetVisibleResourceMesh(); IsValid(Visual) && Visual->IsRegistered())
 	{
-		const FVector PhysicalExtent = ResourceMesh->Bounds.BoxExtent.GetAbs();
-		return ResourceMesh->Bounds.Origin + FVector(0.0f, 0.0f, PhysicalExtent.Z + 24.0f);
+		const FVector PhysicalExtent = Visual->Bounds.BoxExtent.GetAbs();
+		return Visual->Bounds.Origin + FVector(0.0f, 0.0f, PhysicalExtent.Z + 24.0f);
 	}
 
 	return GetActorLocation() + FVector(0.0f, 0.0f, 74.0f);
@@ -282,10 +289,37 @@ void AJTSResourcePickupActor::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(AJTSResourcePickupActor, bPickupConsumed);
 }
 
+const UStaticMeshComponent* AJTSResourcePickupActor::GetVisibleResourceMesh() const
+{
+	return SupplyMesh->GetStaticMesh() ? SupplyMesh.Get() : ResourceMesh.Get();
+}
+
 void AJTSResourcePickupActor::ApplyResourceAppearance()
 {
 	if (!IsValid(ResourceMesh))
 	{
+		return;
+	}
+
+	UStaticMesh* AuthoredSupply = nullptr;
+	float SupplyWidth = 0.f;
+	if (ResourceType == EJTSResourceType::Food || ResourceType == EJTSResourceType::Water)
+	{
+		const EJTSItemId ItemId = UJTSItemDefinitionLibrary::GetItemIdForResource(ResourceType);
+		if (const UJTSItemDefinition* Definition = UJTSItemDefinitionLibrary::GetItemDefinition(this, ItemId))
+		{
+			AuthoredSupply = Definition->WorldPickupMesh.Get();
+			SupplyWidth = Definition->WorldPickupWidth;
+		}
+	}
+	SupplyMesh->SetStaticMesh(AuthoredSupply);
+	ResourceMesh->SetVisibility(!AuthoredSupply);
+	if (AuthoredSupply)
+	{
+		const FBox Bounds = AuthoredSupply->GetBoundingBox();
+		const float Scale = SupplyWidth / FMath::Max(1.0, Bounds.GetSize().GetMax());
+		SupplyMesh->SetRelativeScale3D(FVector(Scale));
+		SupplyMesh->SetRelativeLocation(-Bounds.GetCenter() * Scale);
 		return;
 	}
 

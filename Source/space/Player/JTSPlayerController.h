@@ -19,7 +19,6 @@ class AJTSShipDockActor;
 class UJTSPreLaunchLobbyWidget;
 class UJTSInventoryQuantityDialogWidget;
 class UJTSShopWidget;
-class UJTSFieldGuideWidget;
 class UJTSShipScannerComponent;
 class UUserWidget;
 struct FInputKeyEventArgs;
@@ -247,7 +246,7 @@ public:
 	void UpdateShipCarriedDragPreview(const FVector2D& ScreenPosition, const FString& ItemLabel, bool bVisible);
 	void UpdateShipCarriedDragPreview(const FVector2D& ScreenPosition, const FString& ItemLabel, bool bVisible, int32 DraggedSlot);
 	bool TryPlaceInShipScanZone(const FVector2D& ScreenPosition, int32 Slot, FGuid ExpectedId);
-	void ToggleFieldGuide();
+
 	UFUNCTION(Server,Reliable) void ServerPlaceShipScanSample(AJTSSpacecraftActor* Ship,int32 Slot,FGuid ExpectedId);
 	UFUNCTION(Server,Reliable) void ServerRetrieveScannerCargo(AJTSSpacecraftActor* Ship,int32 Slot,FGuid ExpectedId);
 	UFUNCTION(Client,Reliable) void ClientAnalysisFeedback(const FText& Message);
@@ -264,6 +263,7 @@ public:
 	void OpenGameMenu();
 	void CloseGameMenu();
 	bool IsGameMenuOpen() const;
+	void RestoreGameplayInputAfterModal();
 
 	UFUNCTION(Server, Reliable)
 	void ServerRequestDebugPlanet(FName PlanetId, bool bSetDefault);
@@ -303,12 +303,14 @@ protected:
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void ClientRestart_Implementation(APawn* NewPawn) override;
+	virtual void PawnLeavingGame() override;
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 	virtual void PlayerTick(float DeltaTime) override;
+	virtual void UpdateCameraManager(float DeltaSeconds) override;
 
 private:
 	void ApplyDebugInvulnerability();
-	AJTSCharacter* GetDebugCharacter() const;
+	AJTSCharacter* ResolveExpeditionCharacter() const;
 	UPROPERTY(Transient, Replicated)
 	bool bDebugInvulnerable = false;
 	UPROPERTY(Transient, Replicated)
@@ -316,6 +318,7 @@ private:
 
 	bool bInventoryArrangementMode = false;
 	bool bAltCursorHeld = false;
+	FKey CommunicatorHoldKey;
 	bool bStellarItemDragging = false;
 	TWeakObjectPtr<class UJTSStellarAttachmentDialog> StellarItemDialog;
 	void BindGameState();
@@ -326,7 +329,7 @@ private:
 	/** Gives a modal widget mouse/keyboard ownership and prevents camera input leaking through it. */
 	void ApplyModalUIInputMode(UUserWidget* FocusWidget);
 	void ApplyPreLaunchLobbyInputMode();
-	void RestoreGameplayInputAfterModal();
+
 	bool IsNormalGameplayPhase() const;
 	bool IsPreLaunchLobbyWorld() const;
 	void ShowLobby();
@@ -342,7 +345,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UJTSShopWidget> SpaceShopWidget;
-	UPROPERTY(Transient) TObjectPtr<UJTSFieldGuideWidget> FieldGuideWidget;
     UPROPERTY(Transient) TObjectPtr<class UJTSReadableDocumentWidget> ReadableDocumentWidget;
 
 	UPROPERTY(Transient)

@@ -9,6 +9,7 @@ class AJTSCharacter;
 class AJTSIcePoolGrid;
 class AJTSWindrowTurner;
 class AJTSInteriorZone;
+class AJTSRoomAmbushSettlement;
 class UJTSMarsPerceptionSubsystem;
 class UStaticMeshComponent;
 class UInstancedStaticMeshComponent;
@@ -71,7 +72,7 @@ public:
     void RefreshPresentation();
     const UPrimitiveComponent* GetScannableBody() const;
     bool DisperseFlock();
-    bool ConfigureRoomWorm(AJTSInteriorZone* Room, const FVector* EggExit = nullptr);
+    bool ConfigureRoomWorm(AJTSInteriorZone* Room, const FVector* EggExit = nullptr, AJTSRoomAmbushSettlement* Settlement = nullptr);
     bool StartRoomAmbush(AJTSCharacter* Target, const UStaticMeshComponent& Surface);
     bool AllowsMovementAt(const FVector& Point) const;
 protected:
@@ -124,10 +125,9 @@ private:
     UPROPERTY(Replicated) double RoomWormBiteAt = -10.;
     UPROPERTY(Replicated) double RoomWormDiveAt = 0.;
     TWeakObjectPtr<AJTSInteriorZone> WormRoom;
+    TWeakObjectPtr<AJTSRoomAmbushSettlement> WormSettlement;
     FVector EmergencePoint = FVector::ZeroVector;
-    FVector PreviousChasePosition = FVector::ZeroVector;
-    double ChaseDistance = 0.;
-    double ChaseUntil = 0.;
+    double LostRoomTargetAt = -1.;
     double NextHatchlingSense = 0.;
     double NextHatchlingRoam = 0.;
     FVector HatchlingStart = FVector::ZeroVector;

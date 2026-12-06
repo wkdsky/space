@@ -133,7 +133,6 @@ private:
 	UFUNCTION() void HandleConfirmAbilitiesClicked();
 	UFUNCTION() void HandleResetAbilitiesClicked();
 	UFUNCTION() void HandleCloseClicked();
-	UFUNCTION() void HandleFieldGuideClicked();
 
 	UPROPERTY(Transient) TObjectPtr<UCanvasPanel> RootCanvas;
 	UPROPERTY(Transient) TObjectPtr<UCanvasPanelSlot> TerminalLayoutSlot;

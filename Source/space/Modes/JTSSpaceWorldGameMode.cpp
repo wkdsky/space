@@ -428,7 +428,7 @@ void AJTSSpaceWorldGameMode::InitializeSurfacePlayer(APlayerController* PlayerCo
 
 void AJTSSpaceWorldGameMode::ApplyConfiguredStartingItems(AJTSCharacter* Character)
 {
-	if (!IsValid(Character) || StartingItemIds.IsEmpty() || GetWorld() == nullptr || GetWorld()->GetNetMode() == NM_Client)
+	if (!IsValid(Character) || !HasAuthority())
 	{
 		return;
 	}
@@ -438,6 +438,29 @@ void AJTSSpaceWorldGameMode::ApplyConfiguredStartingItems(AJTSCharacter* Charact
 	{
 		return;
 	}
+
+#if WITH_EDITOR
+	const TArray<EJTSItemId>& TestItemIds = GetDefault<AJTSSpaceWorldGameMode>()->EditorTestStartingItemIds;
+	if (GetWorld()->WorldType == EWorldType::PIE && !TestItemIds.IsEmpty())
+	{
+		if (auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
+		{
+			Expedition->EnableEditorTestLoadout();
+		}
+		if (AJTSPlayerState* PlayerState = Character->GetPlayerState<AJTSPlayerState>())
+		{
+			PlayerState->MaxAbilityRanks();
+		}
+		TArray<FJTSItemInstance> TestLoadout;
+		TestLoadout.Reserve(TestItemIds.Num());
+		for (const EJTSItemId ItemId : TestItemIds)
+		{
+			TestLoadout.Add(UJTSItemDefinitionLibrary::MakeInstance(ItemId));
+		}
+		Inventory->RestoreItems(TestLoadout, 0);
+		return;
+	}
+#endif
 
 	TSet<EJTSItemId> GrantedIds;
 	for (const EJTSItemId ItemId : StartingItemIds)

@@ -37,6 +37,7 @@ class SPACE_API UJTSMarsPerceptionSubsystem : public UWorldSubsystem
 public:
     void RegisterSoilZone(AActor* Zone, bool bSoftSoil);
     void UnregisterSoilZone(AActor* Zone);
+    AActor* FindSoilZone(const FVector& Point) const;
     void EmitVibration(const FVector& Location, float Strength, AActor* Source, AActor* Zone = nullptr);
     void ReportGroundAction(const FVector& Location, AActor* Source, EJTSMarsVibration Action);
     void ReportFootstep(AJTSCharacter* Character, float Speed, float WalkSpeed, bool bSprinting);
@@ -107,7 +108,6 @@ private:
         TWeakObjectPtr<const UJTSFacilityConditionComponent> Conditions;
     };
 
-    AActor* FindSoilZone(const FVector& Point) const;
     bool ReadWaistLamp(AJTSCharacter* Character, const FVector& Point, const AActor* Recipient, FJTSMarsLightTarget& Out) const;
     bool HasLineOfSight(const FVector& Start, const FVector& End, const AActor* Source, const AActor* Recipient) const;
 

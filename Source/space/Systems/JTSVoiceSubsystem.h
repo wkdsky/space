@@ -79,6 +79,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Voice")
 	bool CanUseRadio() const;
 
+	UFUNCTION(BlueprintPure, Category = "Voice")
+	EJTSVoiceRadioMode GetRadioMode() const { return RadioMode; }
+
 	UFUNCTION(BlueprintCallable, Category = "Voice")
 	void SetInputVolume(float NewVolume);
 
@@ -96,6 +99,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Voice")
 	bool IsPlayerTalking(const FString& VoiceIdentity) const { return TalkingPlayers.Contains(VoiceIdentity); }
+
+	bool HasActiveTalkers() const { return !TalkingPlayers.IsEmpty(); }
 
 	UFUNCTION(BlueprintPure, Category = "Voice")
 	bool IsPlayerMuted(const FString& VoiceIdentity) const;

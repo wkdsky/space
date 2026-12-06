@@ -190,8 +190,6 @@ TSharedRef<SWidget> UJTSShopWidget::RebuildWidget()
 
 FReply UJTSShopWidget::NativeOnPreviewKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
-	if(bShopOpen && InKeyEvent.GetKey()==EKeys::J)
-	{ if(auto* PC=Cast<AJTSPlayerController>(GetOwningPlayer())) PC->ToggleFieldGuide(); return FReply::Handled(); }
 	if (bShopOpen && InKeyEvent.GetKey() == EKeys::Tab)
 	{
 		ToggleShopPage();
@@ -784,10 +782,6 @@ void UJTSShopWidget::BuildWidgetTree()
 	CloseButton->SetContent(MakeButtonLabel(WidgetTree, TEXT("ShipSupplyCloseLabel"), TEXT("关闭"), 13.0f));
 	CloseButton->OnClicked.AddDynamic(this, &UJTSShopWidget::HandleCloseClicked);
 	AddCanvas(FrameCanvas, CloseButton, FAnchors(1.0f, 0.0f), FVector2D(-30.0f, 25.0f), FVector2D(120.0f, 36.0f), FVector2D(1.0f, 0.0f));
-	UButton* Guide=WidgetTree->ConstructWidget<UButton>();
-	Guide->SetContent(MakeButtonLabel(WidgetTree,TEXT("FieldGuideLabel"),TEXT("图鉴 / 收纳"),13));
-	Guide->OnClicked.AddDynamic(this,&ThisClass::HandleFieldGuideClicked);
-	AddCanvas(FrameCanvas,Guide,FAnchors(1,0),FVector2D(-164,25),FVector2D(138,36),FVector2D(1,0));
 
 	SupplyTabButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("ShipSupplyTab"));
 	SupplyTabButton->SetBackgroundColor(FLinearColor(0.08f, 0.29f, 0.43f, 1.0f));
@@ -2059,9 +2053,6 @@ void UJTSShopWidget::HandleCloseClicked()
 		Controller->CloseSpaceShop();
 	}
 }
-
-void UJTSShopWidget::HandleFieldGuideClicked()
-{ if(auto* PC=Cast<AJTSPlayerController>(GetOwningPlayer())) PC->ToggleFieldGuide(); }
 
 void UJTSShopWidget::OpenAttachmentDialog(int32 LockerSlotIndex)
 {

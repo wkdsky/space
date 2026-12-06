@@ -7,6 +7,7 @@
 
 #include "JTSPlanetGravityComponent.generated.h"
 
+class AJTSInteriorZone;
 class AJTSPlanetAnchor;
 class AJTSSpaceWorldManager;
 class ACharacter;
@@ -49,7 +50,7 @@ protected:
 private:
 	AJTSSpaceWorldManager* ResolveSpaceWorldManager();
 	bool CanUseSurfacePlanetGravity(const AJTSSpaceWorldManager* Manager, const AJTSPlanetAnchor* Planet) const;
-	void UpdatePlanetGravity();
+	void UpdatePlanetGravity(float DeltaTime = 0.0f);
 	void RestoreWorldGravity();
 	void LogGravityDebug(
 		const ACharacter* Character,
@@ -64,10 +65,20 @@ private:
 	UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category = "Planet|Gravity", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<AJTSPlanetAnchor> PlanetAnchor;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Planet|Gravity", meta = (AllowPrivateAccess = "true", ClampMin = "0.5", UIMin = "0.5"))
+	float GravityDirectionInterpSpeed = 8.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Planet|Gravity", meta = (AllowPrivateAccess = "true", ClampMin = "10.0", UIMin = "10.0"))
+	float GravityMaxDegreesPerSecond = 85.0f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Planet|Debug", meta = (AllowPrivateAccess = "true"))
 	bool bDebugPlanetGravity = false;
 
 	TWeakObjectPtr<AJTSSpaceWorldManager> CachedSpaceWorldManager;
+	TWeakObjectPtr<AJTSInteriorZone> ActiveInteriorZone;
+	FVector SmoothedGravityDirection = FVector::ZeroVector;
+	FVector LastGravitySampleLocation = FVector::ZeroVector;
+	bool bHasSmoothedGravityDirection = false;
 	bool bCapturedDefaultGravityScale = false;
 	float DefaultGravityScale = 1.0f;
 	bool bUsingPlanetGravity = false;

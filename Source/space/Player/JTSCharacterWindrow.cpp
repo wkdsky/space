@@ -64,14 +64,17 @@ void AJTSCharacter::SetActiveWindrowTurner(AJTSWindrowTurner* Turner, const FVec
 
 void AJTSCharacter::OnRep_ActiveWindrowTurner(AJTSWindrowTurner* Previous)
 {
+    bHasWindrowSteerCameraRef = false;
     if (IsValid(Previous))
     {
         GetCapsuleComponent()->IgnoreActorWhenMoving(Previous, false);
         Previous->SetOperatorCollision(*this, false);
+        Previous->ResetWheelPresentation();
     }
     if (IsValid(ActiveWindrowTurner))
     {
         GetCapsuleComponent()->IgnoreActorWhenMoving(ActiveWindrowTurner, true);
         ActiveWindrowTurner->SetOperatorCollision(*this, true);
+        ActiveWindrowTurner->ResetWheelPresentation();
     }
 }

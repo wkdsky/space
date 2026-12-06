@@ -51,16 +51,26 @@ FString UJTSCruiseNavigationWidget::FormatNavigationSpeed(float CentimetersPerSe
 
 
 void UJTSCruiseNavigationWidget::UpdateNavigation(const AJTSSpaceWorldManager* Manager,
-    const AJTSSpacecraftActor* Ship, const AJTSCharacter* Character)
+    const AJTSSpacecraftActor* Ship, const AJTSCharacter* Character, bool bDocked, bool bShowWaypoints)
 {
-    *Frame = Model->Build(Manager, Ship, Character);
+    *Frame = Model->Build(Manager, Ship, Character, NavigationSlate ? NavigationSlate->SurfacePan : FVector2D::ZeroVector, NavigationSlate ? NavigationSlate->SurfaceScale : 1.f);
+    if(!bShowWaypoints) Frame->Waypoints.Reset();
     if (Frame->bGroundMap && Manager && NavigationSlate.IsValid() && IsVisible())
     {
-        if (!SurfaceCapture) SurfaceCapture = NewObject<UJTSSurfaceMapCapture>(this);
-        SurfaceCapture->Update(Manager->GetWorld(), *Frame, Manager->NavigationMapSettings, Character, Ship);
+        if (bDocked && Ship)
+        {
+            auto* Owner=const_cast<AJTSSpacecraftActor*>(Ship);
+            if(!SurfaceCapture || SurfaceCapture->GetOuter()!=Owner)
+            {
+                SurfaceCapture=FindObject<UJTSSurfaceMapCapture>(Owner,TEXT("DockTerrainCapture"));
+                if(!SurfaceCapture) SurfaceCapture=NewObject<UJTSSurfaceMapCapture>(Owner,TEXT("DockTerrainCapture"));
+            }
+        }
+        else if (!SurfaceCapture) SurfaceCapture = NewObject<UJTSSurfaceMapCapture>(this);
+        SurfaceCapture->Update(Manager->GetWorld(), *Frame, Manager->NavigationMapSettings, Character, Ship, bDocked);
         NavigationSlate->SetSurfaceTexture(SurfaceCapture->GetPresentationResource());
     }
-    else if (SurfaceCapture) SurfaceCapture->Stop();
+    else if (SurfaceCapture && SurfaceCapture->GetOuter()==this) SurfaceCapture->Stop();
     PushPresentation();
 }
 
@@ -114,10 +124,26 @@ void UJTSCruiseNavigationWidget::ReleaseSlateResources(bool bReleaseChildren)
 {
     Super::ReleaseSlateResources(bReleaseChildren);
     NavigationSlate.Reset();
-    if (SurfaceCapture) SurfaceCapture->Stop();
+    if (SurfaceCapture && SurfaceCapture->GetOuter()==this) SurfaceCapture->Stop();
 }
 
 void UJTSCruiseNavigationWidget::PushPresentation()
 {
     if (NavigationSlate.IsValid()) NavigationSlate->SetPresentation(*Frame);
+}
+
+void UJTSCruiseNavigationWidget::CenterWaypoint(const FString& Name)
+{
+    if(!NavigationSlate) return;
+    for(const auto& Point:Frame->Waypoints)
+        if(Point.Name==Name) { NavigationSlate->FocusWaypoint(Point);return; }
+}
+void UJTSCruiseNavigationWidget::ResetSurfaceView()
+{
+    if(NavigationSlate) NavigationSlate->ResetSurfaceView();
+}
+
+void UJTSCruiseNavigationWidget::StopLocalSurfaceCapture()
+{
+    if (SurfaceCapture && SurfaceCapture->GetOuter() == this) SurfaceCapture->Stop();
 }

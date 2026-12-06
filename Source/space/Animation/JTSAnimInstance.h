@@ -205,7 +205,7 @@ protected:
 	/** 0 idle, 1 walk, 2 run. Ground speed selects the run silhouette. */
 	float GaitBlend = 0.0f;
 	float PoseDeltaSeconds = 0.0f;
-	enum class EArmPose : uint8 { Empty, Melee, Mining, Gun, Dual, AimGun, AimDual, Scepter, CarryOneHand, CarryTwoHands };
+	enum class EArmPose : uint8 { Empty, Melee, Mining, Gun, Dual, AimGun, AimDual, Scepter, CarryOneHand, CarryTwoHands, Communicator, CommunicatorFocus };
 	EArmPose LastArmPose = EArmPose::Empty;
 	float ArmTransitionTime = 0.12f;
 	TWeakObjectPtr<USkeletalMesh> ArmPoseMesh;

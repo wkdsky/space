@@ -9,7 +9,9 @@
 
 class AJTSCharacter;
 class AJTSControlTerminal;
+class AJTSInteriorZone;
 class AJTSPlanetSurfaceCreature;
+class AJTSWorldPickupActor;
 class UBoxComponent;
 class UStaticMeshComponent;
 class USpotLightComponent;
@@ -24,10 +26,14 @@ public:
     AJTSSoilBed();
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Soil") TObjectPtr<UBoxComponent> Bounds;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Soil") TObjectPtr<UStaticMeshComponent> SoilMesh;
+    bool ConsumeExcavationCell(const FVector& Location, double Now, double RecoverySeconds);
 
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(EEndPlayReason::Type Reason) override;
+
+private:
+    TMap<FIntPoint, double> ExcavatedCells;
 };
 
 // Purpose: Run the soil-bed turner and light its path.
@@ -89,7 +95,12 @@ public:
     bool TryGrab(AJTSCharacter& Player);
     void Release(AJTSCharacter& Player);
     void SetOperatorCollision(AJTSCharacter& Player, bool bIgnore);
+    void UpdateWheelPresentation();
+    void ResetWheelPresentation();
     FVector GetPushDirection() const;
+    bool CanSteer() const;
+    bool CanMoveChassis(const AJTSCharacter& Player, const FTransform& Start, const FTransform& Destination) const;
+    void RecordSteeredStep(AJTSCharacter& Player, double Step, const FTransform& Pose);
     FVector GetTrackUp() const { return TrackUp.IsNearlyZero() ? GetActorUpVector() : TrackUp; }
     double GetPushTravelRemaining(const AJTSCharacter& Player) const;
     void RecordPushStep(AJTSCharacter& Player, double Step);
@@ -110,6 +121,12 @@ private:
     void RefreshGripAnchors();
     void ExcavateAlongTrack(double PreviousDistance);
     void Excavate(double Now, double Distance, int32 Cell, const FJTSBMBatteryState* Battery);
+    void ExcavateWhileSteering(double Step, const FTransform& Pose);
+    bool HasChassisBounds() const;
+    AJTSInteriorZone* ResolveSteeringRoom(const FVector& Point) const;
+    bool FindGripClearance(AJTSCharacter& Player, const FVector& Forward, FVector& Target, FVector& CartOffset,
+        TOptional<FVector>& Approach) const;
+    AJTSWorldPickupActor* SpawnExcavatedPickup(const FTransform& Pose);
     bool IsNearHandle(const APawn* Pawn) const;
     FVector GetLocalHandle(bool bReverse) const;
     bool IsFrontHandleClosest(const APawn* Pawn) const;
@@ -133,6 +150,17 @@ private:
     TSet<TWeakObjectPtr<AJTSCharacter>> ImpactedPlayers;
     UPROPERTY(Replicated) FVector TrackCenter = FVector::ZeroVector;
     TWeakObjectPtr<USceneComponent> TrackParent;
+    mutable TWeakObjectPtr<AJTSInteriorZone> SteeringRoom;
+    struct FWheelVisual
+    {
+        TWeakObjectPtr<UStaticMeshComponent> Mesh;
+        float SideSign = 0.f;
+    };
+    TArray<FWheelVisual> WheelVisuals;
+    FVector LastWheelLocation = FVector::ZeroVector;
+    FVector LastWheelForward = FVector::ZeroVector;
+    bool bHasWheelSample = false;
+    bool bWheelVisualsCached = false;
     FName TrackSocket;
     double Phase = 0;
     double LastUpdate = 0;

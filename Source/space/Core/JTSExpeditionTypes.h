@@ -296,6 +296,7 @@ struct SPACE_API FJTSExpeditionSnapshot
 	UPROPERTY()
 	FJTSMaterialGraph MaterialProcessingGraph;
 	/** Explicit flag distinguishes a valid empty loadout from a pre-dock save. */
+	UPROPERTY() TArray<FJTSItemInstance> CommunicatorSlots;
 	UPROPERTY() bool bHasShipDockLoadout = false;
 	UPROPERTY() TArray<FJTSAnalyzedTypeRecord> AnalyzedTypes;
 	UPROPERTY() FJTSStoredAnalysisSample AnalysisSample;

@@ -17,7 +17,7 @@ class SPACE_API UJTSSurfaceMapCapture : public UObject
 	GENERATED_BODY()
 public:
 	void Update(UWorld* World, const FJTSNavigationMapFrame& Frame, const FJTSNavigationMapSettings& Settings,
-		const AActor* Character, const AActor* Ship);
+		const AActor* Character, const AActor* Ship, bool bShare=false);
 	void Stop();
 	UTextureRenderTarget2D* GetTexture() const { return Texture; }
 	UObject* GetPresentationResource() const;
@@ -29,5 +29,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTextureRenderTarget2D> Depth;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Relief;
 	TWeakObjectPtr<const class AJTSPlanetAnchor> ReferencePlanet;
+	double LastCaptureTime=-1.;
 	float ReferenceRadius = 0;
 };

@@ -153,6 +153,7 @@ AJTSSpacecraftActor::AJTSSpacecraftActor()
 	FlightCollision->SetCollisionResponseToAllChannels(ECR_Block);
 	FlightCollision->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 	FlightCollision->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	FlightCollision->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
 	FlightCollision->SetGenerateOverlapEvents(false);
 	FlightCollision->SetCanEverAffectNavigation(false);
 

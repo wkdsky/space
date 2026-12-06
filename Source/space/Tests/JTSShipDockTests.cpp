@@ -183,8 +183,14 @@ bool FJTSFolioDockProductionTest::RunTest(const FString&)
 	Pawn->SetActorLocation(Terminal->GetScreenWorldLocation()+Normal*120);
 	TestTrue(TEXT("Central screen authorizes ship terminal operations from its front"), Ship->CanUseShipTerminal(Pawn));
 	AJTSPortableCredentialDock* Communicator = nullptr;
-	for (TActorIterator<AJTSPortableCredentialDock> It(W.World); It; ++It)
-		if (It->GetOwner() == Terminal) Communicator = *It;
+	TSet<FGuid> RackIds;
+    for (TActorIterator<AJTSPortableCredentialDock> It(W.World); It; ++It)
+        if (It->GetOwner() == Terminal)
+        {
+            Communicator=*It;
+            RackIds.Add(It->GetDockedItem().InstanceId);
+        }
+    TestEqual(TEXT("Central rack issues four distinct instances"),RackIds.Num(),4);
 	if (TestNotNull(TEXT("Central terminal supplies the physical communicator"), Communicator))
 	{
 		const FVector DevicePoint = Communicator->GetInteractionTargetWorldLocation();

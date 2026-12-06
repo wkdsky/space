@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "GenericPlatform/ICursor.h"
 #include "space/Components/JTSMeleeComponent.h"
 #include "space/Core/JTSGameState.h"
 
@@ -18,6 +19,16 @@ class UJTSCombatFacingComponent;
 class UJTSHealthComponent;
 class UJTSCharacterVitalsComponent;
 class UJTSCharacterVitalsVisualComponent;
+class UCurveFloat;
+class UJTSCommunicatorPointer;
+
+UENUM(BlueprintType)
+enum class EJTSCommunicatorState : uint8
+{
+	Holstered,
+	AngledHandheld,
+	FocusedInteractive
+};
 class UJTSInventoryComponent;
 class UJTSPlanetGravityComponent;
 class UJTSRangedWeaponComponent;
@@ -65,6 +76,27 @@ class SPACE_API AJTSCharacter : public ACharacter
 
 public:
 	AJTSCharacter(const FObjectInitializer& ObjectInitializer);
+
+    bool HasCommunicatorInHand() const;
+    bool CanFocusCommunicator() const;
+    bool GetCommunicatorEmitter(FVector& Origin, float& HalfWidth) const;
+    UFUNCTION(BlueprintPure, Category="Communicator")
+    EJTSCommunicatorState GetCommunicatorState() const;
+    bool IsCommunicatorFocused() const;
+    void RouteCommunicatorPointer(FKey Key, EInputEvent Event);
+    bool CanPassCommunicatorKey(FKey Key) const;
+    FKey GetCommunicatorKey() const;
+    FKey GetTerminalActionKey(FName Id) const;
+    void BeginKeyCapture(FName Id) { PendingKeyAction=Id; }
+    FName GetPendingKeyAction() const { return PendingKeyAction; }
+    bool CaptureTerminalKey(FKey Key);
+
+    void SetCommunicatorFocusHeld(bool bHeld);
+    void UpdateCommunicatorView(const APlayerController& PC);
+    FVector CommunicatorGrip(bool bLeft) const;
+    bool GetCommunicatorPalmTarget(FTransform& WorldTarget) const;
+    void StowCommunicatorsOnDeparture();
+    float GetCommunicatorRaise() const { return CommunicatorRaise; }
 
 	AJTSWindrowTurner* GetActiveWindrowTurner() const { return ActiveWindrowTurner.Get(); }
 	const FVector& GetWindrowPushDirection() const { return WindrowPushDirection; }
@@ -238,6 +270,63 @@ protected:
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
 private:
+    UFUNCTION(Server,Reliable) void ServerFocusCommunicator(bool bRaised, uint16 Request);
+    UFUNCTION(Client,Reliable) void ClientResolveCommunicatorFocus(bool bRaised, uint16 Request);
+    UPROPERTY(Replicated) bool bCommunicatorFocus=false;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> CommunicatorBody;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<class UJTSCommunicatorDisplay> CommunicatorScreen;
+    UPROPERTY(Transient) TObjectPtr<UInputAction> InspectAction;
+    UPROPERTY(Transient) TObjectPtr<UInputMappingContext> CommunicatorMapping;
+    UPROPERTY(VisibleAnywhere, Category="Communicator") TObjectPtr<UJTSCommunicatorPointer> CommunicatorPointer;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Input", meta=(AllowPrivateAccess="true"))
+    bool bAllowMovementWhileFocused = false;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Input", meta=(AllowPrivateAccess="true", ClampMin="0", ClampMax="1", EditCondition="bAllowMovementWhileFocused"))
+    float CommunicatorFocusedMoveScale = .35f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Pose", meta=(AllowPrivateAccess="true", ClampMin="0.01"))
+    float CommunicatorTransitionSeconds = .25f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Pose", meta=(AllowPrivateAccess="true"))
+    TObjectPtr<UCurveFloat> CommunicatorTransitionCurve;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Pose", meta=(AllowPrivateAccess="true"))
+    FVector2D CommunicatorCarryScreenCenter = FVector2D(.72, .625);
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Pose", meta=(AllowPrivateAccess="true"))
+    FVector2D CommunicatorCarryScreenSize = FVector2D(.53, .70);
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Pose", meta=(AllowPrivateAccess="true"))
+    FRotator CommunicatorAngledTilt = FRotator(16, 202, -12);
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Camera", meta=(AllowPrivateAccess="true", ClampMin="0"))
+    float CommunicatorFOVReduction = 8.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Camera", meta=(AllowPrivateAccess="true"))
+    bool bCommunicatorDepthOfField = true;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Camera", meta=(AllowPrivateAccess="true", ClampMin="1", ClampMax="32"))
+    float CommunicatorAperture = 13.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Camera", meta=(AllowPrivateAccess="true", ClampMin="0"))
+    float CommunicatorClipClearance = 2.f;
+    TWeakObjectPtr<class AJTSPlayerController> CommunicatorCursorOwner;
+    struct FCommunicatorLens
+    {
+        float Distance;
+        float Aperture;
+        bool bOverrideDistance;
+        bool bOverrideAperture;
+    };
+    TOptional<FCommunicatorLens> SavedCommunicatorLens;
+    EMouseCursor::Type SavedCommunicatorCursor = EMouseCursor::Default;
+    uint16 CommunicatorFocusRequest = 0;
+    bool bLocalCommunicatorFocus = false;
+    bool bCommunicatorMoveLock = false;
+    TOptional<bool> CommunicatorLampUnread;
+    float CommunicatorTransition = 0;
+    float CommunicatorRaise=0;
+    FName PendingKeyAction;
+    void InitializeCommunicatorInput();
+    void RequestCommunicatorFocus(bool bRaised);
+    void SetLocalCommunicatorFocus(bool bRaised);
+    void UpdateCommunicatorPointer();
+    void RestoreCommunicatorLens();
+    UInputAction* FindTerminalAction(FName Id) const;
+    void RestoreTerminalKeys();
+    void UpdateCommunicator(float Delta);
+    void ReleaseCommunicatorCursor();
+
 	void InitializeInput();
 	void RegisterInputMappingContext();
 	void UnregisterInputMappingContext();
@@ -279,6 +368,7 @@ private:
 	bool GetDesiredFeetForward(FVector& OutForward) const;
 	void UpdateFacingPresentation(float DeltaSeconds);
 	void UpdateWindrowCameraPresentation();
+	void UpdateWindrowSteerCameraFollow(const FVector& SafeUp);
 	void StepBodyTowardView(const FVector& ViewForward, float DeltaSeconds, bool bUsePlanetFrame);
 	UFUNCTION()
 	void HandleMeleeAttackStarted(EJTSAttackType AttackType);
@@ -318,17 +408,19 @@ private:
 	void UpdateDebugBodyLight();
 	UFUNCTION(Server, Reliable)
 	void ServerSetSprintIntent(bool bRequested);
-	bool CanUseNormalGameplayInput() const;
-	bool IsGameplayInputBlocked() const;
+	bool CanUseNormalGameplayInput(bool bIncludeCommunicator = true) const;
+	bool IsGameplayInputBlocked(bool bIncludeCommunicator = true) const;
 	bool IsSpaceWorldSurfaceGameplayActive() const;
 	bool IsRealPlanetGameplayActive() const;
 	void UpdatePlanetGameplayFrame(float DeltaSeconds);
 	FVector GetDesiredPlanetUp() const;
+	FVector GetActivePlanetCameraUp() const;
 	FVector GetStablePlanetTangent(const FVector& UpVector, const FVector& PreferredDirection) const;
+	static FVector SmoothRotateDirection(const FVector& CurrentDir, const FVector& TargetDir, float DeltaSeconds, float InterpSpeed, float MaxDegreesPerSecond);
 	void UpdatePlanetBodyOrientation(const FVector& DesiredUp, float DeltaSeconds);
 	void AlignBodyForAction(const FVector& Forward, const FVector& Up);
 	bool ApplyCombatFacing(const FVector& Up);
-	void UpdatePlanetCameraFrame(const FVector& CurrentUp, float DeltaSeconds);
+	void UpdatePlanetCameraFrame(const FVector& CurrentUp, float DeltaSeconds, bool bSnapUp = false);
 	FVector GetPlanetCameraForward(const FVector& CurrentUp) const;
 	void InitializeThirdPersonCameraDistance();
 	void ApplyThirdPersonCameraOffset();
@@ -501,6 +593,12 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Planet|Orientation", meta = (AllowPrivateAccess = "true", ClampMin = "1.0", UIMin = "1.0"))
 	float PlanetBodyTurnInterpolationSpeed = 12.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Planet|Orientation", meta = (AllowPrivateAccess = "true", ClampMin = "0.5", UIMin = "0.5"))
+	float PlanetCameraUpInterpolationSpeed = 3.5f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Planet|Orientation", meta = (AllowPrivateAccess = "true", ClampMin = "5.0", UIMin = "5.0"))
+	float PlanetCameraMaxDegreesPerSecond = 28.0f;
 
 	/** Maximum body turn speed. Acceleration and braking keep short turns from snapping. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Facing", meta = (AllowPrivateAccess = "true", ClampMin = "60.0"))
@@ -708,6 +806,8 @@ private:
     UPROPERTY(Replicated) FVector WindrowPushDirection = FVector::ZeroVector;
     UPROPERTY(ReplicatedUsing=OnRep_ActiveWindrowTurner) TObjectPtr<AJTSWindrowTurner> ActiveWindrowTurner;
     bool bWindrowPushPress = false;
+    bool bHasWindrowSteerCameraRef = false;
+    FVector LastWindrowSteerForward = FVector::ZeroVector;
 
     UPROPERTY(ReplicatedUsing=OnRep_WindCarried) bool bWindCarried=false;
     UFUNCTION() void OnRep_WindCarried();

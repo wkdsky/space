@@ -92,7 +92,7 @@ public:
         const bool bOverlay = Source->HasAggregationOverlay();
         const auto SourceColor = [Source](int32 Index) { return Source->HasAggregationSource(Index) ? Ready : Missing; };
         const FLinearColor Destination = Source->IsAggregationAuthorized() ? Granted
-            : Source->GetAggregationSourceCount() == Source->AggregationSourceFlags.Num() ? Ready : Waiting;
+            : Source->GetAggregationSourceCount() == Source->AggregationSourceFlags.Num() ? Waiting : Missing;
         const auto OutlineColor = [&](const FJTSFacilityPlanOutline& Outline)
         {
             if (Outline.bElevatorShaft) return Shaft;

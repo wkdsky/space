@@ -1,6 +1,7 @@
 #include "space/UI/JTSSurfaceMapCapture.h"
 
 #include "Components/SceneCaptureComponent2D.h"
+#include "Engine/World.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "Math/RotationMatrix.h"
@@ -10,9 +11,11 @@
 #include "space/World/JTSPlanetAnchor.h"
 
 void UJTSSurfaceMapCapture::Update(UWorld* World, const FJTSNavigationMapFrame& Frame,
-	const FJTSNavigationMapSettings& Settings, const AActor* Character, const AActor* Ship)
+	const FJTSNavigationMapSettings& Settings, const AActor* Character, const AActor* Ship, bool bShare)
 {
 	if (!World || World->GetNetMode() == NM_DedicatedServer || !Frame.bGroundMap || !Frame.Terrain) return;
+    if(bShare && World->GetTimeSeconds()-LastCaptureTime < .18) return;
+    LastCaptureTime=World->GetTimeSeconds();
 	const int32 Resolution = FMath::Clamp(Settings.GroundMapResolution, 128, 1024);
 	if (!Texture)
 	{

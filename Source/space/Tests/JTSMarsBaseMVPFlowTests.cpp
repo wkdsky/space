@@ -615,19 +615,16 @@ void FMarsMVPFlow::QueueSurface()
             && Tracking.Location == EJTSCredentialLocation::Carried
             && Tracking.Position.Equals(Host->GetActorLocation(), 150);
     });
-    Act(TEXT("Reject discarding the communicator and load a previously dropped device into the B3 recovery volume"), [this]
+    Act(TEXT("Drop the physical communicator into the B3 recovery volume"), [this]
     {
         auto* Recovery = Find<AActor>(TEXT("MC_V2_B3_CommunicatorRecovery"));
         if (!Test.TestNotNull(TEXT("B3 inaccessible-drop recovery volume"), Recovery)) { bFinished = true; return; }
         const int32 Slot = Inventory()->GetSelectedQuickbarSlot();
-        Test.TestFalse(TEXT("The selected communicator cannot be dropped"), Inventory()->DropItemAtSlot(Slot));
-        Inventory()->ServerDropInventorySlot(Slot, Communicator);
-        Test.TestEqual(TEXT("The drag-to-world request preserves the same device"), Inventory()->GetActiveItem().InstanceId, Communicator);
-        Test.TestFalse(TEXT("The selected communicator cannot be discarded"), Inventory()->DestroyItemQuantityAtSlot(Slot, 1));
-        FJTSItemInstance LegacyDrop;
-        Test.TestTrue(TEXT("Seed the legacy dropped item with its original payload"),
-            Inventory()->TryExtractItemAtSlot(Slot, Communicator, LegacyDrop));
-        Dropped = AJTSWorldPickupActor::SpawnGameplayDrop(Server, LegacyDrop, Recovery->GetActorLocation(), Host, Host);
+        Test.TestTrue(TEXT("The selected communicator can be dropped"), Inventory()->DropItemAtSlot(Slot));
+        Test.TestEqual(TEXT("Dropping removes the device from inventory"), Inventory()->GetItemCount(EJTSItemId::PortableCommunicator), 0);
+        Dropped = nullptr;
+        for (TActorIterator<AJTSWorldPickupActor> It(Server); It; ++It)
+            if (It->GetItemInstance().InstanceId == Communicator) { Dropped = *It; break; }
         if (!Test.TestTrue(TEXT("Dropped pickup has the same ID"), Dropped.IsValid())) { bFinished = true; return; }
         Dropped->SetActorLocation(Recovery->GetActorLocation(), false, nullptr, ETeleportType::TeleportPhysics);
         Mark = Server->GetTimeSeconds();
@@ -644,26 +641,28 @@ void FMarsMVPFlow::QueueSurface()
     {
         return ClientState()->GetCredentialTracking().Location == EJTSCredentialLocation::OnShip;
     });
-    Act(TEXT("Start real ten-second force recall with another player holding the item"), [this]
+    Act(TEXT("Verify another player cannot interact with an empty dock before instant owner return"), [this]
     {
         NearDock(Host);
         Use(Dock);
         Communicator = Inventory()->GetActiveItem().InstanceId;
         Near(EastDoor, FVector(180, -160, 98));
         NearDock(Guest);
-        Test.TestEqual(TEXT("The dock requires a ten-second hold"), Dock->GetInteractionHoldDuration_Implementation(Guest), 10.f);
-        Hold(Dock, Guest);
-        Mark = Server->GetTimeSeconds();
+        Test.TestFalse(TEXT("Another player cannot return into an empty dock without holding one"), Dock->CanExecuteInteraction_Implementation(Guest));
+        Test.TestTrue(TEXT("An empty dock shows no prompt without a held communicator"), Dock->GetInteractionPrompt_Implementation(Guest).IsEmpty());
+        Near(EastDoor, FVector(180, -160, 98));
+        NearDock(Host);
+        Test.TestEqual(TEXT("Returning requires no hold"), Dock->GetInteractionHoldDuration_Implementation(Host), 0.f);
+        Use(Dock);
     });
-    Wait(TEXT("Force recall removes the original only after the hold and preserves permits"), [this]
+    Wait(TEXT("Instant owner return restores the original ID and preserves permits"), [this]
     {
         if (!Dock->bAvailable) return false;
-        Test.TestTrue(TEXT("No early force recall"), Server->GetTimeSeconds() - Mark >= 9.9);
-        Test.TestTrue(TEXT("Recall replaces the physical ID once"), Dock->GetDockedItem().InstanceId != Communicator
+        Test.TestTrue(TEXT("Return preserves the physical ID and permit"), Dock->GetDockedItem().InstanceId == Communicator
             && Dock->GetDockedItem().CredentialIds.Contains(TEXT("MarsEcologyAccess"))
             && Inventory()->GetItemCount(EJTSItemId::PortableCommunicator) == 0);
         return true;
-    }, 25);
+    }, 10);
     Act(TEXT("Take the recalled device and move onto the authored Mars weather surface"), [this]
     {
         NearDock(Host);
@@ -1890,7 +1889,7 @@ void FMarsMVPFlow::QueueReplication()
     Act(TEXT("The remote owner raises the communicator and requests a handheld scan"), [this, AimPeerAtSample]
     {
         AimPeerAtSample();
-        Peer->FindComponentByClass<UJTSRangedWeaponComponent>()->StartAim();
+        Peer->SetCommunicatorFocusHeld(true);
         Peer->FindComponentByClass<UJTSHandScannerComponent>()->RequestScan();
     });
     Wait(TEXT("The server accepts the scan and replicates active progress to its owner"), [this, AimPeerAtSample]

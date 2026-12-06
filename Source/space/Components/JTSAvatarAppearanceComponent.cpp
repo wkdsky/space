@@ -4,9 +4,23 @@
 
 void UJTSAvatarAppearanceComponent::Apply(const FJTSAvatarAppearance& A)
 {
- if (!A.IsValid() || !Catalog || Catalog->Suits.Num()!=5) return;
+ if (!A.IsValid()) return;
  USkeletalMeshComponent* Mesh=GetOwner()->FindComponentByClass<USkeletalMeshComponent>();
- if (!Mesh || (bApplied && AppliedMesh==Mesh && Last==A && Mesh->GetSkeletalMeshAsset()==Catalog->Suits[A.Suit])) return;
+ if (!Mesh) return;
+ const int32 SuitSlot = Mesh->GetMaterialIndex(TEXT("M_JTS_Suit_Base"));
+ if (SuitSlot != INDEX_NONE)
+ {
+  auto* Suit = Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(SuitSlot));
+  if (!Suit) Suit = Mesh->CreateDynamicMaterialInstance(SuitSlot);
+  if (Suit)
+  {
+   Suit->SetVectorParameterValue(TEXT("PrimaryColor"), FLinearColor::FromSRGBColor(A.UpperColor));
+   Suit->SetVectorParameterValue(TEXT("UnderSuitColor"), FLinearColor::FromSRGBColor(A.LowerColor));
+   Suit->SetVectorParameterValue(TEXT("TrimColor"), FLinearColor::FromSRGBColor(A.HelmetColor));
+  }
+  return;
+ }
+ if (!Catalog || Catalog->Suits.Num()!=5 || (bApplied && AppliedMesh==Mesh && Last==A && Mesh->GetSkeletalMeshAsset()==Catalog->Suits[A.Suit])) return;
  if (Mesh->GetSkeletalMeshAsset()!=Catalog->Suits[A.Suit]) Mesh->SetSkeletalMesh(Catalog->Suits[A.Suit]);
  const TArray<FName> Slots=Mesh->GetMaterialSlotNames();
  for (int32 I=0; I<Slots.Num(); ++I)

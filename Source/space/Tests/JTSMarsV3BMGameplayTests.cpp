@@ -460,7 +460,7 @@ public:
             Finish();
             return false;
         }
-        if (Stage == EStage::RemoteAdvance || Stage == EStage::RemoteFreelook) CheckExcavationArc();
+        if (Stage == EStage::RemoteAdvance || Stage == EStage::RemoteFreelook) CheckExcavationDrop();
         switch (Stage)
         {
         case EStage::Connect: Connect(); break;
@@ -543,15 +543,14 @@ private:
         Island = Find<AJTSBMControlIsland>(Server, TEXT("MC_V3_BM_ControlIsland"));
         PeerIsland = Find<AJTSBMControlIsland>(Client, TEXT("MC_V3_BM_ControlIsland"));
         Hopper = Find<AJTSBMIntakeHopper>(Server, TEXT("MC_V3_BM_Intake_01"));
-        FirstAisleIntake = Find<AJTSBMIntakeHopper>(Server, TEXT("MC_V3_BM_Intake_01_Opposite"));
-        LastAisleIntake = Find<AJTSBMIntakeHopper>(Server, TEXT("MC_V3_BM_Intake_05"));
+        OtherHopper = Find<AJTSBMIntakeHopper>(Server, TEXT("MC_V3_BM_Intake_02"));
         auto* Recycler = Find<AJTSBMRecycler>(Server, TEXT("MC_V3_BM_BioRecycler"));
         auto* PeerRecycler = Find<AJTSBMRecycler>(Client, TEXT("MC_V3_BM_BioRecycler"));
         Turner = Find<AJTSWindrowTurner>(Server, TEXT("MC_MVP_BM_Turner_03"));
         Power = Find<AJTSBMPanelButton>(Server, TEXT("MC_V3_BM_PowerButton_1"));
         Choice = Find<AJTSBMPanelButton>(Server, TEXT("MC_V3_BM_UpgradeButton_2"));
         PeerChoice = Find<AJTSBMPanelButton>(Client, TEXT("MC_V3_BM_UpgradeButton_2"));
-        if (!Island || !PeerIsland || !Hopper || !FirstAisleIntake || !LastAisleIntake
+        if (!Island || !PeerIsland || !Hopper || !OtherHopper
             || !Recycler || !PeerRecycler || !Turner || !Power || !Choice || !PeerChoice) return;
         for (FConstPlayerControllerIterator It = Server->GetPlayerControllerIterator(); It; ++It)
             if (It->Get() && It->Get() != HostPC) Guest = Cast<AJTSCharacter>(It->Get()->GetPawn());
@@ -591,16 +590,13 @@ private:
         for (TActorIterator<AJTSBMIntakeHopper> It(Server); It; ++It) ++Hoppers;
         Test.TestTrue(TEXT("Exactly one front power button and three distinct rear card buttons"),
             ButtonChoices == TArray<int32>{INDEX_NONE, 0, 1, 2});
-        Test.TestEqual(TEXT("Eight aisle intakes remain"), Hoppers, 8);
+        Test.TestEqual(TEXT("Two central intakes remain"), Hoppers, 2);
         Expedition->SetFacilityFlag(Solar);
-        Test.TestTrue(TEXT("The authored BM cart begins blocked with two live attachments"),
-            Turner->bJammed && Turner->InitialObstructions.Num() == 2 && !Turner->bAllowWormJams);
-        for (AActor* Obstruction : Turner->InitialObstructions)
-            if (auto* Health = IsValid(Obstruction) ? Obstruction->FindComponentByClass<UJTSHealthComponent>() : nullptr)
-                Health->ApplyDamage(Health->GetMaxHealth(), HostPC, Host, true);
+        Test.TestTrue(TEXT("The authored BM cart can steer and starts clear"),
+            Turner->CanSteer() && !Turner->bJammed && Turner->InitialObstructions.IsEmpty() && !Turner->bAllowWormJams);
         SetStacks(Expedition->GetMutableSnapshot().MarsBMBattery, EJTSBMUpgrade::BatchDepositBonus, 1);
-        Place(*Host, *FirstAisleIntake, FVector(145, 0, 88));
-        Place(*Guest, *LastAisleIntake, FVector(145, 0, 88));
+        Place(*Host, *Hopper, Hopper->IntakeOffset + FVector(145, 0, 0));
+        Place(*Guest, *OtherHopper, OtherHopper->IntakeOffset + FVector(145, 0, 0));
         for (auto* Pawn : {Host, Guest})
         {
             auto* Inventory = Pawn->GetInventoryComponent();
@@ -631,7 +627,7 @@ private:
             Finish();
             return;
         }
-        Place(*Host, *Hopper, FVector(201, 0, 88));
+        Place(*Host, *Hopper, Hopper->IntakeOffset + FVector(201, 0, 0));
         After = Server->GetTimeSeconds() + .3;
         Stage = EStage::Outside;
     }
@@ -640,7 +636,7 @@ private:
     {
         if (Server->GetTimeSeconds() < After) return;
         Test.TestEqual(TEXT("Outside two metres keeps inventory"), Host->GetInventoryComponent()->GetItemCount(EJTSItemId::Vermicake), 1);
-        Place(*Host, *Hopper, FVector(199, 0, 88));
+        Place(*Host, *Hopper, Hopper->IntakeOffset + FVector(199, 0, 0));
         Stage = EStage::Intake;
     }
 
@@ -1005,14 +1001,17 @@ private:
         const auto* Anim = Cast<UJTSAnimInstance>(Peer->GetMesh()->GetAnimInstance());
         if (Anim && (Anim->HandIKAlpha > UE_KINDA_SMALL_NUMBER || Anim->PushForwardLeanAngle > UE_KINDA_SMALL_NUMBER)) return;
         Test.TestNull(TEXT("Server clears the operator lock on release"), Guest->GetActiveWindrowTurner());
-        Test.TestTrue(TEXT("The authored turner throws Vermicake above the bed before it becomes collectable"),
-            bSawExcavationArc);
+        Test.TestTrue(TEXT("Vermicake is visible below the chute and near the operator before pickup"),
+            OpeningDropGround.IsSet());
         int32 OpeningDrops = 0;
         for (TActorIterator<AJTSWorldPickupActor> It(Server); It; ++It)
         {
             if (It->GetOwner() != Turner || It->GetItemInstance().ItemId != EJTSItemId::Vermicake) continue;
             ++OpeningDrops;
             Test.TestTrue(TEXT("The opening drop becomes collectable after landing"), It->CanInteract_Implementation(Guest));
+            if (OpeningDropGround.IsSet())
+                Test.TestTrue(TEXT("The opening drop lands directly below its airborne position"),
+                    FVector::VectorPlaneProject(It->GetActorLocation() - OpeningDropGround.GetValue(), Turner->GetTrackUp()).Size() < 5.);
         }
         Test.TestEqual(TEXT("The opening push yields only one roll before crossing the old spacing"), OpeningDrops, 1);
         SetStacks(Expedition->GetMutableSnapshot().MarsBMBattery, EJTSBMUpgrade::ExtraDropChance, OpeningYieldRank);
@@ -1032,9 +1031,9 @@ private:
         Stage = EStage::Powered;
     }
 
-    void CheckExcavationArc()
+    void CheckExcavationDrop()
     {
-        if (bSawExcavationArc) return;
+        if (OpeningDropGround.IsSet()) return;
         for (TActorIterator<AJTSWorldPickupActor> It(Server); It; ++It)
         {
             if (It->GetOwner() != Turner || It->GetItemInstance().ItemId != EJTSItemId::Vermicake
@@ -1042,13 +1041,16 @@ private:
             const FVector Location = It->GetActorLocation();
             const auto* Zone = AJTSInteriorZone::FindAt(Server, Location);
             FJTSPlanetSurfaceHit Floor;
-            if (Zone && AJTSInteriorZone::ProjectFloor(Zone->Planet, Location, Floor)
-                && FVector::DotProduct(Location - Floor.ImpactPoint, Zone->GetGravityUp(Location)) > 65.)
+            if (Zone && AJTSInteriorZone::ProjectFloor(Zone->Planet, Location, Floor))
             {
+                const FVector Up = Zone->GetGravityUp(Location);
+                const double Height = FVector::DotProduct(Location - Floor.ImpactPoint, Up);
+                const double FromOperator = FVector::VectorPlaneProject(Location - Guest->GetActorLocation(), Up).Size();
+                if (Height <= 8. || Height >= 60. || FromOperator >= 120.) continue;
                 const auto* Glint = It->FindComponentByClass<UMaterialBillboardComponent>();
                 Test.TestTrue(TEXT("An airborne Vermicake has a visible glint billboard"),
                     Glint && Glint->IsVisible() && !Glint->Elements.IsEmpty());
-                bSawExcavationArc = true;
+                OpeningDropGround = Floor.ImpactPoint;
                 break;
             }
         }
@@ -1159,13 +1161,13 @@ private:
     FString ShotDirectory;
     int32 ReviewView = 0;
     bool bSentGrab = false;
-    bool bSawExcavationArc = false;
+    TOptional<FVector> OpeningDropGround;
     bool bReviewedUpgrades = false;
     AJTSCharacter *Host = nullptr, *Peer = nullptr;
     UJTSExpeditionSubsystem* Expedition = nullptr;
     AJTSBMControlIsland *Island = nullptr, *PeerIsland = nullptr;
     AJTSBMIntakeHopper* Hopper = nullptr;
-    AJTSBMIntakeHopper *FirstAisleIntake = nullptr, *LastAisleIntake = nullptr;
+    AJTSBMIntakeHopper* OtherHopper = nullptr;
     AJTSWindrowTurner *Turner = nullptr, *CheckLane = nullptr;
     AJTSBMPanelButton *Power = nullptr, *Choice = nullptr, *PeerChoice = nullptr;
     EJTSBMUpgrade Chosen = EJTSBMUpgrade::Count;

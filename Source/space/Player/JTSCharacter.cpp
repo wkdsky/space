@@ -69,6 +69,10 @@
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/Components/JTSAvatarAppearanceComponent.h"
 #include "space/Systems/JTSLocalProfileSubsystem.h"
+#include "space/UI/JTSCommunicatorScreen.h"
+#include "EngineUtils.h"
+#include "space/Items/JTSItemDefinition.h"
+#include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/World/JTSSpaceWorldManager.h"
 #include "UObject/ConstructorHelpers.h"
 #include "space/Player/JTSCharacterMovementComponent.h"
@@ -138,6 +142,18 @@ AJTSCharacter::AJTSCharacter(const FObjectInitializer& ObjectInitializer)
 
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
+    CommunicatorBody=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CommunicatorBody"));
+    CommunicatorBody->SetupAttachment(GetRootComponent());
+    CommunicatorBody->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    CommunicatorBody->SetCastShadow(false);
+    CommunicatorBody->SetVisibility(false);
+    CommunicatorScreen=CreateDefaultSubobject<UJTSCommunicatorDisplay>(TEXT("CommunicatorScreen"));
+    CommunicatorScreen->SetupAttachment(CommunicatorBody);
+    CommunicatorScreen->SetVisibility(false);
+    CommunicatorPointer=CreateDefaultSubobject<UJTSCommunicatorPointer>(TEXT("CommunicatorPointer"));
+    CommunicatorPointer->SetupAttachment(FollowCamera);
+    CommunicatorPointer->InteractionSource=EWidgetInteractionSource::Custom;
+    CommunicatorPointer->SetAutoActivate(false);
 	FollowCamera->bUsePawnControlRotation = false;
 	// Auto exposure was the smear: it brightened the whole frame for the lamp,
 	// then took a second to darken again after the beam moved, so the old
@@ -365,7 +381,7 @@ void AJTSCharacter::InitializePlanetFrame()
 	LastPlanetCameraUp = PlanetUp;
 	bPlanetFrameInitialized = true;
 	bPlanetCameraFrameInitialized = true;
-	UpdatePlanetCameraFrame(PlanetUp, 0.0f);
+	UpdatePlanetCameraFrame(PlanetUp, 0.0f, true);
 }
 
 void AJTSCharacter::BeginPlanetFalling()
@@ -454,6 +470,7 @@ bool AJTSCharacter::SnapToPlanetSurface(AJTSPlanetAnchor* InPlanetAnchor, const 
 	LastPlanetCameraUp = GravityUp;
 	bPlanetFrameInitialized = true;
 	bPlanetCameraFrameInitialized = true;
+	UpdatePlanetCameraFrame(GravityUp, 0.0f, true);
 
 	if (UCharacterMovementComponent* const MovementComponent = GetCharacterMovement())
 	{
@@ -576,7 +593,7 @@ void AJTSCharacter::ShiftLocalViewPitch(float DeltaDegrees)
 		const float PitchMax = bFirstPersonView ? FirstPersonViewPitchMax : ThirdPersonViewPitchMax;
 		PlanetCameraPitch = FMath::Clamp(PlanetCameraPitch + DeltaDegrees,
 			FMath::Min(PitchMin, PitchMax), FMath::Max(PitchMin, PitchMax));
-		UpdatePlanetCameraFrame(bPlanetFrameInitialized ? LastPlanetUp : GetDesiredPlanetUp(), 0.0f);
+		UpdatePlanetCameraFrame(GetActivePlanetCameraUp(), 0.0f, false);
 	}
 	else if (Controller != nullptr)
 	{
@@ -758,6 +775,7 @@ bool AJTSCharacter::EnterBoardedState(AJTSSpacecraftActor* Spacecraft)
 	CancelItemDiscardHold();
 	bInteractKeyHeld = false;
 	NearbySpacecraft = Spacecraft;
+    if (bCommunicatorFocus) ServerFocusCommunicator_Implementation(false, CommunicatorFocusRequest);
 	BoardedSpacecraft = Spacecraft;
 	ApplyBoardedPresentation();
 
@@ -884,6 +902,11 @@ void AJTSCharacter::Tick(float DeltaSeconds)
 	else
 	{
 		UpdateFacingPresentation(DeltaSeconds);
+		UpdateWindrowSteerCameraFollow(GetActorUpVector());
+	}
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		if (auto* Turner = GetActiveWindrowTurner()) Turner->UpdateWheelPresentation();
 	}
 	if (IsLocallyControlled() && PendingViewRecoilDegrees > KINDA_SMALL_NUMBER)
 	{
@@ -915,6 +938,7 @@ void AJTSCharacter::Tick(float DeltaSeconds)
 	{
 		AimPitch = FMath::FInterpTo(AimPitch, ReplicatedAimPitch, DeltaSeconds, 20.0f);
 	}
+	UpdateCommunicator(DeltaSeconds);
 	UpdateAimCamera(DeltaSeconds);
 }
 
@@ -967,6 +991,10 @@ void AJTSCharacter::PossessedBy(AController* NewController)
 
 void AJTSCharacter::UnPossessed()
 {
+    if (HasAuthority()) bCommunicatorFocus=false;
+    bLocalCommunicatorFocus=false;
+    ReleaseCommunicatorCursor();
+    RestoreCommunicatorLens();
 	ReleaseWindrowPush();
 	UnregisterInputMappingContext();
 	BoundInputComponent.Reset();
@@ -977,6 +1005,12 @@ void AJTSCharacter::OnRep_Controller()
 {
 	UnregisterInputMappingContext();
 	Super::OnRep_Controller();
+	if (!IsLocallyControlled())
+	{
+		bLocalCommunicatorFocus = false;
+		ReleaseCommunicatorCursor();
+		RestoreCommunicatorLens();
+	}
 
 	ApplyCameraView();
 	RegisterInputMappingContext();
@@ -984,6 +1018,9 @@ void AJTSCharacter::OnRep_Controller()
 
 void AJTSCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    if(EndPlayReason==EEndPlayReason::Destroyed) StowCommunicatorsOnDeparture();
+    ReleaseCommunicatorCursor();
+    RestoreCommunicatorLens();
 	ReleaseWindrowPush();
 	bInteractKeyHeld = false;
 	CancelBoardingHold();
@@ -1183,6 +1220,7 @@ void AJTSCharacter::InitializeInput()
 
 	AddNegatedMapping(MoveForwardAction, EKeys::S);
 	AddNegatedMapping(MoveRightAction, EKeys::A);
+    InitializeCommunicatorInput();
 }
 
 void AJTSCharacter::EnsureGameplayInputMapping()
@@ -1220,6 +1258,7 @@ void AJTSCharacter::RegisterInputMappingContext()
 	FModifyContextOptions MappingOptions;
 	MappingOptions.bIgnoreAllPressedKeysUntilRelease = true;
 	InputSubsystem->AddMappingContext(InputMappingContext, 0, MappingOptions);
+	if (CommunicatorMapping) InputSubsystem->AddMappingContext(CommunicatorMapping, 1, MappingOptions);
 	RegisteredInputSubsystem = InputSubsystem;
 
 	UE_LOG(LogTemp, Log, TEXT("Jump to Space Enhanced Input mapping context registered."));
@@ -1229,6 +1268,7 @@ void AJTSCharacter::UnregisterInputMappingContext()
 {
 	if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem = RegisteredInputSubsystem.Get())
 	{
+		if (CommunicatorMapping) InputSubsystem->RemoveMappingContext(CommunicatorMapping);
 		if (InputMappingContext != nullptr)
 		{
 			InputSubsystem->RemoveMappingContext(InputMappingContext);
@@ -1315,12 +1355,13 @@ void AJTSCharacter::UnbindPlayerState()
 
 void AJTSCharacter::MoveForward(const FInputActionValue& Value)
 {
-	if (IsBoarded() || Controller == nullptr)
+	const bool bFocused = bFirstPersonView && IsCommunicatorFocused();
+	if (IsBoarded() || Controller == nullptr || (bFocused && !bAllowMovementWhileFocused))
 	{
 		return;
 	}
 
-	const float MovementValue = Value.Get<float>();
+	const float MovementValue = Value.Get<float>() * (bFocused ? CommunicatorFocusedMoveScale : 1.f);
 	ClimbForwardInput = MovementValue;
 	if (const auto* Turner = GetActiveWindrowTurner())
 	{
@@ -1354,14 +1395,19 @@ void AJTSCharacter::MoveForward(const FInputActionValue& Value)
 
 void AJTSCharacter::MoveRight(const FInputActionValue& Value)
 {
-	if (IsBoarded() || Controller == nullptr)
+	const bool bFocused = bFirstPersonView && IsCommunicatorFocused();
+	if (IsBoarded() || Controller == nullptr || (bFocused && !bAllowMovementWhileFocused))
 	{
 		return;
 	}
 
-	const float MovementValue = Value.Get<float>();
+	const float MovementValue = Value.Get<float>() * (bFocused ? CommunicatorFocusedMoveScale : 1.f);
 	ClimbRightInput = MovementValue;
-	if (ActiveWindrowTurner) return;
+	if (const auto* Turner = GetActiveWindrowTurner())
+	{
+		if (Turner->CanSteer()) AddMovementInput(GetActorRightVector(), MovementValue);
+		return;
+	}
 	if (!FMath::IsNearlyZero(MovementValue) && IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing())
 	{
 		const FVector Up = GetCharacterMovement() != nullptr
@@ -1398,7 +1444,7 @@ void AJTSCharacter::GetMovementInputDirections(FVector& OutForward, FVector& Out
 	if (IsRealPlanetGameplayActive())
 	{
 		const FVector LocalUp = bPlanetFrameInitialized ? LastPlanetUp : GetDesiredPlanetUp();
-		OutForward = GetStablePlanetTangent(LocalUp, GetPlanetCameraForward(LocalUp));
+		OutForward = GetStablePlanetTangent(LocalUp, GetPlanetCameraForward(GetActivePlanetCameraUp()));
 		OutRight = FVector::CrossProduct(LocalUp, OutForward).GetSafeNormal();
 		if (OutRight.IsNearlyZero())
 		{
@@ -1420,15 +1466,16 @@ void AJTSCharacter::GetMovementInputDirections(FVector& OutForward, FVector& Out
 
 void AJTSCharacter::LookYaw(const FInputActionValue& Value)
 {
-	const auto* Profile=GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>()->Profile.Get();
-	const float UserSensitivity=Profile->Sensitivity;
+	if (bFirstPersonView && IsCommunicatorFocused()) return;
+	const auto* LocalSubsystem=GetGameInstance()?GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>():nullptr;
+	const float UserSensitivity=LocalSubsystem && LocalSubsystem->Profile?LocalSubsystem->Profile->Sensitivity:1.f;
 	if (IsRealPlanetGameplayActive())
 	{
-		const FVector LocalUp = bPlanetFrameInitialized ? LastPlanetUp : GetDesiredPlanetUp();
-		PlanetCameraTangentForward = GetStablePlanetTangent(LocalUp, PlanetCameraTangentForward);
+		const FVector CameraUp = GetActivePlanetCameraUp();
+		PlanetCameraTangentForward = GetStablePlanetTangent(CameraUp, PlanetCameraTangentForward);
 		const float YawDeltaRadians = FMath::DegreesToRadians(Value.Get<float>() * MouseSensitivityX * UserSensitivity);
-		PlanetCameraTangentForward = FQuat(LocalUp, YawDeltaRadians).RotateVector(PlanetCameraTangentForward).GetSafeNormal();
-		UpdatePlanetCameraFrame(LocalUp, 0.0f);
+		PlanetCameraTangentForward = FQuat(CameraUp, YawDeltaRadians).RotateVector(PlanetCameraTangentForward).GetSafeNormal();
+		UpdatePlanetCameraFrame(CameraUp, 0.0f, false);
 		return;
 	}
 
@@ -1440,7 +1487,9 @@ void AJTSCharacter::LookYaw(const FInputActionValue& Value)
 
 void AJTSCharacter::LookPitch(const FInputActionValue& Value)
 {
-	const float UserSensitivity=GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>()->Profile->Sensitivity;
+	if (bFirstPersonView && IsCommunicatorFocused()) return;
+	const auto* LocalSubsystem=GetGameInstance()?GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>():nullptr;
+	const float UserSensitivity=LocalSubsystem && LocalSubsystem->Profile?LocalSubsystem->Profile->Sensitivity:1.f;
 	if (IsRealPlanetGameplayActive())
 	{
 		const float RequestedPitchMin = bFirstPersonView ? FirstPersonViewPitchMin : ThirdPersonViewPitchMin;
@@ -1453,8 +1502,7 @@ void AJTSCharacter::LookPitch(const FInputActionValue& Value)
 			PlanetCameraPitch + Value.Get<float>() * MouseSensitivityY * PitchDirection * UserSensitivity,
 			FMath::Min(RequestedPitchMin, RequestedPitchMax),
 			FMath::Max(RequestedPitchMin, RequestedPitchMax));
-		const FVector LocalUp = bPlanetFrameInitialized ? LastPlanetUp : GetDesiredPlanetUp();
-		UpdatePlanetCameraFrame(LocalUp, 0.0f);
+		UpdatePlanetCameraFrame(GetActivePlanetCameraUp(), 0.0f, false);
 		return;
 	}
 
@@ -1468,6 +1516,7 @@ void AJTSCharacter::LookPitch(const FInputActionValue& Value)
 
 void AJTSCharacter::StartSprint(const FInputActionValue& Value)
 {
+	if (bFirstPersonView && IsCommunicatorFocused()) return;
 	bSprintInputActive = !IsBoarded();
 	if (HasAuthority()) StaminaComponent->SetSprintRequested(bSprintInputActive);
 	else ServerSetSprintIntent(bSprintInputActive);
@@ -1707,7 +1756,7 @@ bool AJTSCharacter::GetViewTangentForward(FVector& OutForward) const
 	if (IsRealPlanetGameplayActive())
 	{
 		const FVector LocalUp = bPlanetFrameInitialized ? LastPlanetUp : GetDesiredPlanetUp();
-		OutForward = GetStablePlanetTangent(LocalUp, GetPlanetCameraForward(LocalUp));
+		OutForward = GetStablePlanetTangent(LocalUp, GetPlanetCameraForward(GetActivePlanetCameraUp()));
 		return !OutForward.IsNearlyZero();
 	}
 	if (Controller == nullptr)
@@ -2087,6 +2136,7 @@ void AJTSCharacter::HandleQuickbarSlotNineStarted(const FInputActionValue& Value
 
 void AJTSCharacter::HandlePreviousQuickbarPageStarted(const FInputActionValue& Value)
 {
+	if (IsCommunicatorFocused()) RequestCommunicatorFocus(false);
 	if (CanUseNormalGameplayInput() && IsValid(InventoryComponent))
 	{
 		InventoryComponent->SelectQuickbarPage(InventoryComponent->GetQuickbarPageIndex() - 1);
@@ -2095,6 +2145,7 @@ void AJTSCharacter::HandlePreviousQuickbarPageStarted(const FInputActionValue& V
 
 void AJTSCharacter::HandleNextQuickbarPageStarted(const FInputActionValue& Value)
 {
+	if (IsCommunicatorFocused()) RequestCommunicatorFocus(false);
 	if (CanUseNormalGameplayInput() && IsValid(InventoryComponent))
 	{
 		InventoryComponent->SelectQuickbarPage(InventoryComponent->GetQuickbarPageIndex() + 1);
@@ -2113,6 +2164,7 @@ void AJTSCharacter::HandleDiscardItemReleased(const FInputActionValue& Value)
 
 void AJTSCharacter::SelectQuickbarSlotByPage(int32 SlotIndexInPage)
 {
+	if (IsCommunicatorFocused()) RequestCommunicatorFocus(false);
 	if (!CanUseNormalGameplayInput() || !IsValid(InventoryComponent)
 		|| SlotIndexInPage < 0 || SlotIndexInPage >= UJTSInventoryComponent::MaximumQuickbarSlots)
 	{
@@ -2142,17 +2194,7 @@ void AJTSCharacter::BeginItemDiscardHold()
 	}
 
 	const int32 SlotIndex = InventoryComponent->GetSelectedQuickbarSlot();
-	if (!InventoryComponent->CanDiscardItemAtSlot(SlotIndex))
-	{
-		if (InventoryComponent->GetItemAtSlot(SlotIndex).ItemId == EJTSItemId::PortableCommunicator)
-		{
-			if (AJTSPlayerController* const PC = Cast<AJTSPlayerController>(GetController()); PC && PC->IsLocalController())
-			{
-				PC->ClientShowExpeditionNotice_Implementation(NSLOCTEXT("JTS", "CommunicatorCannotDiscard", "移动通讯器不可丢弃"));
-			}
-		}
-		return;
-	}
+	if (!InventoryComponent->CanDiscardItemAtSlot(SlotIndex)) return;
 
 	HeldItemDiscardSlotIndex = SlotIndex;
 	bItemDiscardHoldCompleted = false;
@@ -2282,12 +2324,12 @@ void AJTSCharacter::OnRep_WindCarried()
         GetCharacterMovement()->SetMovementMode(MOVE_Falling);
 }
 
-bool AJTSCharacter::CanUseNormalGameplayInput() const
+bool AJTSCharacter::CanUseNormalGameplayInput(bool bIncludeCommunicator) const
 {
 	return !IsBoarded()
 		&& ((BoundGameState.IsValid() && (BoundGameState->IsEarthCollectionActive() || BoundGameState->IsMoonExploration()))
 			|| IsSpaceWorldSurfaceGameplayActive())
-		&& !IsGameplayInputBlocked();
+		&& !IsGameplayInputBlocked(bIncludeCommunicator);
 }
 
 bool AJTSCharacter::IsSpaceWorldSurfaceGameplayActive() const
@@ -2315,6 +2357,42 @@ FVector AJTSCharacter::GetDesiredPlanetUp() const
 	}
 
 	return GetActorUpVector().GetSafeNormal();
+}
+
+FVector AJTSCharacter::GetActivePlanetCameraUp() const
+{
+	return bPlanetCameraFrameInitialized
+		? LastPlanetCameraUp.GetSafeNormal()
+		: (bPlanetFrameInitialized ? LastPlanetUp.GetSafeNormal() : GetDesiredPlanetUp());
+}
+
+FVector AJTSCharacter::SmoothRotateDirection(
+	const FVector& CurrentDir,
+	const FVector& TargetDir,
+	float DeltaSeconds,
+	float InterpSpeed,
+	float MaxDegreesPerSecond)
+{
+	const FVector SafeCurrent = CurrentDir.GetSafeNormal();
+	const FVector SafeTarget = TargetDir.GetSafeNormal();
+	if (SafeCurrent.IsNearlyZero() || SafeTarget.IsNearlyZero() || DeltaSeconds <= 0.0f)
+	{
+		return SafeTarget.IsNearlyZero() ? SafeCurrent : SafeTarget;
+	}
+
+	const float CosAngle = FMath::Clamp(FVector::DotProduct(SafeCurrent, SafeTarget), -1.0f, 1.0f);
+	const float AngleRad = FMath::Acos(CosAngle);
+	if (AngleRad <= UE_KINDA_SMALL_NUMBER)
+	{
+		return SafeTarget;
+	}
+
+	const float Alpha = 1.0f - FMath::Exp(-FMath::Max(0.1f, InterpSpeed) * DeltaSeconds);
+	const float MaxStepRad = FMath::DegreesToRadians(FMath::Max(1.0f, MaxDegreesPerSecond)) * DeltaSeconds;
+	const float StepRad = FMath::Min(AngleRad * Alpha, MaxStepRad);
+	const float BlendT = FMath::Clamp(StepRad / AngleRad, 0.0f, 1.0f);
+	const FQuat DeltaQuat = FQuat::FindBetweenNormals(SafeCurrent, SafeTarget);
+	return FQuat::Slerp(FQuat::Identity, DeltaQuat, BlendT).RotateVector(SafeCurrent).GetSafeNormal();
 }
 
 FVector AJTSCharacter::GetStablePlanetTangent(const FVector& UpVector, const FVector& PreferredDirection) const
@@ -2414,15 +2492,18 @@ void AJTSCharacter::UpdatePlanetBodyOrientation(const FVector& DesiredUp, float 
 	}
 	else
 	{
-		const FQuat ParallelTransport = FQuat::FindBetweenNormals(LastPlanetUp, TargetUp);
-		PlanetBodyForward = GetStablePlanetTangent(TargetUp, ParallelTransport.RotateVector(PlanetBodyForward));
-		LastPlanetUp = TargetUp;
+		const FVector NextBodyUp = DeltaSeconds > 0.0f
+			? SmoothRotateDirection(LastPlanetUp, TargetUp, DeltaSeconds, PlanetOrientationInterpolationSpeed, 180.0f)
+			: TargetUp;
+		const FQuat ParallelTransport = FQuat::FindBetweenNormals(LastPlanetUp, NextBodyUp);
+		PlanetBodyForward = GetStablePlanetTangent(NextBodyUp, ParallelTransport.RotateVector(PlanetBodyForward));
+		LastPlanetUp = NextBodyUp;
 	}
 
 	GetCharacterMovement()->bOrientRotationToMovement = false;
 	if (const auto* Turner = GetActiveWindrowTurner())
 	{
-		AlignBodyForAction(GetWindrowPushDirection(), Turner->GetTrackUp());
+		if (!Turner->CanSteer()) AlignBodyForAction(GetWindrowPushDirection(), Turner->GetTrackUp());
 		return;
 	}
 	if (ApplyCombatFacing(LastPlanetUp)) return;
@@ -2451,28 +2532,50 @@ void AJTSCharacter::UpdatePlanetBodyOrientation(const FVector& DesiredUp, float 
 	SetActorRotation(FRotationMatrix::MakeFromXZ(PlanetBodyForward, LastPlanetUp).ToQuat());
 }
 
-void AJTSCharacter::UpdatePlanetCameraFrame(const FVector& CurrentUp, float DeltaSeconds)
+void AJTSCharacter::UpdatePlanetCameraFrame(const FVector& CurrentUp, float DeltaSeconds, bool bSnapUp)
 {
-	static_cast<void>(DeltaSeconds);
-
 	const FVector SafeUp = CurrentUp.GetSafeNormal();
 	if (SafeUp.IsNearlyZero() || !IsValid(CameraBoom))
 	{
 		return;
 	}
 
+	FVector CameraUp = SafeUp;
 	if (!bPlanetCameraFrameInitialized)
 	{
 		PlanetCameraTangentForward = GetStablePlanetTangent(SafeUp, PlanetBodyForward);
 		LastPlanetCameraUp = SafeUp;
 		bPlanetCameraFrameInitialized = true;
 	}
-	else
+	else if (bSnapUp)
 	{
 		const FQuat ParallelTransport = FQuat::FindBetweenNormals(LastPlanetCameraUp, SafeUp);
 		PlanetCameraTangentForward = GetStablePlanetTangent(SafeUp, ParallelTransport.RotateVector(PlanetCameraTangentForward));
 		LastPlanetCameraUp = SafeUp;
 	}
+	else if (DeltaSeconds > 0.0f)
+	{
+		CameraUp = SmoothRotateDirection(
+			LastPlanetCameraUp,
+			SafeUp,
+			DeltaSeconds,
+			PlanetCameraUpInterpolationSpeed,
+			PlanetCameraMaxDegreesPerSecond);
+		const FQuat ParallelTransport = FQuat::FindBetweenNormals(LastPlanetCameraUp, CameraUp);
+		PlanetCameraTangentForward = GetStablePlanetTangent(CameraUp, ParallelTransport.RotateVector(PlanetCameraTangentForward));
+		LastPlanetCameraUp = CameraUp;
+	}
+	else
+	{
+		CameraUp = LastPlanetCameraUp.GetSafeNormal();
+		if (CameraUp.IsNearlyZero())
+		{
+			CameraUp = SafeUp;
+			LastPlanetCameraUp = SafeUp;
+		}
+		PlanetCameraTangentForward = GetStablePlanetTangent(CameraUp, PlanetCameraTangentForward);
+	}
+	UpdateWindrowSteerCameraFollow(CameraUp);
 
 	const float RequestedPitchMin = bFirstPersonView ? FirstPersonViewPitchMin : ThirdPersonViewPitchMin;
 	const float RequestedPitchMax = bFirstPersonView ? FirstPersonViewPitchMax : ThirdPersonViewPitchMax;
@@ -2481,8 +2584,8 @@ void AJTSCharacter::UpdatePlanetCameraFrame(const FVector& CurrentUp, float Delt
 		FMath::Min(RequestedPitchMin, RequestedPitchMax),
 		FMath::Max(RequestedPitchMin, RequestedPitchMax));
 
-	const FVector CameraForward = GetPlanetCameraForward(SafeUp);
-	const FQuat CameraRotation = FRotationMatrix::MakeFromXZ(CameraForward, SafeUp).ToQuat();
+	const FVector CameraForward = GetPlanetCameraForward(CameraUp);
+	const FQuat CameraRotation = FRotationMatrix::MakeFromXZ(CameraForward, CameraUp).ToQuat();
 	CameraBoom->bUsePawnControlRotation = false;
 	CameraBoom->SetUsingAbsoluteRotation(true);
 	CameraBoom->SetWorldRotation(CameraRotation);
@@ -2514,10 +2617,12 @@ FVector AJTSCharacter::GetPlanetCameraForward(const FVector& CurrentUp) const
 	return FQuat(CameraRight, FMath::DegreesToRadians(-PlanetCameraPitch)).RotateVector(TangentForward).GetSafeNormal();
 }
 
-bool AJTSCharacter::IsGameplayInputBlocked() const
+bool AJTSCharacter::IsGameplayInputBlocked(bool bIncludeCommunicator) const
 {
 	const AJTSPlayerController* const PlayerController = Cast<AJTSPlayerController>(GetController());
-	return bWindCarried || !IsValid(PlayerController) || PlayerController->IsMoonShopOpen() || PlayerController->IsSpaceShopOpen() || PlayerController->IsGameMenuOpen() || PlayerController->IsStellarItemDialogOpen() || PlayerController->IsInventoryArrangementMode();
+	return (bIncludeCommunicator && IsCommunicatorFocused()) || bWindCarried || !IsValid(PlayerController)
+		|| PlayerController->IsMoonShopOpen() || PlayerController->IsSpaceShopOpen() || PlayerController->IsGameMenuOpen()
+		|| PlayerController->IsStellarItemDialogOpen() || PlayerController->IsInventoryArrangementMode();
 }
 
 void AJTSCharacter::ApplyCameraPitchLimits()
@@ -2569,7 +2674,7 @@ void AJTSCharacter::ApplyCameraView()
 	CameraBoom->bEnableCameraRotationLag = false;
 	if (bUseRealPlanetCamera)
 	{
-		UpdatePlanetCameraFrame(bPlanetFrameInitialized ? LastPlanetUp : GetDesiredPlanetUp(), 0.0f);
+		UpdatePlanetCameraFrame(GetActivePlanetCameraUp(), 0.0f, false);
 	}
 	else if (UCharacterMovementComponent* const MovementComponent = GetCharacterMovement())
 	{
@@ -2602,7 +2707,8 @@ void AJTSCharacter::UpdateWindrowCameraPresentation()
 	// helmet so it cannot enter the near plane as the push pose leans forward.
 	const FVector ViewForward = CameraBoom->GetTargetRotation().Vector();
 	const FVector PlanarView = FVector::VectorPlaneProject(ViewForward, GetActorUpVector()).GetSafeNormal();
-	const bool bShowGrip = bPushView && FVector::DotProduct(PlanarView, GetActorForwardVector()) > .45;
+	const bool bShowGrip = (bPushView && FVector::DotProduct(PlanarView, GetActorForwardVector()) > .45)
+        || (bFirstPersonView && IsLocallyControlled() && HasCommunicatorInHand());
 	const bool bHideBody = bFirstPersonView && !bShowGrip;
 	if (Body->bOwnerNoSee != bHideBody)
 	{
@@ -2620,6 +2726,38 @@ void AJTSCharacter::UpdateWindrowCameraPresentation()
 			Body->UnHideBoneByName(HeadBone);
 		}
 	}
+}
+
+void AJTSCharacter::UpdateWindrowSteerCameraFollow(const FVector& SafeUp)
+{
+	const auto* Turner = IsLocallyControlled() ? GetActiveWindrowTurner() : nullptr;
+	if (!Turner || !Turner->CanSteer())
+	{
+		bHasWindrowSteerCameraRef = false;
+		return;
+	}
+
+	const FVector CurrentForward = FVector::VectorPlaneProject(GetActorForwardVector(), SafeUp).GetSafeNormal();
+	if (CurrentForward.IsNearlyZero()) return;
+	if (bHasWindrowSteerCameraRef && !LastWindrowSteerForward.IsNearlyZero())
+	{
+		const FQuat Delta = FQuat::FindBetweenNormals(LastWindrowSteerForward, CurrentForward);
+		if (IsRealPlanetGameplayActive())
+		{
+			PlanetCameraTangentForward = GetStablePlanetTangent(SafeUp, Delta.RotateVector(PlanetCameraTangentForward));
+		}
+		else if (Controller != nullptr)
+		{
+			const float YawDegrees = FMath::RadiansToDegrees(FMath::Atan2(
+				FVector::DotProduct(FVector::CrossProduct(LastWindrowSteerForward, CurrentForward), SafeUp),
+				FVector::DotProduct(LastWindrowSteerForward, CurrentForward)));
+			FRotator Control = Controller->GetControlRotation();
+			Control.Yaw = FRotator::NormalizeAxis(Control.Yaw + YawDegrees);
+			Controller->SetControlRotation(Control);
+		}
+	}
+	LastWindrowSteerForward = CurrentForward;
+	bHasWindrowSteerCameraRef = true;
 }
 
 bool AJTSCharacter::BeginBoardingHold()
@@ -2888,10 +3026,13 @@ void AJTSCharacter::UpdateAimCamera(float DeltaSeconds)
 	}
 	if (FollowCamera != nullptr)
 	{
-		const float BaseFOV = bFirstPersonView ? FirstPersonFOV : ThirdPersonFOV;
+		const auto* Profile = IsLocallyControlled() && GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>() : nullptr;
+        const float BaseFOV = FMath::Clamp((bFirstPersonView ? FirstPersonFOV : ThirdPersonFOV)
+            + (Profile && Profile->Profile ? Profile->Profile->FOVOffset : 0.f),40.f,145.f);
 		const float ActiveAimFOV = !bStellarEquipped && IsValid(RangedWeaponComponent) && RangedWeaponComponent->HasActiveRangedWeapon()
 			? RangedWeaponComponent->GetActiveAimFOV() : AimFOV;
-		FollowCamera->SetFieldOfView(FMath::Lerp(BaseFOV, ActiveAimFOV, AimCameraAlpha));
+		const float FocusFOV = IsLocallyControlled() && bFirstPersonView ? CommunicatorRaise * CommunicatorFOVReduction : 0.f;
+		FollowCamera->SetFieldOfView(FMath::Max(25.f, FMath::Lerp(BaseFOV, ActiveAimFOV, AimCameraAlpha) - FocusFOV));
 	}
 	if (UJTSWeaponVisualComponent* Visual = FindComponentByClass<UJTSWeaponVisualComponent>())
 	{
@@ -3013,7 +3154,13 @@ void AJTSCharacter::ApplyAvatarColor()
 	if (State && AvatarAppearance)
 	{
 		const auto* PreviousMesh = GetMesh()->GetSkeletalMeshAsset();
-		AvatarAppearance->Apply(State->GetAppearance());
+		FJTSAvatarAppearance Appearance = State->GetAppearance();
+		if (GetMesh()->GetMaterialIndex(TEXT("M_JTS_Suit_Base")) != INDEX_NONE
+			&& Appearance.UpperColor == FJTSAvatarAppearance().UpperColor)
+		{
+			Appearance.UpperColor = State->GetAvatarLinearColor().ToFColorSRGB();
+		}
+		AvatarAppearance->Apply(Appearance);
 		if (PreviousMesh != GetMesh()->GetSkeletalMeshAsset()) VitalsVisual->RefreshAttachment();
 	}
 	if (State != nullptr && DebugVisual != nullptr)
@@ -3026,6 +3173,7 @@ void AJTSCharacter::ApplyAvatarColor()
 void AJTSCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME_CONDITION(AJTSCharacter,bCommunicatorFocus,COND_SkipOwner);
 	DOREPLIFETIME(AJTSCharacter, bWindCarried);
 	DOREPLIFETIME(AJTSCharacter, WindrowPushDirection);
 	DOREPLIFETIME(AJTSCharacter, ActiveWindrowTurner);
@@ -3304,6 +3452,9 @@ void AJTSCharacter::HandleGameplayPhaseChanged(EJTSGameplayPhase NewGameplayPhas
 
 void AJTSCharacter::HandleHealthDeath(AController* InstigatorController, AActor* DamageCauser)
 {
+	if (HasAuthority() && bCommunicatorFocus) ServerFocusCommunicator_Implementation(false, CommunicatorFocusRequest);
+	bLocalCommunicatorFocus = false;
+	ReleaseCommunicatorCursor();
 	ReleaseWindrowPush();
 	static_cast<void>(InstigatorController);
 	static_cast<void>(DamageCauser);

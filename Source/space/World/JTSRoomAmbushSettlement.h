@@ -8,7 +8,7 @@ class AJTSInteriorZone;
 class AJTSPlanetSurfaceCreature;
 class UStaticMeshComponent;
 
-/** Coordinates a finite anchored settlement with one active ambush at a time. */
+/** Coordinates replenishing room worms and their server-side soil ambushes. */
 UCLASS()
 class SPACE_API AJTSRoomAmbushSettlement : public AJTSPlanetEnemySettlement
 {
@@ -20,6 +20,8 @@ public:
     UPROPERTY(EditAnywhere, Category="Ambush", meta=(ClampMin="1")) float TriggerRadius = 210.f;
     UPROPERTY(EditAnywhere, Category="Ambush", meta=(ClampMin="0")) float RearmDelay = 1.1f;
 
+    bool IsNearBurrowSoil(const FVector& Point, double Distance) const;
+    bool FindRetreatPoint(const FVector& Position, FVector& Ground) const;
     virtual void Deactivate() override;
 
 protected:
@@ -28,10 +30,10 @@ protected:
 
 private:
     UStaticMeshComponent* FindBurrowSurface(const FVector& Point) const;
+    bool IsBurrowPointClear(const FVector& Point, const AActor* IgnoreActor) const;
     void CheckAmbushes();
     bool Relocate(AJTSPlanetSurfaceCreature& Worm, const TArray<AJTSCharacter*>& Players);
-    TWeakObjectPtr<AJTSPlanetSurfaceCreature> ActiveWorm;
-    TArray<TWeakObjectPtr<AJTSPlanetSurfaceCreature>> PendingRelocations;
+    TMap<TWeakObjectPtr<AActor>, double> NextRelocationAt;
     FTimerHandle AmbushTimer;
     double NextAmbushAt = 0.;
 };

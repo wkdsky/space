@@ -142,6 +142,9 @@ bool FJTSMarsV2CoreMechanics::RunTest(const FString&)
         && Terminal->GetReadDuration()==6.f && Pillar->WingLamps[0]->GetMaterial(0)==Pillar->PreheatedMaterial);
 
     auto Device=UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::PortableCommunicator);
+    Device=Dock->GetDockedItem();
+    Dock->DockedItem.Clear();
+    Dock->Refresh();
     Inventory->RestoreItems({Device},0);
     Advance(.35f);
     const auto Carried=State->GetCredentialTracking();
@@ -172,16 +175,15 @@ bool FJTSMarsV2CoreMechanics::RunTest(const FString&)
 
     Expedition->RecordImportantItem(AccessPermit);
     Advance(.35f);
-    TestEqual(TEXT("Forced recall requires a ten second hold"),Dock->GetInteractionHoldDuration_Implementation(Player),10.f);
-    Dock->RecallDevice();
-    TestTrue(TEXT("Recall replaces the original and synchronizes the earned permits"),Dock->bAvailable
-        && Partner->GetInventoryComponent()->GetItemCount(Device.ItemId)==0 && Dock->GetDockedItem().InstanceId!=Device.InstanceId
-        && Dock->GetDockedItem().CredentialIds.Contains(AccessPermit) && Dock->GetDockedItem().CredentialIds.Contains(Terminal->CredentialId)
-        && State->GetCredentialTracking().Location==EJTSCredentialLocation::OnShip
-        && State->GetCredentialTracking().Label.IsEmpty());
+    TestEqual(TEXT("Empty sockets use an immediate return"),Dock->GetInteractionHoldDuration_Implementation(Player),0.f);
+    TestTrue(TEXT("Taking a device leaves its issued instance with the carrier"),
+        !Dock->bAvailable && Partner->GetInventoryComponent()->GetItemCount(Device.ItemId)==1);
 
     auto* Pickup=World->SpawnActor<AJTSWorldPickupActor>(Site+FVector(500,0,0),FRotator::ZeroRotator);
-    Pickup->InitializeItemInstance(Device);
+    FJTSItemInstance Released;
+    TestTrue(TEXT("Dropping transfers the same instance"),Partner->GetInventoryComponent()->TryExtractItemAtSlot(
+        Partner->GetInventoryComponent()->GetSelectedQuickbarSlot(),Device.InstanceId,Released));
+    Pickup->InitializeItemInstance(Released);
     Advance(.65f);
     TestTrue(TEXT("A reachable drop stays in the world and is tracked"),IsValid(Pickup) && !Dock->bAvailable
         && State->GetCredentialTracking().Location==EJTSCredentialLocation::Dropped);

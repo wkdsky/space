@@ -23,7 +23,9 @@ void UJTSPlanetGravityComponent::SetPlanetAnchor(AJTSPlanetAnchor* InPlanetAncho
 	// A repeated bind is intentional: it must also recover a component that was disabled by
 	// an older startup order before the GameMode finished selecting the current planet.
 	SetComponentTickEnabled(true);
-	UpdatePlanetGravity();
+	bHasSmoothedGravityDirection = false;
+	ActiveInteriorZone.Reset();
+	UpdatePlanetGravity(0.0f);
 }
 
 AJTSPlanetAnchor* UJTSPlanetGravityComponent::GetPlanetAnchor() const
@@ -63,7 +65,7 @@ void UJTSPlanetGravityComponent::BeginPlay()
 	}
 
 	SetComponentTickEnabled(true);
-	UpdatePlanetGravity();
+	UpdatePlanetGravity(0.0f);
 }
 
 void UJTSPlanetGravityComponent::TickComponent(
@@ -73,7 +75,7 @@ void UJTSPlanetGravityComponent::TickComponent(
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-	UpdatePlanetGravity();
+	UpdatePlanetGravity(DeltaTime);
 }
 
 AJTSSpaceWorldManager* UJTSPlanetGravityComponent::ResolveSpaceWorldManager()
@@ -98,7 +100,7 @@ bool UJTSPlanetGravityComponent::CanUseSurfacePlanetGravity(
 	return IsValid(Planet) && Planet->IsGravityEnabled();
 }
 
-void UJTSPlanetGravityComponent::UpdatePlanetGravity()
+void UJTSPlanetGravityComponent::UpdatePlanetGravity(float DeltaTime)
 {
 	ACharacter* const Character = Cast<ACharacter>(GetOwner());
 	UCharacterMovementComponent* const MovementComponent = Character != nullptr
@@ -109,13 +111,41 @@ void UJTSPlanetGravityComponent::UpdatePlanetGravity()
 		return;
 	}
 	const FVector CharacterLocation = Character->GetActorLocation();
-	const AJTSInteriorZone* const Interior = AJTSInteriorZone::FindAt(GetWorld(), CharacterLocation);
-	bInInteriorZone = Interior != nullptr;
 	if (bSurfaceGravitySuspended)
 	{
+		LastGravitySampleLocation = CharacterLocation;
+		const FVector CurrentDir = MovementComponent->GetGravityDirection().GetSafeNormal();
+		if (!CurrentDir.IsNearlyZero())
+		{
+			SmoothedGravityDirection = CurrentDir;
+			bHasSmoothedGravityDirection = true;
+		}
 		MovementComponent->GravityScale = 0.0f;
 		return;
 	}
+
+	AJTSInteriorZone* const FoundInterior = AJTSInteriorZone::FindAt(GetWorld(), CharacterLocation);
+	AJTSInteriorZone* SelectedInterior = FoundInterior;
+	AJTSInteriorZone* const PreviousInterior = ActiveInteriorZone.Get();
+	if (IsValid(PreviousInterior) && FoundInterior != nullptr && FoundInterior != PreviousInterior
+		&& PreviousInterior->Contains(CharacterLocation))
+	{
+		const FVector PrevUp = PreviousInterior->GetGravityUp(CharacterLocation).GetSafeNormal();
+		const FVector FoundUp = FoundInterior->GetGravityUp(CharacterLocation).GetSafeNormal();
+		const bool bHasHigherRule = FoundInterior->Priority > PreviousInterior->Priority
+			|| (FoundInterior->Priority == PreviousInterior->Priority
+				&& FoundInterior->bUseDeckGravity && !PreviousInterior->bUseDeckGravity);
+		// Keep the current interior volume until within 15 cm of exiting it if the candidate has
+		// a noticeably different up direction, avoiding horizon snaps while standing at a doorway.
+		if (!bHasHigherRule && FVector::DotProduct(PrevUp, FoundUp) < 0.9998f
+			&& PreviousInterior->Contains(CharacterLocation, 15.0f))
+		{
+			SelectedInterior = PreviousInterior;
+		}
+	}
+	ActiveInteriorZone = SelectedInterior;
+	const AJTSInteriorZone* const Interior = SelectedInterior;
+	bInInteriorZone = Interior != nullptr;
 
 	AJTSSpaceWorldManager* const Manager = ResolveSpaceWorldManager();
 	AJTSPlanetAnchor* const Planet = Interior && IsValid(Interior->Planet) ? Interior->Planet.Get() : PlanetAnchor.Get();
@@ -158,7 +188,30 @@ void UJTSPlanetGravityComponent::UpdatePlanetGravity()
 		}
 	}
 
-	MovementComponent->SetGravityDirection(GravityDirection);
+	const bool bTeleported = bHasSmoothedGravityDirection
+		&& FVector::DistSquared(CharacterLocation, LastGravitySampleLocation) > FMath::Square(200.0f);
+	const bool bSnapDirection = !bHasSmoothedGravityDirection || DeltaTime <= 0.0f || bTeleported;
+	FVector AppliedGravityDirection = GravityDirection;
+	if (!bSnapDirection)
+	{
+		const FVector PreviousDir = SmoothedGravityDirection.GetSafeNormal();
+		const float CosAngle = FMath::Clamp(FVector::DotProduct(PreviousDir, GravityDirection), -1.0f, 1.0f);
+		const float AngleRad = FMath::Acos(CosAngle);
+		if (AngleRad > UE_KINDA_SMALL_NUMBER)
+		{
+			const float Alpha = 1.0f - FMath::Exp(-GravityDirectionInterpSpeed * DeltaTime);
+			const float MaxStepRad = FMath::DegreesToRadians(GravityMaxDegreesPerSecond) * DeltaTime;
+			const float StepRad = FMath::Min(AngleRad * Alpha, MaxStepRad);
+			const float BlendT = FMath::Clamp(StepRad / AngleRad, 0.0f, 1.0f);
+			const FQuat DeltaQuat = FQuat::FindBetweenNormals(PreviousDir, GravityDirection);
+			AppliedGravityDirection = FQuat::Slerp(FQuat::Identity, DeltaQuat, BlendT).RotateVector(PreviousDir).GetSafeNormal();
+		}
+	}
+	SmoothedGravityDirection = AppliedGravityDirection;
+	LastGravitySampleLocation = CharacterLocation;
+	bHasSmoothedGravityDirection = true;
+
+	MovementComponent->SetGravityDirection(AppliedGravityDirection);
 	if (!bUsingPlanetGravity)
 	{
 		UE_LOG(LogTemp, Log, TEXT("Local gravity enabled for %s on %s."), *GetOwner()->GetName(), *GetNameSafe(Planet));
@@ -168,10 +221,10 @@ void UJTSPlanetGravityComponent::UpdatePlanetGravity()
 	if (bDebugPlanetGravity && IsValid(Planet))
 	{
 		DrawDebugLine(GetWorld(), CharacterLocation, Planet->GetPlanetCenter(), FColor::Cyan, false, -1.0f, 0, 1.5f);
-		DrawDebugDirectionalArrow(GetWorld(), CharacterLocation, CharacterLocation + GravityDirection * 250.0f, 35.0f, FColor::Magenta, false, -1.0f, 0, 2.0f);
+		DrawDebugDirectionalArrow(GetWorld(), CharacterLocation, CharacterLocation + AppliedGravityDirection * 250.0f, 35.0f, FColor::Magenta, false, -1.0f, 0, 2.0f);
 	}
 
-	LogGravityDebug(Character, MovementComponent, Manager, Planet, GravityDirection, true,
+	LogGravityDebug(Character, MovementComponent, Manager, Planet, AppliedGravityDirection, true,
 		bInInteriorZone ? TEXT("InteriorEarthGravity") : TEXT("SurfaceRadial"));
 }
 
@@ -202,6 +255,10 @@ void UJTSPlanetGravityComponent::RestoreWorldGravity()
 		UE_LOG(LogTemp, Log, TEXT("Planet gravity disabled for %s; restored World-Z gravity."), *GetOwner()->GetName());
 	}
 	bUsingPlanetGravity = false;
+	bInInteriorZone = false;
+	ActiveInteriorZone.Reset();
+	bHasSmoothedGravityDirection = false;
+	SmoothedGravityDirection = FVector::ZeroVector;
 }
 
 void UJTSPlanetGravityComponent::LogGravityDebug(

@@ -3,13 +3,23 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Items/JTSBiologicalYield.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
+#include "space/Items/JTSWorldPickupActor.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/UI/JTSBMPanelWidget.h"
+#include "space/World/Facility/JTSInteriorZone.h"
+#include "space/World/JTSPlanetAnchor.h"
+
+namespace
+{
+const FName FoodOutletTag(TEXT("RecyclerFoodOutlet"));
+const FName WaterOutletTag(TEXT("RecyclerWaterOutlet"));
+}
 
 AJTSBMRecycler::AJTSBMRecycler()
 {
@@ -24,10 +34,20 @@ AJTSBMRecycler::AJTSBMRecycler()
 
 void AJTSBMRecycler::BeginPlay()
 {
-	if (HasAuthority() && !SaveId.IsNone())
+	if (HasAuthority())
 	{
-		if (const auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
-			if (const auto* Saved = Expedition->GetSnapshot().BMRecyclers.Find(SaveId)) State = *Saved;
+		if (!SaveId.IsNone())
+		{
+			if (const auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
+				if (const auto* Saved = Expedition->GetSnapshot().BMRecyclers.Find(SaveId)) State = *Saved;
+		}
+		TArray<AActor*> AttachedActors;
+		GetAttachedActors(AttachedActors);
+		for (AActor* Attached : AttachedActors)
+		{
+			if (Attached->ActorHasTag(FoodOutletTag)) FoodOutlet = Attached;
+			if (Attached->ActorHasTag(WaterOutletTag)) WaterOutlet = Attached;
+		}
 	}
 	Super::BeginPlay();
 	if (GetNetMode() == NM_DedicatedServer) return;
@@ -40,6 +60,11 @@ void AJTSBMRecycler::BeginPlay()
 void AJTSBMRecycler::EndPlay(EEndPlayReason::Type Reason)
 {
 	GetWorldTimerManager().ClearTimer(ScreenTimer);
+	if (Reason == EEndPlayReason::Destroyed || Reason == EEndPlayReason::RemovedFromWorld)
+	{
+		if (AJTSWorldPickupActor* Pickup = FoodPickup.Get()) Pickup->Destroy();
+		if (AJTSWorldPickupActor* Pickup = WaterPickup.Get()) Pickup->Destroy();
+	}
 	Super::EndPlay(Reason);
 }
 
@@ -54,7 +79,7 @@ bool AJTSBMRecycler::CanExecuteInteraction_Implementation(APawn* Pawn) const
 {
 	if (!CanInteract_Implementation(Pawn)) return false;
 	const auto* Inventory = Pawn->FindComponentByClass<UJTSInventoryComponent>();
-	return Inventory && (Inventory->GetActiveItem().IsBiologicalCorpse() || State.Food > 0 || State.Water > 0);
+	return Inventory && Inventory->GetActiveItem().IsBiologicalCorpse();
 }
 
 void AJTSBMRecycler::Interact_Implementation(APawn* Pawn)
@@ -62,35 +87,17 @@ void AJTSBMRecycler::Interact_Implementation(APawn* Pawn)
 	if (!HasAuthority() || !CanExecuteInteraction_Implementation(Pawn)) return;
 	auto* Inventory = Pawn->FindComponentByClass<UJTSInventoryComponent>();
 	const FJTSItemInstance Active = Inventory->GetActiveItem();
-	if (Active.IsBiologicalCorpse())
-	{
-		FJTSBMCorpseBatch Batch;
-		Batch.Species = Active.SpecimenId;
-		Batch.LifeStage = Active.CreatureLifeStage;
-		Batch.Count = Active.StackCount;
-		if (!Inventory->TryConsumeActiveItem(Active.ItemId, Active.StackCount)) return;
-		if (!State.Queue.IsEmpty() && State.Queue.Last().IsSameKind(Batch)
-			&& State.Queue.Last().Count <= MAX_int32 - Batch.Count)
-			State.Queue.Last().Count += Batch.Count;
-		else
-			State.Queue.Add(Batch);
-		if (ProcessEndsAt <= 0.) ProcessEndsAt = GetServerTime() + GetProcessSeconds();
-	}
+	FJTSBMCorpseBatch Batch;
+	Batch.Species = Active.SpecimenId;
+	Batch.LifeStage = Active.CreatureLifeStage;
+	Batch.Count = Active.StackCount;
+	if (!Inventory->TryConsumeActiveItem(Active.ItemId, Active.StackCount)) return;
+	if (!State.Queue.IsEmpty() && State.Queue.Last().IsSameKind(Batch)
+		&& State.Queue.Last().Count <= MAX_int32 - Batch.Count)
+		State.Queue.Last().Count += Batch.Count;
 	else
-	{
-		const auto Collect = [Inventory](EJTSItemId Id, int32& Count)
-		{
-			if (Count <= 0) return;
-			int32 Remaining = Count;
-			Inventory->TryAddItem(UJTSItemDefinitionLibrary::MakeInstance(Id, Count), Remaining);
-			Count = Remaining;
-		};
-		const int32 PreviousFood = State.Food;
-		const int32 PreviousWater = State.Water;
-		Collect(EJTSItemId::Food, State.Food);
-		Collect(EJTSItemId::Water, State.Water);
-		if (PreviousFood == State.Food && PreviousWater == State.Water) return;
-	}
+		State.Queue.Add(Batch);
+	if (ProcessEndsAt <= 0.) ProcessEndsAt = GetServerTime() + GetProcessSeconds();
 	PersistState();
 }
 
@@ -110,8 +117,6 @@ FText AJTSBMRecycler::GetInteractionPrompt_Implementation(APawn* Pawn) const
 	const FJTSItemInstance Item = Inventory ? Inventory->GetActiveItem() : FJTSItemInstance{};
 	if (Item.IsBiologicalCorpse())
 		return FText::Format(NSLOCTEXT("BM", "RecyclerDeposit", "[E] 投入当前格尸体 ×{0}"), Item.StackCount);
-	if (State.Food > 0 || State.Water > 0)
-		return NSLOCTEXT("BM", "RecyclerCollect", "[E] 领取食物和水");
 	return NSLOCTEXT("BM", "RecyclerSelectCorpse", "选中尸体所在格后按 [E] 投入");
 }
 
@@ -127,6 +132,40 @@ float AJTSBMRecycler::GetProgress() const
 }
 
 void AJTSBMRecycler::UpdateDevice()
+{
+	ProcessIntake();
+	RefillOutlet(FoodOutlet.Get(), EJTSItemId::Food, State.Food, FoodPickup);
+	RefillOutlet(WaterOutlet.Get(), EJTSItemId::Water, State.Water, WaterPickup);
+}
+
+void AJTSBMRecycler::RefillOutlet(const AActor* Outlet, EJTSItemId Id, int32 Count,
+	TWeakObjectPtr<AJTSWorldPickupActor>& Pickup)
+{
+	// Present one unit per lane. The rest stays in the saved queue until the unit is picked up.
+	if (!Outlet || Count <= 0 || Pickup.IsValid()) return;
+	const FVector Origin = Outlet->GetActorLocation();
+	const AJTSInteriorZone* Interior = AJTSInteriorZone::FindAt(GetWorld(), Origin);
+	const AJTSPlanetAnchor* Planet = Interior ? Interior->Planet.Get() : nullptr;
+	const FVector Gravity = Planet ? Planet->GetGravityDirection(Origin) * Planet->GetGravityStrength()
+		: Outlet->GetActorUpVector() * GetWorld()->GetGravityZ();
+	const FQuat Rotation = FRotationMatrix::MakeFromZX(-Gravity.GetSafeNormal(), Outlet->GetActorForwardVector()).ToQuat();
+	Pickup = AJTSWorldPickupActor::SpawnDispensedPickup(*this,
+		UJTSItemDefinitionLibrary::MakeInstance(Id), FTransform(Rotation, Origin), Gravity);
+	if (AJTSWorldPickupActor* Spawned = Pickup.Get())
+	{
+		Spawned->OnCollected.AddUObject(this, &ThisClass::HandleSupplyCollected);
+	}
+}
+
+void AJTSBMRecycler::HandleSupplyCollected(AJTSWorldPickupActor* Pickup)
+{
+	if (Pickup == FoodPickup.Get()) --State.Food;
+	else if (Pickup == WaterPickup.Get()) --State.Water;
+	else return;
+	PersistState();
+}
+
+void AJTSBMRecycler::ProcessIntake()
 {
 	if (State.Queue.IsEmpty()) return;
 	const double Now = GetServerTime();

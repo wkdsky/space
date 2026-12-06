@@ -31,6 +31,7 @@ void UJTSFrontEndSettingsModel::Change(FName S,int32 D)
  else if (S==TEXT("Mic")) Voice->SetInputMuted(!Voice->IsInputMuted());
  else if (S==TEXT("Input")) { auto Names=Voice->GetInputDeviceNames(); if (Names.Num()) { InputDevice=(InputDevice+Names.Num()+D)%Names.Num(); Voice->SelectInputDevice(Names[InputDevice]); } }
  else if (S==TEXT("Output")) { auto Names=Voice->GetOutputDeviceNames(); if (Names.Num()) { OutputDevice=(OutputDevice+Names.Num()+D)%Names.Num(); Voice->SelectOutputDevice(Names[OutputDevice]); } }
+ else if (S==TEXT("FOV")) P->FOVOffset=FMath::Clamp(P->FOVOffset+5.f*D,-15.f,20.f);
  else if (S==TEXT("Sensitivity")) P->Sensitivity=FMath::Clamp(P->Sensitivity+.1f*D,.2f,3.f);
  else if (S==TEXT("Invert")) P->bInvertY=!P->bInvertY;
  else if (S==TEXT("Motion")) P->bReducedMotion=!P->bReducedMotion;
@@ -55,6 +56,7 @@ FString UJTSFrontEndSettingsModel::Label(FName S) const
  else if (S==TEXT("Music")) Value=P->MusicVolume;
  else if (S==TEXT("Effects")) Value=P->EffectsVolume;
  else if (S==TEXT("Voice")) Value=P->VoiceVolume;
+ else if (S==TEXT("FOV")) return FString::Printf(TEXT("%+.0f°"),P->FOVOffset);
  else if (S==TEXT("Sensitivity")) return FString::Printf(TEXT("%.1f"),P->Sensitivity);
  else if (S==TEXT("UIScale")) Value=P->UIScale;
  return FString::Printf(TEXT("%.0f%%"),Value*100);
@@ -84,7 +86,5 @@ void UJTSFrontEndSettingsModel::SaveLocal()
  if (!Instance.IsValid() || !Instance->GetWorld() || Instance->GetWorld()->bIsTearingDown) return;
  auto* Local=Instance->GetSubsystem<UJTSLocalProfileSubsystem>(); Local->Save();
  Instance->GetSubsystem<UJTSVoiceSubsystem>()->SetOutputVolume(Local->Profile->MasterVolume*Local->Profile->VoiceVolume);
- // Presentation audio actors are tagged in the editor; no level or sound asset paths in C++.
- for (TActorIterator<AAmbientSound> It(Instance->GetWorld()); It; ++It)
-  if (It->ActorHasTag(TEXT("FrontEndAudio"))) It->GetAudioComponent()->SetVolumeMultiplier(Local->Profile->MasterVolume*(It->ActorHasTag(TEXT("Music")) ? Local->Profile->MusicVolume : Local->Profile->EffectsVolume));
+ Local->ApplyAudio(Instance->GetWorld());
 }

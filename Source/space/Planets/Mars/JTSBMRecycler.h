@@ -6,8 +6,9 @@
 #include "JTSBMRecycler.generated.h"
 
 class UWidgetComponent;
+class AJTSWorldPickupActor;
 
-/** Server-owned corpse intake, decomposition queue and shared supply bin. */
+/** Server-owned corpse intake, decomposition queue and physical supply outlets. */
 UCLASS(Blueprintable)
 class SPACE_API AJTSBMRecycler : public AJTSMarsInteractableDevice
 {
@@ -37,10 +38,17 @@ protected:
 
 private:
 	float GetProcessSeconds() const;
+	void ProcessIntake();
+	void RefillOutlet(const AActor* Outlet, EJTSItemId Id, int32 Count, TWeakObjectPtr<AJTSWorldPickupActor>& Pickup);
+	void HandleSupplyCollected(AJTSWorldPickupActor* Pickup);
 	void RefreshScreen();
 	void PersistState();
 
 	UPROPERTY(Replicated) FJTSBMRecyclerState State;
 	UPROPERTY(Replicated) double ProcessEndsAt = 0.;
+	TWeakObjectPtr<AActor> FoodOutlet;
+	TWeakObjectPtr<AActor> WaterOutlet;
+	TWeakObjectPtr<AJTSWorldPickupActor> FoodPickup;
+	TWeakObjectPtr<AJTSWorldPickupActor> WaterPickup;
 	FTimerHandle ScreenTimer;
 };

@@ -104,7 +104,7 @@ void FJTSNavigationMapModel::UpdateTerrain(const AJTSPlanetAnchor* Planet, const
 }
 
 FJTSNavigationMapFrame FJTSNavigationMapModel::Build(const AJTSSpaceWorldManager* Manager,
-	const AJTSSpacecraftActor* Ship, const AJTSCharacter* Character)
+	const AJTSSpacecraftActor* Ship, const AJTSCharacter* Character, FVector2D Pan, float Scale)
 {
 	FJTSNavigationMapFrame Frame;
 	if (!IsValid(Manager)) return Frame;
@@ -129,7 +129,15 @@ FJTSNavigationMapFrame FJTSNavigationMapModel::Build(const AJTSSpaceWorldManager
 			ViewForward = FVector::VectorPlaneProject(View.Vector(), GroundPlanet->GetRadialUpVector(PlayerLocation));
 			if (ViewForward.IsNearlyZero()) ViewForward = Forward;
 		}
-		UpdateTerrain(GroundPlanet, PlayerLocation, ViewForward, Settings.GroundMapHalfWidth);
+		UpdateTerrain(GroundPlanet, PlayerLocation, ViewForward, Settings.GroundMapHalfWidth*Scale);
+        if(!Pan.IsNearlyZero())
+        {
+            const FVector Center=GroundPlanet->GetPlanetCenter();
+            const FVector Tangent=(Terrain->Right*Pan.X-Terrain->Forward*Pan.Y)*Settings.GroundMapHalfWidth;
+            Terrain->Up=(PlayerLocation+Tangent-Center).GetSafeNormal();
+            Terrain->Origin=Center+Terrain->Up*Terrain->Radius;
+            Terrain->AlignToView(ViewForward);
+        }
 		Frame.Terrain = Terrain;
 		Frame.GroundHalfWidth = Terrain->HalfWidth;
 		Frame.PlayerPosition = Terrain->Project(PlayerLocation, GroundPlanet->GetPlanetCenter());

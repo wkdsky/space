@@ -1,6 +1,6 @@
 """Sci-fi space supply props: Food Ration Can & Pressurized Water Canister.
 
-Builds centimetre-scale stylized NASA-punk / Astroneer-clean meshes for Unreal
+Builds centimetre-scale stylized space expedition supply meshes for Unreal
 (world pickups, Earth resource pickups, held items) and renders matching
 512x512 transparent RGBA HUD icons directly from the authored 3D assets.
 
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import bmesh
 import bpy
-from mathutils import Euler, Matrix, Vector
+from mathutils import Vector
 
 ROOT = Path("D:/projects/space")
 ART_DIR = ROOT / "SourceArt" / "Supplies"
@@ -54,7 +54,7 @@ def create_materials():
         "frame": make_material("M_Supply_Frame", (0.065, 0.098, 0.135), metallic=0.62, roughness=0.40),
         "steel": make_material("M_Supply_Steel", (0.72, 0.79, 0.84), metallic=0.85, roughness=0.22),
         "grip": make_material("M_Supply_Grip", (0.03, 0.045, 0.06), metallic=0.05, roughness=0.80),
-        "food_amber": make_material("M_Supply_FoodAmber", (1.0, 0.50, 0.05), metallic=0.12, roughness=0.34),
+        "food_amber": make_material("M_Supply_FoodAmber", (0.86, 0.19, 0.025), metallic=0.12, roughness=0.34),
         "food_cream": make_material("M_Supply_FoodCream", (1.0, 0.95, 0.84), metallic=0.04, roughness=0.36),
         "food_glow": make_material(
             "M_Supply_FoodGlow",
@@ -64,7 +64,7 @@ def create_materials():
             emission=(1.0, 0.76, 0.16),
             emission_strength=3.0,
         ),
-        "water_cobalt": make_material("M_Supply_WaterCobalt", (0.04, 0.52, 0.98), metallic=0.14, roughness=0.28),
+        "water_cobalt": make_material("M_Supply_WaterCobalt", (0.015, 0.23, 0.68), metallic=0.14, roughness=0.28),
         "water_accent": make_material("M_Supply_WaterAccent", (0.14, 0.84, 1.0), metallic=0.14, roughness=0.24),
         "water_glow": make_material(
             "M_Supply_WaterGlow",
@@ -112,27 +112,6 @@ class MeshBuilder:
             bpy.ops.object.modifier_apply(modifier=mod.name)
         return self._finish_obj(obj, mat)
 
-    def cone(self, name, center, r1, r2, depth, mat, vertices=8, rot_deg=(0, 0, 0), bevel=0.25):
-        bpy.ops.mesh.primitive_cone_add(
-            vertices=vertices,
-            radius1=r1,
-            radius2=r2,
-            depth=depth,
-            location=center,
-            rotation=[math.radians(a) for a in rot_deg],
-        )
-        obj = bpy.context.object
-        obj.name = name
-        if bevel and bevel > 0:
-            mod = obj.modifiers.new("Bevel", "BEVEL")
-            mod.width = bevel
-            mod.segments = 2
-            mod.limit_method = "ANGLE"
-            mod.angle_limit = math.radians(32)
-            bpy.context.view_layer.objects.active = obj
-            bpy.ops.object.modifier_apply(modifier=mod.name)
-        return self._finish_obj(obj, mat)
-
     def box(self, name, center, size, mat, rot_deg=(0, 0, 0), bevel=0.35):
         bpy.ops.mesh.primitive_cube_add(size=1.0, location=center, rotation=[math.radians(a) for a in rot_deg])
         obj = bpy.context.object
@@ -147,18 +126,60 @@ class MeshBuilder:
             bpy.ops.object.modifier_apply(modifier=mod.name)
         return self._finish_obj(obj, mat)
 
-    def torus(self, name, center, major_r, minor_r, mat, major_seg=24, minor_seg=10, rot_deg=(0, 0, 0)):
-        bpy.ops.mesh.primitive_torus_add(
-            major_segments=major_seg,
-            minor_segments=minor_seg,
-            major_radius=major_r,
-            minor_radius=minor_r,
-            location=center,
-            rotation=[math.radians(a) for a in rot_deg],
-        )
-        obj = bpy.context.object
-        obj.name = name
-        return self._finish_obj(obj, mat)
+    def prism(self, name, outline, depth, mat, center=0, vertical=False, hole=None, bevel=0.25):
+        # A vertical prism uses X/Z coordinates and extrudes along Y.
+        def point(pair, level):
+            x, y = pair
+            return (x, -level, y) if vertical else (x, y, level)
+
+        loops = [outline] if hole is None else [outline, hole]
+        vertices = [point(pair, center + side * depth / 2)
+                    for side in (-1, 1) for loop in loops for pair in loop]
+        n = len(outline)
+        if hole is None:
+            faces = [tuple(reversed(range(n))), tuple(range(n, 2*n))]
+            faces.extend((i, (i+1) % n, (i+1) % n+n, i+n) for i in range(n))
+        else:
+            faces = []
+            for i in range(n):
+                j = (i+1) % n
+                faces.extend(((i, j, j+n, i+n), (i+2*n, i+3*n, j+3*n, j+2*n),
+                              (i, i+2*n, j+2*n, j), (i+n, j+n, j+3*n, i+3*n)))
+
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata(vertices, [], faces)
+        mesh.update()
+        obj = bpy.data.objects.new(name, mesh)
+        self.collection.objects.link(obj)
+        obj.data.materials.append(mat)
+        self.pieces.append(obj)
+        if bevel:
+            mod = obj.modifiers.new("Rolled edges", "BEVEL")
+            mod.width = bevel
+            mod.segments = 3
+            mod.limit_method = "ANGLE"
+            bpy.context.view_layer.objects.active = obj
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+        return obj
+
+    def lettering(self, text, pos, size, mat, front=False):
+        curve = bpy.data.curves.new(text, "FONT")
+        curve.body = text
+        curve.align_x = "CENTER"
+        curve.align_y = "CENTER"
+        curve.size = size
+        curve.extrude = .014
+        obj = bpy.data.objects.new(text, curve)
+        self.collection.objects.link(obj)
+        obj.location = pos
+        if front:
+            obj.rotation_euler.x = math.pi / 2
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.convert(target="MESH")
+        obj.data.materials.append(mat)
+        self.pieces.append(obj)
 
     def join_and_clean(self, final_name):
         bpy.ops.object.select_all(action="DESELECT")
@@ -198,135 +219,69 @@ class MeshBuilder:
 
 
 def build_food_ration_can(mats):
-    """Chunky octagonal pressurized space ration tin (Starfield / Astroneer sci-fi feel).
+    b = MeshBuilder("Ration / Folded-Triangle Tin")
+    outline = [(-11.2,-6.8), (-5.9,-9.1), (7.7,-7.0), (11,-4.4), (10.8,-1.0),
+               (2.1,8.0), (-1.5,9.0), (-6.9,5.3), (-11.8,-3.0)]
 
-    Approx 16.5 cm wide x 16.5 cm deep x 18.0 cm tall.
-    """
-    b = MeshBuilder("FoodRation")
-    rot_oct = (0, 0, 22.5)  # Flat faces aligned to +/-X and +/-Y
+    def tin_layer(name, scale, height, depth, material, bevel):
+        b.prism(name, [(x*scale, y*scale) for x,y in outline], depth,
+                mats[material], center=height, bevel=bevel)
 
-    # Bottom shock-ring & ceramic foot base
-    b.cylinder("BaseFoot", (0, 0, 1.0), 7.4, 2.0, mats["frame"], vertices=8, rot_deg=rot_oct, bevel=0.30)
-    b.cylinder("LowerCollar", (0, 0, 2.7), 7.85, 1.8, mats["ceramic"], vertices=8, rot_deg=rot_oct, bevel=0.35)
+    tin_layer("Recessed stacking base", .87, .70, 1.40, "frame", .35)
+    tin_layer("Deep drawn pepper enamel", .96, 3.75, 5.6, "food_amber", .65)
+    tin_layer("Double rolled seal", 1.0, 6.37, .92, "steel", .22)
+    tin_layer("Laser scored lid", .91, 6.92, .45, "frame", .13)
+    tin_layer("Ceramic lid face", .84, 7.17, .20, "food_cream", .07)
 
-    # Recessed seam groove
-    b.cylinder("LowerGroove", (0, 0, 3.8), 7.15, 0.7, mats["frame"], vertices=8, rot_deg=rot_oct, bevel=0.10)
+    # Exposed offset opening lever in a recessed corner, with a genuine finger opening.
+    b.cylinder("Lever pivot", (-5.6,-2.7,7.40), .58, .42, mats["steel"], 24, bevel=.08)
+    loop = [(-9.2,-5.2), (-6.5,-5.1), (-5.3,-3.8), (-5.7,-2.3), (-7.5,-1.8), (-9.5,-2.9)]
+    hole = [(-8.8,-4.5),(-7.2,-4.4),(-6.5,-3.7),(-6.8,-3.0),(-7.6,-2.7),(-8.8,-3.3)]
+    b.prism("Off-centre pull loop", loop, .49, mats["food_amber"], center=7.55, hole=hole, bevel=.12)
+    stripe = [(1.95,5.7),(3.04,4.77),(-.04,-6.11),(-1.46,-6.36)]
+    b.prism("Diagonal tear stripe", stripe, .08, mats["food_amber"], center=7.30, bevel=0)
+    b.lettering("MEAL", (3.8,-2.6,7.35), 2.42, mats["frame"])
+    b.lettering("RC-03", (-3.7,0,7.34), .92, mats["frame"])
 
-    # Main vibrant amber-orange pressurized ration drum
-    b.cylinder("MainRationDrum", (0, 0, 8.6), 7.65, 9.2, mats["food_amber"], vertices=8, rot_deg=rot_oct, bevel=0.30)
-
-    # Upper seam groove & ceramic locking collar
-    b.cylinder("UpperGroove", (0, 0, 13.4), 7.15, 0.7, mats["frame"], vertices=8, rot_deg=rot_oct, bevel=0.10)
-    b.cylinder("UpperCollar", (0, 0, 14.7), 7.95, 2.1, mats["ceramic"], vertices=8, rot_deg=rot_oct, bevel=0.35)
-    b.cylinder("TopRimLock", (0, 0, 16.1), 7.35, 1.1, mats["frame"], vertices=8, rot_deg=rot_oct, bevel=0.25)
-
-    # Raised vacuum-sealed metallic lid + inner pressure recess ring
-    b.cylinder("MetalLid", (0, 0, 16.7), 6.25, 0.75, mats["steel"], vertices=16, bevel=0.15)
-    b.torus("LidSealRing", (0, 0, 17.05), 5.35, 0.28, mats["frame"], major_seg=24, minor_seg=8)
-
-    # Self-heating pull-tab ring assembly on top lid (iconic ration can detail!)
-    b.box("TabRivetBase", (-2.6, 0.0, 17.25), (1.8, 1.6, 0.45), mats["frame"], bevel=0.12)
-    b.box("TabBridge", (-0.8, 0.0, 17.52), (2.4, 1.35, 0.30), mats["steel"], rot_deg=(0, -8, 0), bevel=0.08)
-    b.torus("PullRing", (1.6, 0.0, 17.92), 1.95, 0.34, mats["steel"], major_seg=20, minor_seg=10, rot_deg=(0, -14, 0))
-    # Bright amber thermal-seal indicator stud next to tab
-    b.cylinder("ThermalStud", (-3.9, 0.0, 17.25), 0.72, 0.55, mats["food_glow"], vertices=12, bevel=0.10)
-
-    # 4 heavy vertical corner bumper ribs (anti-roll + industrial sci-fi grip)
-    for idx in range(4):
-        ang = math.radians(45 + idx * 90)
-        rx = math.cos(ang) * 7.25
-        ry = math.sin(ang) * 7.25
-        b.box(f"CornerRib_{idx}", (rx, ry, 8.6), (1.35, 2.0, 11.4), mats["frame"], rot_deg=(0, 0, 45 + idx * 90), bevel=0.24)
-        # Small ceramic bolt studs top and bottom of each rib
-        for z_bolt in (4.1, 13.1):
-            bx = math.cos(ang) * 7.85
-            by = math.sin(ang) * 7.85
-            b.box(f"RibBolt_{idx}_{z_bolt}", (bx, by, z_bolt), (0.45, 0.85, 0.85), mats["steel"], rot_deg=(0, 0, 45 + idx * 90), bevel=0.08)
-
-    # Front & back high-contrast nutrition label plaques + glowing freshness strip
-    for sign in (1, -1):
-        # Dark recessed frame plaque on +/-X flat octagonal face (face distance = 7.65 * cos(22.5 deg) ~= 7.07)
-        x_face = sign * 7.12
-        b.box(f"LabelBackplate_{sign}", (x_face, 0, 8.7), (0.45, 5.2, 6.2), mats["frame"], bevel=0.12)
-        # Cream ration band badge
-        b.box(f"LabelCream_{sign}", (x_face + sign * 0.16, 0, 9.2), (0.30, 4.4, 3.6), mats["food_cream"], bevel=0.08)
-        # Bold amber nutrient chevron / ration stripe bars on cream label
-        b.box(f"LabelBar1_{sign}", (x_face + sign * 0.28, 0, 10.2), (0.20, 3.1, 0.62), mats["food_amber"], bevel=0.05)
-        b.box(f"LabelBar2_{sign}", (x_face + sign * 0.28, 0, 9.2), (0.20, 3.1, 0.62), mats["food_amber"], bevel=0.05)
-        b.box(f"LabelBar3_{sign}", (x_face + sign * 0.28, 0, 8.2), (0.20, 2.1, 0.62), mats["food_amber"], bevel=0.05)
-        # Glowing golden thermal/freshness LED status strip under badge
-        b.box(f"FreshnessLED_{sign}", (x_face + sign * 0.18, 0, 6.55), (0.28, 3.8, 0.72), mats["food_glow"], bevel=0.08)
-
-    # Side grip indents on +/-Y faces with dark rubber grip pads
-    for sign in (1, -1):
-        y_face = sign * 7.12
-        b.box(f"SideGripPad_{sign}", (0, y_face, 8.6), (4.0, 0.45, 6.0), mats["grip"], bevel=0.12)
-        for z_bar in (6.5, 8.6, 10.7):
-            b.box(f"SideGripRib_{sign}_{z_bar}", (0, y_face + sign * 0.22, z_bar), (3.3, 0.30, 0.65), mats["steel"], bevel=0.06)
-
+    for x, y, angle in ((-8.3,-7.9,21),(8.4,-5.9,-31),(1.9,7.8,-43)):
+        b.box("Dry-lock stacking clip", (x,y,3.75), (2.65,1.16,4.91),
+              mats["frame"], rot_deg=(0,0,angle), bevel=.28)
+        b.box("Clip index", (x,y,6.23), (1.64,.93,.40),
+              mats["food_glow"], rot_deg=(0,0,angle), bevel=.13)
     return b.join_and_clean("SM_Supply_FoodRation")
 
 
 def build_water_canister(mats):
-    """Tall pressurized sci-fi hydration canister / tactical canteen.
+    b = MeshBuilder("Water / Open-Yoke Flask")
+    flask = [(-6.8,1.1),(3.5,1.1),(6.45,3.2),(7.0,8.5),(5.4,12.3),
+             (2.0,13.3),(-4.9,12.6),(-7.9,9.8),(-8.0,4.2)]
+    b.prism("Welded cobalt reservoir", flask, 7.6, mats["water_cobalt"], vertical=True, bevel=.95)
+    boot = [(-7.2,.1),(3.9,.1),(6.8,2.0),(7.0,3.8),(4.5,3.7),(-6.8,3.8),(-8.1,2.5)]
+    b.prism("Non-skid bumper", boot, 8.3, mats["frame"], vertical=True, bevel=.42)
 
-    Distinct tall canteen silhouette (~14.5 cm wide x 10.5 cm deep x 23.5 cm tall)
-    with side armored carry handle, angled spout nozzle + flip-lock bail, and
-    glowing vertical cyan water-level window.
-    """
-    b = MeshBuilder("WaterCanister")
+    # Through-hole above the reservoir makes the open yoke read in silhouette.
+    yoke = [(-7.5,10.3),(-6.8,17.9),(-4.4,20.6),(-.7,20.9),
+            (5.4,18.5),(6.5,15.4),(5.5,12.5),(2.3,10.4)]
+    opening = [(-4.8,12.3),(-4.3,16.8),(-3.1,18.2),(-.9,18.4),
+               (3.8,16.6),(4.1,15.0),(3.2,13.5),(1.5,12.3)]
+    b.prism("Ceramic carry yoke", yoke, 4.3, mats["ceramic"], vertical=True, hole=opening, bevel=.51)
+    b.box("Yoke grip pad", (-2.5,0,19.96), (2.85,4.5,1.28), mats["frame"], bevel=.5)
 
-    # Lower protective ceramic/frame base boot (chamfered rounded rectangle via beveled box)
-    b.box("BasePad", (0, 0, 1.0), (10.6, 8.4, 2.0), mats["frame"], bevel=0.75)
-    b.box("LowerBoot", (0, 0, 2.7), (11.2, 9.0, 2.2), mats["ceramic"], bevel=0.85)
+    blade = [(-7.6,9.5),(-6.1,10.9),(5.5,5.7),(5.6,3.9),(4.3,3.2),(-7.4,8.4)]
+    b.prism("Diagonal manifold guard", blade, .90, mats["frame"], center=4.0, vertical=True, bevel=.25)
+    gauge = [(-6.6,9.39),(-5.96,9.8),(3.9,5.38),(3.72,4.85),(-6.28,8.78)]
+    b.prism("Water sight strip", gauge, .13, mats["water_glow"], center=4.51, vertical=True, bevel=.04)
+    b.lettering("H2O", (1.1,-3.86,8.98), 2.18, mats["ceramic"], front=True)
+    b.lettering("0.6 L", (-3.3,-3.88,5.1), 1.04, mats["water_accent"], front=True)
 
-    # Main pressurized cobalt-blue hydration tank (chamfered flask body)
-    b.box("TankBody", (0, 0, 9.2), (10.6, 8.4, 11.4), mats["water_cobalt"], bevel=1.25)
-
-    # Horizontal reinforcement belt strap around waist
-    b.box("WaistStrap", (0, 0, 9.2), (11.1, 8.9, 1.35), mats["frame"], bevel=0.35)
-    b.box("WaistAccent", (0, 0, 9.2), (11.25, 9.05, 0.42), mats["water_accent"], bevel=0.10)
-
-    # Upper protective ceramic shoulder armor
-    b.box("UpperShoulder", (0, 0, 15.8), (11.0, 8.8, 2.6), mats["ceramic"], bevel=0.95)
-    b.cone("ShoulderTaper", (0, 0, 17.9), 4.6, 3.0, 2.0, mats["frame"], vertices=8, rot_deg=(0, 0, 22.5), bevel=0.25)
-
-    # Neck collar & pressure valve ring
-    b.cylinder("NeckRing", (0, 0, 19.3), 2.75, 1.3, mats["steel"], vertices=16, bevel=0.18)
-    b.cylinder("CyanSealRing", (0, 0, 20.1), 2.95, 0.55, mats["water_accent"], vertices=16, bevel=0.12)
-
-    # Tactical flip-top spout cap + drinking nozzle (slightly offset/angled for iconic canteen look)
-    b.cylinder("MainCap", (0, 0, 21.15), 2.65, 1.75, mats["frame"], vertices=12, bevel=0.28)
-    b.cylinder("CapCrown", (0, 0, 22.2), 2.1, 0.55, mats["ceramic"], vertices=12, bevel=0.14)
-    # Angled drink spout protruding toward -Y / +X top shoulder
-    b.cylinder("SpoutNozzle", (-1.8, 0.0, 21.85), 0.95, 2.6, mats["steel"], vertices=12, rot_deg=(0, -34, 0), bevel=0.14)
-    b.cylinder("SpoutTip", (-2.65, 0.0, 22.85), 1.12, 0.55, mats["water_glow"], vertices=12, rot_deg=(0, -34, 0), bevel=0.10)
-    # Locking bail loop arching over cap
-    b.torus("CapLockBail", (1.6, 0.0, 21.1), 1.7, 0.26, mats["steel"], major_seg=18, minor_seg=8, rot_deg=(90, 0, 0))
-
-    # Ergonomic armored side carry handle on +X side (makes canteen silhouette 100% unmistakable!)
-    b.box("HandleUpperMount", (5.9, 0, 15.1), (2.4, 2.8, 1.7), mats["frame"], bevel=0.28)
-    b.box("HandleLowerMount", (5.9, 0, 3.4), (2.4, 2.8, 1.7), mats["frame"], bevel=0.28)
-    b.box("HandleSpine", (7.15, 0, 9.25), (1.35, 2.35, 12.6), mats["grip"], bevel=0.35)
-    # Rubber grip ribs along handle
-    for z_rib in (5.8, 7.2, 8.6, 10.0, 11.4, 12.8):
-        b.box(f"HandleRib_{z_rib}", (7.6, 0, z_rib), (0.55, 2.55, 0.55), mats["frame"], bevel=0.10)
-
-    # Protective vertical sight-glass water-level window on front & back (+/-Y faces)
-    for sign in (1, -1):
-        y_face = sign * 4.25
-        # Dark recessed bezel
-        b.box(f"GaugeBezel_{sign}", (-0.5, y_face, 9.3), (3.4, 0.60, 9.6), mats["frame"], bevel=0.16)
-        # Luminous cyan liquid column inside bezel (4 crisp segmented bars!)
-        for idx, z_seg in enumerate((5.9, 7.9, 10.6, 12.6)):
-            b.box(f"FluidSeg_{sign}_{idx}", (-0.5, y_face + sign * 0.20, z_seg), (2.15, 0.34, 1.45), mats["water_glow"], bevel=0.08)
-        # Bright metallic H2O droplet chevron crest on upper shoulder
-        b.box(f"ShoulderBadge_{sign}", (-0.5, sign * 4.42, 15.8), (3.8, 0.36, 1.25), mats["water_accent"], bevel=0.08)
-
-    # Opposite (-X) side pressure-gauge dial / filtration cartridge bump
-    b.cylinder("FilterPort", (-5.45, 0, 12.2), 1.45, 0.9, mats["steel"], vertices=12, rot_deg=(0, 90, 0), bevel=0.14)
-    b.cylinder("FilterLED", (-5.95, 0, 12.2), 0.72, 0.35, mats["water_glow"], vertices=12, rot_deg=(0, 90, 0), bevel=0.06)
-
+    valve_angle = (0,55,0)
+    b.cylinder("Angled one-way valve boss", (5.86,0,12.19), 1.86, 2.95, mats["steel"], 16, valve_angle, bevel=.26)
+    b.cylinder("Blue dust cap", (7.37,0,13.24), 1.70, 1.64, mats["water_accent"], 12, valve_angle, bevel=.23)
+    b.cylinder("Valve seal", (8.16,0,13.80), 1.11, .42, mats["frame"], 20, valve_angle, bevel=.1)
+    b.cylinder("Valve opening", (8.34,0,13.93), .46, .18, mats["water_glow"], 20, valve_angle, bevel=.045)
+    for y in (-2.5,2.5):
+        b.cylinder("Captive yoke pin", (-6.15,y,12.3), .69, .38, mats["water_accent"], 10,
+                   (90,0,0), bevel=.08)
     return b.join_and_clean("SM_Supply_WaterCanister")
 
 
@@ -347,7 +302,7 @@ def export_fbx(obj, path):
     )
 
 
-def render_hero_icon(obj, out_png, cam_loc, look_at, ortho_scale):
+def render_hero_icon(obj, out_png, cam_loc, look_at):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
@@ -386,12 +341,19 @@ def render_hero_icon(obj, out_png, cam_loc, look_at, ortho_scale):
     # Camera
     cam_data = bpy.data.cameras.new("IconCam")
     cam_data.type = "ORTHO"
-    cam_data.ortho_scale = ortho_scale
     cam_obj = bpy.data.objects.new("IconCam", cam_data)
     scene.collection.objects.link(cam_obj)
     cam_obj.location = Vector(cam_loc)
     direction = Vector(look_at) - cam_obj.location
     cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    bpy.context.view_layer.update()
+    camera_inverse = cam_obj.matrix_world.inverted()
+    points = [camera_inverse @ obj.matrix_world @ vert.co for vert in obj.data.vertices]
+    left, right = min(p.x for p in points), max(p.x for p in points)
+    bottom, top = min(p.y for p in points), max(p.y for p in points)
+    cam_data.ortho_scale = max(right - left, top - bottom) / .87
+    center_offset = Vector(((left + right) / 2, (bottom + top) / 2, 0))
+    cam_obj.location += cam_obj.rotation_euler.to_matrix() @ center_offset
     scene.camera = cam_obj
 
     # 3-point bright studio rig for crisp icon contrast
@@ -427,18 +389,20 @@ def main():
     export_fbx(food, food_fbx)
     export_fbx(water, water_fbx)
 
+    # Stage the products side by side in the editable source file after export.
+    food.location.x = -15.0
+    water.location.x = 15.0
     # Save authoring .blend
     bpy.ops.wm.save_as_mainfile(filepath=str(ART_DIR / "Supplies.blend"))
 
-    # Render crisp 3/4 hero HUD icons from the exact same meshes
+    food.location.x = 0
+    water.location.x = 0
+    # Render hero HUD icons from the exact same meshes
     food_png = ICON_DIR / "T_Icon_Supply_Food.png"
     water_png = ICON_DIR / "T_Icon_Supply_Water.png"
 
-    # Food can: 3/4 front-top view showing octagonal body, bright orange band, label bars, pull-tab lid!
-    render_hero_icon(food, food_png, cam_loc=(36, -16, 22), look_at=(0, 0, 9.2), ortho_scale=25.0)
-
-    # Water canister: 3/4 front-right view showing tall cobalt flask, glowing cyan gauge, side handle & angled spout!
-    render_hero_icon(water, water_png, cam_loc=(22, -40, 19), look_at=(0.6, 0, 11.7), ortho_scale=27.8)
+    render_hero_icon(food, food_png, cam_loc=(20, -33, 42), look_at=(0, 0, 4))
+    render_hero_icon(water, water_png, cam_loc=(17, -44, 26), look_at=(0, 0, 10.2))
 
     summary = {
         "food": {

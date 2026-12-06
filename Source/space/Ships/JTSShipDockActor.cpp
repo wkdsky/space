@@ -74,11 +74,18 @@ void AJTSShipDockActor::BeginPlay()
 	if (HasAuthority() && CredentialDockClass)
 	{
 		FActorSpawnParameters Params; Params.Owner=this;
-		CredentialDock=GetWorld()->SpawnActor<AJTSPortableCredentialDock>(CredentialDockClass,GetActorTransform(),Params);
-		if (CredentialDock)
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		for (int32 Slot = 0; Slot < 4; ++Slot)
 		{
-			CredentialDock->AttachToComponent(Carriage,FAttachmentTransformRules::KeepRelativeTransform);
-			CredentialDock->SetActorRelativeTransform(CredentialDockTransform);
+			FTransform Local = CredentialDockTransform;
+			Local.AddToTranslation(FVector(Slot % 2 * SlotSpacing.X, 0, -(Slot / 2) * SlotSpacing.Y));
+			auto* Socket = GetWorld()->SpawnActor<AJTSPortableCredentialDock>(CredentialDockClass,
+				Local * Carriage->GetComponentTransform(), Params);
+			if (!Socket) continue;
+			Socket->AttachToComponent(Carriage, FAttachmentTransformRules::KeepWorldTransform);
+			Socket->SetActorRelativeTransform(Local);
+			Socket->InitializeRackSlot(Slot);
+            CredentialDocks.Add(Socket);
 		}
 	}
 	// Render moving hinges every frame, independently of the manager's low-frequency state checks.
@@ -90,7 +97,7 @@ void AJTSShipDockActor::BeginPlay()
 AJTSSpacecraftActor* AJTSShipDockActor::GetSpacecraft() const { return Cast<AJTSSpacecraftActor>(GetOwner()); }
 void AJTSShipDockActor::EndPlay(EEndPlayReason::Type Reason)
 {
-	if (HasAuthority() && IsValid(CredentialDock)) CredentialDock->Destroy();
+	if (HasAuthority()) for (const auto& Socket : CredentialDocks) if (IsValid(Socket)) Socket->Destroy();
 	Super::EndPlay(Reason);
 }
 void AJTSShipDockActor::InitializeDock(AJTSSpacecraftActor* Ship) { SetOwner(Ship); }
@@ -213,7 +220,7 @@ bool AJTSShipDockActor::CanUseDockAt(const APawn* Pawn, const FVector& Interacti
 	if (FVector::DotProduct(Pawn->GetActorLocation() - FrontOrigin, Normal) <= 0.f) return false;
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(ShipDockUse), false, Pawn);
 	Query.AddIgnoredActor(this);
-	if (CredentialDock) Query.AddIgnoredActor(CredentialDock);
+	for (const auto& Socket : CredentialDocks) Query.AddIgnoredActor(Socket.Get());
 	// The flight envelope spans empty space between the arms. Physical hull meshes still occlude use.
 	Query.AddIgnoredComponent(Ship->GetFlightCollisionComponent());
 	FHitResult Hit;
@@ -237,5 +244,5 @@ void AJTSShipDockActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AJTSShipDockActor, Pose);
-	DOREPLIFETIME(AJTSShipDockActor, CredentialDock);
+	DOREPLIFETIME(AJTSShipDockActor, CredentialDocks);
 }

@@ -3,6 +3,9 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "JTSCharacterMovementComponent.generated.h"
 
+class AJTSCharacter;
+class AJTSWindrowTurner;
+
 UCLASS()
 class SPACE_API UJTSCharacterMovementComponent : public UCharacterMovementComponent
 {
@@ -19,4 +22,7 @@ protected:
     virtual void PhysicsRotation(float DeltaSeconds) override;
     virtual void PhysCustom(float DeltaSeconds, int32 Iterations) override;
     virtual void OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode) override;
+
+private:
+    void PhysSteeredWindrow(float DeltaSeconds, AJTSCharacter& Player, AJTSWindrowTurner& Turner);
 };

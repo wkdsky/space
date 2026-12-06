@@ -88,5 +88,6 @@ private:
 	void ApplyPose();
 	double ServerTime() const;
 	UPROPERTY(ReplicatedUsing=OnRep_Pose) FJTSShipDockPose Pose;
-	UPROPERTY(Replicated) TObjectPtr<AJTSPortableCredentialDock> CredentialDock;
+	UPROPERTY(Replicated) TArray<TObjectPtr<AJTSPortableCredentialDock>> CredentialDocks;
+	UPROPERTY(EditDefaultsOnly, Category="Portable Device") FVector2D SlotSpacing = FVector2D(37, 28);
 };

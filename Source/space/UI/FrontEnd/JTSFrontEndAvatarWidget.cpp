@@ -138,9 +138,7 @@ int32 UJTSFrontEndAvatarWidget::ActiveAvatar() const
 void UJTSFrontEndAvatarWidget::PlayFeedback(USoundBase* Sound) const
 {
  if (!Sound || !GetGameInstance()) return;
- const auto* Local=GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>();
- const float Volume=Local && Local->Profile ? Local->Profile->MasterVolume*Local->Profile->EffectsVolume : 1.f;
- UGameplayStatics::PlaySound2D(this,Sound,Volume);
+ UGameplayStatics::PlaySound2D(this,Sound);
 }
 
 void UJTSFrontEndAvatarWidget::SetHovered(int32 Index)

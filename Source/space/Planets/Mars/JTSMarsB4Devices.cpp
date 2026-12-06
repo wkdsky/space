@@ -114,6 +114,7 @@ void AJTSWindrowTurner::BeginPlay()
 {
     Super::BeginPlay();
     bTravelReverse = bInitiallyReverse;
+    if (CanSteer()) SteeringRoom = AJTSInteriorZone::FindAt(GetWorld(), GetActorLocation());
     RefreshHeadlight();
     if (!HasAuthority()) return;
     TrackParent = GetRootComponent()->GetAttachParent();
@@ -127,7 +128,7 @@ void AJTSWindrowTurner::BeginPlay()
     NextExcavationDistance = FirstExcavationDistance;
     ExcavationGridOrigin.Reset();
     Phase = bInitiallyReverse ? 2 * TravelLength - InitialDistance : InitialDistance;
-    SetActorLocation(TrackCenter + GetActorForwardVector() * (InitialDistance - TravelLength * .5));
+    if (!CanSteer()) SetActorLocation(TrackCenter + GetActorForwardVector() * (InitialDistance - TravelLength * .5));
     LastUpdate = GetWorld()->GetTimeSeconds();
     UpdateTurner();
     UpdateTerminal();
@@ -165,10 +166,18 @@ void AJTSWindrowTurner::UpdateTurner()
     {
         if (auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
         {
-            FVector Local = Bed->GetActorTransform().InverseTransformPosition(GetActorLocation());
-            Local.Z = 0;
-            const FVector Location = Bed->GetActorTransform().TransformPosition(Local);
-            Perception->EmitVibration(Location, 10.f, this, Bed);
+            if (CanSteer())
+            {
+                const FVector Ground = GetActorLocation() - GetActorUpVector() * 72.;
+                Perception->EmitVibration(Ground, 10.f, this, Perception->FindSoilZone(Ground));
+            }
+            else
+            {
+                FVector Local = Bed->GetActorTransform().InverseTransformPosition(GetActorLocation());
+                Local.Z = 0;
+                const FVector Location = Bed->GetActorTransform().TransformPosition(Local);
+                Perception->EmitVibration(Location, 10.f, this, Bed);
+            }
         }
         NextVibration = Now + VibrationInterval;
     }
@@ -247,6 +256,7 @@ FVector AJTSWindrowTurner::GetPatrolLocation(double PatrolPhase, double Length) 
 FVector AJTSWindrowTurner::PredictPatrolLocation(double SecondsAhead) const
 {
     if (!bRunning) return GetActorLocation();
+    if (CanSteer()) return GetActorLocation() + (Operator ? Operator->GetVelocity() : FVector::ZeroVector) * SecondsAhead;
     if (bWalkBehind)
     {
         const double Direction = (bBidirectional ? bTravelReverse : FVector::DotProduct(TrackForward, GetActorForwardVector()) < 0.) ? -1. : 1.;
@@ -306,8 +316,9 @@ bool AJTSWindrowTurner::IsNearHandle(const APawn* Pawn) const
     const bool bReverse = bBidirectional && (Pawn == Operator ? bTravelReverse : IsFrontHandleClosest(Pawn));
     const FVector Local = GetActorTransform().InverseTransformPositionNoScale(Pawn->GetActorLocation()) - GetLocalHandle(bReverse);
     const double Along = bReverse ? -Local.X : Local.X;
-    return Along >= -155. && Along <= 62.
-        && FMath::Abs(Local.Y) <= 85. && FMath::Abs(Local.Z) <= 115.;
+    const double SideReach = CanSteer() && FMath::Abs(Local.Y) >= 88. ? FMath::Abs(HandleOffset.X) : 62.;
+    return Along >= -155. && Along <= SideReach
+        && FMath::Abs(Local.Y) <= (CanSteer() ? 185. : 85.) && FMath::Abs(Local.Z) <= 115.;
 }
 
 FVector AJTSWindrowTurner::GetLocalHandle(bool bReverse) const
@@ -344,7 +355,7 @@ FVector AJTSWindrowTurner::GetPushDirection() const
 {
     // An attached chassis follows the local capsule before the capsule's rotation is corrected.
     // Drive both peers from the replicated track rather than feeding that transient rotation back into movement.
-    return (TrackForward.IsNearlyZero() ? GetActorForwardVector() : TrackForward) * (bTravelReverse ? -1. : 1.);
+    return (CanSteer() || TrackForward.IsNearlyZero() ? GetActorForwardVector() : TrackForward) * (bTravelReverse ? -1. : 1.);
 }
 
 double AJTSWindrowTurner::GetPushTravelRemaining(const AJTSCharacter& Player) const
@@ -377,7 +388,7 @@ bool AJTSWindrowTurner::CanGrab(AJTSCharacter* Player) const
 {
     return bWalkBehind && !bJammed && !Operator && IsValid(Player) && !Player->GetActiveWindrowTurner()
         && Player->CanOperateWindrowTurner() && CanInteract_Implementation(Player) && HasPower() && IsValid(Bed)
-        && (!bBidirectional || !IsAtTravelLimit(IsFrontHandleClosest(Player)));
+        && (CanSteer() || !bBidirectional || !IsAtTravelLimit(IsFrontHandleClosest(Player)));
 }
 
 AJTSWindrowTurner* AJTSWindrowTurner::FindReachablePushHandle(AJTSCharacter& Player)
@@ -408,25 +419,37 @@ bool AJTSWindrowTurner::TryGrab(AJTSCharacter& Player)
 
     const bool bReverse = bBidirectional ? IsFrontHandleClosest(&Player)
         : FVector::DotProduct(TrackForward, GetActorForwardVector()) < 0.;
-    const FVector Forward = TrackForward * (bReverse ? -1. : 1.);
+    const FVector Forward = (CanSteer() ? GetActorForwardVector() : TrackForward) * (bReverse ? -1. : 1.);
     const FVector Up = TrackUp;
     const FVector Grip = GetActorTransform().TransformPositionNoScale(GetLocalHandle(bBidirectional && bReverse));
     const FVector Start = Player.GetActorLocation();
-    const FVector Target = Grip - Forward * GripStandOff + Up * FVector::DotProduct(Start - Grip, Up);
+    const FVector CartStart = GetActorLocation();
+    FVector Target = Grip - Forward * GripStandOff + Up * FVector::DotProduct(Start - Grip, Up);
+    FVector CartOffset = FVector::ZeroVector;
+    TOptional<FVector> Approach;
+    if (CanSteer() && !FindGripClearance(Player, Forward, Target, CartOffset, Approach)) return false;
+    if (!CartOffset.IsNearlyZero()) SetActorLocation(CartStart + CartOffset);
     Player.GetCapsuleComponent()->IgnoreActorWhenMoving(this, true);
-    FHitResult Hit;
-    Player.SetActorLocation(Target, true, &Hit);
-    if (!Player.GetActorLocation().Equals(Target, 2.))
+    const auto SweepPlayerTo = [&Player](const FVector& Position)
+    {
+        Player.SetActorLocation(Position, true);
+        return Player.GetActorLocation().Equals(Position, 2.);
+    };
+    if ((Approach.IsSet() && !SweepPlayerTo(Approach.GetValue())) || !SweepPlayerTo(Target))
     {
         Player.SetActorLocation(Start, false, nullptr, ETeleportType::TeleportPhysics);
+        if (!CartOffset.IsNearlyZero()) SetActorLocation(CartStart);
         Player.GetCapsuleComponent()->IgnoreActorWhenMoving(this, false);
         return false;
     }
 
+    const FQuat StartRotation = Player.GetActorQuat();
     Player.AlignBodyForAction(Forward, Up);
     if (!AttachToComponent(Player.GetCapsuleComponent(), FAttachmentTransformRules::KeepWorldTransform))
     {
         Player.SetActorLocation(Start, false, nullptr, ETeleportType::TeleportPhysics);
+        Player.SetActorRotation(StartRotation, ETeleportType::TeleportPhysics);
+        if (!CartOffset.IsNearlyZero()) SetActorLocation(CartStart);
         Player.GetCapsuleComponent()->IgnoreActorWhenMoving(this, false);
         return false;
     }
@@ -442,10 +465,12 @@ void AJTSWindrowTurner::Release(AJTSCharacter& Player)
 {
     if (!HasAuthority() || Operator != &Player) return;
     Operator = nullptr;
+    ResetWheelPresentation();
     DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
     if (auto* Parent = TrackParent.Get())
         AttachToComponent(Parent, FAttachmentTransformRules::KeepWorldTransform, TrackSocket);
-    SetActorLocation(TrackCenter + TrackForward * (PushDistance - TravelLength * .5));
+    if (CanSteer()) Player.AlignBodyForAction(Player.GetActorForwardVector(), TrackUp);
+    else SetActorLocation(TrackCenter + TrackForward * (PushDistance - TravelLength * .5));
     Player.SetActiveWindrowTurner(nullptr);
     RefreshOperatingState();
     ForceNetUpdate();
@@ -527,45 +552,42 @@ void AJTSWindrowTurner::Excavate(double Now, double Distance, int32 Cell, const 
 
     const FVector Up = Room->GetGravityUp(TrackLocation);
     const FVector Right = FVector::CrossProduct(Up, TrackForward).GetSafeNormal();
+    const FVector PushDir = TrackForward * (bTravelReverse ? -1. : 1.);
     const double BedHalfWidth = Bed->Bounds->GetScaledBoxExtent().Y;
     const FCollisionQueryParams SoilQuery(SCENE_QUERY_STAT(BMExcavationSoil), true);
     const int32 DropCount = Battery ? Battery->RollExcavationYield(FMath::RandRange(0, 99)) : 1;
-    const FQuat DropRotation = FRotationMatrix::MakeFromXZ(TrackForward, Up).ToQuat();
+    const FQuat DropRotation = FRotationMatrix::MakeFromXZ(PushDir, Up).ToQuat();
     for (int32 Index = 0; Index < DropCount; ++Index)
     {
         const FVector Outward = Right * (FMath::RandBool() ? 1. : -1.);
-        const double Along = FMath::Clamp(Distance + FMath::FRandRange(-24., 24.), 0., double(TravelLength));
-        const FVector Origin = TrackLocation + TrackForward * (Along - Distance)
-            + Outward * (BedHalfWidth * FMath::FRandRange(.68, .88));
-        FHitResult SoilHit;
-        FVector SoilSurface;
-        if (Bed->SoilMesh->LineTraceComponent(SoilHit, Origin + Up * 180., Origin - Up * 160., SoilQuery))
-            SoilSurface = SoilHit.ImpactPoint;
-        else
-        {
-            FJTSPlanetSurfaceHit Floor;
-            if (!AJTSInteriorZone::ProjectFloor(Room->Planet, Origin, Floor)
-                && !AJTSInteriorZone::ProjectFloor(Room->Planet, TrackLocation, Floor)) continue;
-            SoilSurface = Floor.ImpactPoint;
-        }
-
-        const FVector Toss = Outward * FMath::FRandRange(55., 180.) + TrackForward * FMath::FRandRange(-95., 95.);
-        const FVector Landing = Room->ClampToBounds(Origin + Toss, 35.);
+        const double Lateral = FMath::Min(BedHalfWidth * .55, FMath::FRandRange(18., 55.));
+        const FVector Candidate = TrackLocation - PushDir * FMath::FRandRange(95., 125.) + Outward * Lateral;
+        const FVector Landing = Room->ClampToBounds(Candidate, 35.);
         FJTSPlanetSurfaceHit SafeGround;
         if (!AJTSInteriorZone::ProjectFloor(Room->Planet, Landing, SafeGround)
-            && !AJTSInteriorZone::ProjectFloor(Room->Planet, Origin, SafeGround)
-            && !AJTSInteriorZone::ProjectFloor(Room->Planet, TrackLocation, SafeGround)) continue;
-        const FTransform Pose(DropRotation, SoilSurface);
-        auto* Pickup = GetWorld()->SpawnActorDeferred<AJTSWorldPickupActor>(AJTSWorldPickupActor::StaticClass(), Pose,
-            this, Operator, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-        if (!Pickup) continue;
-        Pickup->InitializeItemInstance(UJTSItemDefinitionLibrary::MakeInstance(ExcavatedItem));
-        Pickup->FinishSpawning(Pose);
-        const FVector Launch = FVector::VectorPlaneProject(SafeGround.ImpactPoint - SoilSurface, Up) * 3.8
-            + Up * FMath::FRandRange(335., 430.);
-        Pickup->StartDropMotionFromGround(Pose.GetLocation(), Launch, -Up * 680., SafeGround.ImpactPoint, this, Operator);
-        ExcavatedCells.Add(Cell, Now);
+            && !AJTSInteriorZone::ProjectFloor(Room->Planet, TrackLocation, SafeGround))
+        {
+            FHitResult SoilHit;
+            if (!Bed->SoilMesh->LineTraceComponent(SoilHit, Landing + Up * 180., Landing - Up * 180., SoilQuery)) continue;
+            SafeGround.ImpactPoint = SoilHit.ImpactPoint;
+        }
+        const FTransform Pose(DropRotation, SafeGround.ImpactPoint + Up * 32.);
+        if (auto* Pickup = SpawnExcavatedPickup(Pose))
+        {
+            Pickup->StartShortGroundDrop(SafeGround.ImpactPoint, Up, FMath::FRandRange(5.f, 8.f));
+            ExcavatedCells.Add(Cell, Now);
+        }
     }
+}
+
+AJTSWorldPickupActor* AJTSWindrowTurner::SpawnExcavatedPickup(const FTransform& Pose)
+{
+    auto* Pickup = GetWorld()->SpawnActorDeferred<AJTSWorldPickupActor>(AJTSWorldPickupActor::StaticClass(), Pose,
+        this, Operator, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+    if (!Pickup) return nullptr;
+    Pickup->InitializeItemInstance(UJTSItemDefinitionLibrary::MakeInstance(ExcavatedItem));
+    Pickup->FinishSpawning(Pose);
+    return Pickup;
 }
 
 bool AJTSWindrowTurner::TryJam(AJTSPlanetSurfaceCreature* Worm)
@@ -595,8 +617,17 @@ bool AJTSWindrowTurner::CanInteract_Implementation(APawn* Pawn) const
     FHitResult Hit;
     const FCollisionQueryParams Query(SCENE_QUERY_STAT(WindrowTurnerInteraction), true, Pawn);
     const ECollisionChannel Channel = bWalkBehind ? ECC_Pawn : ECC_Visibility;
-    return !GetWorld()->LineTraceSingleByChannel(Hit, Pawn->GetPawnViewLocation(), GetHandleAnchor(Pawn),
-        Channel, Query) || Hit.GetActor() == this;
+    const FVector Handle = GetHandleAnchor(Pawn);
+    if (!GetWorld()->LineTraceSingleByChannel(Hit, Pawn->GetPawnViewLocation(), Handle, Channel, Query) || Hit.GetActor() == this)
+        return true;
+    if (!CanSteer()) return false;
+    const FVector Side = GetActorRightVector();
+    const double Sign = FMath::Sign(FVector::DotProduct(Pawn->GetActorLocation() - Handle, Side));
+    if (!GetWorld()->LineTraceSingleByChannel(Hit, Pawn->GetPawnViewLocation(), Handle + Side * Sign * 48., Channel, Query)
+        || Hit.GetActor() == this) return true;
+    const FVector SideRail = FMath::Lerp(GetActorLocation(), Handle, .42) + Side * Sign * 78.;
+    return !GetWorld()->LineTraceSingleByChannel(Hit, Pawn->GetPawnViewLocation(), SideRail, Channel, Query)
+        || Hit.GetActor() == this;
 }
 
 bool AJTSWindrowTurner::CanExecuteInteraction_Implementation(APawn* Pawn) const
@@ -633,11 +664,14 @@ FText AJTSWindrowTurner::GetInteractionPrompt_Implementation(APawn* Pawn) const
     if (bWalkBehind)
     {
         if (Operator && Operator == Pawn)
+        {
+            if (CanSteer()) return NSLOCTEXT("BM", "SteeredTurnerHeld", "[A/D] 转向 · 松开鼠标左键停止");
             return bBidirectional && IsAtTravelLimit(bTravelReverse)
                 ? NSLOCTEXT("BM", "TurnerHeldLimit", "已达末端 · 松开鼠标左键")
                 : NSLOCTEXT("JTS", "WalkBehindTurnerRelease", "松开鼠标左键停止推行");
+        }
         if (Operator) return NSLOCTEXT("JTS", "WalkBehindTurnerBusy", "队友正在推行");
-        if (bBidirectional && IsAtTravelLimit(IsFrontHandleClosest(Pawn)))
+        if (!CanSteer() && bBidirectional && IsAtTravelLimit(IsFrontHandleClosest(Pawn)))
             return NSLOCTEXT("BM", "TurnerOtherHandle", "这侧推不动 · 请绕到车身另一侧握把");
         return NSLOCTEXT("JTS", "WalkBehindTurnerPush", "按住鼠标左键推行");
     }

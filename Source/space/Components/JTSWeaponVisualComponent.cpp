@@ -16,6 +16,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshSocket.h"
 #include "Math/RotationMatrix.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -473,19 +474,18 @@ void UJTSWeaponVisualComponent::ConfigureAttachment()
 			return;
 		}
 		HandAttachmentAnchor->AttachToComponent(Parent, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SocketName);
-		HandAttachmentAnchor->SetRelativeLocation(HandSocketRelativeLocation);
-		HandAttachmentAnchor->SetRelativeRotation(HandSocketRelativeRotation);
+		const bool bPalm = SocketName == TEXT("GripSocket_R");
+		HandAttachmentAnchor->SetRelativeLocationAndRotation(bPalm ? FVector::ZeroVector : HandSocketRelativeLocation,
+			bPalm ? FRotator::ZeroRotator : HandSocketRelativeRotation);
 		// The anchor must follow the socket's location/rotation exactly but never its animated scale.
 		HandAttachmentAnchor->SetAbsolute(false, false, true);
 	};
 
 	if (IsValid(CharacterMesh))
 	{
-		// The palm is computed each pose from Wrist_R toward Index1_R. Attaching to
-		// weapon_r instead multiplied its few-centimetre offset by the skeleton's
-		// bone scale and threw the item far from the body.
+		// Older avatars supply a wrist or hand bone for the legacy palm estimate.
 		static const FName SocketCandidates[] = {
-			TEXT("Wrist_R"),
+			TEXT("GripSocket_R"), TEXT("Wrist_R"),
 			TEXT("hand_r"), TEXT("hand_rSocket"), TEXT("RightHand"), TEXT("Hand_R"), TEXT("RightHandSocket")
 		};
 		for (const FName SocketName : SocketCandidates)
@@ -516,6 +516,17 @@ void UJTSWeaponVisualComponent::UpdateHandAnchor(
 		return;
 	}
 	USkeletalMeshComponent* const CharacterMesh = GetOwner()->FindComponentByClass<USkeletalMeshComponent>();
+	const FName GripSocket = bRightHand ? TEXT("GripSocket_R") : TEXT("GripSocket_L");
+	if (CharacterMesh && CharacterMesh->DoesSocketExist(GripSocket))
+	{
+		if (Anchor->GetAttachParent() != CharacterMesh || Anchor->GetAttachSocketName() != GripSocket)
+		{
+			Anchor->SetAbsolute(false, false, true);
+			Anchor->AttachToComponent(CharacterMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, GripSocket);
+			Anchor->SetWorldScale3D(FVector::OneVector);
+		}
+		return;
+	}
 	if (!IsValid(CharacterMesh)
 		|| CharacterMesh->GetBoneIndex(WristBone) == INDEX_NONE
 		|| CharacterMesh->GetBoneIndex(IndexBone) == INDEX_NONE)
@@ -597,7 +608,7 @@ void UJTSWeaponVisualComponent::UpdateHandAnchor(
 
 void UJTSWeaponVisualComponent::UpdatePalmAnchor()
 {
-	if (bUsingFallbackAttachment || !IsValid(HandAttachmentAnchor))
+	if (!IsValid(HandAttachmentAnchor))
 	{
 		return;
 	}
@@ -656,7 +667,8 @@ void UJTSWeaponVisualComponent::UpdateWaistLamp()
 	{
 		HeadLocation = CharacterMesh->GetBoneLocation(HeadName, EBoneSpaces::WorldSpace);
 	}
-	const FVector LampLocation = HeadLocation + Beam * 14.0f + ActorUp * 4.0f;
+	const bool bHelmetLamp = CharacterMesh && CharacterMesh->DoesSocketExist(TEXT("HelmetLamp"));
+	const FVector LampLocation = bHelmetLamp ? CharacterMesh->GetSocketLocation(TEXT("HelmetLamp")) : HeadLocation + Beam * 14.0f + ActorUp * 4.0f;
 	WaistLampAnchor->SetWorldLocation(LampLocation);
 	WaistLampAnchor->SetWorldRotation(FRotationMatrix::MakeFromXZ(
 		Beam, BeamUp.IsNearlyZero() ? ActorUp : BeamUp).Rotator());
@@ -666,13 +678,13 @@ void UJTSWeaponVisualComponent::UpdateWaistLamp()
 	const FVector GroundBeam = ActorForward * FMath::Sin(GroundTilt) - ActorUp * FMath::Cos(GroundTilt);
 	const FVector LightOrigin = GetOwner()->GetActorLocation() + ActorUp * FVector::DotProduct(
 		LampLocation - GetOwner()->GetActorLocation(), ActorUp);
-	WaistLampLight->SetWorldLocation(LightOrigin);
+	WaistLampLight->SetWorldLocation(bHelmetLamp ? LampLocation : LightOrigin);
 	WaistLampLight->SetWorldRotation(FRotationMatrix::MakeFromXZ(GroundBeam, ActorForward).Rotator());
 	WaistLampBody->SetWorldScale3D(FVector(0.022f, 0.062f, 0.028f));
-	WaistLampBody->SetVisibility(true);
+	WaistLampBody->SetVisibility(!bHelmetLamp);
 	WaistLampBody->SetHiddenInGame(false);
 	WaistLampLens->SetWorldScale3D(FVector(0.006f, 0.050f, 0.016f));
-	WaistLampLens->SetVisibility(true);
+	WaistLampLens->SetVisibility(!bHelmetLamp);
 	WaistLampLens->SetHiddenInGame(false);
 	if (IsValid(WaistLampMaterial))
 	{
@@ -706,28 +718,32 @@ void UJTSWeaponVisualComponent::UpdateWaistLamp()
 		}
 		FVector Heading = FVector::VectorPlaneProject(View, ActorUp).GetSafeNormal();
 		if (Heading.IsNearlyZero()) Heading = ActorForward;
-		const FVector EmitterBase = HeadLocation + ActorUp * 4.f;
-		const FVector AbsoluteHeading = Heading.GetAbs();
-		constexpr double SourceClearance = 6.0;
-		double ForwardClearance = 20.0;
-		// Keep the full light source in front of the owner's rendered shadow casters,
-		// including hands and held equipment when the view and pose face the same way.
-		for (const UMeshComponent* Mesh : TInlineComponentArray<UMeshComponent*, 16>(GetOwner()))
+		FVector Emitter = LampLocation;
+		if (!bHelmetLamp)
 		{
-			if (!Mesh->CastShadow || !Mesh->IsVisible() || Mesh->bHiddenInGame) continue;
-			const FBoxSphereBounds& Bounds = Mesh->Bounds;
-			const double Front = FVector::DotProduct(Bounds.Origin - EmitterBase, Heading)
-				+ FVector::DotProduct(Bounds.BoxExtent, AbsoluteHeading);
-			ForwardClearance = FMath::Max(ForwardClearance, Front + SourceClearance);
+			const FVector EmitterBase = HeadLocation + ActorUp * 4.f;
+			const FVector AbsoluteHeading = Heading.GetAbs();
+			constexpr double SourceClearance = 6.0;
+			double ForwardClearance = 20.0;
+			// Keep the full light source in front of the owner's rendered shadow casters,
+			// including hands and held equipment when the view and pose face the same way.
+			for (const UMeshComponent* Mesh : TInlineComponentArray<UMeshComponent*, 16>(GetOwner()))
+			{
+				if (!Mesh->CastShadow || !Mesh->IsVisible() || Mesh->bHiddenInGame) continue;
+				const FBoxSphereBounds& Bounds = Mesh->Bounds;
+				const double Front = FVector::DotProduct(Bounds.Origin - EmitterBase, Heading)
+					+ FVector::DotProduct(Bounds.BoxExtent, AbsoluteHeading);
+				ForwardClearance = FMath::Max(ForwardClearance, Front + SourceClearance);
+			}
+			FHitResult Obstruction;
+			FCollisionQueryParams Query(SCENE_QUERY_STAT(HeadlampEmitter), true, GetOwner());
+			if (GetWorld()->LineTraceSingleByChannel(Obstruction, EmitterBase,
+				EmitterBase + Heading * ForwardClearance, ECC_Visibility, Query))
+			{
+				ForwardClearance = FMath::Max(0.0, Obstruction.Distance - SourceClearance);
+			}
+			Emitter = EmitterBase + Heading * ForwardClearance;
 		}
-		FHitResult Obstruction;
-		FCollisionQueryParams Query(SCENE_QUERY_STAT(HeadlampEmitter), true, GetOwner());
-		if (GetWorld()->LineTraceSingleByChannel(Obstruction, EmitterBase,
-			EmitterBase + Heading * ForwardClearance, ECC_Visibility, Query))
-		{
-			ForwardClearance = FMath::Max(0.0, Obstruction.Distance - SourceClearance);
-		}
-		const FVector Emitter = EmitterBase + Heading * ForwardClearance;
 		const double Height = Character ? Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()
 			+ FVector::DotProduct(Emitter - Character->GetActorLocation(), ActorUp) : 170.;
 		const double RestPitch = FMath::Atan2(FMath::Max(Height, 40.), HeadlampFocusDistance);
@@ -922,6 +938,7 @@ void UJTSWeaponVisualComponent::RefreshWeaponVisual()
 		: nullptr;
 	const EJTSItemId ItemId = IsValid(Inventory) ? Inventory->GetActiveItemId() : EJTSItemId::None;
 	const UJTSItemDefinition* const Definition = UJTSItemDefinitionLibrary::GetItemDefinition(this, ItemId);
+	if (ItemId==EJTSItemId::PortableCommunicator) { SetVisible(false); UpdateWaistLamp(); return; }
 	if(Inventory && ItemId==EJTSItemId::MoonAntCorpse && CorpseHeldMesh)
 	{
 		SetVisible(false);
@@ -1244,13 +1261,14 @@ void UJTSWeaponVisualComponent::PlayMeleeSwingPresentation()
 
 void UJTSWeaponVisualComponent::ApplyPresentationTransform()
 {
+	const bool bPalm = HandAttachmentAnchor && HandAttachmentAnchor->GetAttachSocketName() == TEXT("GripSocket_R");
 	const FVector AimOffset(-5.0f * ShotKickAlpha, 1.5f * AimAlpha, 2.0f * AimAlpha + 1.5f * ShotKickAlpha);
 	if (IsValid(WeaponPresentationRoot))
 	{
 		const bool bScanDevice = HandScanEmitterHalfWidth > 0.f && WeaponBody && WeaponBody->IsVisible();
 		// Aim and melee animation rotate the whole held item around its actual grip, not around
 		// the origin of each primitive piece.
-		WeaponPresentationRoot->SetRelativeLocation(bUprightScepter || bRangedVisible ? FVector::ZeroVector : AimOffset);
+		WeaponPresentationRoot->SetRelativeLocation(bPalm || bUprightScepter || bRangedVisible ? FVector::ZeroVector : AimOffset);
 		WeaponPresentationRoot->SetAbsolute(false, bUprightScepter || bScanDevice, true);
 		// Relative to the palm frame: ranged stays forward, melee pitch stands the shaft up.
 		// The grip inverse still pins the handle on the palm, so this rotation cannot
@@ -1297,13 +1315,18 @@ void UJTSWeaponVisualComponent::ApplyPresentationTransform()
 			const FVector Forward = FVector::VectorPlaneProject(GetOwner()->GetActorForwardVector(), Up).GetSafeNormal();
 			WeaponPresentationRoot->SetWorldRotation(FRotationMatrix::MakeFromXZ(Forward, Up).ToQuat());
 		}
-		else WeaponPresentationRoot->SetRelativeRotation(DefaultCarryRotation + Kick);
+		else WeaponPresentationRoot->SetRelativeRotation(bPalm ? DefaultCarryRotation : DefaultCarryRotation + Kick);
 	}
 	if (IsValid(WeaponModelRoot))
 	{
 		FTransform GripInverse = DefaultGripTransform;
 		if (const auto* Mining=GetOwner()->FindComponentByClass<UJTSMiningStrikeComponent>(); Mining && Mining->IsDirectedToolEquipped())
 			GripInverse=Mining->GetModelGripTransform();
+		if (bPalm && bAuthoredHeldMesh && WeaponBody && WeaponBody->IsVisible() && WeaponBody->GetStaticMesh())
+		{
+			if (const UStaticMeshSocket* Grip = WeaponBody->GetStaticMesh()->FindSocket(TEXT("PalmGrip")))
+				GripInverse = FTransform(Grip->RelativeRotation, Grip->RelativeLocation * WeaponBody->GetComponentScale());
+		}
 		GripInverse.SetScale3D(FVector::OneVector);
 		WeaponModelRoot->SetRelativeTransform(GripInverse.Inverse());
 		WeaponModelRoot->SetAbsolute(false, false, true);
@@ -1311,6 +1334,7 @@ void UJTSWeaponVisualComponent::ApplyPresentationTransform()
 	if (IsValid(WeaponGrip))
 	{
 		FTransform VisibleGripTransform = DefaultGripTransform;
+		if (bPalm && !bAuthoredHeldMesh) VisibleGripTransform.SetRotation(FQuat::Identity);
 		VisibleGripTransform.SetScale3D(FVector::OneVector);
 		WeaponGrip->SetRelativeTransform(VisibleGripTransform);
 		WeaponGrip->SetWorldScale3D(DefaultGripScale);

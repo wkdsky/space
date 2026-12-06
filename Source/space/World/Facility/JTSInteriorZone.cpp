@@ -40,10 +40,44 @@ FVector AJTSInteriorZone::ClampToBounds(const FVector& Point, float HorizontalIn
     Clamped.Z = FMath::Clamp(Local.Z, -Extent.Z, Extent.Z);
     return Transform.TransformPosition(Clamped);
 }
+double AJTSInteriorZone::GetContainmentScore(const FVector& Point) const
+{
+    if (!Contains(Point)) return -1.0;
+    const FVector Scale = GetActorScale3D().GetAbs();
+    if (Scale.GetMin() <= UE_SMALL_NUMBER) return -1.0;
+    const FVector Local = GetActorTransform().InverseTransformPosition(Point).GetAbs();
+    const FVector Extent = Bounds->GetUnscaledBoxExtent().ComponentMax(FVector(UE_SMALL_NUMBER));
+    const double ZSlack = 1.0 - Local.Z / Extent.Z;
+    const double HorizontalSlack = CircularRadius > 0.f
+        ? 1.0 - Local.Size2D() / FMath::Max(double(UE_SMALL_NUMBER), double(CircularRadius))
+        : FMath::Min(1.0 - Local.X / Extent.X, 1.0 - Local.Y / Extent.Y);
+    return FMath::Max(0.0, FMath::Min(HorizontalSlack, ZSlack));
+}
+
+static bool HasBetterZonePrecedence(const AJTSInteriorZone& Candidate, double CandidateScore,
+    const AJTSInteriorZone* Best, double BestScore)
+{
+    if (!Best) return true;
+    if (Candidate.Priority != Best->Priority) return Candidate.Priority > Best->Priority;
+    if (Candidate.bUseDeckGravity != Best->bUseDeckGravity) return Candidate.bUseDeckGravity;
+    return CandidateScore > BestScore + 1e-4;
+}
+
 AJTSInteriorZone* AJTSInteriorZone::FindAt(const UWorld* W,const FVector& P)
 {
-    if (W) for (TActorIterator<AJTSInteriorZone> It(W); It; ++It) if (It->Contains(P)) return *It;
-    return nullptr;
+    if (!W) return nullptr;
+    AJTSInteriorZone* Best = nullptr;
+    double BestScore = -1.0;
+    for (TActorIterator<AJTSInteriorZone> It(W); It; ++It)
+    {
+        const double Score = It->GetContainmentScore(P);
+        if (Score >= 0.0 && HasBetterZonePrecedence(**It, Score, Best, BestScore))
+        {
+            Best = *It;
+            BestScore = Score;
+        }
+    }
+    return Best;
 }
 FVector AJTSInteriorZone::GetGravityUp(const FVector& Point) const
 {
@@ -84,8 +118,10 @@ static bool ProjectZoneFloor(const AJTSInteriorZone& Zone,const FVector& Point,F
 bool AJTSInteriorZone::ProjectFloor(AJTSPlanetAnchor* P,const FVector& Point,FJTSPlanetSurfaceHit& Out)
 {
     if (!P) return false;
+    AJTSInteriorZone* Primary = FindAt(P->GetWorld(), Point);
+    if (Primary && Primary->Planet == P && ProjectZoneFloor(*Primary, Point, Out)) return true;
     for (TActorIterator<AJTSInteriorZone> It(P->GetWorld()); It; ++It)
-        if (It->Planet==P && It->Contains(Point) && ProjectZoneFloor(**It,Point,Out)) return true;
+        if (*It != Primary && It->Planet==P && It->Contains(Point) && ProjectZoneFloor(**It,Point,Out)) return true;
     return false;
 }
 bool AJTSInteriorZone::ProjectGameplayGround(AJTSPlanetAnchor* P,const FVector& Point,FJTSPlanetSurfaceHit& Out)

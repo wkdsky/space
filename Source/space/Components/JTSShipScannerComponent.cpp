@@ -221,7 +221,7 @@ bool UJTSShipScannerComponent::PlaceCarriedSample(APawn* Pawn,int32 Slot,FGuid E
 	if(!Ship || !Ship->HasAuthority() || !I || (H && H->IsDead()) || !bZoneActive || !Ship->GetDockComponent()->IsParked() || !Ship->CabinCoupling->IsCabinDocked() || Ship->IsPlayerBoarded(Pawn)
 		|| FVector::DistSquared(Pawn->GetActorLocation(),GroundFrame.GetLocation())>FMath::Square(400.f)) return false;
 	const auto Item=I->GetItemAtSlot(Slot);
-	if(!I->CanDiscardItemAtSlot(Slot) || !ExpectedId.IsValid() || Item.InstanceId!=ExpectedId) return false;
+	if(!I->CanDiscardItemAtSlot(Slot) || Item.ItemId==EJTSItemId::PortableCommunicator || !ExpectedId.IsValid() || Item.InstanceId!=ExpectedId) return false;
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(PlaceShipScanSample),false,Pawn);
 	Query.AddIgnoredComponent(Ship->GetFlightCollisionComponent());
 	FHitResult Hit;

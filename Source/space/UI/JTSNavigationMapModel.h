@@ -85,7 +85,7 @@ class SPACE_API FJTSNavigationMapModel
 {
 public:
 	FJTSNavigationMapFrame Build(const AJTSSpaceWorldManager* Manager,
-		const AJTSSpacecraftActor* Ship, const AJTSCharacter* Character);
+		const AJTSSpacecraftActor* Ship, const AJTSCharacter* Character, FVector2D Pan=FVector2D::ZeroVector, float Scale=1.f);
 	static FVector2D SurfaceCoordinates(const FVector& Position, const FVector& Center, const FQuat& PlanetRotation);
 	static double AdvanceZoom(double Current, double Target, double DeltaSeconds, double TransitionSeconds);
 	static FVector2D SystemDialPosition(float BearingDegrees, float RangeCentimeters);

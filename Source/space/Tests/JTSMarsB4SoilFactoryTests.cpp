@@ -692,7 +692,9 @@ bool FJTSMarsHandScanner::RunTest(const FString&)
     auto* Ranged = Player->FindComponentByClass<UJTSRangedWeaponComponent>();
     Aim(Center);
     Ranged->StartAim();
-    TestTrue(TEXT("Secondary aim raises the communicator"), Ranged->IsAiming());
+    TestFalse(TEXT("Secondary weapon aim leaves the communicator lowered"), Ranged->IsAiming());
+    Player->SetCommunicatorFocusHeld(true);
+    TestTrue(TEXT("A raised communicator enables scanning"), Scanner->CanScan());
 
     Scanner->RequestScan();
     TestTrue(TEXT("The server starts a timed sweep"), Scanner->IsScanning());
@@ -785,7 +787,7 @@ bool FJTSMarsHandScanner::RunTest(const FString&)
         WormResult && WormResult->bIdentified && Worm->CanInteract_Implementation(Player));
     Scanner->RequestScan();
     TestTrue(TEXT("The raised communicator can start another scan"), Scanner->IsScanning());
-    Ranged->StopAim();
+    Player->SetCommunicatorFocusHeld(false);
     TestFalse(TEXT("Releasing aim lowers the communicator and removes scan availability"), Scanner->CanScan());
     Test.Step();
     TestFalse(TEXT("Releasing aim ends the active sweep on the server"), Scanner->IsScanning());

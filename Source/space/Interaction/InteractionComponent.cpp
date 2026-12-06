@@ -5,6 +5,7 @@
 #include "CollisionShape.h"
 #include "Camera/PlayerCameraManager.h"
 #include "space/Player/JTSCharacter.h"
+#include "space/Components/JTSInventoryComponent.h"
 #include "space/Components/JTSCharacterVitalsComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/OverlapResult.h"
@@ -108,6 +109,13 @@ bool UInteractionComponent::TryInteract()
 	}
 	else
 	{
+        if (const auto* Socket=Cast<AJTSPortableCredentialDock>(Target))
+        {
+            auto* Inventory=InteractingPawn->FindComponentByClass<UJTSInventoryComponent>();
+            if(!Inventory) return false;
+            ServerUseCredentialSocket(Target,Socket->bAvailable,Inventory->GetActiveItem().InstanceId);
+            return true;
+        }
 		const auto* Button = Cast<AJTSBMPanelButton>(Target);
 		if (Button && Button->ChoiceIndex >= 0) ServerTryBMUpgrade(Target, Button->GetOfferLevel());
 		else ServerTryInteract(Target);
@@ -138,9 +146,18 @@ void UInteractionComponent::ServerTrySecondaryInteract_Implementation(AActor* Ta
 	Interactable->ExecuteSecondaryInteraction(Pawn);
 }
 
+void UInteractionComponent::ServerUseCredentialSocket_Implementation(AActor* Target,bool ExpectedOccupied,FGuid ExpectedItem)
+{
+    auto* Pawn=Cast<APawn>(GetOwner());
+    auto* Socket=Cast<AJTSPortableCredentialDock>(Target);
+    auto* Inventory=Pawn?Pawn->FindComponentByClass<UJTSInventoryComponent>():nullptr;
+    if(!Socket || !Inventory || Socket->bAvailable!=ExpectedOccupied || (!ExpectedOccupied && Inventory->GetActiveItem().InstanceId!=ExpectedItem)) return;
+    if(CanServerInteractWith(Pawn,Socket)) Socket->Interact_Implementation(Pawn);
+}
 void UInteractionComponent::ServerTryInteract_Implementation(AActor* Target)
 {
 	APawn* const InteractingPawn = Cast<APawn>(GetOwner());
+    if (Cast<AJTSPortableCredentialDock>(Target)) return;
 	if (const auto* Button = Cast<AJTSBMPanelButton>(Target); Button && Button->ChoiceIndex >= 0) return;
 	if (CanServerInteractWith(InteractingPawn, Target)
 		&& IInteractable::Execute_GetInteractionHoldDuration(Target, InteractingPawn) <= 0)
@@ -374,6 +391,7 @@ AActor* UInteractionComponent::FindBestInteractable(APawn* InteractingPawn)
 		}
 
 		const bool bCandidateIsAimHit = bHasAimHit && AimHit.GetActor() == Candidate;
+		if (Candidate->IsA<AJTSPortableCredentialDock>() && !bCandidateIsAimHit) continue;
 		if (Candidate->IsA<AJTSShipDockActor>() && ViewAlignment > BestScreenAlignment)
 		{
 			BestScreen = Candidate;
@@ -612,6 +630,11 @@ void UInteractionComponent::SetCurrentInteractable(AActor* NewTarget)
 	}
 
 	AActor* const PreviousTarget = CurrentInteractable.Get();
+    if(const auto* Pawn=Cast<APawn>(GetOwner()); Pawn && Pawn->IsLocallyControlled())
+    {
+        if(auto* Socket=Cast<AJTSPortableCredentialDock>(PreviousTarget)) Socket->SetSocketFocus(false);
+        if(auto* Socket=Cast<AJTSPortableCredentialDock>(NewTarget)) Socket->SetSocketFocus(true);
+    }
 	CurrentInteractable = NewTarget;
 	OnInteractionTargetChanged.Broadcast(PreviousTarget, NewTarget);
 }

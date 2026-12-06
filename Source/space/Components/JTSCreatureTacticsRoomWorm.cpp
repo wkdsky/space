@@ -14,6 +14,7 @@
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSPlanetAnchor.h"
+#include "space/World/JTSRoomAmbushSettlement.h"
 
 namespace
 {
@@ -21,16 +22,18 @@ constexpr float WarningSeconds = .7f;
 constexpr float RiseSeconds = .48f;
 constexpr float DiveSeconds = .65f;
 constexpr float BiteWindup = .32f;
-constexpr float ChaseSeconds = 6.f;
-constexpr float ChaseBudget = 1650.f;
 constexpr float BiteReach = 175.f;
+constexpr double AdultChaseRange = 2600.;
+constexpr double AdultSoilReach = 390.;
+constexpr double AdultDisengageDelay = 2.6;
 constexpr double HatchlingSenseRange = 780.;
 constexpr double HatchlingRoamRadius = 280.;
 constexpr double HatchlingLeash = 1250.;
 constexpr double HatchlingExitSeconds = .7;
 }
 
-bool UJTSCreatureTacticsComponent::ConfigureRoomWorm(AJTSInteriorZone* Room, const FVector* EggExit)
+bool UJTSCreatureTacticsComponent::ConfigureRoomWorm(AJTSInteriorZone* Room, const FVector* EggExit,
+    AJTSRoomAmbushSettlement* Settlement)
 {
     auto* Creature = Cast<AJTSPlanetSurfaceCreature>(GetOwner());
     if (!Creature || !Creature->HasAuthority() || !IsValid(Room) || Tactic != EJTSCreatureTactic::BurrowBite) return false;
@@ -38,6 +41,7 @@ bool UJTSCreatureTacticsComponent::ConfigureRoomWorm(AJTSInteriorZone* Room, con
     Creature->LifeStage = bHatchling ? EJTSCreatureLifeStage::Juvenile : EJTSCreatureLifeStage::Adult;
     RoomWormMode = bHatchling ? EJTSRoomWormMode::Hatchling : EJTSRoomWormMode::Ambush;
     WormRoom = Room;
+    WormSettlement = Settlement;
     if (bHatchling)
     {
         HatchlingStart = Creature->GetActorLocation();
@@ -56,7 +60,7 @@ bool UJTSCreatureTacticsComponent::StartRoomAmbush(AJTSCharacter* Target, const 
     if (!Creature || !Creature->HasAuthority() || !Creature->IsAlive() || RoomWormMode != EJTSRoomWormMode::Ambush
         || Posture != EJTSCreaturePosture::Rest || !UJTSMarsPerceptionSubsystem::IsActivePlayer(Target)) return false;
     BurrowTarget = Target;
-    EmergencePoint = PreviousChasePosition = Creature->GetActorLocation();
+    EmergencePoint = Creature->GetActorLocation();
     FVector Min, Max;
     Surface.GetLocalBounds(Min, Max);
     const FTransform& SurfaceFrame = Surface.GetComponentTransform();
@@ -70,7 +74,7 @@ bool UJTSCreatureTacticsComponent::StartRoomAmbush(AJTSCharacter* Target, const 
         FVector4(Y, FVector::DotProduct(Center, Y) + Extent.Y),
         FVector4(-Y, FVector::DotProduct(Center, -Y) + Extent.Y)
     };
-    ChaseDistance = 0.;
+    LostRoomTargetAt = -1.;
     RoomWormBiteAt = -10.;
     Creature->SetState(EJTSForagerState::Burrow, WarningSeconds);
     SetPosture(EJTSCreaturePosture::Warning, WarningSeconds);
@@ -152,7 +156,6 @@ void UJTSCreatureTacticsComponent::UpdateRoomWorm(AJTSPlanetSurfaceCreature& Cre
         if (Now < StateUntil) return;
         Creature.SetState(EJTSForagerState::Emerge, RiseSeconds);
         SetPosture(EJTSCreaturePosture::Attack, RiseSeconds);
-        ChaseUntil = Now + ChaseSeconds + RiseSeconds;
     }
     if (ServerNow - BurrowAttackStarted < RiseSeconds) return;
 
@@ -178,19 +181,61 @@ void UJTSCreatureTacticsComponent::UpdateRoomWorm(AJTSPlanetSurfaceCreature& Cre
         if (Target) HatchlingRoamGoal = Position;
         BurrowTarget = Target;
     }
-    const bool bHasTarget = IsInRoom(Target);
-    ChaseDistance += FVector::Dist(Position, PreviousChasePosition);
-    PreviousChasePosition = Position;
-    if (!bHatchling && (!bHasTarget || Now >= ChaseUntil || ChaseDistance >= ChaseBudget
-        || FVector::DistSquared(EmergencePoint, Target->GetActorLocation()) > FMath::Square(ChaseBudget + BiteReach)))
+    if (!bHatchling)
     {
-        Creature.SetState(EJTSForagerState::Burrow, DiveSeconds);
-        SetPosture(EJTSCreaturePosture::Retreat, DiveSeconds);
-        return;
+        const auto* Settlement = WormSettlement.Get();
+        const auto CanPursue = [&](const AJTSCharacter* Player)
+        {
+            if (!IsInRoom(Player) || FVector::DistSquared(Position, Player->GetActorLocation()) > FMath::Square(AdultChaseRange))
+                return false;
+            const FVector Feet = Player->GetActorLocation()
+                - Player->GetActorUpVector() * Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+            return !Settlement || Settlement->IsNearBurrowSoil(Feet, AdultSoilReach);
+        };
+        if (!CanPursue(Target))
+        {
+            Target = nullptr;
+            double Nearest = FMath::Square(AdultChaseRange);
+            for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+            {
+                auto* Candidate = Cast<AJTSCharacter>(It->Get() ? It->Get()->GetPawn() : nullptr);
+                if (!CanPursue(Candidate)) continue;
+                const double Distance = FVector::DistSquared(Position, Candidate->GetActorLocation());
+                if (Distance >= Nearest) continue;
+                Nearest = Distance;
+                Target = Candidate;
+            }
+            BurrowTarget = Target;
+        }
+        if (!Target)
+        {
+            if (LostRoomTargetAt < 0.) LostRoomTargetAt = Now;
+            if (Now - LostRoomTargetAt < AdultDisengageDelay)
+            {
+                if (Creature.State != EJTSForagerState::Idle) Creature.SetState(EJTSForagerState::Idle, 0);
+                return;
+            }
+            FVector Burrow = Position;
+            if (Settlement && !Settlement->FindRetreatPoint(Position, Burrow))
+            {
+                if (Creature.State != EJTSForagerState::Idle) Creature.SetState(EJTSForagerState::Idle, 0);
+                return;
+            }
+            if (!Burrow.Equals(Position, 1.))
+            {
+                if (Creature.State != EJTSForagerState::Walk) Creature.SetState(EJTSForagerState::Walk, 0);
+                Creature.MoveTowards(Burrow, FMath::Max(220.f, AttackSpeed), DeltaSeconds);
+                return;
+            }
+            Creature.SetState(EJTSForagerState::Burrow, DiveSeconds);
+            SetPosture(EJTSCreaturePosture::Retreat, DiveSeconds);
+            return;
+        }
+        LostRoomTargetAt = -1.;
     }
-    if (!bHasTarget)
+    else if (!IsInRoom(Target))
     {
-        if (bHatchling) UpdateHatchlingIdle(Creature, *Room, Now, DeltaSeconds);
+        UpdateHatchlingIdle(Creature, *Room, Now, DeltaSeconds);
         return;
     }
 

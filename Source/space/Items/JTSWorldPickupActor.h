@@ -18,7 +18,9 @@ class UJTSCorpseMeshComponent;
 class UBoxComponent;
 class UMaterialBillboardComponent;
 class AJTSPlanetAnchor;
+class AJTSWorldPickupActor;
 struct FHitResult;
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnJTSWorldPickupCollected, AJTSWorldPickupActor*);
 
 USTRUCT()
 struct FJTSShipCollectionEffect
@@ -65,6 +67,12 @@ public:
 		AActor* SourceActor,
 		const FVector& PreferredDirection = FVector::ZeroVector);
 
+	/** Drops an item from a fixed outlet onto its local receiving surface for manual pickup. */
+	static AJTSWorldPickupActor* SpawnDispensedPickup(AActor& Dispenser, const FJTSItemInstance& Item,
+		const FTransform& Outlet, const FVector& Gravity);
+
+	FOnJTSWorldPickupCollected OnCollected;
+
 	UFUNCTION(BlueprintPure, Category = "Pickup")
 	EJTSWorldPickupItemType GetItemType() const;
 
@@ -79,7 +87,7 @@ public:
 	void SetNeedsHandScan(bool bNeedsScan);
 	bool TryConsumeSupply(APawn* InteractingPawn);
 	bool IsAvailableForAnalysis() const { return !bPickupConsumed && !bIsDropping && !IsActorBeingDestroyed() && !ItemInstance.IsEmpty(); }
-	bool IsAvailableForShipScan() const { return IsAvailableForAnalysis(); }
+	bool IsAvailableForShipScan() const { return !bManualPickupOnly && IsAvailableForAnalysis(); }
 	bool ReserveForShipScan();
 	void SetScannerCollisionSuppressed(const UObject* Scanner, bool bSuppress);
 	void CancelShipScanReservation();
@@ -169,6 +177,7 @@ public:
 		APawn* SafetyPawn);
 	void StartDropMotionFromGround(const FVector& GroundOrigin, const FVector& InitialVelocity,
 		const FVector& GravityAcceleration, const FVector& SafeGroundLocation, AActor* SourceActor, APawn* SafetyPawn);
+	void StartShortGroundDrop(const FVector& GroundLocation, const FVector& Up, float BounceHeight);
 private:
 	bool TryPickup(APawn* InteractingPawn, FString& OutFailureReason);
 	void StartCommunicatorRecoveryWatch();
@@ -229,6 +238,14 @@ private:
 	FVector DropVelocity = FVector::ZeroVector;
 	FVector DropGravityAcceleration = FVector::ZeroVector;
 	FVector PlannedGroundLocation = FVector::ZeroVector;
+	struct FShortGroundDrop
+	{
+		FVector RestLocation;
+		FVector Up;
+		double FallSeconds;
+		double BounceApexSeconds;
+	};
+	TOptional<FShortGroundDrop> ShortGroundDrop;
 	TArray<TWeakObjectPtr<AActor>> DropTraceIgnoredActors;
 	TWeakObjectPtr<AJTSPlanetAnchor> SurfacePlanet;
 	UPROPERTY(ReplicatedUsing = OnRep_SurfacePresentation)
@@ -237,6 +254,8 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_SurfacePresentation)
 	int32 SurfaceVisualVariant = INDEX_NONE;
 	float DropElapsedSeconds = 0.0f;
+	UPROPERTY(Replicated)
+	bool bManualPickupOnly = false;
 	double FailureFeedbackEndTime = 0.0;
 	FString FailureFeedbackText;
 	UPROPERTY(ReplicatedUsing = OnRep_DropState)

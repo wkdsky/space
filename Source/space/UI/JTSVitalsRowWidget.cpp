@@ -1,6 +1,7 @@
 #include "space/UI/JTSVitalsRowWidget.h"
 
 #include "Brushes/SlateRoundedBoxBrush.h"
+#include "Engine/Texture2D.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
@@ -12,16 +13,19 @@
 
 namespace
 {
-enum class EIcon { Food, Water, Hunger, Thirst, Nausea };
+enum class EIcon { Hunger, Thirst, Nausea };
 
-constexpr float TileSize = 44.f;
-constexpr float TileStep = 48.f;
+constexpr float SupplyWidth = 162.f;
+constexpr float SupplyHeight = 68.f;
+constexpr float SupplyStep = 73.f;
+constexpr float SupplyIconSize = 64.f;
+constexpr float WarningSize = 32.f;
+constexpr float WarningStep = 36.f;
 
 const FLinearColor SupplyFill(.024f, .052f, .088f, .94f);
 const FLinearColor SupplyEmptyBorder(.18f, .27f, .36f, .86f);
 const FLinearColor FoodBorder(.62f, .42f, .18f, .94f);
 const FLinearColor WaterBorder(.18f, .54f, .68f, .94f);
-const FLinearColor CountStripFill(.012f, .028f, .050f, .82f);
 
 const FLinearColor HungerFill(.15f, .058f, .024f, .95f);
 const FLinearColor HungerBorder(.96f, .54f, .18f, .96f);
@@ -30,10 +34,6 @@ const FLinearColor ThirstBorder(.26f, .78f, .96f, .96f);
 const FLinearColor NauseaFill(.055f, .115f, .034f, .95f);
 const FLinearColor NauseaBorder(.62f, .90f, .24f, .96f);
 
-const FLinearColor FoodInk(.98f, .68f, .26f, 1.f);
-const FLinearColor FoodEmptyInk(.56f, .47f, .36f, .82f);
-const FLinearColor WaterInk(.30f, .85f, .98f, 1.f);
-const FLinearColor WaterEmptyInk(.38f, .56f, .64f, .82f);
 const FLinearColor HungerInk(1.f, .62f, .22f, 1.f);
 const FLinearColor ThirstInk(.36f, .88f, 1.f, 1.f);
 const FLinearColor NauseaInk(.72f, .94f, .32f, 1.f);
@@ -67,23 +67,6 @@ void DrawIcon(EIcon Icon, FSlateWindowElementList& Draw, int32 Layer, const FGeo
 
 	switch (Icon)
 	{
-	case EIcon::Food:
-		// Stylized survival drumstick / ration pack with warm inner fill and bone handle.
-		DrawRoundedBox(Draw, Layer, Geometry, Origin + FVector2D(4.f, 4.f), FVector2D(13.f, 11.f), SolidPill, SoftFill);
-		Line({{6, 5}, {13, 4}, {17, 7}, {17, 12}, {13, 15}, {7, 15}, {4, 12}, {4, 8}, {6, 5}}, 2.0f);
-		Line({{16, 12}, {20, 16}}, 2.2f);
-		Line({{19, 17}, {21, 15}}, 2.0f);
-		Line({{18, 15}, {20, 18}}, 2.0f);
-		Line({{8, 8}, {12, 8}}, 1.5f, &Highlight);
-		break;
-
-	case EIcon::Water:
-		// Subnautica-inspired water droplet with subtle body tint and inner specular highlight.
-		DrawRoundedBox(Draw, Layer, Geometry, Origin + FVector2D(6.5f, 9.5f), FVector2D(11.f, 10.f), SolidPill, SoftFill);
-		Line({{12, 2}, {7, 9}, {6, 14}, {8, 18}, {12, 20}, {16, 18}, {18, 14}, {17, 9}, {12, 2}}, 2.0f);
-		Line({{9.5f, 11.5f}, {9.f, 15.f}, {11.f, 17.f}}, 1.6f, &Highlight);
-		break;
-
 	case EIcon::Hunger:
 		// Empty plate + fork with downward warning chevron.
 		DrawRoundedBox(Draw, Layer, Geometry, Origin + FVector2D(10.f, 6.f), FVector2D(12.f, 12.f), SolidPill, SoftFill);
@@ -120,9 +103,17 @@ class SJTSVitalsRow : public SLeafWidget
 {
 public:
 	SLATE_BEGIN_ARGS(SJTSVitalsRow) {}
+		SLATE_ARGUMENT(UTexture2D*, FoodIcon)
+		SLATE_ARGUMENT(UTexture2D*, WaterIcon)
 	SLATE_END_ARGS()
 
-	void Construct(const FArguments&) {}
+	void Construct(const FArguments& Args)
+	{
+		FoodBrush.SetResourceObject(Args._FoodIcon);
+		FoodBrush.DrawAs = ESlateBrushDrawType::Image;
+		WaterBrush.SetResourceObject(Args._WaterIcon);
+		WaterBrush.DrawAs = ESlateBrushDrawType::Image;
+	}
 
 	void SetVitals(int32 InFood, int32 InWater, bool bInHungry, bool bInThirsty, bool bInNauseous)
 	{
@@ -136,7 +127,7 @@ public:
 		Invalidate(EInvalidateWidgetReason::Paint);
 	}
 
-	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(238.f, TileSize); }
+	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(SupplyWidth, SupplyStep * 2 + WarningSize); }
 
 	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&,
 		FSlateWindowElementList& Draw, int32 Layer, const FWidgetStyle&, bool) const override
@@ -144,53 +135,65 @@ public:
 		static const FSlateRoundedBoxBrush FoodFrame(SupplyFill, 6.f, FoodBorder, 1.25f);
 		static const FSlateRoundedBoxBrush WaterFrame(SupplyFill, 6.f, WaterBorder, 1.25f);
 		static const FSlateRoundedBoxBrush EmptySupplyFrame(SupplyFill, 6.f, SupplyEmptyBorder, 1.f);
-		static const FSlateRoundedBoxBrush CountStripBrush(CountStripFill, 3.f);
 		static const FSlateRoundedBoxBrush HungerFrame(HungerFill, 6.f, HungerBorder, 1.5f);
 		static const FSlateRoundedBoxBrush ThirstFrame(ThirstFill, 6.f, ThirstBorder, 1.5f);
 		static const FSlateRoundedBoxBrush NauseaFrame(NauseaFill, 6.f, NauseaBorder, 1.5f);
-		static const FSlateFontInfo CountFont = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 11);
+		static const FSlateFontInfo CountFont = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 32);
 		const FPaintGeometry RowGeometry = Geometry.ToPaintGeometry();
 
-		const auto DrawSupplyTile = [&](float X, EIcon Icon, const FSlateRoundedBoxBrush& ActiveFrame,
-			const FLinearColor& ActiveInk, const FLinearColor& EmptyInk, int32 Count)
+		const auto DrawSupplyTile = [&](float Y, const FSlateBrush& Icon, const FSlateRoundedBoxBrush& ActiveFrame,
+			const FText& Label, int32 Count)
 		{
-			const bool bEmpty = Count <= 0;
-			const FSlateRoundedBoxBrush& Frame = bEmpty ? EmptySupplyFrame : ActiveFrame;
-			DrawRoundedBox(Draw, Layer, Geometry, FVector2D(X, 0.f), FVector2D(TileSize, TileSize), Frame, SupplyFill);
-			DrawRoundedBox(Draw, Layer + 1, Geometry, FVector2D(X + 3.f, 26.f), FVector2D(TileSize - 6.f, 15.f),
-				CountStripBrush, CountStripFill);
-			DrawIcon(Icon, Draw, Layer + 2, Geometry, RowGeometry, FVector2D(X + 10.f, 2.f), bEmpty ? EmptyInk : ActiveInk);
+			const FSlateRoundedBoxBrush& Frame = Count <= 0 ? EmptySupplyFrame : ActiveFrame;
+			DrawRoundedBox(Draw, Layer, Geometry, FVector2D(0.f, Y), FVector2D(SupplyWidth, SupplyHeight),
+				Frame, SupplyFill);
+			if (Icon.GetResourceObject())
+			{
+				FSlateDrawElement::MakeBox(Draw, Layer + 1,
+					Geometry.ToPaintGeometry(FVector2D(SupplyIconSize, SupplyIconSize),
+						FSlateLayoutTransform(FVector2D(5.f, Y + 2.f))),
+					&Icon, ESlateDrawEffect::None, FLinearColor::White);
+			}
+			else
+			{
+				const FSlateFontInfo LabelFont = FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 16);
+				FSlateDrawElement::MakeText(Draw, Layer + 1,
+					Geometry.ToPaintGeometry(FVector2D(64.f, 26.f), FSlateLayoutTransform(FVector2D(10.f, Y + 23.f))),
+					Label, LabelFont, ESlateDrawEffect::None, FLinearColor::White);
+			}
 
 			const FText Text = FText::AsNumber(Count);
-			const FVector2D Size = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Text, CountFont);
-			const FVector2D Position(X + (TileSize - Size.X) * .5f, 33.5f - Size.Y * .5f);
-			const FLinearColor TextColor = bEmpty ? FLinearColor(.58f, .67f, .75f, .92f) : FLinearColor(.97f, .99f, 1.f, 1.f);
+			const FVector2D TextSize = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Text, CountFont);
+			const FVector2D Position(113.f - TextSize.X * .5f, Y + (SupplyHeight - TextSize.Y) * .5f);
 			FSlateDrawElement::MakeText(Draw, Layer + 2,
-				Geometry.ToPaintGeometry(Size, FSlateLayoutTransform(Position + FVector2D(1.f, 1.f))),
-				Text, CountFont, ESlateDrawEffect::None, FLinearColor(0.f, 0.f, 0.f, .75f));
+				Geometry.ToPaintGeometry(TextSize, FSlateLayoutTransform(Position + FVector2D(1.f, 1.f))),
+				Text, CountFont, ESlateDrawEffect::None, FLinearColor::Black);
 			FSlateDrawElement::MakeText(Draw, Layer + 3,
-				Geometry.ToPaintGeometry(Size, FSlateLayoutTransform(Position)),
-				Text, CountFont, ESlateDrawEffect::None, TextColor);
+				Geometry.ToPaintGeometry(TextSize, FSlateLayoutTransform(Position)),
+				Text, CountFont, ESlateDrawEffect::None, FLinearColor::White);
 		};
 
 		const auto DrawWarningTile = [&](float X, EIcon Icon, const FSlateRoundedBoxBrush& Frame,
 			const FLinearColor& FillColor, const FLinearColor& Ink)
 		{
-			DrawRoundedBox(Draw, Layer, Geometry, FVector2D(X, 0.f), FVector2D(TileSize, TileSize), Frame, FillColor);
-			DrawIcon(Icon, Draw, Layer + 2, Geometry, RowGeometry, FVector2D(X + 10.f, 10.f), Ink);
+			const FVector2D Origin(X, SupplyStep * 2);
+			DrawRoundedBox(Draw, Layer, Geometry, Origin, FVector2D(WarningSize, WarningSize), Frame, FillColor);
+			DrawIcon(Icon, Draw, Layer + 2, Geometry, RowGeometry, Origin + FVector2D(4.f, 4.f), Ink);
 		};
 
-		DrawSupplyTile(0.f, EIcon::Food, FoodFrame, FoodInk, FoodEmptyInk, Food);
-		DrawSupplyTile(TileStep, EIcon::Water, WaterFrame, WaterInk, WaterEmptyInk, Water);
+		DrawSupplyTile(0.f, FoodBrush, FoodFrame, NSLOCTEXT("JTS", "FoodSupplyHUD", "食物"), Food);
+		DrawSupplyTile(SupplyStep, WaterBrush, WaterFrame, NSLOCTEXT("JTS", "WaterSupplyHUD", "饮水"), Water);
 
-		float X = 98.f;
-		if (bHungry) { DrawWarningTile(X, EIcon::Hunger, HungerFrame, HungerFill, HungerInk); X += TileStep; }
-		if (bThirsty) { DrawWarningTile(X, EIcon::Thirst, ThirstFrame, ThirstFill, ThirstInk); X += TileStep; }
+		float X = 0.f;
+		if (bHungry) { DrawWarningTile(X, EIcon::Hunger, HungerFrame, HungerFill, HungerInk); X += WarningStep; }
+		if (bThirsty) { DrawWarningTile(X, EIcon::Thirst, ThirstFrame, ThirstFill, ThirstInk); X += WarningStep; }
 		if (bNauseous) DrawWarningTile(X, EIcon::Nausea, NauseaFrame, NauseaFill, NauseaInk);
 		return Layer + 3;
 	}
 
 private:
+	FSlateBrush FoodBrush;
+	FSlateBrush WaterBrush;
 	int32 Food = 0;
 	int32 Water = 0;
 	bool bHungry = false;
@@ -200,7 +203,10 @@ private:
 
 TSharedRef<SWidget> UJTSVitalsRowWidget::RebuildWidget()
 {
-	SAssignNew(Row, SJTSVitalsRow);
+	const auto* Defaults = GetDefault<UJTSVitalsRowWidget>();
+	FoodTexture = Defaults->FoodIcon.LoadSynchronous();
+	WaterTexture = Defaults->WaterIcon.LoadSynchronous();
+	SAssignNew(Row, SJTSVitalsRow).FoodIcon(FoodTexture.Get()).WaterIcon(WaterTexture.Get());
 	return Row.ToSharedRef();
 }
 

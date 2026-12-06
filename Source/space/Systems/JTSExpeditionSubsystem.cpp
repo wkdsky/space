@@ -1,6 +1,9 @@
 #include "space/Systems/JTSExpeditionSubsystem.h"
 
 #include "EngineUtils.h"
+#include "space/Items/JTSPortableCredentialDock.h"
+#include "space/Items/JTSWorldPickupActor.h"
+#include "space/World/Facility/JTSControlTerminal.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/Components/JTSInteriorStateComponent.h"
@@ -346,6 +349,31 @@ void UJTSExpeditionSubsystem::CaptureWorldState(const AJTSGameState* GameState, 
 	if (Spacecraft != nullptr)
 	{
 		CaptureSpacecraftState(Spacecraft);
+        TArray<FJTSItemInstance> Sockets;
+        for(TActorIterator<AJTSPortableCredentialDock> It(Spacecraft->GetWorld());It;++It)
+            if(It->GetRackSlot()>=0 && It->GetOwner() && It->GetOwner()->GetOwner()==Spacecraft)
+            {
+                Sockets.SetNum(FMath::Max(Sockets.Num(),It->GetRackSlot()+1));
+                Sockets[It->GetRackSlot()]=It->GetDockedItem();
+            }
+        if(Sockets.Num()==4)
+        {
+            auto Stow=[&](const FJTSItemInstance& Item)
+            {
+                if(Item.ItemId!=EJTSItemId::PortableCommunicator || Item.IsEmpty()) return;
+                for(auto& Slot:Sockets) if(Slot.IsEmpty()) {Slot=Item;break;}
+            };
+            for(TActorIterator<AJTSWorldPickupActor> It(Spacecraft->GetWorld());It;++It)
+                if(!It->IsActorBeingDestroyed()) Stow(It->GetItemInstance());
+            for(TActorIterator<AJTSControlTerminal> It(Spacecraft->GetWorld());It;++It)
+                {
+                    const auto& Item=It->GetDockedItem();
+                    bool Saved=false;
+                    for(const auto& Pair:Snapshot.AggregationDockedItems) Saved |= Pair.Value.InstanceId==Item.InstanceId;
+                    if(!Saved) Stow(Item);
+                }
+            Snapshot.CommunicatorSlots=MoveTemp(Sockets);
+        }
 	}
 	Snapshot.Players.Reset();
 	if (GameState != nullptr)
@@ -353,7 +381,10 @@ void UJTSExpeditionSubsystem::CaptureWorldState(const AJTSGameState* GameState, 
 		for (APlayerState* const RawPlayerState : GameState->PlayerArray)
 		{
 			const AJTSPlayerState* const PlayerState = Cast<AJTSPlayerState>(RawPlayerState);
-			const AJTSCharacter* const Character = PlayerState != nullptr ? Cast<AJTSCharacter>(PlayerState->GetPawn()) : nullptr;
+			const AJTSCharacter* Character = PlayerState != nullptr ? Cast<AJTSCharacter>(PlayerState->GetPawn()) : nullptr;
+            if(!Character && PlayerState && Spacecraft)
+                for(const auto& Occupant:Spacecraft->GetOccupants())
+                    if(Occupant.PlayerState==PlayerState) {Character=Occupant.Character;break;}
 			if (PlayerState == nullptr)
 			{
 				continue;
@@ -641,6 +672,10 @@ bool UJTSExpeditionSubsystem::SaveNow()
 	UpdatePlaytime();
 	Snapshot.SavedUtcTicks = FDateTime::UtcNow().GetTicks();
 	Snapshot.LastPlayedUtcTicks = Snapshot.SavedUtcTicks;
+#if WITH_EDITOR
+	// Keep a PIE test loadout in its running expedition without replacing the original save.
+	if (bEditorTestLoadoutActive) return true;
+#endif
 
 	UJTSExpeditionSaveGame* const SaveGame = Cast<UJTSExpeditionSaveGame>(UGameplayStatics::CreateSaveGameObject(UJTSExpeditionSaveGame::StaticClass()));
 	if (SaveGame == nullptr)

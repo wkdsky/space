@@ -1,0 +1,1225 @@
+{
+  "source_V3_sha256": {
+    "blend": "cca90b5a9ca35a13a8953b080c558c7a2c02c7f6c663c825219197389990ed43",
+    "fbx": "16fd266b0eb760a54761df4de88c30b78fc9fa30054df3a8b30c029e86c158bf",
+    "glb": "561d18ae244ec4e8b8760733fea7a4a56297fb6a63c2c7c3c5710e6c2ceab337"
+  },
+  "sha256": {
+    "fbx": "cb25cd7b742b9014a8c7441b4118724d8c8dc900c5555035cbf70b9394bfef40",
+    "blend": "88712d7e8ffec7323280b96f6cbd52e67c02002022c9bc3869911949712b32e9",
+    "glb": "3de7a1c64fb47d9467c8e2086b71a5caa53850144e2b4ed436ca130b91296646"
+  },
+  "triangle_count": 15986,
+  "material_slots": [
+    "M_JTS_Suit_Base",
+    "M_JTS_RigBars",
+    "M_JTS_Visor_Emote",
+    "M_JTS_Decal_Backpack",
+    "M_JTS_Decal_Patches",
+    "M_JTS_Emissive_Tech"
+  ],
+  "A_pose_bounds_blender_m": {
+    "min": [
+      -0.7038993835449219,
+      -0.18599998950958252,
+      0.0
+    ],
+    "max": [
+      0.7038993835449219,
+      0.25699999928474426,
+      1.7999999523162842
+    ]
+  },
+  "height_m": 1.8,
+  "bone_count": 91,
+  "bone_names": [
+    "root",
+    "pelvis",
+    "spine_01",
+    "spine_02",
+    "spine_03",
+    "spine_04",
+    "spine_05",
+    "neck_01",
+    "neck_02",
+    "head",
+    "clavicle_l",
+    "upperarm_l",
+    "lowerarm_l",
+    "lowerarm_twist_02_l",
+    "lowerarm_twist_01_l",
+    "hand_l",
+    "index_metacarpal_l",
+    "index_01_l",
+    "index_02_l",
+    "index_03_l",
+    "middle_metacarpal_l",
+    "middle_01_l",
+    "middle_02_l",
+    "middle_03_l",
+    "thumb_01_l",
+    "thumb_02_l",
+    "thumb_03_l",
+    "pinky_metacarpal_l",
+    "pinky_01_l",
+    "pinky_02_l",
+    "pinky_03_l",
+    "ring_metacarpal_l",
+    "ring_01_l",
+    "ring_02_l",
+    "ring_03_l",
+    "upperarm_twist_01_l",
+    "upperarm_twist_02_l",
+    "clavicle_r",
+    "upperarm_r",
+    "lowerarm_r",
+    "lowerarm_twist_02_r",
+    "lowerarm_twist_01_r",
+    "hand_r",
+    "pinky_metacarpal_r",
+    "pinky_01_r",
+    "pinky_02_r",
+    "pinky_03_r",
+    "ring_metacarpal_r",
+    "ring_01_r",
+    "ring_02_r",
+    "ring_03_r",
+    "middle_metacarpal_r",
+    "middle_01_r",
+    "middle_02_r",
+    "middle_03_r",
+    "index_metacarpal_r",
+    "index_01_r",
+    "index_02_r",
+    "index_03_r",
+    "thumb_01_r",
+    "thumb_02_r",
+    "thumb_03_r",
+    "upperarm_twist_01_r",
+    "upperarm_twist_02_r",
+    "thigh_r",
+    "calf_r",
+    "foot_r",
+    "ball_r",
+    "calf_twist_02_r",
+    "calf_twist_01_r",
+    "thigh_twist_01_r",
+    "thigh_twist_02_r",
+    "thigh_l",
+    "calf_l",
+    "foot_l",
+    "ball_l",
+    "calf_twist_02_l",
+    "calf_twist_01_l",
+    "thigh_twist_01_l",
+    "thigh_twist_02_l",
+    "ik_foot_root",
+    "ik_foot_l",
+    "ik_foot_r",
+    "ik_hand_root",
+    "ik_hand_gun",
+    "ik_hand_l",
+    "ik_hand_r",
+    "interaction",
+    "center_of_mass",
+    "GripSocket_R",
+    "GripSocket_L"
+  ],
+  "bone_parents": {
+    "root": null,
+    "pelvis": "root",
+    "spine_01": "pelvis",
+    "spine_02": "spine_01",
+    "spine_03": "spine_02",
+    "spine_04": "spine_03",
+    "spine_05": "spine_04",
+    "neck_01": "spine_05",
+    "neck_02": "neck_01",
+    "head": "neck_02",
+    "clavicle_l": "spine_05",
+    "upperarm_l": "clavicle_l",
+    "lowerarm_l": "upperarm_l",
+    "lowerarm_twist_02_l": "lowerarm_l",
+    "lowerarm_twist_01_l": "lowerarm_l",
+    "hand_l": "lowerarm_l",
+    "index_metacarpal_l": "hand_l",
+    "index_01_l": "index_metacarpal_l",
+    "index_02_l": "index_01_l",
+    "index_03_l": "index_02_l",
+    "middle_metacarpal_l": "hand_l",
+    "middle_01_l": "middle_metacarpal_l",
+    "middle_02_l": "middle_01_l",
+    "middle_03_l": "middle_02_l",
+    "thumb_01_l": "hand_l",
+    "thumb_02_l": "thumb_01_l",
+    "thumb_03_l": "thumb_02_l",
+    "pinky_metacarpal_l": "hand_l",
+    "pinky_01_l": "pinky_metacarpal_l",
+    "pinky_02_l": "pinky_01_l",
+    "pinky_03_l": "pinky_02_l",
+    "ring_metacarpal_l": "hand_l",
+    "ring_01_l": "ring_metacarpal_l",
+    "ring_02_l": "ring_01_l",
+    "ring_03_l": "ring_02_l",
+    "upperarm_twist_01_l": "upperarm_l",
+    "upperarm_twist_02_l": "upperarm_l",
+    "clavicle_r": "spine_05",
+    "upperarm_r": "clavicle_r",
+    "lowerarm_r": "upperarm_r",
+    "lowerarm_twist_02_r": "lowerarm_r",
+    "lowerarm_twist_01_r": "lowerarm_r",
+    "hand_r": "lowerarm_r",
+    "pinky_metacarpal_r": "hand_r",
+    "pinky_01_r": "pinky_metacarpal_r",
+    "pinky_02_r": "pinky_01_r",
+    "pinky_03_r": "pinky_02_r",
+    "ring_metacarpal_r": "hand_r",
+    "ring_01_r": "ring_metacarpal_r",
+    "ring_02_r": "ring_01_r",
+    "ring_03_r": "ring_02_r",
+    "middle_metacarpal_r": "hand_r",
+    "middle_01_r": "middle_metacarpal_r",
+    "middle_02_r": "middle_01_r",
+    "middle_03_r": "middle_02_r",
+    "index_metacarpal_r": "hand_r",
+    "index_01_r": "index_metacarpal_r",
+    "index_02_r": "index_01_r",
+    "index_03_r": "index_02_r",
+    "thumb_01_r": "hand_r",
+    "thumb_02_r": "thumb_01_r",
+    "thumb_03_r": "thumb_02_r",
+    "upperarm_twist_01_r": "upperarm_r",
+    "upperarm_twist_02_r": "upperarm_r",
+    "thigh_r": "pelvis",
+    "calf_r": "thigh_r",
+    "foot_r": "calf_r",
+    "ball_r": "foot_r",
+    "calf_twist_02_r": "calf_r",
+    "calf_twist_01_r": "calf_r",
+    "thigh_twist_01_r": "thigh_r",
+    "thigh_twist_02_r": "thigh_r",
+    "thigh_l": "pelvis",
+    "calf_l": "thigh_l",
+    "foot_l": "calf_l",
+    "ball_l": "foot_l",
+    "calf_twist_02_l": "calf_l",
+    "calf_twist_01_l": "calf_l",
+    "thigh_twist_01_l": "thigh_l",
+    "thigh_twist_02_l": "thigh_l",
+    "ik_foot_root": "root",
+    "ik_foot_l": "ik_foot_root",
+    "ik_foot_r": "ik_foot_root",
+    "ik_hand_root": "root",
+    "ik_hand_gun": "ik_hand_root",
+    "ik_hand_l": "ik_hand_gun",
+    "ik_hand_r": "ik_hand_gun",
+    "interaction": "root",
+    "center_of_mass": "root",
+    "GripSocket_R": "hand_r",
+    "GripSocket_L": "hand_l"
+  },
+  "root_bone_name": "root",
+  "leaf_bones_added": false,
+  "unweighted_vertices": 0,
+  "max_influences_per_vertex": 4,
+  "digit_cross_influences": 0,
+  "grip_prop_origin_error_mm": 0.0,
+  "prop_extra_local_translation_cm": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "grip_handle_axis_socket_local_point_cm": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "socket_type": "Zero-weight skeletal attachment bones",
+  "socket_frames_Blender_m": {
+    "GripSocket_L": [
+      [
+        0.7165303230285645,
+        0.5747317671775818,
+        0.395307719707489,
+        0.606616199016571
+      ],
+      [
+        0.008402512408792973,
+        0.5595512390136719,
+        -0.8287533521652222,
+        -0.06440165638923645
+      ],
+      [
+        -0.6975055932998657,
+        0.5971484184265137,
+        0.39610612392425537,
+        1.0129624605178833
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "GripSocket_R": [
+      [
+        0.7165303826332092,
+        -0.5747316479682922,
+        -0.395307719707489,
+        -0.606616199016571
+      ],
+      [
+        -0.008402589708566666,
+        0.5595511794090271,
+        -0.8287534117698669,
+        -0.06440165638923645
+      ],
+      [
+        0.6975054144859314,
+        0.5971486568450928,
+        0.3961063027381897,
+        1.0129624605178833
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "UE_sockets": {
+    "GripSocket_R": {
+      "parent": "hand_r",
+      "UE_parent_local": {
+        "cm": [
+          -4.643071174621582,
+          -4.38046407699585,
+          2.835226535797119
+        ],
+        "quaternion_xyzw": [
+          -0.42392751574516296,
+          0.039580799639225006,
+          -0.11393434554338455,
+          -0.8976289629936218
+        ],
+        "euler_degrees": {
+          "pitch": 9.65165234311491,
+          "yaw": 9.987755998484491,
+          "roll": -49.715012683915205
+        },
+        "scale": [
+          1.000000238418579,
+          1.0000005960464478,
+          1.0000007152557373
+        ]
+      },
+      "UE_component_space": {
+        "cm": [
+          -60.66161920453009,
+          6.440167234248799,
+          101.29625028996855
+        ],
+        "quaternion_xyzw": [
+          -0.4361402094364166,
+          -0.33425837755203247,
+          -0.1732228547334671,
+          0.8173413872718811
+        ],
+        "euler_degrees": {
+          "pitch": 44.22719428154256,
+          "yaw": 0.6718658021403678,
+          "roll": 56.44251475470596
+        },
+        "scale": [
+          1.0000000596046092,
+          1.0000001192090835,
+          1.0000004768370054
+        ]
+      },
+      "attachment_relative": {
+        "cm": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "euler_degrees": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": -0.0
+        },
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "snapped_origin_error_mm": 0.0,
+      "weighted_vertices": 0
+    },
+    "GripSocket_L": {
+      "parent": "hand_l",
+      "UE_parent_local": {
+        "cm": [
+          4.6432037353515625,
+          4.380396366119385,
+          -2.8351011276245117
+        ],
+        "quaternion_xyzw": [
+          0.8976268768310547,
+          0.1139267310500145,
+          0.03959200531244278,
+          -0.4239329993724823
+        ],
+        "euler_degrees": {
+          "pitch": 9.652508772808,
+          "yaw": 9.986360034145765,
+          "roll": 130.2842687061891
+        },
+        "scale": [
+          1.000000238418579,
+          1.0000001192092896,
+          1.0
+        ]
+      },
+      "UE_component_space": {
+        "cm": [
+          60.66162113988119,
+          6.440165301920267,
+          101.29624660787331
+        ],
+        "quaternion_xyzw": [
+          0.43614014983177185,
+          -0.33425846695899963,
+          -0.17322295904159546,
+          -0.8173413276672363
+        ],
+        "euler_degrees": {
+          "pitch": -44.22721009816927,
+          "yaw": -0.6718578603287279,
+          "roll": 56.442508231234854
+        },
+        "scale": [
+          1.0000001788139201,
+          1.0000003576278864,
+          1.0000000596046377
+        ]
+      },
+      "attachment_relative": {
+        "cm": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "quaternion_xyzw": [
+          0.0,
+          -0.0,
+          0.0,
+          1.0
+        ],
+        "euler_degrees": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": -0.0
+        },
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "snapped_origin_error_mm": 0.0,
+      "weighted_vertices": 0
+    }
+  },
+  "socket_axis": "The shaft line passes through the origin along local Y. The Unreal FBX frames are given by UE_sockets; the sign of Y specifies axial direction only.",
+  "frozen_verification": {
+    "blend": {
+      "identity_hashes": {
+        "positions": "571a638c208314afbc468c4bf2621bc180a20e8c80b942def836093f73408ed9",
+        "edges": "0a1be2274779045c2ff7bf595b6e7cf3c2f62ca34ed98272b56a1c07f8d2d179",
+        "triangle_loops": "a6af5e2019dcb6754102874cbfc851a32b15b5d436d4c35e936ba9a361bff363",
+        "polygon_starts": "69cf842eb8585d7ba1b0e4c006caeebc7a9c85dd3e7d42b5810e7a8952e006f0",
+        "material_ids": "ea485beaf455e5b29f273207569bd3f5bcbd235f959ce04be9c7328c5b5b1fd1",
+        "smooth_faces": "59e70322357f6c6d0b0f4193a354fa9024554efcaeefe63e2db561ca72675674",
+        "corner_normals": "5d4e9d08171c2593662b8d286d3aa1ae7d439108ebdf0896dfa008fe22ec7445",
+        "uv_layers": {
+          "UVMap": "afb3ae3d83288661c4e219f9737511c935afefe137fe6776fe9437ed90256ce0",
+          "RigPreview": "afb3ae3d83288661c4e219f9737511c935afefe137fe6776fe9437ed90256ce0"
+        },
+        "image_payloads": {
+          "bar_light.png": "e9dda454d5f195ddeae458a818a23b574903b4ca1d3367abc0778e54e8cd80e8",
+          "bars.png": "cb8f2aa68ccf38779f77fe8cf32fb096adae95655d727e1732c8cf96dd01f51c",
+          "face_light.png": "8ad258ae78d4f19f4ee6f2b9af8a3c9ee52674774849739ed988e9da39dd4a72",
+          "rocket.png": "fbc28a40f317954681884422f845378a40b8a80edfeb8f0e725d995573f6495f",
+          "T_JTS_Suit_BaseColor.png": "155b8743286562884a4df41603af4b8adac688a8a6e76c5f687992f32268fcf5",
+          "T_JTS_Suit_ColorMask_RGB.png": "80ecdb36fb6cffa2fdfca28fbce96697bcc33022270298aa63b1485c08208a9c",
+          "tech.png": "b1c82590761821e8205d2e315951b7e3506d89cef5c9d8233c6e6b2fd38f5e3c",
+          "visor.png": "1b0c16c3c905316f49fe94117e718f92206a06124ef379c4b009919276c9f04b"
+        },
+        "vertex_group_names": [
+          "pelvis",
+          "spine_01",
+          "spine_02",
+          "spine_03",
+          "spine_04",
+          "spine_05",
+          "neck_01",
+          "head",
+          "clavicle_l",
+          "upperarm_l",
+          "lowerarm_l",
+          "hand_l",
+          "index_metacarpal_l",
+          "index_01_l",
+          "index_02_l",
+          "index_03_l",
+          "middle_metacarpal_l",
+          "middle_01_l",
+          "middle_02_l",
+          "middle_03_l",
+          "thumb_01_l",
+          "thumb_02_l",
+          "thumb_03_l",
+          "pinky_metacarpal_l",
+          "pinky_01_l",
+          "pinky_02_l",
+          "pinky_03_l",
+          "ring_metacarpal_l",
+          "ring_01_l",
+          "ring_02_l",
+          "ring_03_l",
+          "clavicle_r",
+          "upperarm_r",
+          "lowerarm_r",
+          "hand_r",
+          "pinky_metacarpal_r",
+          "pinky_01_r",
+          "pinky_02_r",
+          "pinky_03_r",
+          "ring_metacarpal_r",
+          "ring_01_r",
+          "ring_02_r",
+          "ring_03_r",
+          "middle_metacarpal_r",
+          "middle_01_r",
+          "middle_02_r",
+          "middle_03_r",
+          "index_metacarpal_r",
+          "index_01_r",
+          "index_02_r",
+          "index_03_r",
+          "thumb_01_r",
+          "thumb_02_r",
+          "thumb_03_r",
+          "thigh_r",
+          "calf_r",
+          "foot_r",
+          "ball_r",
+          "thigh_l",
+          "calf_l",
+          "foot_l",
+          "ball_l"
+        ],
+        "weights": "fe69d5a5669dec7a62251187325163fc9e9c47ed9b689a839ed5cac509e52462",
+        "mesh_vertices": 8171,
+        "material_slots": [
+          "M_JTS_Suit_Base",
+          "M_JTS_RigBars",
+          "M_JTS_Visor_Emote",
+          "M_JTS_Decal_Backpack",
+          "M_JTS_Decal_Patches",
+          "M_JTS_Emissive_Tech"
+        ],
+        "triangles": 15986
+      },
+      "max_other_bone_bind_matrix_delta": 0.0,
+      "twist_weighted_vertices": {
+        "lowerarm_twist_02_l": 0,
+        "lowerarm_twist_01_l": 0,
+        "lowerarm_twist_02_r": 0,
+        "lowerarm_twist_01_r": 0
+      },
+      "socket_weighted_vertices": {
+        "GripSocket_L": 0,
+        "GripSocket_R": 0
+      }
+    },
+    "fbx_all_original_mesh_material_texture_and_non_socket_cluster_objects_identical": true,
+    "fbx_all_original_non_socket_bind_pose_nodes_identical": true,
+    "glb_original_binary_payload_byte_identical_prefix": true,
+    "glb_original_mesh_uv_material_texture_joint_and_weight_streams_unchanged": true,
+    "glb_non_socket_inverse_bind_matrices_bit_identical": true,
+    "fbx_sdk_invalid_bind_matrices": 0
+  },
+  "ue58_import": {
+    "engine": "5.8",
+    "skeleton": "/Game/Characters/Mannequins/Meshes/SK_Mannequin.SK_Mannequin",
+    "errors": 0,
+    "warnings": 0,
+    "commandlet": "PythonScriptCommandlet, automated skeletal FBX import onto official SK_Mannequin",
+    "gameplay_api": "SkeletalMeshComponent and Actor.attach_to_component, SNAP_TO_TARGET for location, rotation and scale",
+    "skeletal_mesh_readback": {
+      "sha256": "cb25cd7b742b9014a8c7441b4118724d8c8dc900c5555035cbf70b9394bfef40",
+      "skeleton": "/Game/Characters/Mannequins/Meshes/SK_Mannequin.SK_Mannequin",
+      "bone_count": 91,
+      "parent": {
+        "root": "None",
+        "pelvis": "root",
+        "spine_01": "pelvis",
+        "spine_02": "spine_01",
+        "spine_03": "spine_02",
+        "spine_04": "spine_03",
+        "spine_05": "spine_04",
+        "neck_01": "spine_05",
+        "neck_02": "neck_01",
+        "head": "neck_02",
+        "clavicle_l": "spine_05",
+        "upperarm_l": "clavicle_l",
+        "lowerarm_l": "upperarm_l",
+        "lowerarm_twist_02_l": "lowerarm_l",
+        "lowerarm_twist_01_l": "lowerarm_l",
+        "hand_l": "lowerarm_l",
+        "index_metacarpal_l": "hand_l",
+        "index_01_l": "index_metacarpal_l",
+        "index_02_l": "index_01_l",
+        "index_03_l": "index_02_l",
+        "middle_metacarpal_l": "hand_l",
+        "middle_01_l": "middle_metacarpal_l",
+        "middle_02_l": "middle_01_l",
+        "middle_03_l": "middle_02_l",
+        "thumb_01_l": "hand_l",
+        "thumb_02_l": "thumb_01_l",
+        "thumb_03_l": "thumb_02_l",
+        "pinky_metacarpal_l": "hand_l",
+        "pinky_01_l": "pinky_metacarpal_l",
+        "pinky_02_l": "pinky_01_l",
+        "pinky_03_l": "pinky_02_l",
+        "ring_metacarpal_l": "hand_l",
+        "ring_01_l": "ring_metacarpal_l",
+        "ring_02_l": "ring_01_l",
+        "ring_03_l": "ring_02_l",
+        "GripSocket_L": "hand_l",
+        "upperarm_twist_01_l": "upperarm_l",
+        "upperarm_twist_02_l": "upperarm_l",
+        "clavicle_r": "spine_05",
+        "upperarm_r": "clavicle_r",
+        "lowerarm_r": "upperarm_r",
+        "lowerarm_twist_02_r": "lowerarm_r",
+        "lowerarm_twist_01_r": "lowerarm_r",
+        "hand_r": "lowerarm_r",
+        "pinky_metacarpal_r": "hand_r",
+        "pinky_01_r": "pinky_metacarpal_r",
+        "pinky_02_r": "pinky_01_r",
+        "pinky_03_r": "pinky_02_r",
+        "ring_metacarpal_r": "hand_r",
+        "ring_01_r": "ring_metacarpal_r",
+        "ring_02_r": "ring_01_r",
+        "ring_03_r": "ring_02_r",
+        "middle_metacarpal_r": "hand_r",
+        "middle_01_r": "middle_metacarpal_r",
+        "middle_02_r": "middle_01_r",
+        "middle_03_r": "middle_02_r",
+        "index_metacarpal_r": "hand_r",
+        "index_01_r": "index_metacarpal_r",
+        "index_02_r": "index_01_r",
+        "index_03_r": "index_02_r",
+        "thumb_01_r": "hand_r",
+        "thumb_02_r": "thumb_01_r",
+        "thumb_03_r": "thumb_02_r",
+        "GripSocket_R": "hand_r",
+        "upperarm_twist_01_r": "upperarm_r",
+        "upperarm_twist_02_r": "upperarm_r",
+        "thigh_r": "pelvis",
+        "calf_r": "thigh_r",
+        "foot_r": "calf_r",
+        "ball_r": "foot_r",
+        "calf_twist_02_r": "calf_r",
+        "calf_twist_01_r": "calf_r",
+        "thigh_twist_01_r": "thigh_r",
+        "thigh_twist_02_r": "thigh_r",
+        "thigh_l": "pelvis",
+        "calf_l": "thigh_l",
+        "foot_l": "calf_l",
+        "ball_l": "foot_l",
+        "calf_twist_02_l": "calf_l",
+        "calf_twist_01_l": "calf_l",
+        "thigh_twist_01_l": "thigh_l",
+        "thigh_twist_02_l": "thigh_l",
+        "ik_foot_root": "root",
+        "ik_foot_l": "ik_foot_root",
+        "ik_foot_r": "ik_foot_root",
+        "ik_hand_root": "root",
+        "ik_hand_gun": "ik_hand_root",
+        "ik_hand_l": "ik_hand_gun",
+        "ik_hand_r": "ik_hand_gun",
+        "interaction": "root",
+        "center_of_mass": "root"
+      },
+      "local_grip": {
+        "cm": [
+          -4.643071174621582,
+          -4.38046407699585,
+          2.835226535797119
+        ],
+        "quaternion_xyzw": [
+          -0.42392751574516296,
+          0.039580799639225006,
+          -0.11393434554338455,
+          -0.8976289629936218
+        ],
+        "euler_degrees": {
+          "pitch": 9.65165234311491,
+          "yaw": 9.987755998484491,
+          "roll": -49.715012683915205
+        },
+        "scale": [
+          1.000000238418579,
+          1.0000005960464478,
+          1.0000007152557373
+        ]
+      },
+      "global_grip": {
+        "cm": [
+          -60.66161920453009,
+          6.440167234248799,
+          101.29625028996855
+        ],
+        "quaternion_xyzw": [
+          -0.4361402094364166,
+          -0.33425837755203247,
+          -0.1732228547334671,
+          0.8173413872718811
+        ],
+        "euler_degrees": {
+          "pitch": 44.22719428154256,
+          "yaw": 0.6718658021403678,
+          "roll": 56.44251475470596
+        },
+        "scale": [
+          1.0000000596046092,
+          1.0000001192090835,
+          1.0000004768370054
+        ]
+      },
+      "root": {
+        "cm": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "quaternion_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "euler_degrees": {
+          "pitch": 0.0,
+          "yaw": 0.0,
+          "roll": -0.0
+        },
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "wrist": {
+        "cm": [
+          -55.547892920193576,
+          1.9800016091053887,
+          102.95208277380785
+        ],
+        "quaternion_xyzw": [
+          0.6930457949638367,
+          0.2439463883638382,
+          0.4075772166252136,
+          -0.542271614074707
+        ],
+        "euler_degrees": {
+          "pitch": 56.048409907221576,
+          "yaw": -10.721898173351072,
+          "roll": 98.19869665471846
+        },
+        "scale": [
+          0.9999998211860728,
+          0.99999952316292,
+          0.9999997615814387
+        ]
+      },
+      "material_slots": [
+        "M_JTS_Suit_Base",
+        "M_JTS_RigBars",
+        "M_JTS_Visor_Emote",
+        "M_JTS_Decal_Backpack",
+        "M_JTS_Decal_Patches",
+        "M_JTS_Emissive_Tech"
+      ],
+      "unweighted": 0,
+      "max_influences": 4,
+      "weight_sum_err": 3.725290298461914e-08,
+      "height_cm": 180.0,
+      "bounds_origin": [
+        0.0,
+        -3.5500011444091797,
+        90.0
+      ],
+      "vertices": 8171,
+      "sockets": {
+        "GripSocket_R": {
+          "parent": "hand_r",
+          "UE_parent_local": {
+            "cm": [
+              -4.643071174621582,
+              -4.38046407699585,
+              2.835226535797119
+            ],
+            "quaternion_xyzw": [
+              -0.42392751574516296,
+              0.039580799639225006,
+              -0.11393434554338455,
+              -0.8976289629936218
+            ],
+            "euler_degrees": {
+              "pitch": 9.65165234311491,
+              "yaw": 9.987755998484491,
+              "roll": -49.715012683915205
+            },
+            "scale": [
+              1.000000238418579,
+              1.0000005960464478,
+              1.0000007152557373
+            ]
+          },
+          "UE_component_space": {
+            "cm": [
+              -60.66161920453009,
+              6.440167234248799,
+              101.29625028996855
+            ],
+            "quaternion_xyzw": [
+              -0.4361402094364166,
+              -0.33425837755203247,
+              -0.1732228547334671,
+              0.8173413872718811
+            ],
+            "euler_degrees": {
+              "pitch": 44.22719428154256,
+              "yaw": 0.6718658021403678,
+              "roll": 56.44251475470596
+            },
+            "scale": [
+              1.0000000596046092,
+              1.0000001192090835,
+              1.0000004768370054
+            ]
+          },
+          "attachment_relative": {
+            "cm": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "quaternion_xyzw": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "euler_degrees": {
+              "pitch": 0.0,
+              "yaw": 0.0,
+              "roll": -0.0
+            },
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          "snapped_origin_error_mm": 0.0,
+          "weighted_vertices": 0
+        },
+        "GripSocket_L": {
+          "parent": "hand_l",
+          "UE_parent_local": {
+            "cm": [
+              4.6432037353515625,
+              4.380396366119385,
+              -2.8351011276245117
+            ],
+            "quaternion_xyzw": [
+              0.8976268768310547,
+              0.1139267310500145,
+              0.03959200531244278,
+              -0.4239329993724823
+            ],
+            "euler_degrees": {
+              "pitch": 9.652508772808,
+              "yaw": 9.986360034145765,
+              "roll": 130.2842687061891
+            },
+            "scale": [
+              1.000000238418579,
+              1.0000001192092896,
+              1.0
+            ]
+          },
+          "UE_component_space": {
+            "cm": [
+              60.66162113988119,
+              6.440165301920267,
+              101.29624660787331
+            ],
+            "quaternion_xyzw": [
+              0.43614014983177185,
+              -0.33425846695899963,
+              -0.17322295904159546,
+              -0.8173413276672363
+            ],
+            "euler_degrees": {
+              "pitch": -44.22721009816927,
+              "yaw": -0.6718578603287279,
+              "roll": 56.442508231234854
+            },
+            "scale": [
+              1.0000001788139201,
+              1.0000003576278864,
+              1.0000000596046377
+            ]
+          },
+          "attachment_relative": {
+            "cm": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "quaternion_xyzw": [
+              0.0,
+              -0.0,
+              0.0,
+              1.0
+            ],
+            "euler_degrees": {
+              "pitch": 0.0,
+              "yaw": 0.0,
+              "roll": -0.0
+            },
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          "snapped_origin_error_mm": 0.0,
+          "weighted_vertices": 0
+        }
+      }
+    }
+  },
+  "interaction_tests": {
+    "power": {
+      "r": {
+        "wrist_relative_rotation_deg": 0.0,
+        "twist_frame_rotation_deg": {
+          "lowerarm_twist_02_r": 19.629,
+          "lowerarm_twist_01_r": 39.259
+        },
+        "socket_world_m": [
+          -0.26199981570243835,
+          -0.3860473036766052,
+          1.1134748458862305
+        ],
+        "elbow_world_m": [
+          -0.23563344776630402,
+          -0.10671214014291763,
+          1.1353377103805542
+        ],
+        "shaft_clearance_mm": {
+          "palm": 0.0279,
+          "index": 0.028,
+          "middle": 0.028,
+          "ring": 0.0282,
+          "pinky": 0.0279,
+          "thumb": 0.0299
+        },
+        "thumb_four_fingers_triangle_intersections": 0,
+        "physical_mesh_grip_center_to_socket_mm": 0.00013657139788847417
+      },
+      "prop_snapshot_origin_error_mm": 0.0,
+      "prop_local_position_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prop_local_rotation_degrees": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prop_surface_intersections_by_region": {}
+    },
+    "scan": {
+      "r": {
+        "wrist_relative_rotation_deg": 0.0,
+        "twist_frame_rotation_deg": {
+          "lowerarm_twist_02_r": 9.77,
+          "lowerarm_twist_01_r": 19.54
+        },
+        "socket_world_m": [
+          -0.21100018918514252,
+          -0.36623615026474,
+          1.4170489311218262
+        ],
+        "elbow_world_m": [
+          -0.2602546811103821,
+          -0.20839743316173553,
+          1.1893163919448853
+        ],
+        "shaft_clearance_mm": {
+          "palm": 0.0776,
+          "index": 0.0802,
+          "middle": 0.0801,
+          "ring": 0.0799,
+          "pinky": 0.0797,
+          "thumb": 2.2067
+        },
+        "thumb_four_fingers_triangle_intersections": 0,
+        "physical_mesh_grip_center_to_socket_mm": 4.2146846681134775e-05
+      },
+      "prop_snapshot_origin_error_mm": 0.0,
+      "prop_local_position_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prop_local_rotation_degrees": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prop_surface_intersections_by_region": {}
+    },
+    "crate": {
+      "r": {
+        "wrist_relative_rotation_deg": 0.0,
+        "twist_frame_rotation_deg": {
+          "lowerarm_twist_02_r": 14.826,
+          "lowerarm_twist_01_r": 29.653
+        },
+        "socket_world_m": [
+          -0.09499982744455338,
+          -0.3370996117591858,
+          1.1517306566238403
+        ],
+        "elbow_world_m": [
+          -0.22775335609912872,
+          -0.08963669836521149,
+          1.1332948207855225
+        ],
+        "shaft_clearance_mm": {
+          "palm": 0.028,
+          "index": 0.0282,
+          "middle": 0.0281,
+          "ring": 0.028,
+          "pinky": 0.0278,
+          "thumb": 0.03
+        },
+        "thumb_four_fingers_triangle_intersections": 0,
+        "physical_mesh_grip_center_to_socket_mm": 0.0004915124736726284
+      },
+      "l": {
+        "wrist_relative_rotation_deg": 0.0,
+        "twist_frame_rotation_deg": {
+          "lowerarm_twist_02_l": 14.826,
+          "lowerarm_twist_01_l": 29.653
+        },
+        "socket_world_m": [
+          0.0950000137090683,
+          -0.3370996117591858,
+          1.1517307758331299
+        ],
+        "elbow_world_m": [
+          0.2277534008026123,
+          -0.08963663130998611,
+          1.1332948207855225
+        ],
+        "shaft_clearance_mm": {
+          "palm": 0.0279,
+          "index": 0.0277,
+          "middle": 0.0279,
+          "ring": 0.028,
+          "pinky": 0.0282,
+          "thumb": 0.0299
+        },
+        "thumb_four_fingers_triangle_intersections": 0,
+        "physical_mesh_grip_center_to_socket_mm": 0.00047689536586403847
+      },
+      "prop_snapshot_origin_error_mm": 0.0,
+      "prop_local_position_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prop_local_rotation_degrees": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "left_fixture_socket_error_mm": 0.0001,
+      "crate_overall_dimensions_cm": [
+        32,
+        26,
+        24
+      ],
+      "case_rear_to_torso_y_clearance_mm": 30.64,
+      "prop_surface_intersections_by_region": {},
+      "crate_measured_world_dimensions_cm": [
+        32.0,
+        26.0,
+        24.0
+      ]
+    },
+    "bar": {
+      "r": {
+        "wrist_relative_rotation_deg": 0.0,
+        "twist_frame_rotation_deg": {
+          "lowerarm_twist_02_r": 28.876,
+          "lowerarm_twist_01_r": 57.753
+        },
+        "socket_world_m": [
+          -0.18800024688243866,
+          -0.4642835259437561,
+          1.1176297664642334
+        ],
+        "elbow_world_m": [
+          -0.24077510833740234,
+          -0.1905563771724701,
+          1.1562238931655884
+        ],
+        "shaft_clearance_mm": {
+          "palm": 0.0278,
+          "index": 0.0283,
+          "middle": 0.0282,
+          "ring": 0.0281,
+          "pinky": 0.028,
+          "thumb": 0.03
+        },
+        "thumb_four_fingers_triangle_intersections": 0,
+        "physical_mesh_grip_center_to_socket_mm": 0.00026151430211029947
+      },
+      "l": {
+        "wrist_relative_rotation_deg": 0.0,
+        "twist_frame_rotation_deg": {
+          "lowerarm_twist_02_l": 28.876,
+          "lowerarm_twist_01_l": 57.753
+        },
+        "socket_world_m": [
+          0.18799999356269836,
+          -0.4642837345600128,
+          1.1176295280456543
+        ],
+        "elbow_world_m": [
+          0.24077485501766205,
+          -0.19055654108524323,
+          1.1562237739562988
+        ],
+        "shaft_clearance_mm": {
+          "palm": 0.0279,
+          "index": 0.0281,
+          "middle": 0.0278,
+          "ring": 0.0279,
+          "pinky": 0.0282,
+          "thumb": 0.03
+        },
+        "thumb_four_fingers_triangle_intersections": 0,
+        "physical_mesh_grip_center_to_socket_mm": 0.00019082798098679632
+      },
+      "prop_snapshot_origin_error_mm": 0.0,
+      "prop_local_position_m": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "prop_local_rotation_degrees": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "left_fixture_socket_error_mm": 0.0002,
+      "prop_surface_intersections_by_region": {}
+    }
+  },
+  "power_grip": {
+    "handle_diameter_mm": 32,
+    "phalanx_flexion_degrees_in_digit_flexion_plane": {
+      "index": [
+        71.39926194763714,
+        75.01515842911672,
+        36.317023286558786
+      ],
+      "middle": [
+        65.01166935857039,
+        75.01629917401176,
+        36.64411675833648
+      ],
+      "ring": [
+        65.00000579637647,
+        75.00002379253084,
+        35.000120855028584
+      ],
+      "pinky": [
+        65.00001085162155,
+        75.00001232745906,
+        35.01020621451785
+      ]
+    },
+    "thumb_distal_axis_to_shaft_degrees": 53.917034892914785,
+    "thumb_distal_surface_nearest_index_middle_mm": 0.4875565767288208,
+    "contact_method": "Minimum signed radial clearance of projected posed glove triangles to the cylinder. A small positive clearance prevents surface penetration. Physical center validation uses the exported inspection prop mesh end-ring centroids."
+  },
+  "twist_note": "The four original forearm twist helper bones have zero directly weighted vertices. Test poses rotate their frames progressively. Visible sleeve rotation follows the frozen lowerarm weights.",
+  "pose_scope": "Offline Blender posed inspections. UE verification covers import, bone hierarchy and gameplay socket snapping on both hands.",
+  "images": {
+    "01_single_hand_power_grip.png": {
+      "dimensions": [
+        2625,
+        1092
+      ],
+      "sha256": "61b5e5b608881ff638df22d40701f5021887036f425034a406ea344dbe82a3d7",
+      "render_source": "exported V3.1 blend"
+    },
+    "02_single_hand_grab_object.png": {
+      "dimensions": [
+        1994,
+        1092
+      ],
+      "sha256": "2aa19cf208b34467c3fcc56ce5fd0862bcc108b449a502d9535b93bbe21bd949",
+      "render_source": "exported V3.1 blend"
+    },
+    "03_two_hand_carry_box.png": {
+      "dimensions": [
+        1880,
+        1092
+      ],
+      "sha256": "b1d94157365481e4c55e604b4af9697c6cf765293bed632c032f46233845570c",
+      "render_source": "exported V3.1 blend"
+    },
+    "04_two_hand_bar_or_rifle_fixed.png": {
+      "dimensions": [
+        1880,
+        1092
+      ],
+      "sha256": "0c54ab625b20f5afabc48795fc8e5044b8420f655cabbb60e11073b902f31e01",
+      "render_source": "exported V3.1 blend"
+    }
+  }
+}

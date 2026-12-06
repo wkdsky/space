@@ -251,7 +251,8 @@ namespace
 			Character->GetVitalsComponent()->RestoreVitals(100.f, 100.f);
 			auto* Visual = Character->FindComponentByClass<UJTSCharacterVitalsVisualComponent>();
 			Visual->RefreshVisibility();
-			Test.TestTrue(TEXT("Production back strips are visible"), Visual->GetSegment(true, 19)->IsVisible() && Visual->GetSegment(false, 19)->IsVisible());
+			const int32 Slot = Character->GetMesh()->GetMaterialIndex(TEXT("M_JTS_RigBars"));
+			Test.TestTrue(TEXT("Production backpack has both vitals gauges"), Slot != INDEX_NONE && Character->GetMesh()->GetMaterial(Slot));
 			Avatar = Character;
 			IFileManager::Get().MakeDirectory(*(FPaths::ProjectSavedDir() / TEXT("Screenshots/StageR2")), true);
 			return true;

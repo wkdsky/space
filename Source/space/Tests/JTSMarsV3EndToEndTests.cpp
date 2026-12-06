@@ -324,11 +324,8 @@ private:
             UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::WaistLamp)}, 1);
         Inventory().RequestToggleWaistLamp();
         Expedition->SetFacilityFlag(Solar);
-        Test.TestTrue(TEXT("Clearing the BM track requires removing the opening infestation"),
-            Turner->bJammed && !Turner->InitialObstructions.IsEmpty());
-        for (AActor* Obstruction : Turner->InitialObstructions)
-            if (auto* Health = IsValid(Obstruction) ? Obstruction->FindComponentByClass<UJTSHealthComponent>() : nullptr)
-                Health->ApplyDamage(Health->GetMaxHealth(), PC, Host, true);
+        Test.TestTrue(TEXT("The authored BM cart can steer and starts clear"),
+            Turner->CanSteer() && !Turner->bJammed && Turner->InitialObstructions.IsEmpty());
         Advance(&FChapter::CheckSolar, TEXT("solar light and access sync"), .35);
     }
 
@@ -362,19 +359,15 @@ private:
         for (TActorIterator<AJTSBMIntakeHopper> It(Server); It; ++It) ++Hoppers;
         for (TActorIterator<AActor> It(Server); It; ++It)
             if (It->GetActorLabel().Contains(TEXT("B4_Cable"))) ++Cables;
-        Test.TestTrue(TEXT("Eight aisle intakes and two reactor intakes with no ground cables"), Hoppers == 10 && Cables == 0);
+        Test.TestTrue(TEXT("Two central intakes with no ground cables"), Hoppers == 2 && Cables == 0);
 
-        // Shorten the authored lane while retaining its bed, handles, headlights and drop logic.
-        constexpr float TestTravel = 120.f;
-        Turner->SetActorLocation(Turner->GetActorLocation() + Turner->GetActorForwardVector()
-            * ((Turner->TravelLength - TestTravel) * .5f));
-        Turner->TravelLength = TestTravel;
-        Place(*Host, *Turner, FVector(-196, 0, 65));
+        Place(*Host, *Turner, FVector(-196, 0, 28));
         Host->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
         if (!Test.TestTrue(TEXT("Solar-only rear handle can grab the authored dual turner"),
             Turner->bBidirectional && Turner->TryGrab(*Host))) { Finish(); return; }
         Test.TestTrue(TEXT("Forward headlight shines along the lane"), Turner->Headlight->IsVisible()
             && FVector::DotProduct(Turner->Headlight->GetForwardVector(), Turner->GetActorForwardVector()) > .9);
+        TurnerLegStart = Turner->GetActorLocation();
         Advance(&FChapter::DriveTurner, TEXT("bidirectional excavation"));
     }
 
@@ -382,7 +375,7 @@ private:
     {
         if (Turner->GetOperator())
         {
-            if (Turner->GetPushTravelRemaining(*Host) > .05) return;
+            if (FVector::DistSquared(Turner->GetActorLocation(), TurnerLegStart) < FMath::Square(125.)) return;
             Host->ServerEndWindrowPush();
         }
         if (!bReturning)
@@ -396,15 +389,16 @@ private:
             Cargo->Interact_Implementation(Host);
             if (!Test.TestEqual(TEXT("Carry excavated cargo to an intake"), Inventory().GetItemCount(EJTSItemId::Vermicake), 1))
             { Finish(); return; }
-            Place(*Host, *Turner, FVector(196, 0, 65));
+            Place(*Host, *Turner, FVector(196, 0, 28));
             Host->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
             Turner->TryGrab(*Host);
             Test.TestTrue(TEXT("Opposite handle reverses travel and lamp"), Turner->GetOperator() == Host
                 && FVector::DotProduct(Turner->Headlight->GetForwardVector(), Turner->GetActorForwardVector()) < -.9);
+            TurnerLegStart = Turner->GetActorLocation();
             bReturning = true;
             return;
         }
-        Place(*Host, *Hopper, FVector(199, 0, 88));
+        Place(*Host, *Hopper, Hopper->IntakeOffset + FVector(199, 0, 0));
         Advance(&FChapter::CheckIntake, TEXT("proximity intake"));
     }
 
@@ -508,7 +502,7 @@ private:
                 && FMath::IsNearlyEqual(PeerIsland->GetCountdownSeconds(), Island->GetCountdownSeconds(), .75f)
                 && PeerIsland->UpgradeScreen->GetUserWidgetObject();
         })) return;
-        Place(*Host, *Hopper, FVector(199, 0, 88));
+        Place(*Host, *Hopper, Hopper->IntakeOffset + FVector(199, 0, 0));
         Advance(&FChapter::ProgressToMediumPower, TEXT("applying BM upgrades and charging to medium power"));
     }
 
@@ -739,7 +733,7 @@ private:
 
         // Stow the lamp to make room for feedstock while keeping the stamped communicator.
         Inventory().TryRemoveItem(EJTSItemId::WaistLamp, 1);
-        Place(*Host, *Hopper, FVector(199, 0, 88));
+        Place(*Host, *Hopper, Hopper->IntakeOffset + FVector(199, 0, 0));
         Advance(&FChapter::CheckRestore, TEXT("recharge, snapshot save and restore"));
     }
 
@@ -919,6 +913,7 @@ private:
     AJTSBMPanelButton *Power = nullptr, *Button = nullptr;
     AJTSBMIntakeHopper* Hopper = nullptr;
     AJTSWindrowTurner* Turner = nullptr;
+    FVector TurnerLegStart = FVector::ZeroVector;
     AJTSControlTerminal *Terminal = nullptr, *Badge = nullptr;
     AJTSAutomaticAccessDoor* Door = nullptr;
     AJTSDoorNeonSign* Sign = nullptr;

@@ -21,6 +21,7 @@ public:
 	/** The reticle and the server use the same collision query. */
 	bool AcquireContact(FHitResult& OutHit) const;
 	void CancelSwing();
+	bool IsPresentingSwing() const;
 	bool GetGripPose(FVector& OutGrip, FQuat& OutRotation, FVector& OutTip, float& OutLoad) const;
 	FTransform GetModelGripTransform() const;
 	UFUNCTION(BlueprintPure, Category="Mining") float GetImpactFeedback() const;

@@ -266,7 +266,7 @@ int32 SJTSCruiseNavigation::OnPaint(const FPaintArgs& Args, const FGeometry& Geo
 	StrokeLine(Elements, Layer + 25, Geometry, FVector2D(20, Size.Y - 78), FVector2D(Size.X - 20, Size.Y - 78), Opacity(InkDim * Tint, 0.6f), 1);
 	if (Frame.bGroundMap)
 	{
-		DrawText(Elements, Layer + 26, Geometry, TitleFont, Frame.PlanetName, FVector2D(24, Size.Y - 63), Ink * Tint, ETextJustify::Left);
+		DrawText(Elements, Layer + 26, Geometry, TitleFont, SelectedWaypoint.IsEmpty() ? (Frame.bIndoor ? Frame.InteriorName : Frame.PlanetName) : SelectedWaypoint, FVector2D(24, Size.Y - 63), Ink * Tint, ETextJustify::Left);
 		DrawText(Elements, Layer + 26, Geometry, SmallFont, Frame.Coordinates, FVector2D(Size.X - 24, Size.Y - 61), Ink * Tint, ETextJustify::Right);
 		DrawText(Elements, Layer + 26, Geometry, SmallFont, TEXT("● 玩家   △ 飞船"), FVector2D(24, Size.Y - 31), InkDim * Tint, ETextJustify::Left);
 		const FString Range = Frame.bHasShip ? FString::Printf(TEXT("飞船 %.0f m"), Frame.ShipSurfaceDistance / 100) : TEXT("飞船信号未连接");
@@ -431,12 +431,6 @@ void SJTSCruiseNavigation::PaintGround(FSlateWindowElementList& Elements, int32 
 	const FGeometry& Geometry, const FLinearColor& Tint) const
 {
 	const auto& Data = GroundFrame;
-    if (Data.bIndoor)
-    {
-        DrawText(Elements,Layer+7,Geometry,FCoreStyle::GetDefaultFontStyle(TEXT("Regular"),22),
-            FString(TEXT("地下 · "))+Data.InteriorName,Geometry.GetLocalSize()*.5,Ink*Tint,ETextJustify::Center);
-        return;
-    }
 	if (!Data.Terrain) return;
 	const FVector2D Size = Geometry.GetLocalSize();
 	const FVector2D Center(Size.X * 0.5, (Size.Y - 20) * 0.5);
@@ -636,3 +630,49 @@ void SJTSCruiseNavigation::DrawText(
 			ESlateDrawEffect::None,
 			Color);
 	}
+
+FReply SJTSCruiseNavigation::OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E)
+{
+    if(!Frame.bGroundMap || E.GetEffectingButton()!=EKeys::LeftMouseButton) return FReply::Unhandled();
+    LastPointer=PointerOrigin=G.AbsoluteToLocal(E.GetScreenSpacePosition());
+    return FReply::Handled().CaptureMouse(SharedThis(this));
+}
+FReply SJTSCruiseNavigation::OnMouseMove(const FGeometry& G,const FPointerEvent& E)
+{
+    if(!HasMouseCapture()) return FReply::Unhandled();
+    const FVector2D P=G.AbsoluteToLocal(E.GetScreenSpacePosition());
+    const auto Size=G.GetLocalSize();
+    const double Reach=FMath::Max(1.,FMath::Min(Size.X-48,Size.Y-172)*.5);
+    SurfacePan=(SurfacePan-(P-LastPointer)*SurfaceScale/Reach);
+    if(SurfacePan.Size()>6.) SurfacePan=SurfacePan.GetSafeNormal()*6.;
+    LastPointer=P;
+    return FReply::Handled();
+}
+FReply SJTSCruiseNavigation::OnMouseButtonUp(const FGeometry& G,const FPointerEvent& E)
+{
+    if(!HasMouseCapture() || E.GetEffectingButton()!=EKeys::LeftMouseButton) return FReply::Unhandled();
+    const auto P=G.AbsoluteToLocal(E.GetScreenSpacePosition());
+    if(FVector2D::Distance(P,PointerOrigin)<6)
+    {
+        const auto Size=G.GetLocalSize();
+        const FVector2D Center(Size.X*.5,(Size.Y-20)*.5);
+        const double Reach=FMath::Min(Size.X-48,Size.Y-172)*.5;
+        double Nearest=36.;
+        SelectedWaypoint.Reset();
+        for(const auto& W:GroundFrame.Waypoints)
+        {
+            FVector2D V=W.Position;
+            const double Edge=FMath::Max(FMath::Abs(V.X),FMath::Abs(V.Y));
+            if(Edge>.88) V*=.88/Edge;
+            const double D=FVector2D::Distance(P,Center+V*Reach);
+            if(D<Nearest) { Nearest=D; SelectedWaypoint=FString::Printf(TEXT("%s  ·  %.0f m"),*W.Name,W.Meters); }
+        }
+    }
+    return FReply::Handled().ReleaseMouseCapture();
+}
+FReply SJTSCruiseNavigation::OnMouseWheel(const FGeometry&,const FPointerEvent& E)
+{
+    if(!Frame.bGroundMap) return FReply::Unhandled();
+    SurfaceScale=FMath::Clamp(SurfaceScale*FMath::Pow(.8f,E.GetWheelDelta()),.25f,4.f);
+    return FReply::Handled();
+}

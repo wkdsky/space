@@ -18,7 +18,6 @@
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
 #include "space/Components/JTSHealthComponent.h"
-#include "space/Components/JTSHandScannerComponent.h"
 #include "space/Components/JTSCombatFacingComponent.h"
 #include "space/Components/JTSStellarWeaponComponent.h"
 #include "space/Components/JTSCriticalDamageType.h"
@@ -226,8 +225,7 @@ bool UJTSRangedWeaponComponent::HasActiveRangedWeapon() const
 bool UJTSRangedWeaponComponent::CanAim() const
 {
 	if (!CanUseWeapon()) return false;
-	const auto* Scanner = GetOwner()->FindComponentByClass<UJTSHandScannerComponent>();
-	return HasActiveRangedWeapon() || IsEmptyHanded() || (Scanner && Scanner->CanUseScanner());
+	return HasActiveRangedWeapon() || IsEmptyHanded();
 }
 
 bool UJTSRangedWeaponComponent::IsEmptyHanded() const

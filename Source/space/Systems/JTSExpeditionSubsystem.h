@@ -82,6 +82,10 @@ public:
 	void GrantProgression(const TArray<FName>& FacilityFlags, const TArray<FName>& ImportantItems);
 	void MarkEncounterDefeated(FName EncounterId);
 	void RequestSave();
+
+#if WITH_EDITOR
+	void EnableEditorTestLoadout() { bEditorTestLoadoutActive = true; }
+#endif
 	UFUNCTION(BlueprintCallable,BlueprintAuthorityOnly,Category="Expedition|Progression") bool LoadCoordinate(FName Id);
 	UFUNCTION(BlueprintCallable,BlueprintAuthorityOnly,Category="Expedition|Progression") bool SetFacilityFlag(FName Id);
 	UFUNCTION(BlueprintCallable,BlueprintAuthorityOnly,Category="Expedition|Progression") bool ClearFacilityFlag(FName Id);
@@ -138,5 +142,8 @@ private:
 	int32 ActiveSaveSlot = INDEX_NONE;
 	FDateTime ActivePlaySegmentStartedUtc;
 	bool bResumeRequested = false;
+#if WITH_EDITOR
+	bool bEditorTestLoadoutActive = false;
+#endif
 	FTimerHandle DeferredSaveTimer;
 };

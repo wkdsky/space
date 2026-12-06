@@ -5,8 +5,9 @@
 #include "JTSVitalsRowWidget.generated.h"
 
 class SJTSVitalsRow;
+class UTexture2D;
 
-UCLASS()
+UCLASS(Config=Game)
 class UJTSVitalsRowWidget : public UWidget
 {
 	GENERATED_BODY()
@@ -19,5 +20,9 @@ protected:
 	virtual void ReleaseSlateResources(bool bReleaseChildren) override;
 
 private:
+	UPROPERTY(Config) TSoftObjectPtr<UTexture2D> FoodIcon;
+	UPROPERTY(Config) TSoftObjectPtr<UTexture2D> WaterIcon;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> FoodTexture;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> WaterTexture;
 	TSharedPtr<SJTSVitalsRow> Row;
 };

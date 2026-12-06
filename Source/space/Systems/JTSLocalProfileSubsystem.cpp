@@ -1,5 +1,8 @@
 #include "space/Systems/JTSLocalProfileSubsystem.h"
 #include "Kismet/GameplayStatics.h"
+#include "Engine/World.h"
+#include "Sound/SoundClass.h"
+#include "Sound/SoundMix.h"
 #include "space/Player/JTSPlayerState.h"
 void UJTSLocalProfileSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -15,4 +18,24 @@ void UJTSLocalProfileSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 bool UJTSLocalProfileSubsystem::Save()
 {
  return Profile && UGameplayStatics::SaveGameToSlot(Profile,TEXT("JTSLocalProfile"),0);
+}
+
+void UJTSLocalProfileSubsystem::ApplyAudio(UWorld* World)
+{
+    if(!Profile || !World || World->GetNetMode()==NM_DedicatedServer) return;
+    if(AudioWorld.Get()!=World || !AudioMix)
+    {
+        AudioMix=NewObject<USoundMix>(this);
+        AudioMix->Duration=-1;
+        AudioWorld=World;
+        UGameplayStatics::PushSoundMixModifier(World,AudioMix);
+    }
+    auto Apply=[&](TSoftObjectPtr<USoundClass>& Group,float Gain)
+    {
+        if(auto* SoundClass=Group.LoadSynchronous())
+            UGameplayStatics::SetSoundMixClassOverride(World,AudioMix,SoundClass,Gain,1.f,.1f,true);
+    };
+    Apply(MasterClass,Profile->MasterVolume);
+    Apply(EffectsClass,Profile->EffectsVolume);
+    Apply(MusicClass,Profile->MusicVolume);
 }

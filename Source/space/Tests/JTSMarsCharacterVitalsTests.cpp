@@ -16,12 +16,15 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/TargetPoint.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
 #include "HAL/FileManager.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
 #include "Misc/Paths.h"
 #include "Serialization/MemoryReader.h"
@@ -80,7 +83,6 @@ bool FJTSMarsCharacterVitals::RunTest(const FString&)
 	auto* Movement = Character->GetCharacterMovement();
 	auto* Vitals = Character->GetVitalsComponent();
 	auto* Health = Character->GetHealthComponent();
-	auto* Visual = Character->FindComponentByClass<UJTSCharacterVitalsVisualComponent>();
 	const uint64 PreviousFrame = GFrameCounter;
 	World->BeginPlay();
 	World->GetWorldSettings()->NotifyBeginPlay();
@@ -113,22 +115,9 @@ bool FJTSMarsCharacterVitals::RunTest(const FString&)
 	TestEqual(TEXT("Refilling satiety restores capacity"), Health->GetMaxHealth(), BaseHealth);
 	TestEqual(TEXT("Refilling satiety does not grant immediate HP"), Health->GetHealth(), BaseHealth * 0.5f);
 
-	const auto CheckStrip = [&](bool bSatiety, int32 Lit)
-	{
-		for (int32 Index = 0; Index < UJTSCharacterVitalsVisualComponent::SegmentsPerStrip; ++Index)
-		{
-			const auto* Segment = Visual->GetSegment(bSatiety, Index);
-			const auto* Waist = Visual->GetSegment(bSatiety, 0);
-			TestTrue(TEXT("Only the contiguous waist-up segments are lit"), Segment && Segment->IsVisible() == (Index < Lit));
-			TestTrue(TEXT("Segment attaches to capsule without a skeletal mesh"), Segment && Segment->GetAttachParent() == Character->GetCapsuleComponent());
-			TestTrue(TEXT("The fixed waist segment is the lowest"), Segment && Waist && Segment->GetRelativeLocation().Z >= Waist->GetRelativeLocation().Z);
-		}
-	};
-	CheckStrip(true, 20);
-	CheckStrip(false, 20);
-	Vitals->RestoreVitals(45.0f, 70.0f);
-	CheckStrip(true, 9);
-	CheckStrip(false, 14);
+    TestTrue(TEXT("A character without a suit has no backpack material slot"),
+        Character->GetMesh()->GetMaterialIndex(TEXT("M_JTS_RigBars")) == INDEX_NONE);
+    Vitals->RestoreVitals(45.0f, 70.0f);
 	FJTSPlayerSnapshot Before;
 	Before.Satiety = Vitals->GetSatiety();
 	Before.Hydration = Vitals->GetHydration();
@@ -143,11 +132,7 @@ bool FJTSMarsCharacterVitals::RunTest(const FString&)
 	FJTSPlayerSnapshot::StaticStruct()->SerializeItem(Load, &After, nullptr);
 	TestTrue(TEXT("Both vitals survive snapshot serialization"), After.Satiety == 45.0f && After.Hydration == 70.0f);
 	Vitals->RestoreVitals(20.0f, 15.0f);
-	CheckStrip(true, 4);
-	CheckStrip(false, 3);
 	Vitals->RestoreVitals(0.0f, 0.0f);
-	CheckStrip(true, 0);
-	CheckStrip(false, 0);
 
 	Vitals->RestoreVitals(100.0f, 100.0f);
 	Health->RestoreAuthoritativeHealth(BaseHealth * 0.6f);
@@ -224,6 +209,19 @@ bool FJTSMarsBioRecycler::RunTest(const FString&)
 	auto* Recycler = World->SpawnActor<AJTSBMRecycler>();
 	Recycler->JuvenileSeconds = .4f;
 	Recycler->AdultSeconds = .6f;
+	auto* Tray = World->SpawnActor<AStaticMeshActor>(FVector(-155, 0, -15), FRotator::ZeroRotator);
+	auto* TrayMesh = Tray->GetStaticMeshComponent();
+	TrayMesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+	TrayMesh->SetRelativeScale3D(FVector(1, 2, .2));
+	TrayMesh->SetCollisionProfileName(TEXT("BlockAll"));
+	auto* FoodOutlet = World->SpawnActor<ATargetPoint>(FVector(-155, -40, 64), FRotator::ZeroRotator);
+	FoodOutlet->GetRootComponent()->SetMobility(EComponentMobility::Movable);
+	FoodOutlet->Tags.Add(TEXT("RecyclerFoodOutlet"));
+	FoodOutlet->AttachToActor(Recycler, FAttachmentTransformRules::KeepWorldTransform);
+	auto* WaterOutlet = World->SpawnActor<ATargetPoint>(FVector(-155, 40, 64), FRotator::ZeroRotator);
+	WaterOutlet->GetRootComponent()->SetMobility(EComponentMobility::Movable);
+	WaterOutlet->Tags.Add(TEXT("RecyclerWaterOutlet"));
+	WaterOutlet->AttachToActor(Recycler, FAttachmentTransformRules::KeepWorldTransform);
 	auto* Character = World->SpawnActor<AJTSCharacter>(FVector(140, 0, 0), FRotator(0, 180, 0));
 	auto* Inventory = Character->GetInventoryComponent();
 	auto* Vitals = Character->GetVitalsComponent();
@@ -271,9 +269,30 @@ bool FJTSMarsBioRecycler::RunTest(const FString&)
 	TestEqual(TEXT("Two adults add six food"), Recycler->GetState().Food, 8);
 	TestEqual(TEXT("Two adults add two water"), Recycler->GetState().Water, 6);
 	Interaction->ServerTryInteract(Recycler);
-	TestEqual(TEXT("Collection moves food into inventory"), Inventory->GetItemCount(EJTSItemId::Food), 8);
-	TestEqual(TEXT("Collection moves water into inventory"), Inventory->GetItemCount(EJTSItemId::Water), 6);
-	TestEqual(TEXT("Collected food disappears from the storage bin"), Recycler->GetState().Food, 0);
+	TestEqual(TEXT("E at intake cannot collect food"), Inventory->GetItemCount(EJTSItemId::Food), 0);
+	TestEqual(TEXT("E at intake cannot collect water"), Inventory->GetItemCount(EJTSItemId::Water), 0);
+	const auto FindSupply = [&](EJTSItemId Id) -> AJTSWorldPickupActor*
+	{
+		for (TActorIterator<AJTSWorldPickupActor> It(World); It; ++It)
+			if (It->GetOwner() == Recycler && It->GetItemInstance().ItemId == Id) return *It;
+		return nullptr;
+	};
+	auto* Food = FindSupply(EJTSItemId::Food);
+	auto* Water = FindSupply(EJTSItemId::Water);
+	if (TestNotNull(TEXT("Food exits as a pickup"), Food) && TestNotNull(TEXT("Water exits as a pickup"), Water))
+	{
+		TestEqual(TEXT("Each pickup contains one unit of food"), Food->GetItemInstance().StackCount, 1);
+		TestEqual(TEXT("Each pickup contains one unit of water"), Water->GetItemInstance().StackCount, 1);
+		TestFalse(TEXT("A ship scanner cannot collect from the tray"), Food->ReserveForShipScan());
+		Food->Interact_Implementation(Character);
+		Water->Interact_Implementation(Character);
+		TestEqual(TEXT("One food reaches the personal inventory"), Inventory->GetItemCount(EJTSItemId::Food), 1);
+		TestEqual(TEXT("One water reaches the personal inventory"), Inventory->GetItemCount(EJTSItemId::Water), 1);
+		TestEqual(TEXT("Picking up food deducts exactly one pending unit"), Recycler->GetState().Food, 7);
+		TestEqual(TEXT("Picking up water deducts exactly one pending unit"), Recycler->GetState().Water, 5);
+		Advance(.6f);
+		TestNotNull(TEXT("The outlet dispenses the next unit after pickup"), FindSupply(EJTSItemId::Food));
+	}
 
 	Juvenile.StackCount = 3;
 	Inventory->RestoreItems({Juvenile}, 0);
@@ -419,20 +438,18 @@ AJTSCharacter* SetupStageR1Capture(FAutomationTestBase& Test, UWorld* World)
 	auto* Character = World->SpawnActor<AJTSCharacter>(Class, Position, FRotator::ZeroRotator, Spawn);
 	if (!Test.TestNotNull(TEXT("Casual_2 spawned in the dark room"), Character)) return nullptr;
 	const auto* Asset = Character->GetMesh()->GetSkeletalMeshAsset();
-	if (!Test.TestTrue(TEXT("Casual_2 uses SK_SkeletonAstronaut"), Asset && Asset->GetFName() == TEXT("SK_SkeletonAstronaut"))) return nullptr;
+	if (!Test.TestTrue(TEXT("Production player uses ExoSurveyor"), Asset && Asset->GetFName() == TEXT("SK_JTS_ExoSurveyor_UAL1"))) return nullptr;
 	Character->GetCharacterMovement()->DisableMovement();
 	Character->GetMesh()->SetLightingChannels(false, true, false);
 	Character->GetMesh()->SetOwnerNoSee(false);
 	auto* Visual = Character->FindComponentByClass<UJTSCharacterVitalsVisualComponent>();
 	Visual->RefreshVisibility();
-	const auto* Bottom = Visual->GetSegment(true, 0);
-	if (!Test.TestTrue(TEXT("Production strip attaches to the skeletal back"), Bottom && Bottom->GetAttachParent() == Character->GetMesh())) return nullptr;
-	const auto* StripMaterial = Bottom->GetMaterial(0);
-	if (!Test.TestTrue(TEXT("Runtime strip uses the authored emissive material"), StripMaterial
-		&& StripMaterial->GetMaterial()->GetFName() == TEXT("M_CharacterVitalsStrip"))) return nullptr;
-	const FVector LeftWaist = Bottom->GetComponentLocation() - Position;
-	Test.TestTrue(TEXT("Satiety strip rests behind the left shoulder"), FVector::DotProduct(LeftWaist, Character->GetActorForwardVector()) < 0.0
-		&& FVector::DotProduct(LeftWaist, Character->GetActorRightVector()) < 0.0);
+    const int32 Slot = Character->GetMesh()->GetMaterialIndex(TEXT("M_JTS_RigBars"));
+    auto* Bars = Slot == INDEX_NONE ? nullptr : Cast<UMaterialInstanceDynamic>(Character->GetMesh()->GetMaterial(Slot));
+    if (!Test.TestNotNull(TEXT("Suit owns the two backpack gauges"), Bars)) return nullptr;
+    Character->GetVitalsComponent()->RestoreVitals(45.f, 70.f);
+    Test.TestTrue(TEXT("Amber gauge reads satiety"), FMath::IsNearlyEqual(Bars->K2_GetScalarParameterValue(TEXT("HungerRatio")), .45f));
+    Test.TestTrue(TEXT("Cyan gauge reads hydration"), FMath::IsNearlyEqual(Bars->K2_GetScalarParameterValue(TEXT("HydrationRatio")), .7f));
 	SetFloat(Character->GetVitalsComponent(), TEXT("SatietyDrainPerSecond"), 0.0f);
 	SetFloat(Character->GetVitalsComponent(), TEXT("HydrationDrainPerSecond"), 0.0f);
 

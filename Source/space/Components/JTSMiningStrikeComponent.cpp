@@ -106,8 +106,9 @@ bool UJTSMiningStrikeComponent::GetContactPose(const FVector& Point, FVector& Sh
 	Grip = Shoulder + Along * A + Pole * B;
 	const FVector TipDirection = (Shoulder + Along * Distance - Grip).GetSafeNormal();
 	const FVector ToolRight = FVector::CrossProduct(Up, TipDirection).GetSafeNormal(SMALL_NUMBER, Right);
+	const FQuat ModelGrip = GetModelGripTransform().GetRotation();
 	Rotation = FRotationMatrix::MakeFromXY(TipDirection, ToolRight).ToQuat()
-		* FQuat::FindBetweenNormals(TipOffset.GetSafeNormal(), FVector::ForwardVector);
+		* FQuat::FindBetweenNormals(ModelGrip.RotateVector(TipOffset).GetSafeNormal(), FVector::ForwardVector) * ModelGrip;
 	return true;
 }
 
@@ -118,7 +119,7 @@ void UJTSMiningStrikeComponent::KeepToolOutsideBody(FVector& Grip, const FQuat& 
 	const FVector Forward = GetOwner()->GetActorForwardVector();
 	const FVector TipOffset = GetModelGripTransform().InverseTransformPosition(Item->HeldPresentation.MuzzleTransform.GetLocation());
 	// Protect the handle, its pommel and both sides of the pick head throughout the arc.
-	const FVector Shaft = Rotation.GetAxisX();
+	const FVector Shaft = (Rotation * GetModelGripTransform().GetRotation().Inverse()).GetAxisX();
 	const float Rear = FMath::Min(-12.f * FVector::DotProduct(Shaft, Forward),
 		float(FVector::DotProduct(Rotation.RotateVector(TipOffset), Forward)));
 	const float Depth = FVector::DotProduct(Grip - GetOwner()->GetActorLocation(), Forward);
@@ -297,6 +298,11 @@ void UJTSMiningStrikeComponent::MulticastBeginSwing_Implementation(AActor* Targe
 			UGameplayStatics::PlaySoundAtLocation(this, Item->MiningSwingSound.LoadSynchronous(), GetOwner()->GetActorLocation(),
 				FRotator::ZeroRotator, .38f, FMath::FRandRange(.94f,1.05f), 0.f, Item->MiningSwingAttenuation.LoadSynchronous());
 }
+bool UJTSMiningStrikeComponent::IsPresentingSwing() const
+{
+	return bSwingActive || (GetWorld() && GetWorld()->GetTimeSeconds() - ReturnStart < .18);
+}
+
 bool UJTSMiningStrikeComponent::GetGripPose(FVector& Grip, FQuat& Rotation, FVector& Tip, float& Load) const
 {
     const auto* Item=GetToolDefinition();
@@ -305,7 +311,7 @@ bool UJTSMiningStrikeComponent::GetGripPose(FVector& Grip, FQuat& Rotation, FVec
     const FVector Right=GetOwner()->GetActorRightVector();
     FVector Elbow=GetOwner()->GetActorTransform().TransformPositionNoScale(ElbowReferenceOffset);
     const FVector IdleGrip=GetOwner()->GetActorTransform().TransformPositionNoScale(IdleGripOffset);
-    const FQuat IdleRotation=FRotationMatrix::MakeFromXY(Up,Right).ToQuat();
+    const FQuat IdleRotation=FRotationMatrix::MakeFromXY(Up,Right).ToQuat() * GetModelGripTransform().GetRotation();
     const FVector TipOffset=GetModelGripTransform().InverseTransformPosition(Item->HeldPresentation.MuzzleTransform.GetLocation());
     Grip=IdleGrip; Rotation=IdleRotation; Load=0;
     const double Now=GetWorld()->GetTimeSeconds();

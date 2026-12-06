@@ -1,10 +1,14 @@
 #include "space/UI/JTSFieldGuideWidget.h"
 #include "space/Components/JTSShipScannerComponent.h"
 #include "space/Components/JTSDiscoveryComponent.h"
+#include "space/Components/JTSShipDockComponent.h"
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Core/JTSGameState.h"
 #include "space/Player/JTSPlayerController.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
+#include "space/UI/JTSCommunicatorScreen.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "InputCoreTypes.h"
@@ -25,6 +29,16 @@ struct FGuidePainter
 		for(const FString& Paragraph:Paragraphs) for(int32 I=0;I<Paragraph.Len() && Row<MaxLines;I+=Width,++Row) Text(X,Y+Row*(Size+10),Paragraph.Mid(I,Width),Size,C);
 	}
 };
+bool ContainsPoint(FVector2D Point, float X, float Y, float Width, float Height)
+{
+	return Point.X >= X && Point.X < X + Width && Point.Y >= Y && Point.Y < Y + Height;
+}
+
+void PlayGuideSound(const UObject* Context, const TSoftObjectPtr<USoundBase>& Sound)
+{
+	if (auto* Cue = Sound.LoadSynchronous()) UGameplayStatics::PlaySound2D(Context, Cue);
+}
+
 FGuidePainter Paint(const FGeometry& G,FSlateWindowElementList& Out,int32 Layer)
 {
 	const float S=FMath::Min(G.GetLocalSize().X/1000.f,G.GetLocalSize().Y/660.f);
@@ -41,14 +55,14 @@ int32 UJTSScanStatusWidget::NativePaint(const FPaintArgs& Args,const FGeometry& 
 	P.Box(0,0,340,94,BG); P.Box(0,0,3,94,Teal);
 	const bool Has=!Scan.Sample.IsEmpty();
 	P.Text(16,9,Has?UJTSDiscoveryComponent::DisplayName(S,Scan.Sample).ToString():TEXT("飞船扫描区"),19,White);
-	const FString Message=Scan.bStorageBlocked?TEXT("收纳已满 · 物品保留在地面"):Scan.bComplete?TEXT("已识别并入库 · [J] 查看图鉴"):Has?FString::Printf(TEXT("正在扫描   %d%%"),FMath::RoundToInt(S->GetScanProgress()*100)):TEXT("将物品放进光圈 · 自动扫描入库");
+	const FString Message=Scan.bStorageBlocked?TEXT("收纳已满 · 物品保留在地面"):Scan.bComplete?TEXT("已识别并入库"):Has?FString::Printf(TEXT("正在扫描   %d%%"),FMath::RoundToInt(S->GetScanProgress()*100)):TEXT("将物品放进光圈 · 自动扫描入库");
 	P.Text(16,40,Message,14,Scan.bStorageBlocked?Amber:Muted);
 	P.Box(16,73,308,3,FLinearColor(.04f,.12f,.15f)); P.Box(16,73,308*S->GetScanProgress(),3,Scan.bStorageBlocked?Amber:Teal);
 	return Layer+2;
 }
 void UJTSFieldGuideWidget::NativeOnInitialized()
 {
-	Super::NativeOnInitialized(); SetIsFocusable(true); SetVisibility(ESlateVisibility::Visible); ForceVolatile(true);
+	Super::NativeOnInitialized(); SetIsFocusable(false); SetVisibility(ESlateVisibility::Visible); ForceVolatile(true);
 }
 UJTSAnalysisCatalog* UJTSFieldGuideWidget::GetCatalog() const
 { const auto* D=UJTSDiscoveryComponent::Find(this); return D?D->GetCatalog():nullptr; }
@@ -73,15 +87,57 @@ FVector2D UJTSFieldGuideWidget::DesignPoint(const FGeometry& G,FVector2D Screen)
 	const float S=FMath::Max(.01f,FMath::Min(G.GetLocalSize().X/1000.f,G.GetLocalSize().Y/660.f));
 	return (G.AbsoluteToLocal(Screen)-(G.GetLocalSize()-FVector2D(1000,660)*S)*.5f)/S;
 }
+FLinearColor UJTSFieldGuideWidget::ControlFill(float X, float Y, float Width, float Height, bool bSelected) const
+{
+	if (ContainsPoint(HoveredPoint, X, Y, Width, Height))
+	{
+		return ContainsPoint(PressedPoint, X, Y, Width, Height)
+			? FLinearColor(.045f,.23f,.32f) : FLinearColor(.035f,.13f,.20f);
+	}
+	return bSelected ? FLinearColor(.027f,.11f,.17f) : FLinearColor(.015f,.052f,.082f);
+}
+
+bool UJTSFieldGuideWidget::CanAccessCargo() const
+{
+	const auto* Ship = GetShip();
+	auto* Pawn = GetOwningPlayerPawn();
+	return Pawn && Ship && Ship->GetDockComponent()
+		&& Ship->GetDockComponent()->CanUseService(EJTSShipDockService::ShipTerminal, Pawn);
+}
+
+FGuid UJTSFieldGuideWidget::GetCargoInstanceAt(int32 CargoSlotIndex) const
+{
+	const auto* Ship = GetShip();
+	const auto* Scanner = Ship ? Ship->Scanner.Get() : nullptr;
+	return Scanner && Scanner->GetCargo().IsValidIndex(CargoSlotIndex) ? Scanner->GetCargo()[CargoSlotIndex].InstanceId : FGuid();
+}
+
+int32 UJTSFieldGuideWidget::ControlAt(FVector2D Point) const
+{
+	if (ContainsPoint(Point,48,120,174,36)) return 0;
+	if (ContainsPoint(Point,232,120,174,36)) return 1;
+	if (bCargo)
+	{
+		const int32 Row = FMath::FloorToInt((Point.Y-218)/48);
+		if (Row >= 0 && Row < 7 && ContainsPoint(Point,830,222+Row*48,108,32)
+			&& GetCargoInstanceAt(FirstRow+Row).IsValid() && CanAccessCargo()) return 2+Row;
+		return INDEX_NONE;
+	}
+	const int32 Tab = FMath::FloorToInt((Point.X-48)/73);
+	if (Tab >= 0 && Tab < 4 && ContainsPoint(Point,48+Tab*73,174,66,30)) return 2+Tab;
+	const int32 Row = FMath::FloorToInt((Point.Y-218)/43);
+	if (Row >= 0 && Row < 8 && ContainsPoint(Point,48,218+Row*43,292,37)
+		&& VisibleEntries().IsValidIndex(FirstRow+Row)) return 6+Row;
+	return INDEX_NONE;
+}
+
 int32 UJTSFieldGuideWidget::NativePaint(const FPaintArgs& Args,const FGeometry& G,const FSlateRect& Clip,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool Enabled) const
 {
 	Super::NativePaint(Args,G,Clip,Out,Layer,Style,Enabled);
-	FGuidePainter Dim{G,Out,Layer,1,FVector2D::ZeroVector}; Dim.Box(0,0,G.GetLocalSize().X,G.GetLocalSize().Y,FLinearColor(0,0,0,.55f));
 	auto P=Paint(G,Out,Layer+1); P.Box(20,20,960,620,BG); P.Box(20,20,960,3,Teal);
-	P.Text(48,40,TEXT("EXPEDITION / DISCOVERY"),12,Teal); P.Text(48,64,bCargo?TEXT("飞船收纳"):TEXT("远征图鉴"),30,White);
-	P.Text(780,49,TEXT("[J / Esc] 返回"),15,Muted);
-	P.Box(48,120,174,36,bCargo?FLinearColor(.02f,.08f,.1f):FLinearColor(.03f,.2f,.2f)); P.Text(78,128,TEXT("发现档案"),16,Teal);
-	P.Box(232,120,174,36,bCargo?FLinearColor(.03f,.2f,.2f):FLinearColor(.02f,.08f,.1f)); P.Text(262,128,TEXT("飞船收纳"),16,Teal);
+	P.Text(48,64,bCargo?TEXT("飞船收纳"):TEXT("远征图鉴"),30,White);
+	P.Box(48,120,174,36,ControlFill(48,120,174,36,!bCargo)); P.Text(78,128,TEXT("发现档案"),16,Teal);
+	P.Box(232,120,174,36,ControlFill(232,120,174,36,bCargo)); P.Text(262,128,TEXT("飞船收纳"),16,Teal);
 	const auto* D=UJTSDiscoveryComponent::Find(this); const auto* Cat=GetCatalog();
 	if(bCargo)
 	{
@@ -89,6 +145,7 @@ int32 UJTSFieldGuideWidget::NativePaint(const FPaintArgs& Args,const FGeometry& 
 		const auto* Ship=GetShip(); const auto* Scanner=Ship?Ship->Scanner.Get():nullptr;
 		if(Scanner)
 		{
+			const bool bCanAccess = CanAccessCargo();
 			const auto& Items=Scanner->GetCargo(); int32 Used=0; for(const auto& I:Items) if(!I.IsEmpty()) ++Used;
 			P.Text(720,177,FString::Printf(TEXT("%d / %d 格"),Used,Scanner->CargoCapacity),16,Teal);
 			for(int32 Row=0;Row<7 && FirstRow+Row<Items.Num();++Row)
@@ -97,7 +154,11 @@ int32 UJTSFieldGuideWidget::NativePaint(const FPaintArgs& Args,const FGeometry& 
 				P.Box(48,Y,904,40,FLinearColor(.02f,.065f,.08f));
 				P.Text(62,Y+9,Item.IsEmpty()?TEXT("—"):UJTSDiscoveryComponent::DisplayName(this,Item).ToString()+(Item.IsStellar()?FString():FString::Printf(TEXT(" ×%d"),Item.StackCount)),16,Item.IsEmpty()?Muted:White);
 				if(!Item.IsEmpty() && Item.IsStellar()) P.Text(778,Y+1,FJTSItemInstance::StackBadge(Item.StackCount),17,Teal);
-				if(!Item.IsEmpty()) { P.Box(830,Y+4,108,32,FLinearColor(.03f,.18f,.18f)); P.Text(864,Y+10,TEXT("领取"),15,Teal); }
+				if (!Item.IsEmpty())
+				{
+					P.Box(830,Y+4,108,32,bCanAccess ? ControlFill(830,Y+4,108,32,false) : FLinearColor(.018f,.026f,.037f));
+					P.Text(864,Y+10,TEXT("领取"),15,bCanAccess ? Teal : Muted);
+				}
 			}
 			if(!Used) P.Text(48,250,TEXT("这里还很宽敞。"),24,Muted);
 		}
@@ -106,12 +167,12 @@ int32 UJTSFieldGuideWidget::NativePaint(const FPaintArgs& Args,const FGeometry& 
 	else if(Cat)
 	{
 		const TCHAR* Filters[]={TEXT("全部"),TEXT("素材"),TEXT("生物"),TEXT("装备")};
-		for(int32 I=0;I<4;++I) { P.Box(48+I*73,174,66,30,Filter==I?FLinearColor(.035f,.16f,.18f):FLinearColor(.015f,.05f,.07f)); P.Text(62+I*73,180,Filters[I],14,Filter==I?Teal:Muted); }
+		for(int32 I=0;I<4;++I) { P.Box(48+I*73,174,66,30,ControlFill(48+I*73,174,66,30,Filter==I)); P.Text(62+I*73,180,Filters[I],14,Filter==I?Teal:Muted); }
 		const auto Rows=VisibleEntries();
 		for(int32 Row=0;Row<8 && FirstRow+Row<Rows.Num();++Row)
 		{
 			const int32 I=Rows[FirstRow+Row]; const auto& E=Cat->Entries[I]; const bool Known=UJTSDiscoveryComponent::IsKnown(this,E.ItemId,E.SpecimenId);
-			P.Box(48,218+Row*43,292,37,Selected==I?FLinearColor(.03f,.19f,.19f):FLinearColor(.015f,.05f,.065f));
+			P.Box(48,218+Row*43,292,37,ControlFill(48,218+Row*43,292,37,Selected==I));
 			P.Text(62,227+Row*43,Known?E.Name.ToString():TEXT("???"),17,Known?White:Muted);
 			if(Known) P.Text(310,227+Row*43,TEXT("·"),16,Teal);
 		}
@@ -140,32 +201,76 @@ int32 UJTSFieldGuideWidget::NativePaint(const FPaintArgs& Args,const FGeometry& 
 		}
 	}
 	else P.Text(48,220,TEXT("正在同步远征档案…"),20,Muted);
-	P.Text(48,613,Feedback.IsEmpty()?TEXT("扫描成果全队共享，每位队员均可随时查阅。"):Feedback.ToString().Left(52),13,Feedback.IsEmpty()?Muted:Amber);
+	const FText& Status = HoveredTag.IsEmpty() ? Feedback : HoveredTag;
+	if (!Status.IsEmpty()) P.Text(48,613,Status.ToString().Left(62),13,Amber);
 	return Layer+3;
 }
 FReply UJTSFieldGuideWidget::NativeOnMouseButtonDown(const FGeometry& G,const FPointerEvent& Event)
 {
 	if(Event.GetEffectingButton()!=EKeys::LeftMouseButton) return FReply::Unhandled();
-	const auto P=DesignPoint(G,Event.GetScreenSpacePosition());
-	if(P.X>=770 && P.Y>=35 && P.Y<=90) { if(auto* PC=Cast<AJTSPlayerController>(GetOwningPlayer())) PC->CloseSpaceShop(); return FReply::Handled(); }
-	if(P.Y>=120 && P.Y<=156 && P.X>=48 && P.X<=406) { bCargo=P.X>=232; FirstRow=0; Selected=INDEX_NONE; Feedback=FText::GetEmpty(); return FReply::Handled(); }
-	if(bCargo)
+	const auto Widget = GetCachedWidget();
+	if (!Widget) return FReply::Unhandled();
+	HoveredPoint = DesignPoint(G, Event.GetScreenSpacePosition());
+	const int32 Control = ControlAt(HoveredPoint);
+	if (Control == INDEX_NONE) return FReply::Unhandled();
+	PressedPoint = HoveredPoint;
+	PressedCargo = bCargo && Control >= 2 ? GetCargoInstanceAt(FirstRow + Control - 2) : FGuid();
+	return FReply::Handled().CaptureMouse(Widget.ToSharedRef());
+}
+
+FReply UJTSFieldGuideWidget::NativeOnMouseButtonUp(const FGeometry& G,const FPointerEvent& Event)
+{
+	if (Event.GetEffectingButton() != EKeys::LeftMouseButton) return FReply::Unhandled();
+	if (PressedPoint.X < 0) return FReply::Handled().ReleaseMouseCapture();
+	const int32 Control = ControlAt(DesignPoint(G,Event.GetScreenSpacePosition()));
+	const int32 PressedControl = ControlAt(PressedPoint);
+	PressedPoint = FVector2D(-1,-1);
+	if (Control == INDEX_NONE || Control != PressedControl) return FReply::Handled().ReleaseMouseCapture();
+
+	if (Control < 2)
 	{
-		const int32 Row=FMath::FloorToInt((P.Y-218)/48); auto* Ship=GetShip(); const auto* S=Ship?Ship->Scanner.Get():nullptr;
-		if(S && P.X>=830 && P.X<=938 && Row>=0 && Row<7 && S->GetCargo().IsValidIndex(FirstRow+Row))
-			if(auto* PC=Cast<AJTSPlayerController>(GetOwningPlayer())) PC->ServerRetrieveScannerCargo(Ship,FirstRow+Row,S->GetCargo()[FirstRow+Row].InstanceId);
+		bCargo = Control == 1;
+		FirstRow = 0;
+		Selected = INDEX_NONE;
+		Feedback = FText::GetEmpty();
+	}
+	else if (bCargo)
+	{
+		const int32 CargoSlotIndex = FirstRow + Control - 2;
+		if (!PressedCargo.IsValid() || GetCargoInstanceAt(CargoSlotIndex) != PressedCargo)
+			return FReply::Handled().ReleaseMouseCapture();
+		if (auto* PC = Cast<AJTSPlayerController>(GetOwningPlayer()))
+		{
+			PC->ServerRetrieveScannerCargo(GetShip(), CargoSlotIndex, PressedCargo);
+		}
+	}
+	else if (Control < 6)
+	{
+		Filter = Control - 2;
+		FirstRow = 0;
+		Selected = INDEX_NONE;
 	}
 	else
 	{
-		if(P.Y>=174 && P.Y<=204 && P.X>=48 && P.X<340) { Filter=FMath::Clamp(FMath::FloorToInt((P.X-48)/73),0,3); FirstRow=0; Selected=INDEX_NONE; return FReply::Handled(); }
-		const auto Rows=VisibleEntries(); const int32 Row=FMath::FloorToInt((P.Y-218)/43);
-		if(P.X>=48 && P.X<=340 && Row>=0 && Row<8 && Rows.IsValidIndex(FirstRow+Row)) Selected=Rows[FirstRow+Row];
+		Selected = VisibleEntries()[FirstRow + Control - 6];
 	}
-	return FReply::Handled();
+	PlayGuideSound(this, GetDefault<UJTSCommunicatorArchive>()->ClickSound);
+	return FReply::Handled().ReleaseMouseCapture();
+}
+void UJTSFieldGuideWidget::NativeOnMouseCaptureLost(const FCaptureLostEvent& Event)
+{
+	PressedPoint = FVector2D(-1,-1);
+	PressedCargo.Invalidate();
+	Super::NativeOnMouseCaptureLost(Event);
 }
 FReply UJTSFieldGuideWidget::NativeOnMouseMove(const FGeometry& G,const FPointerEvent& Event)
 {
 	FText Tip; const auto P=DesignPoint(G,Event.GetScreenSpacePosition()); const auto* Cat=GetCatalog();
+	HoveredPoint = P;
+	const int32 Control = ControlAt(P);
+	if (Control != INDEX_NONE && Control != HoveredControl)
+		PlayGuideSound(this, GetDefault<UJTSCommunicatorArchive>()->HoverSound);
+	HoveredControl = Control;
 	const auto Rows=VisibleEntries(); const int32 Index=Selected!=INDEX_NONE?Selected:Rows.IsEmpty()?INDEX_NONE:Rows[0];
 	if(!bCargo && Cat && Cat->Entries.IsValidIndex(Index))
 	{
@@ -174,20 +279,20 @@ FReply UJTSFieldGuideWidget::NativeOnMouseMove(const FGeometry& G,const FPointer
 		if(UJTSDiscoveryComponent::IsKnown(this,E.ItemId,E.SpecimenId) && Col>=0 && Col<3 && Row>=0 && Row<2
 			&& FMath::Fmod(P.X-402,174.f)<=162 && FMath::Fmod(P.Y-390,40.f)<=32 && E.Tags.IsValidIndex(Tag)) Tip=E.Tags[Tag].Explanation;
 	}
-	SetToolTipText(Tip); return FReply::Handled();
+	HoveredTag = Tip; return FReply::Handled();
 }
 void UJTSFieldGuideWidget::NativeOnMouseLeave(const FPointerEvent& Event)
-{ SetToolTipText(FText::GetEmpty()); Super::NativeOnMouseLeave(Event); }
+{
+	HoveredPoint = PressedPoint = FVector2D(-1,-1);
+	HoveredTag = FText::GetEmpty();
+	HoveredControl = INDEX_NONE;
+	Super::NativeOnMouseLeave(Event);
+}
 FReply UJTSFieldGuideWidget::NativeOnMouseWheel(const FGeometry&,const FPointerEvent& Event)
 {
-	const auto* Ship=GetShip(); const int32 Count=bCargo?(Ship?Ship->Scanner->GetCargo().Num():0):VisibleEntries().Num();
+	PressedPoint = FVector2D(-1,-1);
+	const auto* Ship=GetShip(); const int32 Count=bCargo?(Ship && Ship->Scanner?Ship->Scanner->GetCargo().Num():0):VisibleEntries().Num();
 	FirstRow=FMath::Clamp(FirstRow-(Event.GetWheelDelta()>0?2:-2),0,FMath::Max(0,Count-(bCargo?7:8))); return FReply::Handled();
-}
-FReply UJTSFieldGuideWidget::NativeOnKeyDown(const FGeometry& G,const FKeyEvent& Event)
-{
-	if(Event.GetKey()==EKeys::Escape || Event.GetKey()==EKeys::J)
-	{ if(auto* PC=Cast<AJTSPlayerController>(GetOwningPlayer())) PC->CloseSpaceShop(); return FReply::Handled(); }
-	return Super::NativeOnKeyDown(G,Event);
 }
 
 void UJTSScanStatusWidget::SetScanner(UJTSShipScannerComponent* Value) { Scanner=Value; ForceVolatile(true); }

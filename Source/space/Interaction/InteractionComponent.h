@@ -43,6 +43,7 @@ public:
 	void ServerTryInteract(AActor* Target);
 	UFUNCTION(Server, Reliable)
 	void ServerTrySecondaryInteract(AActor* Target);
+	UFUNCTION(Server, Reliable) void ServerUseCredentialSocket(AActor* Target, bool ExpectedOccupied, FGuid ExpectedItem);
 	UFUNCTION(Server, Reliable)
 	void ServerTryBMUpgrade(AActor* Target, int32 SeenOfferLevel);
 	UFUNCTION(Server, Reliable)

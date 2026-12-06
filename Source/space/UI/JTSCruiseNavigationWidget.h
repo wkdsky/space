@@ -46,7 +46,7 @@ class SPACE_API UJTSCruiseNavigationWidget : public UWidget
 public:
 	UJTSCruiseNavigationWidget(const FObjectInitializer& ObjectInitializer);
 
-	void UpdateNavigation(const AJTSSpaceWorldManager* Manager, const AJTSSpacecraftActor* Ship, const AJTSCharacter* Character);
+	void UpdateNavigation(const AJTSSpaceWorldManager* Manager, const AJTSSpacecraftActor* Ship, const AJTSCharacter* Character, bool bDocked=false, bool bShowWaypoints=true);
 	/** Read-only diagnostics for PIE validation; each widget belongs to its own local player. */
 	UFUNCTION(BlueprintPure, Category="Space|Navigation") FString GetNavigationStage() const;
 	UFUNCTION(BlueprintPure, Category="Space|Navigation") FString GetNavigationCoordinates() const { return Frame ? Frame->Coordinates : FString(); }
@@ -58,6 +58,10 @@ public:
 	UFUNCTION(BlueprintPure, Category="Space|Navigation") TArray<FVector> GetNavigationBodyProjections() const;
 	UFUNCTION(BlueprintPure, Category="Space|Navigation") bool HasNavigationShipContact() const { return Frame && Frame->bHasShip; }
 
+    const TArray<FJTSNavigationMapFrame::FWaypoint>& GetSurfaceWaypoints() const { return Frame->Waypoints; }
+    void CenterWaypoint(const FString& Name);
+    void ResetSurfaceView();
+    void StopLocalSurfaceCapture();
 	static FString FormatAstronomicalRange(float Centimeters);
 	static FString FormatNavigationSpeed(float CentimetersPerSecond);
 	/** Stable dial radius for a contact's own AU range, independent of other contacts. */

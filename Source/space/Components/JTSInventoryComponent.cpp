@@ -650,7 +650,7 @@ bool UJTSInventoryComponent::DropItemAtSlot(int32 SlotIndex)
 bool UJTSInventoryComponent::CanDiscardItemAtSlot(int32 SlotIndex) const
 {
 	const FJTSItemInstance Item = GetItemAtSlot(SlotIndex);
-	return !Item.IsEmpty() && Item.ItemId != EJTSItemId::PortableCommunicator;
+	return !Item.IsEmpty();
 }
 
 bool UJTSInventoryComponent::DropItemQuantityAtSlot(int32 SlotIndex, int32 Count)
@@ -710,6 +710,7 @@ void UJTSInventoryComponent::ServerDropItemQuantityAtSlot_Implementation(int32 S
 
 bool UJTSInventoryComponent::DestroyItemQuantityAtSlot(int32 SlotIndex, int32 Count)
 {
+	if (GetItemAtSlot(SlotIndex).ItemId==EJTSItemId::PortableCommunicator) return false;
 	if (!CanDiscardItemAtSlot(SlotIndex)) return false;
 	if (GetOwner() != nullptr && !GetOwner()->HasAuthority())
 	{

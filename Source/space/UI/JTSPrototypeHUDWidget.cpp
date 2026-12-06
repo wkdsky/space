@@ -320,8 +320,6 @@ void UJTSPrototypeHUDWidget::NativeConstruct()
 
 FReply UJTSPrototypeHUDWidget::NativeOnPreviewKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
-	if(InKeyEvent.GetKey()==EKeys::J && !bGameMenuOpen)
-	{ if(auto* PC=Cast<AJTSPlayerController>(GetOwningPlayer())) PC->ToggleFieldGuide(); return FReply::Handled(); }
 	if (auto* PC = Cast<AJTSPlayerController>(GetOwningPlayer()); PC && PC->IsInventoryArrangementMode()
 		&& (InKeyEvent.GetKey() == EKeys::I || InKeyEvent.GetKey() == EKeys::Escape))
 	{
@@ -544,12 +542,7 @@ void UJTSPrototypeHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDel
 	const bool bSpaceWorldSurfaceActive = IsValid(SpaceWorldManager) && SpaceWorldManager->IsSurfaceGameplayReady();
 	if (bEarthCollectionActive || bMoonExplorationActive || bSpaceWorldSurfaceActive)
 	{
-		if (bSpaceWorldSurfaceActive)
-		{
-			// SpaceWorld uses a persistent world rather than a GameState phase, so keep the shared
-			// gameplay layer available for the nearby-ship prompt and hold-to-board feedback.
-			ApplyLayerVisibility(GameplayLayer, true);
-		}
+		ApplyLayerVisibility(GameplayLayer, !CurrentCharacter || !CurrentCharacter->IsFirstPersonView() || !CurrentCharacter->IsCommunicatorFocused());
 		RefreshGameplayHud();
 		if (bEarthCollectionActive || bSpaceWorldSurfaceActive)
 		{
@@ -959,7 +952,7 @@ void UJTSPrototypeHUDWidget::BuildWidgetTree()
 			AddCanvasChild(PlayerHealthCanvas, PlayerHealthAmountText, FAnchors(0.5f, 0.0f), FVector2D(0.0f, 48.0f), FVector2D(145.0f, 20.0f), FVector2D(0.5f, 0.0f));
 		}
 		PlayerVitalsRow = WidgetTree->ConstructWidget<UJTSVitalsRowWidget>(UJTSVitalsRowWidget::StaticClass(), TEXT("PlayerVitalsRow"));
-		AddCanvasChild(GameplayLayer, PlayerVitalsRow, FAnchors(0.f), FVector2D(132.f, 141.f), FVector2D(238.f, 44.f));
+		AddCanvasChild(GameplayLayer, PlayerVitalsRow, FAnchors(0.f), FVector2D(132.f, 140.f), FVector2D(162.f, 178.f));
 		PlayerVitalsRow->SetVisibility(ESlateVisibility::Collapsed);
 		PlayerStaminaBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), TEXT("PlayerStaminaBar"));
 		if (PlayerStaminaBar != nullptr)
@@ -1806,16 +1799,7 @@ void UJTSPrototypeHUDWidget::RefreshFlightNavigation()
 	const AJTSSpaceWorldManager* const Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(this);
 	AJTSCharacter* const Character = FindPlayerCharacter();
 	const bool bOnFoot = IsValid(Character) && !Character->IsBoarded();
-	if (!IsValid(Spacecraft) && bOnFoot)
-	{
-		// Surface controllers may be streaming independently. The expedition's replicated
-		// ship remains the navigation contact even when a controller has no ship reference.
-		const AJTSGameState* const State = GetWorld() ? GetWorld()->GetGameState<AJTSGameState>() : nullptr;
-		Spacecraft = State ? State->GetActiveSpacecraft() : nullptr;
-		if (!IsValid(Spacecraft)) Spacecraft = FindSpacecraft();
-	}
-	const bool bShow = IsValid(Manager) && !bGameMenuOpen
-		&& (IsValid(Spacecraft) || (bOnFoot && Manager->IsSurfaceGameplayReady()));
+	const bool bShow = IsValid(Manager) && IsValid(Spacecraft) && !bGameMenuOpen && !bOnFoot;
 	SetFlightNavigationVisible(bShow);
 	const bool bDriver = IsLocalFlightDriver(Spacecraft);
 	ApplyLayerVisibility(FlightControlsPanel, bShow && bDriver);
@@ -2025,10 +2009,11 @@ void UJTSPrototypeHUDWidget::RefreshGameplayHud()
 		&& !bGameMenuOpen
 		&& PlayerCharacter != nullptr
 		&& !PlayerCharacter->IsBoarded()
+		&& (!PlayerCharacter->IsFirstPersonView() || !PlayerCharacter->IsCommunicatorFocused())
 		&& (bHasDamagingHeldItem || bEmptyHandAiming || bScannerReticle
 			|| (CrosshairStellar && CrosshairStellar->HasActiveWeapon()));
 	const bool bShowPunchHit = !bGameMenuOpen && PlayerCharacter != nullptr
-		&& !PlayerCharacter->IsBoarded() && PunchHitFeedback > 0.0f;
+		&& !PlayerCharacter->IsBoarded() && !PlayerCharacter->IsCommunicatorFocused() && PunchHitFeedback > 0.0f;
 	ApplyLayerVisibility(CrosshairText, bShowGameplayAiming || bShowPunchHit);
 	if (CrosshairText != nullptr)
 	{
@@ -2478,7 +2463,7 @@ void UJTSPrototypeHUDWidget::RefreshEquipmentHint()
 			{
 				Hint = FText::FromString(TEXT("[W/A/D] 沿墙攀爬  [S] 快速下攀  [空格] 跃攀  [S]+[空格] 松手下落  [C] 松手"));
 			}
-			else if (!bSecondaryInteractionReady && Scanner && Scanner->CanUseScanner())
+			else if ((PlayerCharacter->IsCommunicatorFocused() || !bSecondaryInteractionReady) && Scanner && Scanner->CanUseScanner())
 			{
 				if (Scanner->CanScan())
 				{
@@ -2487,7 +2472,7 @@ void UJTSPrototypeHUDWidget::RefreshEquipmentHint()
 				}
 				else
 				{
-					Hint = NSLOCTEXT("JTSHandScanner", "AimHint", "[右键] 瞄准");
+					Hint = NSLOCTEXT("JTSHandScanner", "AimHint", "[Alt] 瞄准");
 				}
 			}
 			else if (const UJTSInventoryComponent* const Inventory = PlayerCharacter->FindComponentByClass<UJTSInventoryComponent>();
@@ -2544,7 +2529,7 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 				PromptText = FText::FromString(TEXT("[R] DISEMBARK"));
 				bUseCenteredPrompt = true;
 			}
-			else if (!PlayerCharacter->IsBoarded())
+			else if (!PlayerCharacter->IsBoarded() && !PlayerCharacter->IsCommunicatorFocused())
 			{
 				{
 					const UInteractionComponent* const InteractionComponent = PlayerCharacter->FindComponentByClass<UInteractionComponent>();

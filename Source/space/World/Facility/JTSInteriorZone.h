@@ -23,6 +23,8 @@ public:
     UPROPERTY(EditAnywhere, Category="Interior", meta=(ClampMin="0")) float CircularRadius = 0.f;
     /** Use the authored deck normal throughout this interior. Surface gravity remains radial. */
     UPROPERTY(EditInstanceOnly, Category="Interior") bool bUseDeckGravity = false;
+    /** Higher priority wins deterministically when multiple interior volumes overlap. */
+    UPROPERTY(EditInstanceOnly, Category="Interior") int32 Priority = 0;
     bool Contains(const FVector& Point, float HorizontalInset = 0) const;
     FVector ClampToBounds(const FVector& Point, float HorizontalInset = 0) const;
     FVector GetGravityUp(const FVector& Point) const;
@@ -32,6 +34,7 @@ public:
     static bool ProjectGameplayGround(AJTSPlanetAnchor* Planet,const FVector& Point,FJTSPlanetSurfaceHit& Out);
     static bool GroundFrame(AJTSPlanetAnchor* Planet,const FVector& Point,const FVector& Forward,FJTSPlanetSurfaceFrame& Out);
 private:
+    double GetContainmentScore(const FVector& Point) const;
     FVector GetInsetExtent(float HorizontalInset) const;
     double GetInsetRadius(float HorizontalInset) const;
 };

@@ -14,7 +14,6 @@
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Components/JTSRangedWeaponComponent.h"
-#include "space/Components/JTSWeaponVisualComponent.h"
 #include "space/Items/JTSItemDefinition.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSWorldPickupActor.h"
@@ -122,16 +121,13 @@ double UJTSHandScannerComponent::ServerTime() const
 bool UJTSHandScannerComponent::CanUseScanner() const
 {
 	const AJTSCharacter* Character = Cast<AJTSCharacter>(GetOwner());
-	return Character && Character->CanUseCombatInput() && !Character->GetHealthComponent()->IsDead()
-		&& Character->GetCharacterMovement()->IsMovingOnGround()
-		&& Character->GetInventoryComponent()->GetActiveItemId() == EJTSItemId::PortableCommunicator;
+	return Character && Character->CanFocusCommunicator()
+		&& Character->GetCharacterMovement()->IsMovingOnGround();
 }
 
 bool UJTSHandScannerComponent::CanScan() const
 {
-	if (!CanUseScanner()) return false;
-	const auto* View = GetOwner()->FindComponentByClass<UJTSRangedWeaponComponent>();
-	return View && View->IsAiming();
+	return CanUseScanner() && CastChecked<AJTSCharacter>(GetOwner())->IsCommunicatorFocused();
 }
 
 void UJTSHandScannerComponent::RequestScan()
@@ -236,12 +232,9 @@ bool UJTSHandScannerComponent::BuildSweepFrame(FSweepFrame& Frame) const
 	const auto* Character = CastChecked<AJTSCharacter>(GetOwner());
 	const auto* View = Character->FindComponentByClass<UJTSRangedWeaponComponent>();
 	if (!View || !View->GetCameraRay(Frame.Camera, Frame.CameraDirection)) return false;
-	const FVector Eye = Character->GetPawnViewLocation();
 	const FVector Up = Character->GetActorUpVector();
-	const auto* Held = Character->FindComponentByClass<UJTSWeaponVisualComponent>();
-	FTransform PhysicalEmitter;
-	const bool bHasEmitter = Held && Held->GetHandScanEmitter(PhysicalEmitter, Frame.EmitterHalfWidth);
-	const FVector Origin = bHasEmitter ? PhysicalEmitter.GetLocation() : Eye + Character->GetActorRightVector() * 18. - Up * 32.;
+	FVector Origin;
+	if (!Character->GetCommunicatorEmitter(Origin, Frame.EmitterHalfWidth)) return false;
 
 	FVector BeamDirection = Scan.Aim;
 	if (Character->HasAuthority() || Character->IsLocallyControlled())
