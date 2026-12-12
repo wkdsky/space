@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from mathutils import Vector
 
-root=Path("D:/projects/space/SourceArt/MoonAntNests")
+root=Path("D:/projects/space/SourceArt/EarthSystem/Moon/AntNests")
 source=json.loads((root/"moon_crater_source.json").read_text())
 foot=json.loads((root/"moon_crater_foot.json").read_text())
 lookup={int(i):np.array(p) for i,p in source["vertices_local_cm"].items()}

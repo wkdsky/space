@@ -26,10 +26,10 @@ def protected_snapshot():
 def configure_towers(import_assets=True):
     """Apply the tall sealed tower family and its three small foot pores, independently of ant assets or rules."""
     surface.editor_world();before=protected_snapshot()
-    layouts=json.loads((ROOT/'SourceArt/SpireColony/colony_layout.json').read_text(encoding='utf-8'))
-    folder='/Game/Space/Planets/Moon/Environment/MoonV3/SpireColony'
+    layouts=json.loads((ROOT/'SourceArt/EarthSystem/Moon/SpireColony/colony_layout.json').read_text(encoding='utf-8'))
+    folder='/Game/Space/Planets/EarthSystem/Moon/Environment/MoonV3/SpireColony'
     if import_assets:
-        surface.import_tasks([surface.fbx_task(ROOT/'SourceArt/SpireColony'/(row['name']+'.fbx'),folder,row['name']) for row in layouts])
+        surface.import_tasks([surface.fbx_task(ROOT/'SourceArt/EarthSystem/Moon/SpireColony'/(row['name']+'.fbx'),folder,row['name']) for row in layouts])
     interior=surface.material('M_SpireColony_Interior',(.0015,.0015,.0015),1)
     colour=unreal.MaterialEditingLibrary.get_material_property_input_node(interior,unreal.MaterialProperty.MP_BASE_COLOR)
     colour.set_editor_property('constant',unreal.LinearColor(.0015,.0015,.0015,1))
@@ -66,8 +66,8 @@ def configure_towers(import_assets=True):
 def configure():
     surface.editor_world()
     before=protected_snapshot()
-    folder='/Game/Space/Planets/Moon/Environment/MoonV3/SpireColony'
-    tasks=[surface.fbx_task(ROOT/'SourceArt/SpireColony'/(f'SM_SpireColony_{i}.fbx'),folder,f'SM_SpireColony_{i}') for i in range(3)]
+    folder='/Game/Space/Planets/EarthSystem/Moon/Environment/MoonV3/SpireColony'
+    tasks=[surface.fbx_task(ROOT/'SourceArt/EarthSystem/Moon/SpireColony'/(f'SM_SpireColony_{i}.fbx'),folder,f'SM_SpireColony_{i}') for i in range(3)]
     species='SpireSoldier';name='SK_'+species;sf=surface.SPECIES+'/'+species
     tasks.append(surface.fbx_task(surface.CREATURES/species/(name+'.fbx'),sf,name,True))
     surface.import_tasks(tasks)

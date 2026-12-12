@@ -16,7 +16,7 @@ for kind_index,kind in enumerate(('Metal','Crystal')):
         obj=scope['loose_mineral'](name,8530+kind_index*100+variant,kind,variant)
         rows.append(scope['export'](obj))
         obj.location=(variant*.5,kind_index*.7,0)
-root=Path('D:/projects/space/SourceArt/MoonResources')
+root=Path('D:/projects/space/SourceArt/EarthSystem/Moon/Resources')
 (root/'loose_minerals_manifest.json').write_text(json.dumps(dict(assets=rows),indent=2),encoding='utf-8')
 bpy.data.libraries.write(str(root/'LooseMinerals.blend'),{scene},path_remap='RELATIVE_ALL',compress=True)
 print(json.dumps(dict(created=len(rows),materials={r['name']:r['materials'] for r in rows})))

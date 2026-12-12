@@ -1,7 +1,7 @@
 ﻿"""Build narrow, walk-safe Riftlip seam overlays in centimetres. Never edits terrain."""
 import bpy, math, random, json
 from pathlib import Path
-OUT=Path('D:/projects/space/SourceArt/MoonSurfaceV3/RiftlipSeams')
+OUT=Path('D:/projects/space/SourceArt/EarthSystem/Moon/SurfaceV3/RiftlipSeams')
 OUT.mkdir(parents=True,exist_ok=True)
 scene=bpy.data.scenes.new('RiftlipSeamReview')
 bpy.context.window.scene=scene

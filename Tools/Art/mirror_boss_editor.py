@@ -2,9 +2,9 @@
 import unreal, json, math, hashlib
 from pathlib import Path
 ROOT=Path(unreal.Paths.project_dir()).resolve()
-ART=ROOT/'SourceArt/MirrorBoss/MirrorBoss'
-FOLDER='/Game/Space/Planets/Moon/Creatures/MirrorBoss'
-BPS='/Game/Space/Planets/Moon/Blueprints/EcologyV3'
+ART=ROOT/'SourceArt/EarthSystem/Moon/MirrorBoss/MirrorBoss'
+FOLDER='/Game/Space/Planets/EarthSystem/Moon/Creatures/MirrorBoss'
+BPS='/Game/Space/Planets/EarthSystem/Moon/Blueprints/EcologyV3'
 QA=ROOT/'Saved/MirrorBoss'
 def actors(): return unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
 def xyz(v): return [v.x,v.y,v.z]
@@ -23,7 +23,7 @@ def material(name,color,roughness=.6,metallic=0,vertex=False,folder=None):
         lib.connect_material_expressions(c,'',mult,'A');lib.connect_material_expressions(v,'RGB',mult,'B');c=mult
         mat.set_editor_property('two_sided',False)
         grain=lib.create_material_expression(mat,unreal.MaterialExpressionTextureSample)
-        grain.set_editor_property('texture',unreal.load_asset('/Game/Space/Planets/Moon/Environment/MoonV3/Textures/T_MoonMineral_Detail'))
+        grain.set_editor_property('texture',unreal.load_asset('/Game/Space/Planets/EarthSystem/Moon/Environment/MoonV3/Textures/T_MoonMineral_Detail'))
         grain.set_editor_property('sampler_type',unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
         contrast=lib.create_material_expression(mat,unreal.MaterialExpressionLinearInterpolate)
         contrast.set_editor_property('const_a',.65);contrast.set_editor_property('const_b',1.0)
@@ -98,7 +98,7 @@ def layout():
     QA.mkdir(parents=True,exist_ok=True)
     before=protected();(QA/'protected_before.json').write_text(json.dumps(before,indent=2))
     state={a.get_actor_label():a for a in actors()};p=planet();moon=state['MoonPlanet']
-    fit=json.loads((ROOT/'SourceArt/MoonAntNests/moon_crater_foot.json').read_text())
+    fit=json.loads((ROOT/'SourceArt/EarthSystem/Moon/AntNests/moon_crater_foot.json').read_text())
     center=moon.get_actor_transform().transform_location(unreal.Vector(*fit['foot_center_local_cm']))
     hit=p.project_point_to_surface(center);assert hit
     center=hit.impact_point;up=p.get_radial_up_vector(center)
@@ -146,7 +146,7 @@ def revision_configure():
     cdo.get_editor_property('combat').set_editor_property('turn_speed_degrees',72)
     unreal.BlueprintEditorLibrary.compile_blueprint(bp);save(bp);save(skeleton)
     item_folder='/Game/Space/Items/Important'
-    import_tasks([fbx_task(ROOT/'SourceArt/MirrorBoss/SM_MarsAccessCard.fbx',item_folder,'SM_MarsAccessCard')])
+    import_tasks([fbx_task(ROOT/'SourceArt/EarthSystem/Moon/MirrorBoss/SM_MarsAccessCard.fbx',item_folder,'SM_MarsAccessCard')])
     mesh=unreal.load_asset(item_folder+'/SM_MarsAccessCard')
     configs={'M_CardAlloy':((.6,.66,.69),.35,.65),'M_CardInset':((.016,.036,.049),.65,.15),
              'M_CardSignal':((.02,.65,.9),.3,.2),'M_CardMars':((.7,.12,.045),.4,.3)}

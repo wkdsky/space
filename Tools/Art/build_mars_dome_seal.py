@@ -2,7 +2,7 @@
 import bpy,bmesh,math,json
 from pathlib import Path
 from mathutils import Vector
-out=Path('D:/projects/space/SourceArt/MarsStation/Refined')
+out=Path('D:/projects/space/SourceArt/MarsSystem/Mars/Station/Refined')
 manifest=json.loads((out/'manifest.json').read_text(encoding='utf8'))
 ribs=bpy.data.objects.get('SM_MP_Dome_Ribs') or bpy.data.objects['SM_MP_Flow_DomeRibs'];ribs.name='SM_MP_Flow_DomeRibs'
 glazing=bpy.data.objects.get('SM_MP_Dome_Glazing') or bpy.data.objects['SM_MP_Flow_DomeGlazing'];glazing.name='SM_MP_Flow_DomeGlazing'

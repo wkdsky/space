@@ -1,7 +1,7 @@
 ﻿import ast,bpy,json,math
 from pathlib import Path
 from mathutils import Vector
-OUT=Path('D:/projects/space/SourceArt/MarsStation/Refined')
+OUT=Path('D:/projects/space/SourceArt/MarsSystem/Mars/Station/Refined')
 helpers=[n for n in ast.parse(Path('D:/projects/space/Tools/Art/build_mars_refinement.py').read_text(encoding='utf8')).body if isinstance(n,ast.FunctionDef)]
 exec(compile(ast.Module(body=helpers,type_ignores=[]),'<helpers>','exec'))
 manifest=json.loads((OUT/'manifest.json').read_text(encoding='utf8'));parts=[];MATS={k:bpy.data.materials['MP_'+k] for k in manifest['palette']}

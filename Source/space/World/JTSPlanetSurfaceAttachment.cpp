@@ -17,6 +17,56 @@
 #include "space/Items/JTSItemDefinition.h"
 #include "space/Player/JTSCharacter.h"
 
+namespace
+{
+	// Smooth the projected surface across coincident vertices, but accumulate texture
+	// directions per render vertex so UV seams and mirrored islands remain separate.
+	void BuildPatchTangents(const TArray<FVector>& Points, const TArray<int32>& Indices,
+		const TArray<FVector2D>& UVs, TArray<FVector>& Normals, TArray<FProcMeshTangent>& Tangents)
+	{
+		if (UVs.Num() != Points.Num())
+		{
+			UKismetProceduralMeshLibrary::CalculateTangentsForMesh(Points, Indices, UVs, Normals, Tangents);
+			return;
+		}
+
+		TMap<FVector, int32> Shared;
+		Shared.Reserve(Points.Num());
+		TArray<int32> Group;
+		Group.Reserve(Points.Num());
+		for (int32 I = 0; I < Points.Num(); ++I)
+			Group.Add(Shared.FindOrAdd(Points[I], I));
+
+		struct FBasis { FVector U, V, Normal; };
+		TArray<FBasis> Sum;
+		Sum.AddZeroed(Points.Num());
+		for (int32 I = 0; I + 2 < Indices.Num(); I += 3)
+		{
+			const int32 A = Indices[I], B = Indices[I+1], C = Indices[I+2];
+			const FVector AB = Points[B] - Points[A], AC = Points[C] - Points[A];
+			const FVector Normal = (AC ^ AB).GetSafeNormal();
+			const FVector2D S = UVs[B] - UVs[A], T = UVs[C] - UVs[A];
+			const double Sign = (S.X * T.Y < S.Y * T.X) ? -1.0 : 1.0;
+			const FVector U = (AB * T.Y - AC * S.Y).GetSafeNormal() * Sign;
+			const FVector V = (AC * S.X - AB * T.X).GetSafeNormal() * Sign;
+			for (int32 Corner : {A, B, C})
+			{
+				Sum[Group[Corner]].Normal += Normal;
+				Sum[Corner].U += U;
+				Sum[Corner].V += V;
+			}
+		}
+		for (int32 I = 0; I < Points.Num(); ++I)
+		{
+			const FVector N = Sum[Group[I]].Normal.GetSafeNormal();
+			if (N.IsNearlyZero()) continue;
+			Normals[I] = N;
+			const FVector U = FVector::VectorPlaneProject(Sum[I].U, N).GetSafeNormal();
+			if (!U.IsNearlyZero()) Tangents[I] = FProcMeshTangent(U, ((N ^ U) | Sum[I].V) < 0.0);
+		}
+	}
+}
+
 AJTSPlanetSurfaceAttachment::AJTSPlanetSurfaceAttachment()
 {
 	PrimaryActorTick.bCanEverTick = false;
@@ -116,6 +166,9 @@ void AJTSPlanetSurfaceAttachment::ApplyAppearance()
 	if (Appearance.CutVolume && Appearance.Planet->SurfaceCuts->ProjectOriginalSurface(GetActorLocation(), Anchor))
 		Lift = FVector::DotProduct(GetActorLocation() - Anchor.ImpactPoint, Anchor.ImpactNormal);
 	// Project a private patch copy. Neither the reusable source asset nor the planet is modified.
+	const FTransform Pose = GetActorTransform();
+	struct FSupport { FVector Point, Normal; };
+	TMap<FVector2D, FSupport> Supports;
 	for (int32 Section = 0; Section < Appearance.Mesh->GetNumSections(0); ++Section)
 	{
 		TArray<FVector> Vertices, Normals; TArray<int32> Triangles;
@@ -124,15 +177,21 @@ void AJTSPlanetSurfaceAttachment::ApplyAppearance()
 		bool bValid = !Vertices.IsEmpty();
 		for (int32 I = 0; I < Vertices.Num(); ++I)
 		{
-			FJTSPlanetSurfaceHit Hit;
-			const float Height = Vertices[I].Z * GetActorScale3D().Z;
-			const FVector Footprint(Vertices[I].X, Vertices[I].Y, 0);
-			const FVector Point = GetActorTransform().TransformPosition(Footprint);
-			if (!Appearance.Planet->SurfaceCuts->ProjectOriginalSurface(Point, Hit) && !Appearance.Planet->ProjectPointToSurface(Point, Hit)) { bValid = false; break; }
-			Vertices[I] = GetActorTransform().InverseTransformPosition(Hit.ImpactPoint + Hit.ImpactNormal * (Height + Appearance.SurfaceOffset + Lift));
+			// UV splits, stacked layers and material sections often have the same footprint.
+			const FVector2D XY(Vertices[I].X, Vertices[I].Y);
+			const FSupport* Support = Supports.Find(XY);
+			if (!Support)
+			{
+				FJTSPlanetSurfaceHit Hit;
+				const FVector Point = Pose.TransformPosition(FVector(XY, 0));
+				if (!Appearance.Planet->SurfaceCuts->ProjectOriginalSurface(Point, Hit) && !Appearance.Planet->ProjectPointToSurface(Point, Hit)) { bValid = false; break; }
+				Support = &Supports.Add(XY, FSupport{Hit.ImpactPoint, Hit.ImpactNormal});
+			}
+			const float Height = Vertices[I].Z * Pose.GetScale3D().Z;
+			Vertices[I] = Pose.InverseTransformPosition(Support->Point + Support->Normal * (Height + Appearance.SurfaceOffset + Lift));
 		}
 		if (!bValid) continue;
-		UKismetProceduralMeshLibrary::CalculateTangentsForMesh(Vertices, Triangles, UVs, Normals, Tangents);
+		BuildPatchTangents(Vertices, Triangles, UVs, Normals, Tangents);
 		SurfacePatch->CreateMeshSection_LinearColor(Section, Vertices, Triangles, Normals, UVs, TArray<FLinearColor>(), Tangents, false);
 		SurfacePatch->SetMaterial(Section, Appearance.Mesh->GetMaterial(Section));
 	}

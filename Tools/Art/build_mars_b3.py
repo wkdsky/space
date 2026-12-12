@@ -7,7 +7,7 @@ import bpy
 from mathutils import Vector
 
 
-ROOT = Path(__file__).resolve().parents[2] / "SourceArt" / "MarsB3"
+ROOT = Path(__file__).resolve().parents[2] / "SourceArt" / "MarsSystem" / "Mars" / "B3"
 ROOT.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.preferences.filepaths.save_version = 0

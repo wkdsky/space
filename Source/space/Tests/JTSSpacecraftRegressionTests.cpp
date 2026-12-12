@@ -53,7 +53,10 @@
 #include "space/UI/JTSCelestialMarkerWidget.h"
 #include "space/Items/JTSStellarProgression.h"
 #include "space/World/JTSPlanetAnchor.h"
-#include "space/Planets/Moon/JTSMoonAntNestActor.h"
+#include "space/World/JTSNestBossEncounter.h"
+#include "space/Components/JTSPlanetSurfaceScatterComponent.h"
+#include "space/World/JTSPlanetDistributionData.h"
+#include "space/World/JTSPlanetEcologyHabitat.h"
 #include "space/World/JTSPlanetColonyNest.h"
 #include "space/World/JTSPlanetLandingManager.h"
 #include "space/World/JTSPlanetLandingSite.h"
@@ -1833,15 +1836,33 @@ bool FJTSMoonCraterTakeoffRegression::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("The actual SpaceWorld map loads"), SourceMap)) return false;
 	AJTSPlanetAnchor* SourceMoon = nullptr;
 	FVector Basin = FVector::ZeroVector;
-	int32 NestCount = 0;
 	for (AActor* Actor : SourceMap->PersistentLevel->Actors)
 	{
 		if (auto* Anchor = Cast<AJTSPlanetAnchor>(Actor); Anchor && Anchor->GetPlanetId() == TEXT("Moon")) SourceMoon = Anchor;
-		// The map-authored crater-foot entrances locate the basin without runtime coordinates.
-		if (Cast<AJTSMoonAntNestActor>(Actor)) { Basin += Actor->GetActorLocation(); ++NestCount; }
 	}
-	if (!TestNotNull(TEXT("Moon exists in the map"), SourceMoon)
-		|| !TestTrue(TEXT("Authored crater entrances locate its basin"), NestCount > 0)) return false;
+	if (!TestNotNull(TEXT("Moon exists in the map"), SourceMoon)) return false;
+	TSet<AJTSPlanetEcologyHabitat*> Entrances;
+	for (AActor* Actor : SourceMap->PersistentLevel->Actors)
+	{
+		const auto* Encounter = Cast<AJTSNestBossEncounter>(Actor);
+		if (!Encounter || Encounter->Planet != SourceMoon) continue;
+		for (AJTSPlanetEcologyHabitat* Nest : Encounter->Nests)
+		{
+			if (IsValid(Nest) && Nest->bDestructibleEntrance) Entrances.Add(Nest);
+		}
+	}
+	const int32 NestCount = Entrances.Num();
+	if (!TestEqual(TEXT("Seven fixed crater entrances locate the basin"), NestCount, 7)) return false;
+	for (const AJTSPlanetEcologyHabitat* Nest : Entrances)
+	{
+		const auto* Scatter = Nest->SurfaceScatter.Get();
+		if (!TestNotNull(TEXT("Crater entrance has a surface layout"), Scatter)
+			|| !TestNotNull(TEXT("Entrance uses a baked distribution"), Scatter->DistributionData.Get())) return false;
+		const FName Key = Scatter->LayoutKey.IsNone() ? Nest->GetFName() : Scatter->LayoutKey;
+		const auto* Layout = Scatter->DistributionData->FindScatter(Key);
+		if (!TestNotNull(TEXT("Crater entrance has a baked pose"), Layout)) return false;
+		Basin += Layout->OwnerPose.GetLocation();
+	}
 	Basin /= NestCount;
 	AActor* SourceSurface = SourceMoon->GetGameplaySurfaceActor();
 	auto* SourceMesh = SourceSurface ? SourceSurface->FindComponentByClass<UStaticMeshComponent>() : nullptr;
@@ -3328,8 +3349,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSFragmentAssetFlightRegression, "JTS.Spacecr
 bool FJTSFragmentAssetFlightRegression::RunTest(const FString& Parameters)
 {
     FShipTestWorld Fixture;
-    auto* Data = LoadObject<UJTSFragmentEnvelopeData>(nullptr, TEXT("/Game/Space/Planets/Earth/Environment/EarthFragments/DA_EarthFragmentsEnvelope.DA_EarthFragmentsEnvelope"));
-    auto* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Space/Planets/Earth/Environment/EarthFragments/SM_EarthFragments.SM_EarthFragments"));
+    auto* Data = LoadObject<UJTSFragmentEnvelopeData>(nullptr, TEXT("/Game/Space/Planets/EarthSystem/Earth/Environment/EarthFragments/DA_EarthFragmentsEnvelope.DA_EarthFragmentsEnvelope"));
+    auto* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Space/Planets/EarthSystem/Earth/Environment/EarthFragments/SM_EarthFragments.SM_EarthFragments"));
     if (!TestNotNull(TEXT("Authored fragment wraps exist"), Data) || !TestNotNull(TEXT("Original fragment mesh exists"), Mesh)) return false;
     TestEqual(TEXT("Every fragment has its own wrap"), Data->Fragments.Num(), 67);
     Fixture.Ship->Destroy();
@@ -4287,8 +4308,11 @@ bool FJTSMoonLandingMapRegression::RunTest(const FString& Parameters)
 		AStaticMeshActor::StaticClass(), SourceSurfaceMeshComp->GetOwner()->GetActorTransform(), SpawnParams);
 	Ground->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
 	Ground->GetStaticMeshComponent()->SetStaticMesh(SourceSurfaceMeshComp->GetStaticMesh());
-	Ground->GetStaticMeshComponent()->SetCollisionProfileName(TEXT("BlockAll"));
+	Ground->GetStaticMeshComponent()->SetCollisionProfileName(SourceSurfaceMeshComp->GetCollisionProfileName());
+	Ground->GetStaticMeshComponent()->SetCollisionEnabled(SourceSurfaceMeshComp->GetCollisionEnabled());
 	Ground->GetStaticMeshComponent()->SetWorldTransform(SourceSurfaceMeshComp->GetComponentTransform());
+	Ground->GetStaticMeshComponent()->UpdateBounds();
+	Ground->GetStaticMeshComponent()->RecreatePhysicsState();
 
 	AJTSPlanetAnchor* const Moon = World->SpawnActor<AJTSPlanetAnchor>(
 		AJTSPlanetAnchor::StaticClass(), SourceMoon->GetActorTransform(), SpawnParams);
@@ -4316,7 +4340,23 @@ bool FJTSMoonLandingMapRegression::RunTest(const FString& Parameters)
 
 	UJTSSpacecraftLandingSupportComponent* const Support = Ship->GetLandingSupportComponent();
 	FJTSPlanetLandingValidationResult FitResult;
-	const bool bFitOk = Support->FitAtSurface(Moon, ArrivalTransform.GetLocation(), ArrivalTransform.GetRotation().GetForwardVector(), FitResult);
+	// TransferExpedition projects the airborne arrival marker along local gravity before fitting the feet.
+	FJTSPlanetSurfaceFrame ArrivalGround;
+	const auto* ProbeProperty = FindFProperty<FFloatProperty>(AJTSPlanetLandingManager::StaticClass(), TEXT("InitialGroundProbeDistance"));
+	if (!TestNotNull(TEXT("Landing manager defines the arrival probe distance"), ProbeProperty))
+	{
+		Cleanup();
+		return false;
+	}
+	const float ProbeDistance = ProbeProperty->GetPropertyValue_InContainer(GetDefault<AJTSPlanetLandingManager>());
+	if (!TestTrue(TEXT("Moon arrival marker resolves onto the gameplay surface"),
+		Moon->GetSurfaceFrameAlongGravity(ArrivalTransform.GetLocation(), ProbeDistance,
+			ArrivalTransform.GetUnitAxis(EAxis::X), ArrivalGround)))
+	{
+		Cleanup();
+		return false;
+	}
+	const bool bFitOk = Support->FitAtSurface(Moon, ArrivalGround.Location, ArrivalGround.Forward, FitResult);
 	if (!bFitOk || !FitResult.bIsValid)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("MoonLandingMap initial arrival failed: Failure=%d ArrivalLoc=%s"),
@@ -4385,7 +4425,10 @@ bool FJTSMoonLandingMapRegression::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("BP_Twinfork_R1 hull clears Moon terrain at arrival fit pose"),
 			Ship->CanOccupyLandingTransform(FitResult.LandingTransform));
-		Ship->SnapSpacecraftToSurfaceTransform(Moon, ArrivalTransform);
+		TestTrue(TEXT("Twinfork parks on the authored Moon surface frame"),
+			Ship->SnapSpacecraftToSurfaceTransform(Moon, ArrivalGround.Transform));
+		TestEqual(TEXT("All four feet contact the Moon"), Support->GetFootContacts().Num(), 4);
+		Ship->SetActorTransform(ArrivalTransform, false, nullptr, ETeleportType::TeleportPhysics);
 		FJTSPlanetLandingValidationResult FindResult;
 		TestTrue(TEXT("BP_Twinfork_R1 FindLanding succeeds above Moon arrival anchor"),
 			Support->FindLanding(Moon, true, FindResult) && FindResult.bIsValid);

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from mathutils import Vector, Matrix
 
-OUT=Path('D:/projects/space/SourceArt/MarsStation/Refined')
+OUT=Path('D:/projects/space/SourceArt/MarsSystem/Mars/Station/Refined')
 OUT.mkdir(parents=True,exist_ok=True)
 COLLECTION='MarsStationSolar25'
 old=bpy.data.collections.get(COLLECTION)

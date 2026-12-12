@@ -5,7 +5,7 @@ from pathlib import Path
 import bpy
 from mathutils import Matrix, Vector
 
-SOURCE = Path(__file__).resolve().parents[2] / 'SourceArt/MarsStation/Refined'
+SOURCE = Path(__file__).resolve().parents[2] / 'SourceArt/MarsSystem/Mars/Station/Refined'
 NAME = 'SM_MP_Security_Camera'
 
 

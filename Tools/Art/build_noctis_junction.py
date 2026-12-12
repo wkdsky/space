@@ -9,7 +9,7 @@ from mathutils import Matrix, Vector
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
-out = root / "SourceArt/MarsUnderground/NoctisJunction"
+out = root / "SourceArt/MarsSystem/Mars/Underground/NoctisJunction"
 out.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.preferences.filepaths.save_version = 0

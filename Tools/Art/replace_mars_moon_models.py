@@ -18,7 +18,7 @@ EA = unreal.EditorAssetLibrary
 REG = unreal.AssetRegistryHelpers.get_asset_registry()
 REG.search_all_assets(True)
 MAPS = ['/Game/Space/Maps/L_SpaceWorld', '/Game/Space/Maps/L_SpaceWorld_Authoring']
-FOLDER = '/Game/Space/Planets/Mars/Environment/MarsSystem'
+FOLDER = '/Game/Space/Planets/MarsSystem/Legacy'
 SOURCES = {
     'MarI': ('SourceArt/MarsSystem/MarI/asteroid_rock_3d_model.fbx',
              'SourceArt/MarsSystem/MarI/asteroid_rock_3d_model.fbm/asteroid_rock_3d_model_basecolor.jpg'),
@@ -385,7 +385,7 @@ def apply():
             set_properties(manager, dict(initial_planet=moon, initial_planet_id='Moon'))
         assert level.save_current_level()
         result['maps'][path] = changes
-    controller_path = '/Game/Space/Planets/Mars/Blueprints/BP_MarsPassiveSurfaceController'
+    controller_path = '/Game/Space/Planets/MarsSystem/Mars/Blueprints/BP_MarsPassiveSurfaceController'
     bp = unreal.load_asset(controller_path)
     assert bp, controller_path
     set_properties(unreal.get_default_object(bp.generated_class()), dict(planet_id='Mars'))
@@ -395,7 +395,7 @@ def apply():
     gm = unreal.get_default_object(gm_bp.generated_class())
     definitions = [d for d in gm.get_editor_property('surface_gameplay_controllers') if str(d.planet_id) not in ('MarII', 'Mars')]
     for key in ('Mars', 'MarII'):
-        target = '/Game/Space/Planets/Mars/Blueprints/%sBP_%sPassiveSurfaceController' % ('' if key == 'Mars' else 'MarII/', key)
+        target = f'/Game/Space/Planets/MarsSystem/{key}/Blueprints/BP_{key}PassiveSurfaceController'
         controller = unreal.load_asset(target) or EA.duplicate_asset(controller_path, target)
         set_properties(unreal.get_default_object(controller.generated_class()), dict(planet_id=key))
         unreal.BlueprintEditorLibrary.compile_blueprint(controller)

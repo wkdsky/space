@@ -15,7 +15,7 @@ import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / 'SourceArt/MarsDestruction'
+OUT = ROOT / 'SourceArt/MarsSystem/Mars/Destruction'
 OUT.mkdir(parents=True, exist_ok=True)
 FPS, END, START, HANDOFF_END, RENDER_STEP = 30, 840, 60, 360, 3
 RNG = random.Random(481516)

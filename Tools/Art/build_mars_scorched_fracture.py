@@ -23,7 +23,7 @@ from mars_thermal_fields import BURN_KEYS, RIFT_KEYS, OPENING_KEYS, bake_flow, r
 from mars_fault_geometry import split_fault_slivers
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / 'SourceArt/MarsDestruction/ScorchedFractureV3'
+OUT = ROOT / 'SourceArt/MarsSystem/Mars/Destruction/ScorchedFractureV3'
 FRAMES = ROOT / 'Saved/MarsDestruction/frames_scorched_v3'
 FPS, ANIM_END, END, TEAR, RELEASE, STEP = 30, 1005, 1200, 150, 240, 1
 OUT.mkdir(parents=True, exist_ok=True)

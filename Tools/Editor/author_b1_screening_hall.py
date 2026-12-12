@@ -8,7 +8,7 @@ E = u.EditorAssetLibrary
 M = u.MaterialEditingLibrary
 V = u.Vector
 prop = lambda obj, name, value: obj.set_editor_property(name, value)
-folder = '/Game/Space/Planets/Mars/ScreeningHall'
+folder = '/Game/Space/Planets/MarsSystem/Mars/ScreeningHall'
 actors = {a.get_actor_label(): a for a in A.get_all_level_actors()}
 floor = actors['MC_S22_B1_Floor']
 assert '/L_SpaceWorld.' in floor.get_path_name()
@@ -82,7 +82,7 @@ materials = {k:material(k,c) for k,c in dict(Low=(.09,.41,.25),High=(.025,.21,.1
     Rack=(.045,.18,.32),Metal=(.12,.16,.17),Shell=(.28,.20,.14),Young=(.72,.69,.54),
     Read=(.65,.035,.025),Ready=(.02,.7,.18)).items()}
 materials['Fog']=material('SporeMist',(.105,.137,.096),True)
-materials['Glass']=u.load_asset('/Game/Space/Planets/Mars/Environment/MarsSystem/Chapter/Access/CentralShaft/M_CSL_ClearObservationGlass')
+materials['Glass']=u.load_asset('/Game/Space/Planets/MarsSystem/Chapter/Access/CentralShaft/M_CSL_ClearObservationGlass')
 # The diagram is in metres east/north from the inside southwest corner.
 def world(x,y,z):
     return u.MathLibrary.transform_location(frame,V(x*100-1800,y*100-3600,z+20))
@@ -228,7 +228,7 @@ for i,y in enumerate((25,15.5,5.5),1):
         fan=controller('Fan%d%s'%(i,s),x,y,116,flag,'排风扇 F%d-%s'%(i,s),('Mars_BM_Powered','B1SurveyKey'),tags=['HallFan'])
         prop(fan,'followup_flag','B1VentPermit')
         prop(fan,'locked_prompt','需要地下供电与 B1 通风密钥')
-        prop(fan,'syncing_sound',u.load_asset('/Game/Space/Planets/Mars/Environment/Noctis/Audio/S_Noctis_VentWarning'))
+        prop(fan,'syncing_sound',u.load_asset('/Game/Space/Planets/MarsSystem/Mars/Environment/Noctis/Audio/S_Noctis_VentWarning'))
         hub=mesh('FanRotor%d%s'%(i,s),x,y,214,(18,148,148),'Rack',shape=sphere,block=False)
         hub.static_mesh_component.set_mobility(u.ComponentMobility.MOVABLE)
         for b in range(3):
@@ -277,7 +277,7 @@ for i,(x,y,w,d) in enumerate(nests):
     for j in range(8):
         mesh('Egg%d_%d'%(i,j),x+(j%4-1.5)*w/4,y+(j//4-.5)*d*.47,9,(52,42,27),'Shell',shape=sphere,block=False)
 settlement=actors['MC_B1_Woodlice']
-source='/Game/Space/Planets/Mars/RefAssets/BP_Mars_WoodlouseB1B2'
+source='/Game/Space/Planets/MarsSystem/Mars/RefAssets/BP_Mars_WoodlouseB1B2'
 for young in (False,True):
     species='BioLouseYoung' if young else 'BioLouseAdult'
     dest=folder+'/BP_'+species

@@ -3,7 +3,7 @@
 import unreal as u
 
 
-DEST = '/Game/Space/Planets/Mars/B3'
+DEST = '/Game/Space/Planets/MarsSystem/Mars/B3'
 ICEGILL = 'Mars_Icegill'
 ASSETS = u.EditorAssetLibrary
 EDITOR = u.get_editor_subsystem(u.UnrealEditorSubsystem)
@@ -162,7 +162,7 @@ pool.set_editor_properties(dict(voronoi=True, cols=9, rows=9, pool_depth=340., p
         'IceIntact','IceLightCrack','IceDeepCrack','IceWhiteSeam','IceWetSeam')],
     shatter_sound=asset('S_B3_Return'), JuvenileBeaconSound=asset('S_B3_IceGillBeacon'),
     JuvenileRippleMesh=ASSETS.load_asset('/Engine/BasicShapes/Plane'),
-    JuvenileRippleMaterial=ASSETS.load_asset('/Game/Space/Planets/Mars/RefAssets/M_Mars_B3_Ripples')))
+    JuvenileRippleMaterial=ASSETS.load_asset('/Game/Space/Planets/MarsSystem/Mars/RefAssets/M_Mars_B3_Ripples')))
 
 outer_bed = old['MC_S22_B3_OuterFloor']
 put(outer_bed,(0,0,-385))
@@ -333,7 +333,7 @@ ladder('EntryEast',(1100,2140,0),180,(0,-124,90))
 
 def fish_blueprint(age):
     juvenile = age == 'Juvenile'
-    bp = blueprint('BP_B3_IceGill_'+age, duplicate='/Game/Space/Planets/Mars/RefAssets/BP_Mars_IcegillPatrol')
+    bp = blueprint('BP_B3_IceGill_'+age, duplicate='/Game/Space/Planets/MarsSystem/Mars/RefAssets/BP_Mars_IcegillPatrol')
     assert bp
     defaults = u.get_default_object(bp.generated_class())
     defaults.set_editor_properties(dict(specimen_id=ICEGILL, life_stage=(

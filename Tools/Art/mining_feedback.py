@@ -178,8 +178,8 @@ def resource_probe():
 def configure_loose_minerals():
     import moon_surface_unreal as s
     import moon_surface_refinement as resources
-    rows=json.loads((ROOT/'SourceArt/MoonResources/loose_minerals_manifest.json').read_text())['assets']
-    s.import_tasks([s.fbx_task(ROOT/'SourceArt/MoonResources/FBX'/(r['name']+'.fbx'),resources.MESHES,r['name']) for r in rows])
+    rows=json.loads((ROOT/'SourceArt/EarthSystem/Moon/Resources/loose_minerals_manifest.json').read_text())['assets']
+    s.import_tasks([s.fbx_task(ROOT/'SourceArt/EarthSystem/Moon/Resources/FBX'/(r['name']+'.fbx'),resources.MESHES,r['name']) for r in rows])
     sm=unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     for row in rows:
         mesh=unreal.load_asset(resources.MESHES+'/'+row['name']);assert mesh
@@ -250,7 +250,7 @@ def configure():
         lib.connect_material_property(glow,'',unreal.MaterialProperty.MP_EMISSIVE_COLOR)
         lib.recompile_material(spark)
     dust=unreal.load_asset(FX+'/NS_MiningContactDust')
-    if not dust: dust=unreal.EditorAssetLibrary.duplicate_asset('/Game/Space/Planets/Moon/Effects/NS_EntranceCollapseDust',FX+'/NS_MiningContactDust')
+    if not dust: dust=unreal.EditorAssetLibrary.duplicate_asset('/Game/Space/Planets/EarthSystem/Moon/Effects/NS_EntranceCollapseDust',FX+'/NS_MiningContactDust')
     item=unreal.load_asset('/Game/Space/Data/Items/DA_Item_Pickaxe')
     item.set_editor_property('directed_mining_swing',True)
     item.set_editor_property('mining_swing_duration',.32)
@@ -267,7 +267,7 @@ def configure():
         profile.set_editor_property('barrel_location',unreal.Vector(70,0,0))
         profile.set_editor_property('muzzle_transform',unreal.Transform(location=unreal.Vector(70,0,-22)))
     item.set_editor_property('held_presentation',profile)
-    chip=unreal.load_asset('/Game/Space/Planets/Moon/Environment/MoonResources/Meshes/SM_MR_Rock_Medium_01')
+    chip=unreal.load_asset('/Game/Space/Planets/EarthSystem/Moon/Environment/MoonResources/Meshes/SM_MR_Rock_Medium_01')
     if not chip: chip=unreal.load_asset('/Engine/BasicShapes/Cube')
     def feedback(actor,soil):
         impact=actor.get_component_by_class(unreal.JTSMiningImpactComponent)
@@ -287,8 +287,8 @@ def configure():
         tags=list(mesh.get_editor_property('component_tags'))
         if 'MiningSurface' not in [str(t) for t in tags]: tags.append('MiningSurface')
         mesh.set_editor_property('component_tags',tags)
-    for path,soil in [('/Game/Space/Planets/Moon/Blueprints/BP_MoonResourceActor',False),
-            ('/Game/Space/Planets/Moon/Blueprints/EcologyV3/BP_MoonHabitat',True)]:
+    for path,soil in [('/Game/Space/Planets/EarthSystem/Moon/Blueprints/BP_MoonResourceActor',False),
+            ('/Game/Space/Planets/EarthSystem/Moon/Blueprints/EcologyV3/BP_MoonHabitat',True)]:
         cls=unreal.EditorAssetLibrary.load_blueprint_class(path)
         assert cls,path
         feedback(unreal.get_default_object(cls),soil)

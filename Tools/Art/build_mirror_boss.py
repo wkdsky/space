@@ -7,7 +7,7 @@ import moon_creatures_geometry as geo
 import moon_creatures_motion as motion
 KIND='MirrorBoss'
 SCENE='JTS_MirrorBoss'
-OUT=Path('D:/projects/space/SourceArt/MirrorBoss')
+OUT=Path('D:/projects/space/SourceArt/EarthSystem/Moon/MirrorBoss')
 CLIPS=[('Idle',91,True),('Walk',41,True),('Emerge',91,False),('Slam',76,False),
        ('Sweep',91,False),('Charge',97,False),('Leap',112,False),('Stagger',28,False),('Death',97,False),
        ('TurnLeft',37,True),('TurnRight',37,True)]

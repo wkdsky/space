@@ -6,8 +6,8 @@ src=Path('D:/projects/space/Tools/Art/build_mars_refinement.py').read_text(encod
 # Reuse dimensioned modelling helpers without rerunning environment generation.
 tree=ast.parse(src);functions=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {'add','box','uv','cyl','beam','ring','txt','mesh','bolt'}]
 exec(compile(ast.Module(body=functions,type_ignores=[]),'<mars-model-helpers>','exec'))
-OUT=Path('D:/projects/space/SourceArt/MarsBosses/Refined');OUT.mkdir(parents=True,exist_ok=True)
-palette=json.loads(Path('D:/projects/space/SourceArt/MarsStation/Refined/manifest.json').read_text())['palette']
+OUT=Path('D:/projects/space/SourceArt/MarsSystem/Mars/Bosses/Refined');OUT.mkdir(parents=True,exist_ok=True)
+palette=json.loads(Path('D:/projects/space/SourceArt/MarsSystem/Mars/Station/Refined/manifest.json').read_text())['palette']
 tuantuan_only = '--tuantuan-only' in sys.argv
 boss_names = ('Tuantuan',) if tuantuan_only else ('Tuantuan', 'Fabricator')
 for old in list(bpy.data.objects):

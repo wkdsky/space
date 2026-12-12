@@ -15,6 +15,8 @@
 #include "space/Characters/JTSPlanetBoss.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
+#include "space/Components/JTSPlanetSurfaceScatterComponent.h"
+#include "space/World/JTSPlanetDistributionData.h"
 #include "Engine/GameInstance.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSBossPhaseComponent.h"
@@ -37,6 +39,21 @@ AJTSNestBossEncounter::AJTSNestBossEncounter()
 void AJTSNestBossEncounter::BeginPlay()
 {
 	Super::BeginPlay();
+	// The level anchors are the original encounter layout. Use the same baked surface poses
+	// as scatter on both peers before the first ridge build, even if the planet activates later.
+	if (!bRoomTrigger && Planet)
+	{
+		for (AJTSPlanetEcologyHabitat* Nest : Nests)
+		{
+			if (!IsValid(Nest) || !Nest->bDestructibleEntrance || !Nest->SurfaceScatter) continue;
+			const auto* Scatter = Nest->SurfaceScatter.Get();
+			const auto* Data = Scatter->DistributionData.Get();
+			if (!Data || Data->IsCapturing()) continue;
+			const FName Key = Scatter->LayoutKey.IsNone() ? Nest->GetFName() : Scatter->LayoutKey;
+			if (const auto* Layout = Data->FindScatter(Key))
+				Nest->SetActorTransform(Layout->OwnerPose, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+	}
 	RebuildRidges();
 	RewardOrigin = GetActorLocation();
 	if (bRoomTrigger && !bLockArenaOnEnter) OnRep_ArenaClosed();

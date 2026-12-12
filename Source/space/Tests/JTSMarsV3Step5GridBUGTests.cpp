@@ -438,9 +438,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsV3Step5GridBUGAssets, "JTS.Mars.V3Step5
 bool FJTSMarsV3Step5GridBUGAssets::RunTest(const FString&)
 {
     const auto DroneClass = LoadClass<AJTSPlanetSurfaceCreature>(nullptr,
-        TEXT("/Game/Space/Planets/Mars/Blueprints/Chapter/BP_Mars_GridBUG.BP_Mars_GridBUG_C"));
+        TEXT("/Game/Space/Planets/MarsSystem/Mars/Blueprints/Chapter/BP_Mars_GridBUG.BP_Mars_GridBUG_C"));
     const auto CollarClass = LoadClass<AJTSExpeditionKeyPickup>(nullptr,
-        TEXT("/Game/Space/Planets/Mars/Blueprints/Chapter/BP_Key_Mars_TrackingCollar.BP_Key_Mars_TrackingCollar_C"));
+        TEXT("/Game/Space/Planets/MarsSystem/Mars/Blueprints/Chapter/BP_Key_Mars_TrackingCollar.BP_Key_Mars_TrackingCollar_C"));
     if (!TestNotNull(TEXT("GridBUG Blueprint"), DroneClass) || !TestNotNull(TEXT("Tracking collar Blueprint"), CollarClass)) return false;
     const auto* Drone = GetDefault<AJTSPlanetSurfaceCreature>(DroneClass);
     const auto* Body = Drone->FindComponentByClass<USkeletalMeshComponent>();
@@ -457,7 +457,7 @@ bool FJTSMarsV3Step5GridBUGAssets::RunTest(const FString&)
     TestTrue(TEXT("GridBUG uses a foot-plane pivot with unit component scale"), Body->GetRelativeScale3D().Equals(FVector::OneVector));
     const auto CheckMiner = [this](const TCHAR* BlueprintName, const TCHAR* MeshName, EJTSCreatureTactic ExpectedTactic)
     {
-        const FString ClassPath = FString::Printf(TEXT("/Game/Space/Planets/Mars/Blueprints/Chapter/%s.%s_C"), BlueprintName, BlueprintName);
+        const FString ClassPath = FString::Printf(TEXT("/Game/Space/Planets/MarsSystem/Mars/Blueprints/Chapter/%s.%s_C"), BlueprintName, BlueprintName);
         const auto* MinerClass = LoadClass<AJTSPlanetSurfaceCreature>(nullptr, *ClassPath);
         if (!TestNotNull(BlueprintName, MinerClass)) return;
         const auto* Miner = MinerClass->GetDefaultObject<AJTSPlanetSurfaceCreature>();

@@ -4,7 +4,7 @@ from math import pi, tau, cos, sin
 from mathutils import Vector as V, Matrix
 
 base = Path(__file__).resolve().parents[2]
-out = base / "SourceArt/MarsUnderground/NoctisExits"
+out = base / "SourceArt/MarsSystem/Mars/Underground/NoctisExits"
 out.mkdir(exist_ok=True, parents=True)
 work = base / "Saved/Round06Work"
 work.mkdir(parents=True, exist_ok=True)
@@ -20,7 +20,7 @@ finish.use_nodes = True
 bs = finish.node_tree.nodes.get("Principled BSDF")
 im = finish.node_tree.nodes.new("ShaderNodeTexImage")
 im.image = bpy.data.images.load(
-    str(base / "SourceArt/MarsBosses/Noctis/T_Noctis_Finish.png")
+    str(base / "SourceArt/MarsSystem/Mars/Bosses/Noctis/T_Noctis_Finish.png")
 )
 finish.node_tree.links.new(im.outputs["Color"], bs.inputs["Base Color"])
 bs.inputs["Roughness"].default_value = 0.77

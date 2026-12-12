@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT=Path(__file__).resolve().parents[2]/"SourceArt/MoonCreaturesV3/Previews"
+ROOT=Path(__file__).resolve().parents[2]/"SourceArt/EarthSystem/Moon/CreaturesV3/Previews"
 SAVED=Path(__file__).resolve().parents[2]/"Saved/MoonCreaturesV3"
 FONT=Path("C:/Windows/Fonts/msyh.ttc")
 NAMES=("镜虫  Mirror Skimmer","裂唇  Riftlip","塔工蚁  Spire Worker","塔兵蚁  Spire Soldier")

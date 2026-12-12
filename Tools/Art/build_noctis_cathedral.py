@@ -7,7 +7,7 @@ import random
 from mathutils import Vector, Matrix
 
 root = Path(__file__).resolve().parents[2]
-out = root / 'SourceArt/MarsUnderground/NoctisCathedral'
+out = root / 'SourceArt/MarsSystem/Mars/Underground/NoctisCathedral'
 out.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.preferences.filepaths.save_version = 0

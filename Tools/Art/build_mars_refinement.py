@@ -5,7 +5,7 @@ import bpy, math, random, json
 from pathlib import Path
 from mathutils import Vector
 
-OUT=Path('D:/projects/space/SourceArt/MarsStation/Refined')
+OUT=Path('D:/projects/space/SourceArt/MarsSystem/Mars/Station/Refined')
 OUT.mkdir(parents=True,exist_ok=True)
 for old in list(bpy.data.objects):bpy.data.objects.remove(old,do_unlink=True)
 random.seed(781)

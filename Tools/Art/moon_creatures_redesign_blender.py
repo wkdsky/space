@@ -16,8 +16,8 @@ from pathlib import Path
 from mathutils import Vector, Matrix, Euler
 
 ROOT = Path("D:/projects/space")
-CREATURE_OUT = ROOT / "SourceArt/MoonCreaturesV3"
-TEX_OUT = ROOT / "SourceArt/MoonSurfaceV3/Textures"
+CREATURE_OUT = ROOT / "SourceArt/EarthSystem/Moon/CreaturesV3"
+TEX_OUT = ROOT / "SourceArt/EarthSystem/Moon/SurfaceV3/Textures"
 SCENE = "JTS_MoonCreatures_V3"
 KINDS = ("MirrorSkimmer", "Riftlip", "SpireWorker", "SpireSoldier")
 

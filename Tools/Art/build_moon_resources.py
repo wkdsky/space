@@ -13,7 +13,7 @@ import random
 from pathlib import Path
 from mathutils import Vector
 
-ROOT = Path('D:/projects/space/SourceArt/MoonResources')
+ROOT = Path('D:/projects/space/SourceArt/EarthSystem/Moon/Resources')
 PALETTE = {
     'Regolith': ('#BFC0C4', .96, 0), 'Fresh': ('#C3C5C9', .87, 0),
     'Fracture': ('#93969E', .95, 0), 'Metal': ('#7E878E', .54, .48),

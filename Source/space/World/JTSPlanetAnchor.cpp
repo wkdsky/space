@@ -772,8 +772,7 @@ bool AJTSPlanetAnchor::TraceRadialDirectionToSurface(
 		+ SurfaceComponent->Bounds.SphereRadius;
 	if (AActor* const SurfaceActor = GetGameplaySurfaceActor(); IsValid(SurfaceActor))
 	{
-		TArray<UPrimitiveComponent*> SurfaceComponents;
-		SurfaceActor->GetComponents<UPrimitiveComponent>(SurfaceComponents);
+		TInlineComponentArray<UPrimitiveComponent*> SurfaceComponents(SurfaceActor);
 		for (const UPrimitiveComponent* const CandidateComponent : SurfaceComponents)
 		{
 			if (IsValid(CandidateComponent)
@@ -847,7 +846,7 @@ bool AJTSPlanetAnchor::TraceGameplaySurfaceSegment(
 {
 	OutTraceHit = FHitResult();
 
-	TArray<UPrimitiveComponent*> CandidateSurfaceComponents;
+	TArray<UPrimitiveComponent*, TInlineAllocator<4>> CandidateSurfaceComponents;
 	const auto AddCandidateSurfaceComponent = [&CandidateSurfaceComponents](UPrimitiveComponent* CandidateComponent)
 	{
 		if (IsValid(CandidateComponent)
@@ -864,8 +863,7 @@ bool AJTSPlanetAnchor::TraceGameplaySurfaceSegment(
 	AddCandidateSurfaceComponent(GetGameplaySurfaceComponent());
 	if (AActor* const SurfaceActor = GetGameplaySurfaceActor(); IsValid(SurfaceActor))
 	{
-		TArray<UPrimitiveComponent*> SurfaceComponents;
-		SurfaceActor->GetComponents<UPrimitiveComponent>(SurfaceComponents);
+		TInlineComponentArray<UPrimitiveComponent*> SurfaceComponents(SurfaceActor);
 		for (UPrimitiveComponent* const CandidateComponent : SurfaceComponents)
 		{
 			AddCandidateSurfaceComponent(CandidateComponent);
@@ -890,9 +888,11 @@ bool AJTSPlanetAnchor::TraceGameplaySurfaceSegment(
 	{
 		FCollisionQueryParams ComponentTraceParameters(SCENE_QUERY_STAT(JTSPlanetConfiguredSurfaceTrace), true, this);
 		ComponentTraceParameters.bTraceComplex = true;
-		if (SurfaceComponent->LineTraceComponent(OutTraceHit, TraceStart, TraceEnd, ComponentTraceParameters)
-			&& OutTraceHit.bBlockingHit)
+		// Chaos component queries can return a valid geometry hit with an overlap
+		// filter. Only scene queries below require the channel blocking flag.
+		if (SurfaceComponent->LineTraceComponent(OutTraceHit, TraceStart, TraceEnd, ComponentTraceParameters))
 		{
+			OutTraceHit.bBlockingHit = true;
 			KeepNearest(); continue;
 		}
 
@@ -900,9 +900,9 @@ bool AJTSPlanetAnchor::TraceGameplaySurfaceSegment(
 		// component before falling back to the physics-scene query below.
 		OutTraceHit = FHitResult();
 		ComponentTraceParameters.bTraceComplex = false;
-		if (SurfaceComponent->LineTraceComponent(OutTraceHit, TraceStart, TraceEnd, ComponentTraceParameters)
-			&& OutTraceHit.bBlockingHit)
+		if (SurfaceComponent->LineTraceComponent(OutTraceHit, TraceStart, TraceEnd, ComponentTraceParameters))
 		{
+			OutTraceHit.bBlockingHit = true;
 			KeepNearest(); continue;
 		}
 

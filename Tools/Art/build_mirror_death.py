@@ -6,7 +6,7 @@ ROOT=Path('D:/projects/space')
 sys.path.insert(0,str(ROOT/'Tools/Art'))
 import moon_creatures_motion as motion
 import moon_creatures_delivery as delivery
-source=ROOT/'SourceArt/MoonCreaturesV3/MoonCreaturesV3.blend'
+source=ROOT/'SourceArt/EarthSystem/Moon/CreaturesV3/MoonCreaturesV3.blend'
 bpy.ops.wm.open_mainfile(filepath=str(source))
 scene,rig=delivery.show('MirrorSkimmer','Death')
 spec=json.loads(rig['motion_spec']);action=bpy.data.actions['A_MirrorSkimmer_Death']
@@ -53,7 +53,7 @@ for bone in copy.pose.bones:bone.location=(0,0,0);bone.rotation_quaternion=(1,0,
 units=scene.unit_settings.scale_length;scene.unit_settings.scale_length=.01
 bpy.ops.object.select_all(action='DESELECT');copy.select_set(True);bpy.context.view_layer.objects.active=copy
 scene.frame_set(1)
-output=ROOT/'SourceArt/MoonCreaturesV3/MirrorSkimmer/A_MirrorSkimmer_Death.fbx'
+output=ROOT/'SourceArt/EarthSystem/Moon/CreaturesV3/MirrorSkimmer/A_MirrorSkimmer_Death.fbx'
 bpy.ops.export_scene.fbx(filepath=str(output),use_selection=True,add_leaf_bones=False,use_armature_deform_only=True,
     axis_forward='-Y',axis_up='Z',global_scale=1,apply_unit_scale=True,apply_scale_options='FBX_SCALE_UNITS',
     object_types={'ARMATURE'},bake_anim=True,bake_anim_use_all_bones=True,bake_anim_use_nla_strips=False,

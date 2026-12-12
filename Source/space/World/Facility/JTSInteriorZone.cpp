@@ -2,6 +2,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
+#include "Engine/Level.h"
 #include "EngineUtils.h"
 #include "Math/RotationMatrix.h"
 #include "space/World/JTSPlanetAnchor.h"
@@ -63,20 +64,85 @@ static bool HasBetterZonePrecedence(const AJTSInteriorZone& Candidate, double Ca
     return CandidateScore > BestScore + 1e-4;
 }
 
+namespace
+{
+    // Steering samples many nearby points per move. Keep the broad phase local to
+    // one game world and frame. The exact rotated volume and priority still decide.
+    struct FInteriorCandidates
+    {
+        TWeakObjectPtr<const UWorld> World;
+        uint64 Frame = MAX_uint64;
+        int32 ActorCount = 0;
+        FBox Envelope{ForceInit};
+        struct FEntry
+        {
+            FBox Box;
+            TWeakObjectPtr<AJTSInteriorZone> Zone;
+        };
+        TArray<FEntry> Entries;
+        FBox Cell{ForceInit};
+        TArray<FEntry> Nearby;
+
+        const TArray<FEntry>& Query(const UWorld* W, const FVector& Point)
+        {
+            const int32 Num = W->PersistentLevel ? W->PersistentLevel->Actors.Num() : 0;
+            if (World.Get() != W || Frame != GFrameCounter || Num != ActorCount)
+            {
+                World = W;
+                Frame = GFrameCounter;
+                ActorCount = Num;
+                Entries.Reset();
+                Envelope.Init();
+                Cell.Init();
+                for (TActorIterator<AJTSInteriorZone> It(W); It; ++It)
+                {
+                    FVector Extent = It->Bounds->GetUnscaledBoxExtent();
+                    if (It->CircularRadius > 0.f) Extent.X = Extent.Y = It->CircularRadius;
+                    const FBox Box = FBox(-Extent, Extent).TransformBy(It->GetActorTransform()).ExpandBy(0.01);
+                    Envelope += Box;
+                    Entries.Add({Box, *It});
+                }
+            }
+            if (!Envelope.IsValid || !Envelope.IsInsideOrOn(Point))
+            {
+                static const TArray<FEntry> Empty;
+                return Empty;
+            }
+            if (!Cell.IsValid || !Cell.IsInsideOrOn(Point))
+            {
+                Cell = FBox::BuildAABB(Point, FVector(800.0));
+                Nearby.Reset();
+                for (const FEntry& Entry : Entries)
+                    if (Cell.Intersect(Entry.Box)) Nearby.Add(Entry);
+            }
+            return Nearby;
+        }
+    };
+}
+
 AJTSInteriorZone* AJTSInteriorZone::FindAt(const UWorld* W,const FVector& P)
 {
     if (!W) return nullptr;
     AJTSInteriorZone* Best = nullptr;
     double BestScore = -1.0;
-    for (TActorIterator<AJTSInteriorZone> It(W); It; ++It)
+    auto Consider = [&](AJTSInteriorZone* Zone)
     {
-        const double Score = It->GetContainmentScore(P);
-        if (Score >= 0.0 && HasBetterZonePrecedence(**It, Score, Best, BestScore))
+        const double Score = Zone->GetContainmentScore(P);
+        if (Score >= 0.0 && HasBetterZonePrecedence(*Zone, Score, Best, BestScore))
         {
-            Best = *It;
+            Best = Zone;
             BestScore = Score;
         }
+    };
+    if (W->IsGameWorld() && W->AreActorsInitialized() && IsInGameThread())
+    {
+        static FInteriorCandidates Candidates;
+        for (const auto& Entry : Candidates.Query(W, P))
+            if (Entry.Box.IsInsideOrOn(P))
+                if (auto* Zone = Entry.Zone.Get()) Consider(Zone);
     }
+    else
+        for (TActorIterator<AJTSInteriorZone> It(W); It; ++It) Consider(*It);
     return Best;
 }
 FVector AJTSInteriorZone::GetGravityUp(const FVector& Point) const
@@ -100,6 +166,8 @@ static bool ProjectZoneFloor(const AJTSInteriorZone& Zone,const FVector& Point,F
         for (auto* C:Parts)
         {
             if (!C->IsCollisionEnabled()) continue;
+            // Reject floor tiles wholly outside the actual gravity segment.
+            if (!FMath::LineBoxIntersection(C->Bounds.GetBox(), Point+Up*120, Point-Up*900, -Up*1020)) continue;
             FHitResult H;
             if (!C->LineTraceComponent(H,Point+Up*120,Point-Up*900,FCollisionQueryParams(SCENE_QUERY_STAT(InteriorFloor),false))
                 && !C->LineTraceComponent(H,Point+Up*120,Point-Up*900,FCollisionQueryParams(SCENE_QUERY_STAT(InteriorFloorComplex),true))) continue;
@@ -119,7 +187,8 @@ bool AJTSInteriorZone::ProjectFloor(AJTSPlanetAnchor* P,const FVector& Point,FJT
 {
     if (!P) return false;
     AJTSInteriorZone* Primary = FindAt(P->GetWorld(), Point);
-    if (Primary && Primary->Planet == P && ProjectZoneFloor(*Primary, Point, Out)) return true;
+    if (!Primary) return false;
+    if (Primary->Planet == P && ProjectZoneFloor(*Primary, Point, Out)) return true;
     for (TActorIterator<AJTSInteriorZone> It(P->GetWorld()); It; ++It)
         if (*It != Primary && It->Planet==P && It->Contains(Point) && ProjectZoneFloor(**It,Point,Out)) return true;
     return false;

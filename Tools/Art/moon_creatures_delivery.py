@@ -7,7 +7,7 @@ from pathlib import Path
 from mathutils import Vector, Matrix
 from moon_creatures_geometry import KINDS, SCENE, material
 
-ROOT=Path("D:/projects/space/SourceArt/MoonCreaturesV3")
+ROOT=Path("D:/projects/space/SourceArt/EarthSystem/Moon/CreaturesV3")
 QA=Path("D:/projects/space/Saved/MoonCreaturesV3")
 
 

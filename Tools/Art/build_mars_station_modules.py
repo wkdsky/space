@@ -4,7 +4,7 @@ import math
 from pathlib import Path
 from mathutils import Vector
 
-ROOT=Path('D:/projects/space/SourceArt/MarsStation')
+ROOT=Path('D:/projects/space/SourceArt/MarsSystem/Mars/Station')
 ROOT.mkdir(parents=True,exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene

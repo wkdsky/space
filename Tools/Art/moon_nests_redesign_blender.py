@@ -20,10 +20,10 @@ from pathlib import Path
 from mathutils import Vector, Matrix, Euler
 
 ROOT = Path("D:/projects/space")
-SPIRE_OUT = ROOT / "SourceArt/SpireColony"
-EARTHEN_OUT = ROOT / "SourceArt/MoonSurfaceV3/EarthenEntrances"
-SURFACE_FBX = ROOT / "SourceArt/MoonSurfaceV3/FBX"
-TEX_OUT = ROOT / "SourceArt/MoonSurfaceV3/Textures"
+SPIRE_OUT = ROOT / "SourceArt/EarthSystem/Moon/SpireColony"
+EARTHEN_OUT = ROOT / "SourceArt/EarthSystem/Moon/SurfaceV3/EarthenEntrances"
+SURFACE_FBX = ROOT / "SourceArt/EarthSystem/Moon/SurfaceV3/FBX"
+TEX_OUT = ROOT / "SourceArt/EarthSystem/Moon/SurfaceV3/Textures"
 SCENE = "JTS_MoonNests_Redesign"
 
 
@@ -966,7 +966,7 @@ def build_all_nests(preview_dir=None):
     rifts = [build_rift_fissure_variant(scene, i) for i in range(4)]
 
     # Save clean editable Blender source files
-    bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / "SourceArt/MoonSurfaceV3/MoonNestsRedesign.blend"), compress=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / "SourceArt/EarthSystem/Moon/SurfaceV3/MoonNestsRedesign.blend"), compress=True)
 
     previews = []
     if preview_dir:

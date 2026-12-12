@@ -5,7 +5,7 @@ from pathlib import Path
 from mathutils import Vector
 
 ROOT=Path('D:/projects/space')
-OUT=ROOT/'SourceArt/MarsStation/Refined/ProjectedFilm'
+OUT=ROOT/'SourceArt/MarsSystem/Mars/Station/Refined/ProjectedFilm'
 OUT.mkdir(parents=True,exist_ok=True)
 name='MarsStationProjectedFilm'
 old=bpy.data.collections.get(name)

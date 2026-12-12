@@ -7,7 +7,7 @@ import random
 from mathutils import Vector, Matrix
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "SourceArt/MarsUnderground/Tunnels"
+OUT = ROOT / "SourceArt/MarsSystem/Mars/Underground/Tunnels"
 OUT.mkdir(parents=True, exist_ok=True)
 FBX_PATH = OUT / "SM_BM_BreachPortalSurround.fbx"
 

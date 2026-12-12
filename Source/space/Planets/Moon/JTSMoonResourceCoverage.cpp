@@ -52,11 +52,12 @@ AJTSMoonResourceSpawner* FJTSMoonResourceCoverage::ResolveOwner(const FVector& S
 	const FVector Direction = Planet->GetRadialUpVector(SurfaceLocation);
 	TArray<const FRegion*, TInlineAllocator<8>> Covering;
 	const FRegion* WinningConfiguration = nullptr;
+	const AJTSInteriorZone* PointZone = AJTSInteriorZone::FindAt(Planet->GetWorld(), SurfaceLocation);
 	for (const FRegion& Region : Regions)
 	{
-        if (Region.Spawner.IsValid() && AJTSInteriorZone::FindAt(Planet->GetWorld(),Region.Spawner->GetActorLocation())!=AJTSInteriorZone::FindAt(Planet->GetWorld(),SurfaceLocation)) continue;
 		if (!Region.Spawner.IsValid() || Region.Spawner->IsActorBeingDestroyed()
 			|| FVector::DotProduct(Direction, Region.CenterDirection) + 1.e-10 < Region.CosAngle) continue;
+		if (AJTSInteriorZone::FindAt(Planet->GetWorld(), Region.Spawner->GetActorLocation()) != PointZone) continue;
 		Covering.Add(&Region);
 		if (!WinningConfiguration || Region.Spawner->OverlapPriority < WinningConfiguration->Spawner->OverlapPriority
 			|| (Region.Spawner->OverlapPriority == WinningConfiguration->Spawner->OverlapPriority

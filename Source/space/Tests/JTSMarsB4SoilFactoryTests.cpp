@@ -767,7 +767,7 @@ bool FJTSMarsHandScanner::RunTest(const FString&)
     TestTrue(TEXT("A later complete sweep identifies the individual sample"), Partial->GetItemDisplayName().ToString() != TEXT("???"));
 
     UClass* WormClass = LoadClass<AJTSPlanetSurfaceCreature>(nullptr,
-        TEXT("/Game/Space/Planets/Mars/RefAssets/BP_Mars_Earthworm.BP_Mars_Earthworm_C"));
+        TEXT("/Game/Space/Planets/MarsSystem/Mars/RefAssets/BP_Mars_Earthworm.BP_Mars_Earthworm_C"));
     if (!TestNotNull(TEXT("BM worm Blueprint"), WormClass)) return false;
     auto* Catalog = LoadObject<UJTSAnalysisCatalog>(nullptr, TEXT("/Game/Space/Ships/Analysis/DA_AnalysisCatalog.DA_AnalysisCatalog"));
     if (!TestNotNull(TEXT("Expedition analysis catalogue"), Catalog)) return false;

@@ -10,7 +10,10 @@ import unreal as u
 
 
 ROOT = Path(__file__).resolve().parents[2]
-DEST = '/Game/Space/Planets/Mars/B3'
+ART = ROOT / 'SourceArt/MarsSystem/Mars/B3'
+AUDIO = ART / 'Audio'
+AUDIO.mkdir(parents=True, exist_ok=True)
+DEST = '/Game/Space/Planets/MarsSystem/Mars/B3'
 ASSETS = u.EditorAssetLibrary
 TOOLS = u.AssetToolsHelpers.get_asset_tools()
 MATERIALS = u.MaterialEditingLibrary
@@ -203,7 +206,7 @@ def import_task(path):
 
 
 def sound(name, descending):
-    file = ROOT / 'Saved' / (name + '.wav')
+    file = AUDIO / (name + '.wav')
     random_source = random.Random(171 if descending else 810)
     with wave.open(str(file), 'wb') as wav:
         wav.setparams((1, 2, 24000, 0, 'NONE', ''))
@@ -217,7 +220,7 @@ def sound(name, descending):
 
 
 def icegill_sound():
-    file = ROOT / 'Saved' / 'S_B3_IceGillBeacon.wav'
+    file = AUDIO / 'S_B3_IceGillBeacon.wav'
     noise = random.Random(448)
     with wave.open(str(file), 'wb') as wav:
         wav.setparams((1, 2, 24000, 0, 'NONE', ''))
@@ -232,7 +235,7 @@ def icegill_sound():
 
 materials = {name: create_material(name,*parameters) for name,parameters in COLORS.items()}
 tasks = []
-files = sorted((ROOT/'SourceArt'/'MarsB3').glob('SM_B3_*.fbx'))
+files = sorted(ART.glob('SM_B3_*.fbx'))
 assert len(files) == 11, files
 selected = globals().get('B3_IMPORT_MESHES')
 if selected is not None:

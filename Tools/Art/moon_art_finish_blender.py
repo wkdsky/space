@@ -8,7 +8,7 @@ from pathlib import Path
 from mathutils import Matrix
 
 ROOT=Path('D:/projects/space')
-ART=ROOT/'SourceArt/MoonSurfaceV3'
+ART=ROOT/'SourceArt/EarthSystem/Moon/SurfaceV3'
 TEX=ART/'Textures'
 KINDS=('MirrorSkimmer','Riftlip','SpireWorker','SpireSoldier')
 COLORS={
@@ -242,7 +242,7 @@ def export_creature_mesh(kind):
             if mod.type=='ARMATURE':mod.object=rig
         for bone in rig.pose.bones:bone.location=(0,0,0);bone.rotation_quaternion=(1,0,0,0);bone.scale=(1,1,1)
         scene.unit_settings.scale_length=.01;selected(rig);mesh.select_set(True)
-        path=ROOT/'SourceArt/MoonCreaturesV3'/kind/('SK_'+kind+'.fbx')
+        path=ROOT/'SourceArt/EarthSystem/Moon/CreaturesV3'/kind/('SK_'+kind+'.fbx')
         bpy.ops.export_scene.fbx(filepath=str(path),use_selection=True,object_types={'MESH','ARMATURE'},
             add_leaf_bones=False,use_armature_deform_only=True,axis_forward='-Y',axis_up='Z',global_scale=1,
             apply_unit_scale=True,apply_scale_options='FBX_SCALE_UNITS',use_mesh_modifiers=True,mesh_smooth_type='FACE',bake_anim=False)
@@ -260,7 +260,7 @@ def save():
     for role,color in ENV.items():
         if role!='Moon':recipe['palette'][role]=color
     (ART/'surface_recipe.json').write_text(json.dumps(recipe,indent=2),encoding='utf-8')
-    source=ROOT/'SourceArt/MoonCreaturesV3/materials.json'
+    source=ROOT/'SourceArt/EarthSystem/Moon/CreaturesV3/materials.json'
     mats=json.loads(source.read_text(encoding='utf-8'))
     for kind,rows in mats.items():
         for row in rows:row['color']=[*linear(COLORS[kind][row['name'].split('_')[-1]]),1]

@@ -1,7 +1,7 @@
 """Consolidate authored colour blocks to <=3 material slots without textures of lighting."""
 import bpy,json
 from pathlib import Path
-OUT=Path('D:/projects/space/SourceArt/MarsStation/Refined')
+OUT=Path('D:/projects/space/SourceArt/MarsSystem/Mars/Station/Refined')
 manifest=json.loads((OUT/'manifest.json').read_text(encoding='utf8'));palette=manifest['palette'];names=list(palette)
 image=bpy.data.images.new('T_MP_Palette',width=len(names)*8,height=8,alpha=True)
 image.colorspace_settings.name='Non-Color'

@@ -3,7 +3,7 @@ import bpy,math,json
 from pathlib import Path
 from mathutils import Vector,Matrix
 
-OUT=Path('D:/projects/space/SourceArt/MarsStation/Power');OUT.mkdir(parents=True,exist_ok=True)
+OUT=Path('D:/projects/space/SourceArt/MarsSystem/Mars/Station/Power');OUT.mkdir(parents=True,exist_ok=True)
 COL='MarsPowerService'
 old=bpy.data.collections.get(COL)
 if old:

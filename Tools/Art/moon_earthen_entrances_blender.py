@@ -7,7 +7,7 @@ from pathlib import Path
 from mathutils import Vector, noise
 
 ROOT = Path('D:/projects/space')
-ART = ROOT / 'SourceArt/MoonSurfaceV3/EarthenEntrances'
+ART = ROOT / 'SourceArt/EarthSystem/Moon/SurfaceV3/EarthenEntrances'
 ART.mkdir(parents=True, exist_ok=True)
 
 

@@ -861,22 +861,23 @@ private:
 
     void CheckPlanetSignature()
     {
-        constexpr TCHAR SurfacePackage[] = TEXT("/Game/Space/Planets/Mars/Environment/MarsSystem/Chapter/Access/SM_Mars_CentralLiftBore");
+        constexpr TCHAR SurfacePackage[] = TEXT("/Game/Space/Planets/MarsSystem/Mars/SM_Mars");
         const FString MeshFile = FPackageName::LongPackageNameToFilename(SurfacePackage, FPackageName::GetAssetPackageExtension());
-        Test.TestEqual(TEXT("Planet vertices and cooked collision match the signed-off mesh package"),
-            LexToString(FMD5Hash::HashFile(*MeshFile)).ToLower(), FString(TEXT("bd9ec01d6e592a646c011aa34e9ddc3d")));
+        Test.TestEqual(TEXT("Planet vertices and cooked collision match the Mars V2 mesh package"),
+            LexToString(FMD5Hash::HashFile(*MeshFile)).ToLower(), FString(TEXT("618b297343836791f9fd1616a4720c80")));
         auto* Package = LoadPackage(nullptr, Map, LOAD_None);
         auto* EditorWorld = Package ? UWorld::FindWorldInPackage(Package) : nullptr;
         const auto* Anchor = EditorWorld ? Find<AJTSPlanetAnchor>(EditorWorld, TEXT("Mars_PlanetAnchor")) : nullptr;
         const auto* Surface = Anchor ? Anchor->GetGameplaySurfaceActor() : nullptr;
         const auto* Mesh = Surface ? Surface->FindComponentByClass<UStaticMeshComponent>() : nullptr;
         if (!Test.TestNotNull(TEXT("Saved Mars surface mesh component"), Mesh)) return;
-        Test.TestTrue(TEXT("Mars surface placement, collision and radius match the signed-off planet signature"),
+        Test.TestTrue(TEXT("Mars surface placement, collision and radius match the Mars V2 planet signature"),
             Mesh->GetStaticMesh() && Mesh->GetStaticMesh()->GetOutermost()->GetName() == SurfacePackage
             && Surface->GetFName() == TEXT("StaticMeshActor_4")
-            && Surface->GetActorLocation().Equals(FVector(12255534.607, 12393122.918, 12190685.817), .001)
-            && Surface->GetActorRotation().Equals(FRotator(-65.934, -34.743, 0), .001)
-            && Surface->GetActorScale3D().Equals(FVector(600.722), .001)
+            && Surface->GetActorLocation().Equals(FVector(12277952.050, 12377575.337, 12202869.859), .001)
+            && Surface->GetActorLocation().Equals(Anchor->GetPlanetCenter(), .001)
+            && Surface->GetActorRotation().Equals(FRotator::ZeroRotator, .001)
+            && Surface->GetActorScale3D().Equals(FVector::OneVector, .001)
             && Mesh->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics && Mesh->GetCollisionProfileName() == TEXT("Custom")
             && Anchor->GetActorScale3D().Equals(FVector::OneVector) && FMath::IsNearlyEqual(Anchor->GetApproximateRadius(), 49561.03125f));
     }

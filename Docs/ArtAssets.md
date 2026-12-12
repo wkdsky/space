@@ -7,13 +7,13 @@
 | SourceArt 目录 | 保留内容与用途 |
 | --- | --- |
 | FrontEnd | 前端模型、动画、字体、清单、外部资源与授权 |
-| MarsDestruction | 火星碎裂原型、ScorchedFractureV3 源文件与运动数据 |
+| MarsSystem/Mars/Destruction | 火星碎裂原型、ScorchedFractureV3 源文件与运动数据 |
 | MarsSystem | 当前星系参考图与建模提示 |
-| MoonSurfaceV3 | 月面独立附着模块、材质、配方及实际几何 JSON |
-| MoonResources | 资源模型、纹理与清单 |
-| MoonCreaturesV3 | 四类生物骨骼、动画、材质、预览 |
-| MoonAntNests / SkeletonAstronaut | 原始表面数据、洞口与尸体来源、授权 |
-| MirrorBoss / SpireColony | Boss、巢塔、士兵及预览 |
+| EarthSystem/Moon/SurfaceV3 | 月面独立附着模块、材质、配方及实际几何 JSON |
+| EarthSystem/Moon/Resources | 资源模型、纹理与清单 |
+| EarthSystem/Moon/CreaturesV3 | 四类生物骨骼、动画、材质、预览 |
+| EarthSystem/Moon/AntNests / SkeletonAstronaut | 原始表面数据、洞口与尸体来源、授权 |
+| EarthSystem/Moon/MirrorBoss / EarthSystem/Moon/SpireColony | Boss、巢塔、士兵及预览 |
 | MiningPickaxe | 采矿镐源文件、配置与参考 |
 | TwinforkR1 / ShipRefit | 基础船型、改装、机构、扫描头、声音 |
 | ShipDocks / ShipAnalysis | 船坞与分析设备来源 |
@@ -31,7 +31,7 @@ FrontEnd 的 sources / manifest、字体许可、SkeletonAstronaut 的原作者�
 
 ## 火星毁灭演出
 
-当前保留的 ScorchedFractureV3 是独立预览 / 媒体演出资产。源入口为 `SourceArt/MarsDestruction/ScorchedFractureV3`，导入内容位于 `/Game/Space/Environment/MarsDestructionPreview` 下；正式播放文件为 `Content/Movies/MarsDestruction.mp4`。
+当前保留的 ScorchedFractureV3 是独立预览 / 媒体演出资产。源入口为 `SourceArt/MarsSystem/Mars/Destruction/ScorchedFractureV3`，导入内容位于 `/Game/Space/Planets/MarsSystem/Mars/Environment/MarsDestructionPreview` 下；正式播放文件为 `Content/Movies/MarsDestruction.mp4`。
 
 V3 manifest 当前为 revision 10：40 秒影片、60 fps 播放输出、30 fps 骨骼源采样，187 个实体、188 根骨骼。运动、碎裂位置和裂纹覆盖由源 JSON / Blender 文件描述。旧 POC、PlateDriftV2 的对应预览资产仍存在，因此保留其源文件，不把仍可导入的原型全部清掉。
 

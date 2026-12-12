@@ -6,7 +6,7 @@ ROOT=Path('D:/projects/space');sys.path.insert(0,str(ROOT/'Tools/Art'))
 import moon_creatures_motion as motion
 import moon_creatures_delivery as delivery
 from moon_creatures_geometry import KINDS,bind_riftlip_tail
-bpy.ops.wm.open_mainfile(filepath=str(ROOT/'SourceArt/MoonCreaturesV3/MoonCreaturesV3.blend'))
+bpy.ops.wm.open_mainfile(filepath=str(ROOT/'SourceArt/EarthSystem/Moon/CreaturesV3/MoonCreaturesV3.blend'))
 OUT=ROOT/'Saved/MoonCombatRevision';OUT.mkdir(parents=True,exist_ok=True)
 bind_riftlip_tail(bpy.data.objects['SK_Riftlip'])
 summaries=[]
@@ -44,7 +44,7 @@ for kind in KINDS:
     for bone in copy.pose.bones:bone.location=(0,0,0);bone.rotation_quaternion=(1,0,0,0);bone.scale=(1,1,1)
     units=scene.unit_settings.scale_length;scene.unit_settings.scale_length=.01
     bpy.ops.object.select_all(action='DESELECT');copy.select_set(True);bpy.context.view_layer.objects.active=copy;scene.frame_set(1)
-    folder=ROOT/'SourceArt/MoonCreaturesV3'/kind
+    folder=ROOT/'SourceArt/EarthSystem/Moon/CreaturesV3'/kind
     options=dict(use_selection=True,add_leaf_bones=False,use_armature_deform_only=True,axis_forward='-Y',axis_up='Z',
         global_scale=1,apply_unit_scale=True,apply_scale_options='FBX_SCALE_UNITS')
     bpy.ops.export_scene.fbx(filepath=str(folder/('A_'+kind+'_Death.fbx')),object_types={'ARMATURE'},bake_anim=True,
@@ -68,8 +68,8 @@ for kind in KINDS:
     if kind=='SpireSoldier':assert samples[-1]['body_z']<samples[0]['body_z']-.02
     summaries.append(summary)
 delivery.show('MirrorSkimmer','Idle',1);bpy.context.preferences.filepaths.save_version=0
-bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'SourceArt/MoonCreaturesV3/MoonCreaturesV3.blend'),compress=True)
-manifest_path=ROOT/'SourceArt/MoonCreaturesV3/manifest.json'
+bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'SourceArt/EarthSystem/Moon/CreaturesV3/MoonCreaturesV3.blend'),compress=True)
+manifest_path=ROOT/'SourceArt/EarthSystem/Moon/CreaturesV3/manifest.json'
 manifest=json.loads(manifest_path.read_text(encoding='utf-8'))
 for species in manifest['creatures']:
     for clip in species['clips']:

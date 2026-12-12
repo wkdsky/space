@@ -13,8 +13,8 @@
 #include "Components/BoxComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
-#include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
@@ -182,6 +182,16 @@ void AJTSPlanetSurfaceCreature::OnRep_State()
 {
 	const bool bUnderground = State == EJTSForagerState::Hidden;
 	Mesh->SetVisibility(!bUnderground);
+	// Never skip authoritative bone transforms for exposed colliders or reflectors.
+	// Hidden residents have neither a visible pose nor an active combat volume.
+	const bool bCosmeticLoop = CombatBodyBone.IsNone() && !MirrorDefense->bEnabled
+		&& (State == EJTSForagerState::Walk || State == EJTSForagerState::Idle || State == EJTSForagerState::Feed);
+	if (bUnderground || bCosmeticLoop)
+		Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	else if (!CombatBodyBone.IsNone() || MirrorDefense->bEnabled || State == EJTSForagerState::Dead)
+		Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	else
+		Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPose;
 	Body->SetCollisionEnabled(bUnderground ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryOnly);
 	if(State==EJTSForagerState::Dead) { Body->SetCollisionResponseToAllChannels(ECR_Ignore); Body->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block); }
 	CombatBody->SetCollisionEnabled(!CombatBodyBone.IsNone() && CombatBody->GetAttachSocketName() == CombatBodyBone
@@ -211,13 +221,14 @@ APawn* AJTSPlanetSurfaceCreature::FindThreat() const
 {
 	APawn* Closest = nullptr;
 	double Distance = FMath::Square(bDefendsNest ? LeashRadius : StartleDistance);
-	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
-		if (!It->IsPlayerControlled()) continue;
-		if (const auto* PlayerHealth = It->FindComponentByClass<UJTSHealthComponent>(); PlayerHealth && PlayerHealth->IsDead()) continue;
-		if (bDefendsNest && FVector::DistSquared(It->GetActorLocation(), Home) > FMath::Square(LeashRadius)) continue;
-		const double Candidate = FVector::DistSquared(It->GetActorLocation(), GetActorLocation());
-		if (Candidate < Distance) { Distance = Candidate; Closest = *It; }
+		APawn* Player = It->IsValid() ? It->Get()->GetPawn() : nullptr;
+		if (!IsValid(Player) || !Player->IsPlayerControlled()) continue;
+		if (const auto* PlayerHealth = Player->FindComponentByClass<UJTSHealthComponent>(); PlayerHealth && PlayerHealth->IsDead()) continue;
+		if (bDefendsNest && FVector::DistSquared(Player->GetActorLocation(), Home) > FMath::Square(LeashRadius)) continue;
+		const double Candidate = FVector::DistSquared(Player->GetActorLocation(), GetActorLocation());
+		if (Candidate < Distance) { Distance = Candidate; Closest = Player; }
 	}
 	return Closest;
 }
@@ -568,7 +579,7 @@ void AJTSPlanetSurfaceCreature::UpdateBehavior()
     if (bWindCarried) return;
 	if (!HasAuthority() || !ActivePlanet.IsValid() || Health->IsDead()) return;
 	const double Now = GetWorld()->GetTimeSeconds();
-	// Decisions run at a modest cadence; active movement advances separately on every server frame.
+	// Nearby movement and combat advance separately on every server frame.
 	const float Dt = FMath::Max(static_cast<float>(Now - LastUpdate), 0.001f);
 	LastUpdate = Now;
 	MovementSpeed = 0;
@@ -745,7 +756,33 @@ void AJTSPlanetSurfaceCreature::UpdateBehavior()
 				if (IsValid(Food) && FVector::DistSquared(Goal, Food->GetActorLocation()) < FMath::Square(100.0f)) bAtFood = true;
 			SetState(bAtFood ? EJTSForagerState::Feed : EJTSForagerState::Idle, FMath::FRandRange(3.0f, 7.0f));
 		}
-		else if (bEnded || !MoveTowards(Goal, WalkSpeed, Dt)) SetState(EJTSForagerState::Idle, 1);
+		else if (bEnded) SetState(EJTSForagerState::Idle, 1);
+		else
+		{
+			// Only ordinary roaming can use the existing decision cadence. Keep the
+			// same steering, swept collision and bounded movement substeps.
+			bool bDistant = !WasRecentlyRendered(0.25f) && !bEntranceDefense && !bMirrorRetaliation;
+			for (auto It = GetWorld()->GetPlayerControllerIterator(); bDistant && It; ++It)
+			{
+				APlayerController* Viewer = It->Get();
+				if (!Viewer) continue;
+				for (AActor* Observer : {static_cast<AActor*>(Viewer->GetPawn()), Viewer->GetViewTarget()})
+				{
+					if (IsValid(Observer) && FVector::DistSquared(GetActorLocation(), Observer->GetActorLocation()) < FMath::Square(6000.0))
+					{
+						bDistant = false;
+						break;
+					}
+				}
+			}
+			if (bDistant)
+			{
+				MovementGoal = Goal;
+				bMovementBlocked = !AdvanceMovement(Goal, WalkSpeed, Dt);
+				if (bMovementBlocked) SetState(EJTSForagerState::Idle, 1);
+			}
+			else if (!MoveTowards(Goal, WalkSpeed, Dt)) SetState(EJTSForagerState::Idle, 1);
+		}
 	}
 	else if (bEnded) ChooseNextActivity();
 }

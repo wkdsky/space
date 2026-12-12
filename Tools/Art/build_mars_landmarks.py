@@ -5,7 +5,7 @@ from mathutils import Vector
 script=Path('D:/projects/space/Tools/Art/build_mars_refinement.py').read_text(encoding='utf8')
 functions=[n for n in ast.parse(script).body if isinstance(n,ast.FunctionDef)]
 exec(compile(ast.Module(body=functions,type_ignores=[]),'<mars-helpers>','exec'))
-OUT=Path('D:/projects/space/SourceArt/MarsStation/Refined')
+OUT=Path('D:/projects/space/SourceArt/MarsSystem/Mars/Station/Refined')
 bpy.context.scene.unit_settings.system='METRIC';bpy.context.scene.unit_settings.scale_length=1
 manifest=json.loads((OUT/'manifest.json').read_text());MATS={n:bpy.data.materials.get('MP_'+n) for n in manifest['palette']};parts=[]
 landmarks=('Vault_Door','Vault_Frame','Freight_Cage','Rock_Arch','Empty_Spherical_Liner','Ice_Drill','Dismantled_Habitat','Ice_Shards','Half_Sprout','Port_Tank_Farm','Core_Pod')

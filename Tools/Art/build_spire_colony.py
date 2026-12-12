@@ -8,14 +8,14 @@ from pathlib import Path
 from mathutils import Vector
 
 ROOT = Path('D:/projects/space')
-OUT = ROOT/'SourceArt/SpireColony'
+OUT = ROOT/'SourceArt/EarthSystem/Moon/SpireColony'
 OUT.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(ROOT/'Tools/Art'))
 
 
 def load_creatures():
     if not bpy.data.scenes.get('JTS_MoonCreatures_V3'):
-        with bpy.data.libraries.load(str(ROOT/'SourceArt/MoonCreaturesV3/MoonCreaturesV3.blend'), link=False) as (source, target):
+        with bpy.data.libraries.load(str(ROOT/'SourceArt/EarthSystem/Moon/CreaturesV3/MoonCreaturesV3.blend'), link=False) as (source, target):
             target.scenes = ['JTS_MoonCreatures_V3']
     bpy.context.window.scene = bpy.data.scenes['JTS_MoonCreatures_V3']
 
@@ -55,13 +55,13 @@ def soldier():
     scene,rig=delivery.show('SpireSoldier')
     bpy.ops.object.select_all(action='DESELECT')
     rig.select_set(True);bpy.data.objects['SK_SpireSoldier'].select_set(True)
-    bpy.ops.export_scene.gltf(filepath=str(ROOT/'SourceArt/MoonCreaturesV3/SpireSoldier/SpireSoldier.glb'),
+    bpy.ops.export_scene.gltf(filepath=str(ROOT/'SourceArt/EarthSystem/Moon/CreaturesV3/SpireSoldier/SpireSoldier.glb'),
         export_format='GLB',use_selection=True,use_active_scene=True,export_animations=True,
         export_animation_mode='ACTIONS',export_skins=True,export_anim_single_armature=False,
         export_force_sampling=True,export_frame_range=False,export_yup=True,export_def_bones=True)
     validation = delivery.validate('SpireSoldier')
     assert validation['passed'], validation['errors']
-    manifest_path = ROOT/'SourceArt/MoonCreaturesV3/manifest.json'
+    manifest_path = ROOT/'SourceArt/EarthSystem/Moon/CreaturesV3/manifest.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     rig = bpy.data.objects['RIG_SpireSoldier']
     mesh = bpy.data.objects['SK_SpireSoldier']

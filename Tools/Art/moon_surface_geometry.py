@@ -13,7 +13,7 @@ import numpy as np
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 
-ROOT = Path('D:/projects/space/SourceArt/MoonSurfaceV3')
+ROOT = Path('D:/projects/space/SourceArt/EarthSystem/Moon/SurfaceV3')
 SCENE = 'JTS_MoonSurface_V3'
 PALETTE = {
     'Moon': '#BFC0C4', 'MoonLight': '#D3D4D5', 'Slope': '#A5A7AD',
@@ -57,7 +57,7 @@ def setup():
 
 class Surface:
     def __init__(self):
-        data = json.loads(Path('D:/projects/space/SourceArt/MoonAntNests/moon_crater_source.json').read_text())
+        data = json.loads(Path('D:/projects/space/SourceArt/EarthSystem/Moon/AntNests/moon_crater_source.json').read_text())
         self.verts = np.asarray([data['vertices_local_cm'][str(i)] for i in range(len(data['vertices_local_cm']))])*.82
         self.faces = np.asarray(data['triangles'], dtype=int)
         self.bvh = BVHTree.FromPolygons([Vector(v) for v in self.verts], self.faces.tolist(), all_triangles=True)
@@ -330,7 +330,7 @@ def build():
     for i in range(4):
         asset(refuge(f'SM_MS3_MirrorRefuge_{i}',True,400+i))
         asset(refuge(f'SM_MS3_RiftRefuge_{i}',False,500+i))
-    old=json.loads(Path('D:/projects/space/SourceArt/MoonAntNests/moon_ant_nest_placements.json').read_text())['placements']
+    old=json.loads(Path('D:/projects/space/SourceArt/EarthSystem/Moon/AntNests/moon_ant_nest_placements.json').read_text())['placements']
     for i,item in enumerate(old[:7]):
         mirror=True;kind='MirrorSkimmer'
         # Keep the original floor-aligned coordinate system and exact entrance origin.

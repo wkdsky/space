@@ -9,8 +9,8 @@ from pathlib import Path
 import unreal
 
 ROOT = Path(unreal.Paths.project_dir()).resolve()
-ART = ROOT / 'SourceArt/MarsDestruction/ScorchedFractureV3'
-FOLDER = '/Game/Space/Planets/Mars/Environment/MarsDestructionPreview/ScorchedFractureV3'
+ART = ROOT / 'SourceArt/MarsSystem/Mars/Destruction/ScorchedFractureV3'
+FOLDER = '/Game/Space/Planets/MarsSystem/Mars/Environment/MarsDestructionPreview/ScorchedFractureV3'
 data = json.loads((ART / 'manifest.json').read_text())
 revision = data['revision']
 tools = unreal.AssetToolsHelpers.get_asset_tools()

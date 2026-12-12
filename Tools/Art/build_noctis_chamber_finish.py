@@ -8,7 +8,7 @@ import bpy
 from mathutils import Vector
 
 root = Path(__file__).resolve().parents[2]
-out = root / "SourceArt/MarsUnderground/NoctisExits"
+out = root / "SourceArt/MarsSystem/Mars/Underground/NoctisExits"
 bpy.ops.wm.read_factory_settings(use_empty=True)
 # Same tile indices as the foundry kit. These dry finishes have no baked scratches.
 swatches = [

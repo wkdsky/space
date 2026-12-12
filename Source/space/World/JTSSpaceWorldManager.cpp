@@ -39,6 +39,22 @@ namespace
 	/** The manager is looked up frequently by character components, so cache the persistent actor after one lookup. */
 	TMap<const UWorld*, TWeakObjectPtr<AJTSSpaceWorldManager>> GSpaceWorldManagers;
 
+	// While a planet stays hidden, only newly loaded/spawned actors need classification.
+	// Defer classification until the spawner has set planet, owner and tags.
+	struct FHiddenSurfaceUpdates
+	{
+		TSet<TWeakObjectPtr<AJTSPlanetAnchor>> Hidden;
+		TArray<TWeakObjectPtr<AActor>> Pending;
+		FDelegateHandle SpawnHandle;
+		FDelegateHandle LevelHandle;
+
+		void Queue(AActor* Actor)
+		{
+			if (Actor && !Hidden.IsEmpty()) Pending.Add(Actor);
+		}
+	};
+	TMap<const AJTSSpaceWorldManager*, FHiddenSurfaceUpdates> GHiddenSurfaceUpdates;
+
 	// The near-surface dial deliberately expands the compact level's metres into displayed
 	// kilometres. The two handoffs are specified in those displayed units, not map kilometres.
 	constexpr float SurfaceNavigationScaleLengthCentimeters = 8000.0f;
@@ -167,6 +183,15 @@ void AJTSSpaceWorldManager::BeginPlay()
 	Super::BeginPlay();
 
 	GSpaceWorldManagers.Add(GetWorld(), this);
+	auto& Updates = GHiddenSurfaceUpdates.Add(this);
+	Updates.SpawnHandle = GetWorld()->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateWeakLambda(
+		this, [this](AActor* Actor) { GHiddenSurfaceUpdates.FindChecked(this).Queue(Actor); }));
+	Updates.LevelHandle = FWorldDelegates::LevelAddedToWorld.AddWeakLambda(this, [this](ULevel* Level, UWorld* World)
+	{
+		if (World == GetWorld() && Level)
+			for (AActor* Actor : Level->Actors)
+				GHiddenSurfaceUpdates.FindChecked(this).Queue(Actor);
+	});
 	RegisterPersistentPlanetAnchors();
 	CompressedSpace->CaptureAuthoredBodies();
 	if (HasAuthority())
@@ -184,6 +209,12 @@ void AJTSSpaceWorldManager::BeginPlay()
 
 void AJTSSpaceWorldManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (auto* Updates = GHiddenSurfaceUpdates.Find(this))
+	{
+		GetWorld()->RemoveOnActorSpawnedHandler(Updates->SpawnHandle);
+		FWorldDelegates::LevelAddedToWorld.Remove(Updates->LevelHandle);
+		GHiddenSurfaceUpdates.Remove(this);
+	}
 	GetWorldTimerManager().ClearTimer(DebugTimerHandle);
 	if (const TWeakObjectPtr<AJTSSpaceWorldManager>* const CachedManager = GSpaceWorldManagers.Find(GetWorld());
 		CachedManager != nullptr && CachedManager->Get() == this)
@@ -234,6 +265,8 @@ void AJTSSpaceWorldManager::UnregisterPlanet(AJTSPlanetAnchor* Planet)
 		RegisteredPlanet != nullptr && RegisteredPlanet->Get() == Planet)
 	{
 		PlanetRegistry.Remove(PlanetKey);
+		PresentedSurfaceContentPlanets.Remove(Planet);
+		if (auto* Updates = GHiddenSurfaceUpdates.Find(this)) Updates->Hidden.Remove(Planet);
 	}
 
 	if (CurrentPlanet.Get() == Planet)
@@ -1656,15 +1689,23 @@ void AJTSSpaceWorldManager::SetSurfaceContentPresented(AJTSPlanetAnchor* Planet,
 	}
 
 	TWeakObjectPtr<AJTSPlanetAnchor> PlanetKey(Planet);
-	// Shown planets are stable. Hidden planets keep sweeping so a spawn that happens while the
-	// ship is still far away cannot appear at the authored location beside a shrunken mesh.
 	if (bPresent && PresentedSurfaceContentPlanets.Contains(PlanetKey))
 	{
 		return;
 	}
 
 	TArray<AActor*> SurfaceActors;
-	CollectSurfaceContentActors(Planet, SurfaceActors);
+	auto* Updates = GHiddenSurfaceUpdates.Find(this);
+	if (!bPresent && Updates && Updates->Hidden.Contains(PlanetKey))
+	{
+		for (const auto& Candidate : Updates->Pending)
+			if (AActor* Actor = Candidate.Get(); ActorBelongsToPlanet(Actor, Planet))
+				SurfaceActors.Add(Actor);
+	}
+	else
+	{
+		CollectSurfaceContentActors(Planet, SurfaceActors);
+	}
 	for (AActor* const Actor : SurfaceActors)
 	{
 		if (!IsValid(Actor))
@@ -1687,10 +1728,12 @@ void AJTSSpaceWorldManager::SetSurfaceContentPresented(AJTSPlanetAnchor* Planet,
 	if (bPresent)
 	{
 		PresentedSurfaceContentPlanets.Add(PlanetKey);
+		if (Updates) Updates->Hidden.Remove(PlanetKey);
 	}
 	else
 	{
 		PresentedSurfaceContentPlanets.Remove(PlanetKey);
+		if (Updates) Updates->Hidden.Add(PlanetKey);
 	}
 }
 
@@ -1766,6 +1809,8 @@ void AJTSSpaceWorldManager::UpdateCelestialPresentation(const AJTSSpacecraftActo
 
 	const FVector ViewLocation = Spacecraft->GetActorLocation();
 	if (CompressedSpace->IsConfigured()) CompressedSpace->ApplyPresentation(ViewLocation);
+	auto* Updates = GHiddenSurfaceUpdates.Find(this);
+	const int32 PendingCount = Updates ? Updates->Pending.Num() : 0;
 	float FieldOfView = 90.0f;
 	if (const UCameraComponent* const FlightCamera = Spacecraft->GetFlightCamera(); IsValid(FlightCamera))
 	{
@@ -1786,6 +1831,7 @@ void AJTSSpaceWorldManager::UpdateCelestialPresentation(const AJTSSpacecraftActo
 		const bool bNoticeable = IsPlanetNoticeableFrom(Planet, Spacecraft);
 		SetCelestialBodyHidden(Planet, !bNoticeable);
 	}
+	if (PendingCount) Updates->Pending.RemoveAt(0, PendingCount, EAllowShrinking::No);
 }
 
 void AJTSSpaceWorldManager::RegisterPersistentPlanetAnchors()
