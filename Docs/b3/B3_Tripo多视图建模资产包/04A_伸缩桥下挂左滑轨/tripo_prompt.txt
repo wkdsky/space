@@ -1,0 +1,23 @@
+============================================================
+资产名称：04A_伸缩桥下挂左滑轨
+UE5 建议命名：SM_B3_BridgeUnderRail_Left
+物理尺寸：单轨 0.45m (宽) × 2.20m (纵深) × 0.75m (高)，挂装在中央岛南侧平台底面左侧边缘
+成对装配：与 04B_伸缩桥下挂右滑轨 成对使用（左右间距 2.60m 净宽，刚好卡住 05_伸缩桥可动桥面段 两侧滚轮）
+============================================================
+
+【1. Tripo 3D 推荐工作流】
+- 使用 Tripo 3D「多视图生成（Multiview to 3D）」模式：
+  - Front（前视图）：前视图_front.png
+  - Left（左视图）：左视图_left.png
+  - Right（右视图）：右视图_right.png
+  - Back（后视图）：后视图_back.png
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Low-poly matte sci-fi industrial Left-Side Under-Deck Retractable Bridge Guide-Rail Beam, single standalone weathered dark gunmetal steel heavy C-channel structural beam with wide bolted top mounting flange plate, heavy reinforced vertical ribs on the outer left wall, open horizontal C-channel guide track with 3 internal steel roller bearings on the inner right side, and rear hydraulic piston stop block on the back end. Watertight closed mechanical geometry, neutral matte studio lighting, PBR game-ready asset, zero colored glow.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+connected U-frame, bridge deck, concrete platform, water, colored glow, text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：顶部安装法兰中心 (0, 0, 0)
+- 装配说明：内侧（右侧）C 型滑槽与 3 组钢制滚轮直接承托 05_伸缩桥可动桥面段 的左侧导轨滑靴；外侧（左侧）为加筋承重肋板；后端带液压限位缓冲器。

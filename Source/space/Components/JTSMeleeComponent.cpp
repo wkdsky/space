@@ -343,6 +343,9 @@ void UJTSMeleeComponent::BeginAttack(EJTSAttackType AttackType)
 		return;
 	}
 
+    if (GetOwner()->HasAuthority())
+        if (auto* Hearing = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
+            Hearing->OnAudibleAction.Broadcast(GetOwner()->GetActorLocation(), GetOwner(), 950.f);
 	const bool bIsComboContinuation = bIsAttacking && AttackType == EJTSAttackType::Punch;
 	if (auto* Facing = GetOwner()->FindComponentByClass<UJTSCombatFacingComponent>())
 	{

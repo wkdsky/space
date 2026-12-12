@@ -1,4 +1,6 @@
 #include "space/World/JTSPlanetEnemySettlement.h"
+#include "space/Components/JTSLouseBehavior.h"
+#include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 
 #include "Components/SphereComponent.h"
@@ -177,10 +179,22 @@ void AJTSPlanetEnemySettlement::UpdateAnchoredPopulation()
 		const AActor* Anchor = SpawnAnchors[Index];
 		if (Slot.bOccupied || Now < Slot.ReadyAt || !IsValid(Anchor)) continue;
 		FJTSPlanetSurfaceFrame Frame;
-		if (!AJTSInteriorZone::GroundFrame(Planet, Anchor->GetActorLocation(), Anchor->GetActorForwardVector(), Frame)
-			|| !AcceptSpawnPoint(Frame.Location, Planet)) continue;
+		if (bUseAuthoredAnchorPose)
+		{
+			Frame.Location = Anchor->GetActorLocation();
+			Frame.Transform = Anchor->GetActorTransform();
+		}
+		else if (!AJTSInteriorZone::GroundFrame(Planet, Anchor->GetActorLocation(), Anchor->GetActorForwardVector(), Frame)) continue;
+		if (!AcceptSpawnPoint(Frame.Location, Planet)) continue;
 		AActor* Enemy = SpawnSettlementEnemy(Frame.Transform, Frame.Location);
 		if (!Enemy) continue;
+        if (auto* Creature=Cast<AJTSPlanetSurfaceCreature>(Enemy);
+            Creature && (Creature->ActorHasTag(TEXT("BioLouseAdult")) || Creature->ActorHasTag(TEXT("BioLouseYoung"))))
+        {
+            auto* Behavior=NewObject<UJTSLouseBehavior>(Creature);
+            Behavior->RegisterComponent();
+            Behavior->Configure(*SpawnAnchors[Index],Slot.ReadyAt>0,Index);
+        }
 		Slot.Enemy = Enemy;
 		Slot.bOccupied = true;
 		if (auto* Health = Enemy->FindComponentByClass<UJTSHealthComponent>())

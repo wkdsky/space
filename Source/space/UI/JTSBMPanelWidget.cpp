@@ -2,6 +2,7 @@
 
 #include "space/Components/JTSDiscoveryComponent.h"
 #include "space/Core/JTSBMRecyclerState.h"
+#include "space/Planets/Mars/JTSB3Heating.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateNoResource.h"
 #include "Fonts/FontMeasure.h"
@@ -65,7 +66,7 @@ public:
         Invalidate(EInvalidateWidgetReason::Paint);
     }
 
-    virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(900, 154); }
+    virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(900, 185); }
 
     virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&,
         FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle&, bool) const override
@@ -131,7 +132,9 @@ public:
             const FText Label = UnlockLevel > 0 && At <= Capacity
                 ? FText::Format(NSLOCTEXT("BM", "CapacityBoundaryUnlocked", "{0}%  ·  已解锁"), Percent(At))
                 : FText::Format(NSLOCTEXT("BM", "CapacityBoundary", "{0}%  ·  Lv.{1}"), Percent(At), UnlockLevel);
-            Caption(At, 115.f, Label, Tint);
+            const bool bLower = At == FBattery::MediumCapacityRatio;
+            if (bLower) Box(3, X(At) - 1.f, Bottom + 8.f, 2.f, 38.f, Tint);
+            Caption(At, bLower ? 149.f : 115.f, Label, Tint);
         };
         Caption(0.f, 115.f, NSLOCTEXT("BM", "ZeroCapacityMark", "0%"), Muted);
         CapacityBoundary(FBattery::StartingCapacityRatio, 0);
@@ -160,6 +163,14 @@ void UJTSBMPanelWidget::SetPanel(EJTSBMPanel InPanel)
     if (Content) Content->SetContent(BuildPanel());
 }
 
+void UJTSBMPanelWidget::SetB3Exchange(const TArray<TObjectPtr<AJTSB3ModuleButton>>& Buttons)
+{
+    ExchangeButtons.Reset(Buttons.Num());
+    for (AJTSB3ModuleButton* Button : Buttons)
+        if (IsValid(Button)) ExchangeButtons.Add(Button);
+    SetPanel(EJTSBMPanel::B3Exchange);
+}
+
 TSharedRef<SWidget> UJTSBMPanelWidget::BuildPanel()
 {
     Labels.Reset();
@@ -172,6 +183,7 @@ TSharedRef<SWidget> UJTSBMPanelWidget::BuildPanel()
     case EJTSBMPanel::Stats: return BuildStats();
     case EJTSBMPanel::Recycler: return BuildRecycler();
     case EJTSBMPanel::Standby: return BuildStandby();
+    case EJTSBMPanel::B3Exchange: return BuildB3Exchange();
     default: return BuildMain();
     }
 }
@@ -216,6 +228,54 @@ TSharedRef<SWidget> UJTSBMPanelWidget::BuildStandby()
     return SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor(Surface)
         .HAlign(HAlign_Center).VAlign(VAlign_Center)
         [Text(46, NSLOCTEXT("BM", "AuxiliaryStandby", "待配置"), Muted, true)];
+}
+
+TSharedRef<SWidget> UJTSBMPanelWidget::BuildB3Exchange()
+{
+    auto Body = SNew(SVerticalBox);
+    Body->AddSlot().AutoHeight().Padding(0,0,0,24)
+    [Text(48, NSLOCTEXT("BM", "B3ExchangeTitle", "B3 通讯器模块兑换"), Cyan, true)];
+    for (int32 Index = 0; Index < ExchangeButtons.Num(); ++Index)
+    {
+        const auto Button = ExchangeButtons[Index];
+        if (!Button.IsValid()) continue;
+        auto Status = Text(28, {}, Green, true);
+        const auto NeedsTerrain = [Button]
+        {
+            return Button.IsValid() && Button->Module == EJTSB3Module::Condenser
+                && !JTSB3Progression::Has(Button->GetWorld(), EJTSB3Module::Condenser)
+                && !JTSB3Progression::Has(Button->GetWorld(), EJTSB3Module::Terrain);
+        };
+        Status->SetColorAndOpacity(TAttribute<FSlateColor>::CreateLambda([NeedsTerrain]
+        {
+            return FSlateColor(NeedsTerrain() ? Yellow : Green);
+        }));
+        Status->SetText(TAttribute<FText>::CreateLambda([Button, NeedsTerrain]
+        {
+            if (!Button.IsValid()) return FText::GetEmpty();
+            if (JTSB3Progression::Has(Button->GetWorld(), Button->Module))
+                return NSLOCTEXT("BM", "B3ModuleWritten", "已写入");
+            if (NeedsTerrain())
+                return NSLOCTEXT("BM", "B3ModuleNeedsTerrain", "需先兑换 B3 地形数据");
+            return NSLOCTEXT("BM", "B3ModuleAvailable", "可兑换");
+        }));
+        Body->AddSlot().FillHeight(1).Padding(0,0,0,10)
+        [
+            SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor(Surface).Padding(FMargin(20,10))
+            [
+                SNew(SHorizontalBox)
+                + SHorizontalBox::Slot().FillWidth(1.2f).VAlign(VAlign_Center)
+                [Text(31, FText::Format(NSLOCTEXT("BM", "B3ModuleEntry", "{0}   {1}"),
+                    Index+1, JTSB3Progression::Name(Button->Module)), White, true)]
+                + SHorizontalBox::Slot().FillWidth(.75f).VAlign(VAlign_Center)
+                [Text(28, FText::Format(NSLOCTEXT("BM", "B3ModulePrice", "{0} 蚓珀块"), Button->VermicakeCost), Yellow)]
+                + SHorizontalBox::Slot().FillWidth(1.1f).VAlign(VAlign_Center)[Status]
+            ]
+        ];
+    }
+    Body->AddSlot().AutoHeight().Padding(0,16,0,0)
+    [Text(26, NSLOCTEXT("BM", "B3ExchangeTeam", "通过下方按钮兑换，模块由全队共享"), Muted)];
+    return Body;
 }
 
 void UJTSBMPanelWidget::RefreshRecycler(const FJTSBMRecyclerState& State, float Progress, double ServerTime)

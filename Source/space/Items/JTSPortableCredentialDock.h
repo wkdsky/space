@@ -24,6 +24,7 @@ public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UBoxComponent> InteractionBounds;
     UPROPERTY(VisibleAnywhere) TObjectPtr<class UJTSCommunicatorDisplay> Display;
     UFUNCTION(BlueprintPure) FVector GetInteractionTargetWorldLocation() const;
+    bool IntersectsAim(const FVector& Start, const FVector& End, double EdgeTolerance) const;
     const FJTSItemInstance& GetDockedItem() const { return DockedItem; }
     void RecordDockedItemCredential(EJTSItemId ItemId, FName CredentialId);
     void InitializeRackSlot(int32 Index);
@@ -49,7 +50,11 @@ protected:
     virtual void EndPlay(EEndPlayReason::Type Reason) override;
 private:
     friend class FJTSMarsV2CoreMechanics;
+    friend class AJTSShipDockActor;
     UPROPERTY(Transient) FJTSItemInstance DockedItem;
+    const UStaticMeshComponent* GetTargetMesh() const;
+    FTransform GetTargetMeshTransform() const;
+    bool MoveDeviceToInventory(class UJTSInventoryComponent* Inventory);
     TArray<FName> EarnedPermits() const;
     void Refresh();
 
@@ -60,6 +65,8 @@ private:
     bool bInitialized=false;
     float Slide=1.f;
     FVector SeatedPosition=FVector::ZeroVector;
+    FVector SeatedScale=FVector::OneVector;
+    FVector LampScale=FVector::OneVector;
     virtual void Tick(float Delta) override;
     void UpdateLamp();
     FTimerHandle TrackingTimer;

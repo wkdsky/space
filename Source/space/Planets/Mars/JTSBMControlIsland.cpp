@@ -8,6 +8,7 @@
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/UI/JTSBMPanelWidget.h"
+#include "space/UI/JTSWorldScreen.h"
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
 
 AJTSBMControlIsland::AJTSBMControlIsland()
@@ -49,12 +50,20 @@ void AJTSBMControlIsland::BeginPlay()
     auto Setup = [](UWidgetComponent* Screen, EJTSBMPanel Panel)
     {
         if (!IsValid(Screen)) return;
+        JTSWorldScreen::Apply(*Screen);
         Screen->InitWidget();
         if (auto* Widget = Cast<UJTSBMPanelWidget>(Screen->GetUserWidgetObject())) Widget->SetPanel(Panel);
     };
     for (UWidgetComponent* Screen : MainScreens) Setup(Screen, EJTSBMPanel::Main);
     Setup(UpgradeScreen, EJTSBMPanel::Upgrades);
     Setup(StandbyScreen, EJTSBMPanel::Standby);
+    if (StandbyScreen && !B3ExchangeButtons.IsEmpty())
+    {
+        StandbyScreen->SetVisibility(true);
+        StandbyScreen->SetHiddenInGame(false);
+        if (auto* Widget = Cast<UJTSBMPanelWidget>(StandbyScreen->GetUserWidgetObject()))
+            Widget->SetB3Exchange(B3ExchangeButtons);
+    }
     if (!CorePresentationTag.IsNone())
     {
         TInlineComponentArray<UMeshComponent*> Meshes(this);

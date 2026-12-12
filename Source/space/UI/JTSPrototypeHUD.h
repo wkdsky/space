@@ -8,6 +8,8 @@
 #include "JTSPrototypeHUD.generated.h"
 
 class UJTSPrototypeHUDWidget;
+class UTexture2D;
+class AJTSCharacter;
 
 /** HUD host that installs the native C++ UMG presentation for the prototype. */
 UCLASS()
@@ -27,6 +29,11 @@ public:
 	virtual void DrawHUD() override;
 
 private:
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> DamageEdgeMask;
+	TWeakObjectPtr<AJTSCharacter> FeedbackCharacter;
+	float InjuryPressure = 0.f;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UJTSPrototypeHUDWidget> PrototypeWidget;
 };

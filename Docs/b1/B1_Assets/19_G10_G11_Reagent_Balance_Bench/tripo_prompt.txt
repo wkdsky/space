@@ -1,0 +1,4 @@
+Asset: G10 / G11 Precision Reagent Prep & Analytical Balance Bench (试剂配制矮桌/精密天平台 · L1 矮台)
+Target Size (UE5): Width ~2.10m, Depth ~1.10m, Height ~0.85m (generous flat front/right worktop; G10 serves as L1 stepping stone to H4 L2 autoclave)
+Material / Engine Note: Analytical micro-balance front screen is BLANK UNLIT BLACK GLASS.
+Tripo Multi-View Prompt: Heavy anti-vibration futuristic aerospace analytical weighing bench in matte titanium-white, deep slate-gray, and brushed titanium damped quad-column legs, thick flat dark composite anti-shock tabletop with clear-glass draft-shield analytical balance (unlit dark screen) on the left rear and three small sealed lab reagent bottles in a recessed right-rear rail, concealed wiring, clean operational hard-surface PBR.

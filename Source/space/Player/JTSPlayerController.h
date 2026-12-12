@@ -33,6 +33,7 @@ class SPACE_API AJTSPlayerController : public APlayerController
 
 public:
 	AJTSPlayerController();
+	AJTSCharacter* ResolveExpeditionCharacter() const;
 	UFUNCTION(Server, Reliable)
 	void ServerRequestMaterialProcessing(AJTSSpacecraftActor* Spacecraft, const FJTSMaterialGraph& Graph, bool bExecute);
 	UFUNCTION(Client, Reliable)
@@ -240,6 +241,7 @@ public:
 	bool IsStellarItemDialogOpen() const;
 	void SetInventoryArrangementMode(bool bEnabled);
 	bool IsInventoryArrangementMode() const { return bInventoryArrangementMode; }
+	bool CanArrangeInventoryWithCursor() const;
 	void SetStellarItemDragging(bool bDragging) { bStellarItemDragging = bDragging; }
 	bool IsStellarItemDragging() const { return bStellarItemDragging; }
 
@@ -294,6 +296,7 @@ public:
 
 	/** Called by the HUD's focused keyboard path as well as the gameplay viewport. */
 	void SetAltCursorHeld(bool bHeld);
+	bool IsAltCursorHeld() const { return bAltCursorHeld; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -310,7 +313,6 @@ protected:
 
 private:
 	void ApplyDebugInvulnerability();
-	AJTSCharacter* ResolveExpeditionCharacter() const;
 	UPROPERTY(Transient, Replicated)
 	bool bDebugInvulnerable = false;
 	UPROPERTY(Transient, Replicated)
@@ -318,7 +320,6 @@ private:
 
 	bool bInventoryArrangementMode = false;
 	bool bAltCursorHeld = false;
-	FKey CommunicatorHoldKey;
 	bool bStellarItemDragging = false;
 	TWeakObjectPtr<class UJTSStellarAttachmentDialog> StellarItemDialog;
 	void BindGameState();

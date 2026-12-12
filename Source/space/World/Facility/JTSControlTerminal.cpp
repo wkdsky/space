@@ -1,4 +1,5 @@
 #include "space/World/Facility/JTSControlTerminal.h"
+#include "space/UI/JTSWorldScreen.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/LightComponent.h"
 #include "Components/WidgetComponent.h"
@@ -220,6 +221,12 @@ FText AJTSControlTerminal::GetInteractionPrompt_Implementation(APawn* Pawn) cons
         return IsAggregationAuthorized()
             ? NSLOCTEXT("JTS", "TerminalReady", "权限已写入 · [E] 取回通讯器")
             : NSLOCTEXT("JTS", "AggregationRetrievePrompt", "[E] 取回通讯器");
+    }
+    if (!bRestarted && !PendingPrerequisiteFlag.IsNone() && !PendingPrerequisitePrompt.IsEmpty() && GetWorld())
+    {
+        const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
+        if (Perception && Perception->HasUndergroundPower() && !Perception->HasFacilityFlag(PendingPrerequisiteFlag))
+            return PendingPrerequisitePrompt;
     }
     if (bContactlessActivation && !bAggregationTerminal)
     {
@@ -551,6 +558,9 @@ void AJTSControlTerminal::RefreshScreenContent()
 
 void AJTSControlTerminal::InitializeScreen()
 {
+    for (UWidgetComponent* Panel : {ScreenContent.Get(), LeftScreenContent.Get(), RightScreenContent.Get()})
+        JTSWorldScreen::Apply(*Panel);
+
     if (bAggregationTerminal)
     {
         InitializeAggregationScreens();

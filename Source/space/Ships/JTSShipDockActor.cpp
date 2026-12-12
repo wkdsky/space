@@ -6,6 +6,7 @@
 #include "GameFramework/Pawn.h"
 #include "Net/UnrealNetwork.h"
 #include "space/Components/JTSShipDockComponent.h"
+#include "space/Components/JTSInventoryComponent.h"
 #include "space/Player/JTSPlayerController.h"
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/World/JTSSpaceWorldManager.h"
@@ -101,6 +102,18 @@ void AJTSShipDockActor::EndPlay(EEndPlayReason::Type Reason)
 	Super::EndPlay(Reason);
 }
 void AJTSShipDockActor::InitializeDock(AJTSSpacecraftActor* Ship) { SetOwner(Ship); }
+
+bool AJTSShipDockActor::IssueStartingCommunicator(UJTSInventoryComponent* Inventory)
+{
+	if (!HasAuthority() || !IsValid(Inventory) || Inventory->GetItemCount(EJTSItemId::PortableCommunicator) > 0)
+		return false;
+
+	for (AJTSPortableCredentialDock* Socket : CredentialDocks)
+		if (IsValid(Socket) && Socket->GetDockedItem().ItemId == EJTSItemId::PortableCommunicator
+			&& Socket->MoveDeviceToInventory(Inventory))
+			return true;
+	return false;
+}
 
 double AJTSShipDockActor::ServerTime() const
 {

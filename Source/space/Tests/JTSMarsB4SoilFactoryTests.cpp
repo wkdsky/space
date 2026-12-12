@@ -8,6 +8,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
+#include "EnhancedInputComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -695,6 +696,32 @@ bool FJTSMarsHandScanner::RunTest(const FString&)
     TestFalse(TEXT("Secondary weapon aim leaves the communicator lowered"), Ranged->IsAiming());
     Player->SetCommunicatorFocusHeld(true);
     TestTrue(TEXT("A raised communicator enables scanning"), Scanner->CanScan());
+
+    HoldAim(Center, .3f);
+    const FQuat RaisedFacing = Player->GetActorQuat();
+    FTransform RaisedEmitter;
+    float EmitterWidth;
+    TestTrue(TEXT("The raised communicator has an emitter"), Player->GetCommunicatorEmitter(RaisedEmitter, EmitterWidth));
+    HoldAim(Away, .3f);
+    TestTrue(TEXT("Third-person orbit preserves the stationary player's facing"), Player->GetActorQuat().Equals(RaisedFacing));
+    FTransform OrbitEmitter;
+    TestTrue(TEXT("Third-person orbit keeps the raised communicator in front of the player"),
+        Player->GetCommunicatorEmitter(OrbitEmitter, EmitterWidth) && OrbitEmitter.Equals(RaisedEmitter, .05));
+
+    // The directed sweeps below use the first-person camera to aim the communicator.
+    Player->PawnClientRestart();
+    const auto* Input = Cast<UEnhancedInputComponent>(Player->InputComponent);
+    if (!TestNotNull(TEXT("The test player has an Enhanced Input component"), Input)) return false;
+    const auto* ToggleCamera = Input->GetActionEventBindings().FindByPredicate([](const auto& Binding)
+    {
+        const UInputAction* Action = Binding->GetAction();
+        return Action && Action->GetFName() == TEXT("ToggleCameraAction") && Binding->GetTriggerEvent() == ETriggerEvent::Started;
+    });
+    if (!TestNotNull(TEXT("The camera toggle is bound"), ToggleCamera)) return false;
+    (*ToggleCamera)->Execute(FInputActionInstance((*ToggleCamera)->GetAction()));
+    if (!TestTrue(TEXT("The focused communicator can switch to first person"), Player->IsFirstPersonView())) return false;
+    Controller->SetViewTarget(ScanView);
+    HoldAim(Center, .3f);
 
     Scanner->RequestScan();
     TestTrue(TEXT("The server starts a timed sweep"), Scanner->IsScanning());

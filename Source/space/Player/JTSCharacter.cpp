@@ -18,6 +18,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DrawDebugHelpers.h"
+#include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -94,12 +95,12 @@ AJTSCharacter::AJTSCharacter(const FObjectInitializer& ObjectInitializer)
 	UCharacterMovementComponent* MovementComponent = GetCharacterMovement();
 	MovementComponent->bOrientRotationToMovement = true;
 	MovementComponent->RotationRate = FRotator(0.0f, 540.0f, 0.0f);
-	MovementComponent->JumpZVelocity = 650.0f;
+	MovementComponent->JumpZVelocity = UJTSCharacterMovementComponent::JumpTakeoffSpeed;
 	MovementComponent->AirControl = 0.55f;
 	MovementComponent->AirControlBoostMultiplier = 1.5f;
 	MovementComponent->AirControlBoostVelocityThreshold = 150.0f;
 	MovementComponent->BrakingDecelerationFalling = 500.0f;
-	JumpMaxHoldTime = 0.12f;
+	JumpMaxHoldTime = 0.f;
 	MovementComponent->MaxWalkSpeed = WalkingSpeed;
 	MovementComponent->MinAnalogWalkSpeed = 20.0f;
 	MovementComponent->BrakingDecelerationWalking = 2000.0f;
@@ -235,10 +236,12 @@ UJTSStaminaComponent* AJTSCharacter::GetStaminaComponent() const
 
 void AJTSCharacter::RefreshClimbEquipmentPresentation()
 {
-	const bool bClimbing = IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing();
+	const auto* Movement = Cast<UJTSCharacterMovementComponent>(GetCharacterMovement());
+	const bool bClimbing = (IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing())
+		|| (Movement && (Movement->IsPoolSwimming() || Movement->IsPoolClimbing()));
 	const UJTSAnimInstance* const Pose = IsValid(GetMesh())
 		? Cast<UJTSAnimInstance>(GetMesh()->GetAnimInstance()) : nullptr;
-	const bool bStowForPose = bClimbing || (IsValid(Pose) && Pose->IsClimbPoseActive());
+	const bool bStowForPose = bClimbing || (IsValid(Pose) && (Pose->IsClimbPoseActive() || Pose->IsWaterPoseActive()));
 	if (bClimbing)
 	{
 		TurnShuffleAlpha = 0.0f;
@@ -582,17 +585,14 @@ float AJTSCharacter::GetAimPitch() const
 
 void AJTSCharacter::ShiftLocalViewPitch(float DeltaDegrees)
 {
-	if (!IsLocallyControlled() || FMath::IsNearlyZero(DeltaDegrees))
+	if (!IsLocallyControlled() || (Controller && Controller->IsLookInputIgnored()) || FMath::IsNearlyZero(DeltaDegrees))
 	{
 		return;
 	}
 
 	if (IsRealPlanetGameplayActive())
 	{
-		const float PitchMin = bFirstPersonView ? FirstPersonViewPitchMin : ThirdPersonViewPitchMin;
-		const float PitchMax = bFirstPersonView ? FirstPersonViewPitchMax : ThirdPersonViewPitchMax;
-		PlanetCameraPitch = FMath::Clamp(PlanetCameraPitch + DeltaDegrees,
-			FMath::Min(PitchMin, PitchMax), FMath::Max(PitchMin, PitchMax));
+		PlanetCameraPitch += DeltaDegrees;
 		UpdatePlanetCameraFrame(GetActivePlanetCameraUp(), 0.0f, false);
 	}
 	else if (Controller != nullptr)
@@ -775,7 +775,7 @@ bool AJTSCharacter::EnterBoardedState(AJTSSpacecraftActor* Spacecraft)
 	CancelItemDiscardHold();
 	bInteractKeyHeld = false;
 	NearbySpacecraft = Spacecraft;
-    if (bCommunicatorFocus) ServerFocusCommunicator_Implementation(false, CommunicatorFocusRequest);
+    if (bCommunicatorFocus) ServerFocusCommunicator_Implementation(false, false, CommunicatorFocusRequest);
 	BoardedSpacecraft = Spacecraft;
 	ApplyBoardedPresentation();
 
@@ -821,6 +821,18 @@ void AJTSCharacter::HandleSpacecraftInvalidated(AJTSSpacecraftActor* Spacecraft)
 void AJTSCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	// Older character Blueprints can carry serialized overrides of the old jump.
+	GetCharacterMovement()->JumpZVelocity = UJTSCharacterMovementComponent::JumpTakeoffSpeed;
+	JumpMaxHoldTime = 0.f;
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		FirstPersonArms = FindComponentByTag<USkeletalMeshComponent>(TEXT("JTS.FirstPersonArms"));
+		if (FirstPersonArms && FirstPersonArms->GetSkeletalMeshAsset())
+		{
+			FirstPersonArms->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetIncludingScale);
+			FirstPersonArms->SetLeaderPoseComponent(GetMesh());
+		}
+	}
 	if (AvatarAppearance && AvatarCatalog)
 	{
 		AvatarAppearance->Catalog = AvatarCatalog;
@@ -884,10 +896,12 @@ void AJTSCharacter::Tick(float DeltaSeconds)
 			Perception->ReportFootstep(this, Speed, WalkLimit, bSprintInputActive);
 		}
 	}
-	const bool bClimbingNow = IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing();
+	const auto* WaterMovement = Cast<UJTSCharacterMovementComponent>(GetCharacterMovement());
+	const bool bClimbingNow = (IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing())
+		|| (WaterMovement && (WaterMovement->IsPoolSwimming() || WaterMovement->IsPoolClimbing()));
 	const UJTSAnimInstance* const ClimbPose = IsValid(GetMesh())
 		? Cast<UJTSAnimInstance>(GetMesh()->GetAnimInstance()) : nullptr;
-	const bool bStowForPose = bClimbingNow || (IsValid(ClimbPose) && ClimbPose->IsClimbPoseActive());
+	const bool bStowForPose = bClimbingNow || (IsValid(ClimbPose) && (ClimbPose->IsClimbPoseActive() || ClimbPose->IsWaterPoseActive()));
 	if (bWasClimbingForVisual != bClimbingNow || bWasClimbPoseStowed != bStowForPose)
 	{
 		bWasClimbingForVisual = bClimbingNow;
@@ -948,7 +962,7 @@ void AJTSCharacter::Landed(const FHitResult& Hit)
 	if (HasAuthority() && UJTSMarsPerceptionSubsystem::IsActivePlayer(this))
 	{
 		if (auto* Pool = Cast<AJTSIcePoolGrid>(Hit.GetActor()); Pool && FVector::DotProduct(GetVelocity(), Pool->GetActorUpVector()) < -150)
-			Pool->DamageCell(Pool->CellAt(Hit.ImpactPoint), 15);
+			Pool->DamageCell(Pool->CellAt(Hit.ImpactPoint), Pool->bVoronoi && JumpCurrentCount > 0 ? 70.f : 15.f);
 		if (auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
 			Perception->ReportGroundAction(Hit.ImpactPoint, this, EJTSMarsVibration::Landing);
 	}
@@ -991,7 +1005,11 @@ void AJTSCharacter::PossessedBy(AController* NewController)
 
 void AJTSCharacter::UnPossessed()
 {
-    if (HasAuthority()) bCommunicatorFocus=false;
+    if (HasAuthority())
+    {
+        bCommunicatorFocus = false;
+        bCommunicatorFocusFirstPerson = false;
+    }
     bLocalCommunicatorFocus=false;
     ReleaseCommunicatorCursor();
     RestoreCommunicatorLens();
@@ -1041,6 +1059,16 @@ void AJTSCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+static const FName PoolDiveActionName(TEXT("DiveAction"));
+
+static bool TryMovePoolLadder(AJTSCharacter& Player, float Axis, bool bInputBlocked)
+{
+	const auto* Controller = Player.GetController();
+	auto* Movement = Cast<UJTSCharacterMovementComponent>(Player.GetCharacterMovement());
+	return !bInputBlocked && !Player.IsBoarded() && Controller && !Controller->IsMoveInputIgnored()
+		&& Movement && Movement->TryPoolLadderInput(Axis);
+}
+
 void AJTSCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
@@ -1067,11 +1095,18 @@ void AJTSCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	EnhancedInputComponent->BindAction(LookYawAction, ETriggerEvent::Triggered, this, &AJTSCharacter::LookYaw);
 	EnhancedInputComponent->BindAction(LookPitchAction, ETriggerEvent::Triggered, this, &AJTSCharacter::LookPitch);
 	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &AJTSCharacter::HandleJumpStarted);
+	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Triggered, this, &AJTSCharacter::SwimUp);
 	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 	EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Started, this, &AJTSCharacter::StartSprint);
 	EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Completed, this, &AJTSCharacter::StopSprint);
 	EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Canceled, this, &AJTSCharacter::StopSprint);
 	EnhancedInputComponent->BindAction(ClimbAction, ETriggerEvent::Started, this, &AJTSCharacter::HandleClimbStarted);
+	EnhancedInputComponent->BindAction(ClimbAction, ETriggerEvent::Triggered, this, &AJTSCharacter::SwimDown);
+	const auto* DiveAction = FindObjectFast<UInputAction>(this, PoolDiveActionName);
+	EnhancedInputComponent->BindAction(DiveAction, ETriggerEvent::Triggered, this, &AJTSCharacter::SwimDown);
+	EnhancedInputComponent->BindActionValue(JumpAction);
+	EnhancedInputComponent->BindActionValue(ClimbAction);
+	EnhancedInputComponent->BindActionValue(DiveAction);
 	EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Started, this, &AJTSCharacter::HandleInteractStarted);
 	EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Completed, this, &AJTSCharacter::HandleInteractReleased);
 	EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Canceled, this, &AJTSCharacter::HandleInteractReleased);
@@ -1107,6 +1142,10 @@ void AJTSCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	}
 	EnhancedInputComponent->BindAction(PreviousQuickbarPageAction, ETriggerEvent::Started, this, &AJTSCharacter::HandlePreviousQuickbarPageStarted);
 	EnhancedInputComponent->BindAction(NextQuickbarPageAction, ETriggerEvent::Started, this, &AJTSCharacter::HandleNextQuickbarPageStarted);
+	EnhancedInputComponent->BindActionValueLambda(PreviousQuickbarPageAction, ETriggerEvent::Triggered,
+		[this](const FInputActionValue&) { TryMovePoolLadder(*this, 1.f, IsGameplayInputBlocked()); });
+	EnhancedInputComponent->BindActionValueLambda(NextQuickbarPageAction, ETriggerEvent::Triggered,
+		[this](const FInputActionValue&) { TryMovePoolLadder(*this, -1.f, IsGameplayInputBlocked()); });
 	EnhancedInputComponent->BindAction(DiscardItemAction, ETriggerEvent::Started, this, &AJTSCharacter::HandleDiscardItemStarted);
 	EnhancedInputComponent->BindAction(DiscardItemAction, ETriggerEvent::Completed, this, &AJTSCharacter::HandleDiscardItemReleased);
 	EnhancedInputComponent->BindAction(DiscardItemAction, ETriggerEvent::Canceled, this, &AJTSCharacter::HandleDiscardItemReleased);
@@ -1130,6 +1169,7 @@ void AJTSCharacter::InitializeInput()
 	JumpAction = NewObject<UInputAction>(this, TEXT("JumpAction"), RF_Transient);
 	SprintAction = NewObject<UInputAction>(this, TEXT("SprintAction"), RF_Transient);
 	ClimbAction = NewObject<UInputAction>(this, TEXT("ClimbAction"), RF_Transient);
+	const auto* DiveAction = NewObject<UInputAction>(this, PoolDiveActionName, RF_Transient);
 	InteractAction = NewObject<UInputAction>(this, TEXT("InteractAction"), RF_Transient);
 	BoardAction = NewObject<UInputAction>(this, TEXT("BoardAction"), RF_Transient);
 	EquipAction = NewObject<UInputAction>(this, TEXT("EquipAction"), RF_Transient);
@@ -1184,7 +1224,10 @@ void AJTSCharacter::InitializeInput()
 	InputMappingContext->MapKey(LookPitchAction, EKeys::MouseY);
 	InputMappingContext->MapKey(JumpAction, EKeys::SpaceBar);
 	InputMappingContext->MapKey(SprintAction, EKeys::LeftShift);
+	InputMappingContext->MapKey(SprintAction, EKeys::RightShift);
 	InputMappingContext->MapKey(ClimbAction, EKeys::C);
+	InputMappingContext->MapKey(DiveAction, EKeys::LeftControl);
+	InputMappingContext->MapKey(DiveAction, EKeys::RightControl);
 	InputMappingContext->MapKey(InteractAction, EKeys::E);
 	InputMappingContext->MapKey(BoardAction, EKeys::R);
 	InputMappingContext->MapKey(EquipAction, EKeys::F);
@@ -1220,7 +1263,7 @@ void AJTSCharacter::InitializeInput()
 
 	AddNegatedMapping(MoveForwardAction, EKeys::S);
 	AddNegatedMapping(MoveRightAction, EKeys::A);
-    InitializeCommunicatorInput();
+    RestoreTerminalKeys();
 }
 
 void AJTSCharacter::EnsureGameplayInputMapping()
@@ -1258,7 +1301,6 @@ void AJTSCharacter::RegisterInputMappingContext()
 	FModifyContextOptions MappingOptions;
 	MappingOptions.bIgnoreAllPressedKeysUntilRelease = true;
 	InputSubsystem->AddMappingContext(InputMappingContext, 0, MappingOptions);
-	if (CommunicatorMapping) InputSubsystem->AddMappingContext(CommunicatorMapping, 1, MappingOptions);
 	RegisteredInputSubsystem = InputSubsystem;
 
 	UE_LOG(LogTemp, Log, TEXT("Jump to Space Enhanced Input mapping context registered."));
@@ -1268,7 +1310,6 @@ void AJTSCharacter::UnregisterInputMappingContext()
 {
 	if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem = RegisteredInputSubsystem.Get())
 	{
-		if (CommunicatorMapping) InputSubsystem->RemoveMappingContext(CommunicatorMapping);
 		if (InputMappingContext != nullptr)
 		{
 			InputSubsystem->RemoveMappingContext(InputMappingContext);
@@ -1355,14 +1396,43 @@ void AJTSCharacter::UnbindPlayerState()
 
 void AJTSCharacter::MoveForward(const FInputActionValue& Value)
 {
-	const bool bFocused = bFirstPersonView && IsCommunicatorFocused();
-	if (IsBoarded() || Controller == nullptr || (bFocused && !bAllowMovementWhileFocused))
+	if (IsBoarded() || Controller == nullptr || Controller->IsMoveInputIgnored())
 	{
 		return;
 	}
 
-	const float MovementValue = Value.Get<float>() * (bFocused ? CommunicatorFocusedMoveScale : 1.f);
+	const float MovementValue = Value.Get<float>();
 	ClimbForwardInput = MovementValue;
+	const bool bInputBlocked = IsGameplayInputBlocked();
+	const auto* WaterMovement = Cast<UJTSCharacterMovementComponent>(GetCharacterMovement());
+	if (WaterMovement && WaterMovement->IsPoolSwimming())
+	{
+		if (bInputBlocked) return;
+
+		const auto* EnhancedInput = Cast<UEnhancedInputComponent>(BoundInputComponent.Get());
+		const bool bManualDepth = EnhancedInput && (EnhancedInput->GetBoundActionValue(JumpAction).Get<bool>()
+			|| EnhancedInput->GetBoundActionValue(ClimbAction).Get<bool>()
+			|| EnhancedInput->GetBoundActionValue(FindObjectFast<UInputAction>(this, PoolDiveActionName)).Get<bool>());
+		const FVector ViewForward = IsRealPlanetGameplayActive()
+			? GetPlanetCameraForward(GetActivePlanetCameraUp())
+			: Controller->GetControlRotation().Vector();
+		// A steep downward stroke opts out of surface treading and automatic ladder entry.
+		constexpr double SurfaceDiveThreshold = .42;
+		const bool bSteeringDown = FVector::DotProduct(ViewForward, -WaterMovement->GetGravityDirection())
+			* FMath::Sign(MovementValue) < -SurfaceDiveThreshold;
+		if (!bManualDepth && !bSteeringDown && TryMovePoolLadder(*this, MovementValue, false)) return;
+		if (!bManualDepth && (bSteeringDown || WaterMovement->IsPoolDiving()))
+		{
+			AddMovementInput(ViewForward, MovementValue);
+			return;
+		}
+
+		FVector Forward, Right;
+		GetMovementInputDirections(Forward, Right);
+		AddMovementInput(Forward, MovementValue);
+		return;
+	}
+	if (TryMovePoolLadder(*this, MovementValue, bInputBlocked)) return;
 	if (const auto* Turner = GetActiveWindrowTurner())
 	{
 		if (!Turner->bBidirectional) AddMovementInput(GetWindrowPushDirection(), FMath::Max(0.f, MovementValue));
@@ -1395,14 +1465,15 @@ void AJTSCharacter::MoveForward(const FInputActionValue& Value)
 
 void AJTSCharacter::MoveRight(const FInputActionValue& Value)
 {
-	const bool bFocused = bFirstPersonView && IsCommunicatorFocused();
-	if (IsBoarded() || Controller == nullptr || (bFocused && !bAllowMovementWhileFocused))
+	if (IsBoarded() || Controller == nullptr || Controller->IsMoveInputIgnored())
 	{
 		return;
 	}
 
-	const float MovementValue = Value.Get<float>() * (bFocused ? CommunicatorFocusedMoveScale : 1.f);
+	const float MovementValue = Value.Get<float>();
 	ClimbRightInput = MovementValue;
+	if (const auto* Movement = Cast<UJTSCharacterMovementComponent>(GetCharacterMovement());
+		Movement && Movement->IsPoolClimbing()) return;
 	if (const auto* Turner = GetActiveWindrowTurner())
 	{
 		if (Turner->CanSteer()) AddMovementInput(GetActorRightVector(), MovementValue);
@@ -1466,7 +1537,7 @@ void AJTSCharacter::GetMovementInputDirections(FVector& OutForward, FVector& Out
 
 void AJTSCharacter::LookYaw(const FInputActionValue& Value)
 {
-	if (bFirstPersonView && IsCommunicatorFocused()) return;
+	if (Controller && Controller->IsLookInputIgnored()) return;
 	const auto* LocalSubsystem=GetGameInstance()?GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>():nullptr;
 	const float UserSensitivity=LocalSubsystem && LocalSubsystem->Profile?LocalSubsystem->Profile->Sensitivity:1.f;
 	if (IsRealPlanetGameplayActive())
@@ -1487,21 +1558,16 @@ void AJTSCharacter::LookYaw(const FInputActionValue& Value)
 
 void AJTSCharacter::LookPitch(const FInputActionValue& Value)
 {
-	if (bFirstPersonView && IsCommunicatorFocused()) return;
+	if (Controller && Controller->IsLookInputIgnored()) return;
 	const auto* LocalSubsystem=GetGameInstance()?GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>():nullptr;
 	const float UserSensitivity=LocalSubsystem && LocalSubsystem->Profile?LocalSubsystem->Profile->Sensitivity:1.f;
 	if (IsRealPlanetGameplayActive())
 	{
-		const float RequestedPitchMin = bFirstPersonView ? FirstPersonViewPitchMin : ThirdPersonViewPitchMin;
-		const float RequestedPitchMax = bFirstPersonView ? FirstPersonViewPitchMax : ThirdPersonViewPitchMax;
 		const AJTSPlayerController* const PlayerController = Cast<AJTSPlayerController>(GetController());
 		const float PitchDirection = PlayerController != nullptr && PlayerController->IsLookYAxisInverted() ? -1.0f : 1.0f;
 		// Positive local camera pitch means look up. The default mouse mapping is therefore direct;
 		// inversion remains a player-controller preference rather than a hidden engine-side sign flip.
-		PlanetCameraPitch = FMath::Clamp(
-			PlanetCameraPitch + Value.Get<float>() * MouseSensitivityY * PitchDirection * UserSensitivity,
-			FMath::Min(RequestedPitchMin, RequestedPitchMax),
-			FMath::Max(RequestedPitchMin, RequestedPitchMax));
+		PlanetCameraPitch += Value.Get<float>() * MouseSensitivityY * PitchDirection * UserSensitivity;
 		UpdatePlanetCameraFrame(GetActivePlanetCameraUp(), 0.0f, false);
 		return;
 	}
@@ -1516,7 +1582,7 @@ void AJTSCharacter::LookPitch(const FInputActionValue& Value)
 
 void AJTSCharacter::StartSprint(const FInputActionValue& Value)
 {
-	if (bFirstPersonView && IsCommunicatorFocused()) return;
+	if (Controller && Controller->IsMoveInputIgnored()) return;
 	bSprintInputActive = !IsBoarded();
 	if (HasAuthority()) StaminaComponent->SetSprintRequested(bSprintInputActive);
 	else ServerSetSprintIntent(bSprintInputActive);
@@ -1540,7 +1606,9 @@ void AJTSCharacter::ServerSetSprintIntent_Implementation(bool bRequested)
 
 void AJTSCharacter::HandleJumpStarted(const FInputActionValue& Value)
 {
-	if (ActiveWindrowTurner || bWindrowPushPress) return;
+	if (ActiveWindrowTurner || bWindrowPushPress || (Controller && Controller->IsMoveInputIgnored())) return;
+	const auto* WaterMovement = Cast<UJTSCharacterMovementComponent>(GetCharacterMovement());
+	if (WaterMovement && (WaterMovement->IsPoolSwimming() || WaterMovement->IsPoolClimbing())) return;
 	if (IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing())
 	{
 		if (ClimbForwardInput < -0.3f)
@@ -1575,6 +1643,20 @@ void AJTSCharacter::HandleJumpStarted(const FInputActionValue& Value)
 	}
 }
 
+void AJTSCharacter::SwimUp(const FInputActionValue& Value)
+{
+	const auto* Movement = Cast<UJTSCharacterMovementComponent>(GetCharacterMovement());
+	if (Movement && Movement->IsPoolSwimming() && !IsGameplayInputBlocked())
+		AddMovementInput(-Movement->GetGravityDirection(), 1.6f);
+}
+
+void AJTSCharacter::SwimDown(const FInputActionValue& Value)
+{
+	const auto* Movement = Cast<UJTSCharacterMovementComponent>(GetCharacterMovement());
+	if (Movement && Movement->IsPoolSwimming() && !IsGameplayInputBlocked())
+		AddMovementInput(Movement->GetGravityDirection(), 1.6f);
+}
+
 void AJTSCharacter::HandleInteractStarted(const FInputActionValue& Value)
 {
 	static_cast<void>(Value);
@@ -1596,6 +1678,12 @@ void AJTSCharacter::HandleInteractStarted(const FInputActionValue& Value)
 
 	if (IsGameplayInputBlocked())
 	{
+		return;
+	}
+
+	if (auto* Movement = Cast<UJTSCharacterMovementComponent>(GetCharacterMovement()); Movement && Movement->CanReleasePoolLadder())
+	{
+		Movement->RequestPoolLadderRelease();
 		return;
 	}
 
@@ -1927,7 +2015,9 @@ void AJTSCharacter::StepBodyTowardView(const FVector& ViewForward, float DeltaSe
 void AJTSCharacter::UpdateFacingPresentation(float DeltaSeconds)
 {
 	if (!HasAuthority() && !IsLocallyControlled()) return; // Simulated proxies follow server movement rotation.
-	if (GetActiveWindrowTurner() || IsBoarded() || (IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing()))
+	const auto* WaterMovement = Cast<UJTSCharacterMovementComponent>(GetCharacterMovement());
+	const bool bWaterTraversal = WaterMovement && (WaterMovement->IsPoolSwimming() || WaterMovement->IsPoolClimbing());
+	if (bWaterTraversal || GetActiveWindrowTurner() || IsBoarded() || (IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing()))
 	{
 		TurnShuffleAlpha = FMath::FInterpTo(TurnShuffleAlpha, 0.0f, DeltaSeconds, 8.0f);
 		TurnVelocityDegreesPerSecond = 0.0f;
@@ -2069,12 +2159,14 @@ void AJTSCharacter::HandleAimReleased(const FInputActionValue& Value)
 
 void AJTSCharacter::HandleToggleCameraStarted(const FInputActionValue& Value)
 {
-	if (!CanUseNormalGameplayInput())
+	if (!CanUseNormalGameplayInput(false))
 	{
 		return;
 	}
 
 	bFirstPersonView = !bFirstPersonView;
+	if (!bFirstPersonView) ReleaseCommunicatorCursor();
+	if (IsCommunicatorFocused()) RequestCommunicatorFocus(true);
 	ApplyCameraView();
 }
 
@@ -2136,6 +2228,7 @@ void AJTSCharacter::HandleQuickbarSlotNineStarted(const FInputActionValue& Value
 
 void AJTSCharacter::HandlePreviousQuickbarPageStarted(const FInputActionValue& Value)
 {
+	if (TryMovePoolLadder(*this, 1.f, IsGameplayInputBlocked())) return;
 	if (IsCommunicatorFocused()) RequestCommunicatorFocus(false);
 	if (CanUseNormalGameplayInput() && IsValid(InventoryComponent))
 	{
@@ -2145,6 +2238,7 @@ void AJTSCharacter::HandlePreviousQuickbarPageStarted(const FInputActionValue& V
 
 void AJTSCharacter::HandleNextQuickbarPageStarted(const FInputActionValue& Value)
 {
+	if (TryMovePoolLadder(*this, -1.f, IsGameplayInputBlocked())) return;
 	if (IsCommunicatorFocused()) RequestCommunicatorFocus(false);
 	if (CanUseNormalGameplayInput() && IsValid(InventoryComponent))
 	{
@@ -2501,13 +2595,21 @@ void AJTSCharacter::UpdatePlanetBodyOrientation(const FVector& DesiredUp, float 
 	}
 
 	GetCharacterMovement()->bOrientRotationToMovement = false;
+	const auto* Movement = Cast<UJTSCharacterMovementComponent>(GetCharacterMovement());
+	if (Movement && (Movement->IsPoolSwimming() || Movement->IsPoolClimbing()))
+	{
+		PlanetBodyForward = GetStablePlanetTangent(LastPlanetUp, GetActorForwardVector());
+		TurnShuffleAlpha = 0.0f;
+		return;
+	}
 	if (const auto* Turner = GetActiveWindrowTurner())
 	{
 		if (!Turner->CanSteer()) AlignBodyForAction(GetWindrowPushDirection(), Turner->GetTrackUp());
 		return;
 	}
 	if (ApplyCombatFacing(LastPlanetUp)) return;
-	if (PlanetBodyFacingMode == EJTSPlanetBodyFacingMode::FaceCamera)
+	if (PlanetBodyFacingMode == EJTSPlanetBodyFacingMode::FaceCamera
+		&& (!IsCommunicatorFocused() || IsCommunicatorFocusedInFirstPerson()))
 	{
 		// Do not enable bUseControllerRotationYaw here: controller rotation also contains the
 		// gravity-relative pitch/roll used by the absolute camera. Only the local tangent yaw belongs
@@ -2577,12 +2679,9 @@ void AJTSCharacter::UpdatePlanetCameraFrame(const FVector& CurrentUp, float Delt
 	}
 	UpdateWindrowSteerCameraFollow(CameraUp);
 
-	const float RequestedPitchMin = bFirstPersonView ? FirstPersonViewPitchMin : ThirdPersonViewPitchMin;
-	const float RequestedPitchMax = bFirstPersonView ? FirstPersonViewPitchMax : ThirdPersonViewPitchMax;
-	PlanetCameraPitch = FMath::Clamp(
-		PlanetCameraPitch,
-		FMath::Min(RequestedPitchMin, RequestedPitchMax),
-		FMath::Max(RequestedPitchMin, RequestedPitchMax));
+	float MinPitch, MaxPitch;
+	GetCameraPitchLimits(MinPitch, MaxPitch);
+	PlanetCameraPitch = FMath::Clamp(PlanetCameraPitch, MinPitch, MaxPitch);
 
 	const FVector CameraForward = GetPlanetCameraForward(CameraUp);
 	const FQuat CameraRotation = FRotationMatrix::MakeFromXZ(CameraForward, CameraUp).ToQuat();
@@ -2625,6 +2724,19 @@ bool AJTSCharacter::IsGameplayInputBlocked(bool bIncludeCommunicator) const
 		|| PlayerController->IsStellarItemDialogOpen() || PlayerController->IsInventoryArrangementMode();
 }
 
+void AJTSCharacter::GetCameraPitchLimits(float& MinPitch, float& MaxPitch) const
+{
+	const float PitchMin = bFirstPersonView ? FirstPersonViewPitchMin : ThirdPersonViewPitchMin;
+	const float PitchMax = bFirstPersonView ? FirstPersonViewPitchMax : ThirdPersonViewPitchMax;
+	MinPitch = FMath::Min(PitchMin, PitchMax);
+	MaxPitch = FMath::Max(PitchMin, PitchMax);
+	if (IsCommunicatorFocusedInFirstPerson())
+	{
+		MinPitch = -15.f;
+		MaxPitch = 15.f;
+	}
+}
+
 void AJTSCharacter::ApplyCameraPitchLimits()
 {
 	APlayerController* const PlayerController = Cast<APlayerController>(GetController());
@@ -2633,10 +2745,16 @@ void AJTSCharacter::ApplyCameraPitchLimits()
 		return;
 	}
 
-	const float RequestedPitchMin = bFirstPersonView ? FirstPersonViewPitchMin : ThirdPersonViewPitchMin;
-	const float RequestedPitchMax = bFirstPersonView ? FirstPersonViewPitchMax : ThirdPersonViewPitchMax;
-	PlayerController->PlayerCameraManager->ViewPitchMin = FMath::Min(RequestedPitchMin, RequestedPitchMax);
-	PlayerController->PlayerCameraManager->ViewPitchMax = FMath::Max(RequestedPitchMin, RequestedPitchMax);
+	float MinPitch, MaxPitch;
+	GetCameraPitchLimits(MinPitch, MaxPitch);
+	PlayerController->PlayerCameraManager->ViewPitchMin = MinPitch;
+	PlayerController->PlayerCameraManager->ViewPitchMax = MaxPitch;
+	if (IsLocallyControlled() && IsCommunicatorFocusedInFirstPerson() && !IsRealPlanetGameplayActive())
+	{
+		FRotator Rotation = PlayerController->GetControlRotation();
+		Rotation.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Rotation.Pitch), MinPitch, MaxPitch);
+		PlayerController->SetControlRotation(Rotation);
+	}
 }
 
 void AJTSCharacter::InitializeThirdPersonCameraDistance()
@@ -2683,7 +2801,7 @@ void AJTSCharacter::ApplyCameraView()
 		bUseControllerRotationYaw = false;
 	}
 	FollowCamera->SetFieldOfView(bFirstPersonView ? FirstPersonFOV : ThirdPersonFOV);
-	UpdateWindrowCameraPresentation();
+	UpdateFirstPersonPresentation();
 	if (DebugVisual != nullptr)
 	{
 		DebugVisual->SetOwnerNoSee(bFirstPersonView);
@@ -2691,7 +2809,7 @@ void AJTSCharacter::ApplyCameraView()
 	VitalsVisual->RefreshVisibility();
 }
 
-void AJTSCharacter::UpdateWindrowCameraPresentation()
+void AJTSCharacter::UpdateFirstPersonPresentation()
 {
 	USkeletalMeshComponent* const Body = GetMesh();
 	if (!CameraPivot || !CameraBoom || !Body) return;
@@ -2703,13 +2821,28 @@ void AJTSCharacter::UpdateWindrowCameraPresentation()
 		CameraPivot->SetRelativeLocation(Pivot);
 	}
 
-	// Show the two-hand pose while looking down the track. Cull the local
-	// helmet so it cannot enter the near plane as the push pose leans forward.
+	// Show pushing hands while the player is looking down the track.
 	const FVector ViewForward = CameraBoom->GetTargetRotation().Vector();
 	const FVector PlanarView = FVector::VectorPlaneProject(ViewForward, GetActorUpVector()).GetSafeNormal();
-	const bool bShowGrip = (bPushView && FVector::DotProduct(PlanarView, GetActorForwardVector()) > .45)
-        || (bFirstPersonView && IsLocallyControlled() && HasCommunicatorInHand());
-	const bool bHideBody = bFirstPersonView && !bShowGrip;
+	const bool bShowPushGrip = bPushView && FVector::DotProduct(PlanarView, GetActorForwardVector()) > .45;
+	const bool bShowCommunicatorGrip = bFirstPersonView && IsLocallyControlled() && HasCommunicatorInHand();
+	const auto* Movement = Cast<UJTSCharacterMovementComponent>(GetCharacterMovement());
+	const bool bShowWaterArms = bFirstPersonView && IsLocallyControlled() && Movement
+		&& (Movement->IsPoolSwimming() || Movement->IsPoolClimbing());
+	const bool bHasArms = FirstPersonArms && FirstPersonArms->GetSkeletalMeshAsset();
+	if (bHasArms)
+	{
+		const bool bShowArms = Body->IsVisible() && (bShowWaterArms || (bShowPushGrip && !bShowCommunicatorGrip));
+		if (FirstPersonArms->IsVisible() != bShowArms) FirstPersonArms->SetVisibility(bShowArms);
+		if (bShowArms)
+		{
+			// The leader may be hidden from every local view while the arms still need its hand IK.
+			Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+		}
+	}
+	// Render the communicator grip on the same opaque suit mesh that solves its hand IK.
+	const bool bShowGripOnBody = !bShowWaterArms && (bShowCommunicatorGrip || (!bHasArms && bShowPushGrip));
+	const bool bHideBody = bFirstPersonView && !bShowGripOnBody;
 	if (Body->bOwnerNoSee != bHideBody)
 	{
 		Body->SetOwnerNoSee(bHideBody);
@@ -2717,11 +2850,11 @@ void AJTSCharacter::UpdateWindrowCameraPresentation()
 	if (IsLocallyControlled())
 	{
 		static const FName HeadBone(TEXT("Head"));
-		if (bShowGrip && !Body->IsBoneHiddenByName(HeadBone))
+		if (bShowGripOnBody && !Body->IsBoneHiddenByName(HeadBone))
 		{
 			Body->HideBoneByName(HeadBone, PBO_None);
 		}
-		else if (!bShowGrip && Body->IsBoneHiddenByName(HeadBone))
+		else if (!bShowGripOnBody && Body->IsBoneHiddenByName(HeadBone))
 		{
 			Body->UnHideBoneByName(HeadBone);
 		}
@@ -2993,12 +3126,13 @@ void AJTSCharacter::ApplyBoardedPresentation()
 		if (bNowBoarded) { MovementComponent->StopMovementImmediately(); MovementComponent->DisableMovement(); }
 		else { MovementComponent->SetMovementMode(MOVE_Falling); ApplyProgressionMovementSpeed(); }
 	}
+	UpdateFirstPersonPresentation();
 	VitalsVisual->RefreshVisibility();
 }
 
 void AJTSCharacter::UpdateAimCamera(float DeltaSeconds)
 {
-	if (IsLocallyControlled()) UpdateWindrowCameraPresentation();
+	if (IsLocallyControlled()) UpdateFirstPersonPresentation();
 	const bool bClimbing = IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing();
 	const bool bStellarEquipped = StellarWeaponComponent && StellarWeaponComponent->HasActiveWeapon();
 	const bool bWantsAim = !bClimbing && (bStellarEquipped ? StellarWeaponComponent->IsAiming() :
@@ -3161,6 +3295,15 @@ void AJTSCharacter::ApplyAvatarColor()
 			Appearance.UpperColor = State->GetAvatarLinearColor().ToFColorSRGB();
 		}
 		AvatarAppearance->Apply(Appearance);
+		if (FirstPersonArms)
+		{
+			const TArray<FName> Slots = FirstPersonArms->GetMaterialSlotNames();
+			for (int32 Index = 0; Index < Slots.Num(); ++Index)
+			{
+				const int32 BodySlot = GetMesh()->GetMaterialIndex(Slots[Index]);
+				if (BodySlot != INDEX_NONE) FirstPersonArms->SetMaterial(Index, GetMesh()->GetMaterial(BodySlot));
+			}
+		}
 		if (PreviousMesh != GetMesh()->GetSkeletalMeshAsset()) VitalsVisual->RefreshAttachment();
 	}
 	if (State != nullptr && DebugVisual != nullptr)
@@ -3174,6 +3317,7 @@ void AJTSCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME_CONDITION(AJTSCharacter,bCommunicatorFocus,COND_SkipOwner);
+    DOREPLIFETIME_CONDITION(AJTSCharacter, bCommunicatorFocusFirstPerson, COND_SkipOwner);
 	DOREPLIFETIME(AJTSCharacter, bWindCarried);
 	DOREPLIFETIME(AJTSCharacter, WindrowPushDirection);
 	DOREPLIFETIME(AJTSCharacter, ActiveWindrowTurner);
@@ -3452,8 +3596,8 @@ void AJTSCharacter::HandleGameplayPhaseChanged(EJTSGameplayPhase NewGameplayPhas
 
 void AJTSCharacter::HandleHealthDeath(AController* InstigatorController, AActor* DamageCauser)
 {
-	if (HasAuthority() && bCommunicatorFocus) ServerFocusCommunicator_Implementation(false, CommunicatorFocusRequest);
-	bLocalCommunicatorFocus = false;
+	if (HasAuthority() && bCommunicatorFocus) ServerFocusCommunicator_Implementation(false, false, CommunicatorFocusRequest);
+	SetLocalCommunicatorFocus(false);
 	ReleaseCommunicatorCursor();
 	ReleaseWindrowPush();
 	static_cast<void>(InstigatorController);

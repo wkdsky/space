@@ -79,13 +79,14 @@ public:
 
     bool HasCommunicatorInHand() const;
     bool CanFocusCommunicator() const;
-    bool GetCommunicatorEmitter(FVector& Origin, float& HalfWidth) const;
+    bool GetCommunicatorEmitter(FTransform& Emitter, float& HalfWidth) const;
     UFUNCTION(BlueprintPure, Category="Communicator")
     EJTSCommunicatorState GetCommunicatorState() const;
     bool IsCommunicatorFocused() const;
+    bool IsCommunicatorFocusedInFirstPerson() const;
+    void RequestB3Condenser(class AJTSIcePoolGrid* Pool, int32 Zone);
     void RouteCommunicatorPointer(FKey Key, EInputEvent Event);
-    bool CanPassCommunicatorKey(FKey Key) const;
-    FKey GetCommunicatorKey() const;
+    void ReleaseCommunicatorCursor();
     FKey GetTerminalActionKey(FName Id) const;
     void BeginKeyCapture(FName Id) { PendingKeyAction=Id; }
     FName GetPendingKeyAction() const { return PendingKeyAction; }
@@ -95,6 +96,7 @@ public:
     void UpdateCommunicatorView(const APlayerController& PC);
     FVector CommunicatorGrip(bool bLeft) const;
     bool GetCommunicatorPalmTarget(FTransform& WorldTarget) const;
+    bool GetRaisedCommunicatorGrip(bool bLeft, FTransform& WorldTarget) const;
     void StowCommunicatorsOnDeparture();
     float GetCommunicatorRaise() const { return CommunicatorRaise; }
 
@@ -148,6 +150,7 @@ public:
 	UJTSCharacterVitalsComponent* GetVitalsComponent() const { return VitalsComponent.Get(); }
 	void RefreshVitalsHealthCapacity(bool bGrantCapacityIncrease = false);
 	bool IsActivelySprinting() const;
+	bool CanSprintNow() const;
 
 	UFUNCTION(BlueprintPure, Category = "Stamina")
 	UJTSStaminaComponent* GetStaminaComponent() const;
@@ -270,18 +273,14 @@ protected:
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
 private:
-    UFUNCTION(Server,Reliable) void ServerFocusCommunicator(bool bRaised, uint16 Request);
+    UFUNCTION(Server,Reliable) void ServerFocusCommunicator(bool bRaised, bool bFirstPerson, uint16 Request);
+    UFUNCTION(Server,Reliable) void ServerActivateB3Condenser(class AJTSIcePoolGrid* Pool, int32 Zone);
     UFUNCTION(Client,Reliable) void ClientResolveCommunicatorFocus(bool bRaised, uint16 Request);
     UPROPERTY(Replicated) bool bCommunicatorFocus=false;
+    UPROPERTY(Replicated) bool bCommunicatorFocusFirstPerson = false;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> CommunicatorBody;
     UPROPERTY(VisibleAnywhere) TObjectPtr<class UJTSCommunicatorDisplay> CommunicatorScreen;
-    UPROPERTY(Transient) TObjectPtr<UInputAction> InspectAction;
-    UPROPERTY(Transient) TObjectPtr<UInputMappingContext> CommunicatorMapping;
     UPROPERTY(VisibleAnywhere, Category="Communicator") TObjectPtr<UJTSCommunicatorPointer> CommunicatorPointer;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Input", meta=(AllowPrivateAccess="true"))
-    bool bAllowMovementWhileFocused = false;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Input", meta=(AllowPrivateAccess="true", ClampMin="0", ClampMax="1", EditCondition="bAllowMovementWhileFocused"))
-    float CommunicatorFocusedMoveScale = .35f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Pose", meta=(AllowPrivateAccess="true", ClampMin="0.01"))
     float CommunicatorTransitionSeconds = .25f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Pose", meta=(AllowPrivateAccess="true"))
@@ -309,15 +308,12 @@ private:
         bool bOverrideAperture;
     };
     TOptional<FCommunicatorLens> SavedCommunicatorLens;
-    EMouseCursor::Type SavedCommunicatorCursor = EMouseCursor::Default;
     uint16 CommunicatorFocusRequest = 0;
     bool bLocalCommunicatorFocus = false;
-    bool bCommunicatorMoveLock = false;
     TOptional<bool> CommunicatorLampUnread;
     float CommunicatorTransition = 0;
     float CommunicatorRaise=0;
     FName PendingKeyAction;
-    void InitializeCommunicatorInput();
     void RequestCommunicatorFocus(bool bRaised);
     void SetLocalCommunicatorFocus(bool bRaised);
     void UpdateCommunicatorPointer();
@@ -325,7 +321,6 @@ private:
     UInputAction* FindTerminalAction(FName Id) const;
     void RestoreTerminalKeys();
     void UpdateCommunicator(float Delta);
-    void ReleaseCommunicatorCursor();
 
 	void InitializeInput();
 	void RegisterInputMappingContext();
@@ -346,6 +341,8 @@ private:
 	void StopSprint(const FInputActionValue& Value);
 	void HandleJumpStarted(const FInputActionValue& Value);
 	void HandleClimbStarted(const FInputActionValue& Value);
+	void SwimUp(const FInputActionValue& Value);
+	void SwimDown(const FInputActionValue& Value);
 	void HandleInteractStarted(const FInputActionValue& Value);
 	void HandleInteractReleased(const FInputActionValue& Value);
 	void HandleBoardStarted(const FInputActionValue& Value);
@@ -367,8 +364,10 @@ private:
 	/** Desired body heading: the view in aim/first person, otherwise the travel direction. */
 	bool GetDesiredFeetForward(FVector& OutForward) const;
 	void UpdateFacingPresentation(float DeltaSeconds);
-	void UpdateWindrowCameraPresentation();
+	void UpdateFirstPersonPresentation();
 	void UpdateWindrowSteerCameraFollow(const FVector& SafeUp);
+	UPROPERTY(Transient)
+	TObjectPtr<USkeletalMeshComponent> FirstPersonArms;
 	void StepBodyTowardView(const FVector& ViewForward, float DeltaSeconds, bool bUsePlanetFrame);
 	UFUNCTION()
 	void HandleMeleeAttackStarted(EJTSAttackType AttackType);
@@ -404,7 +403,6 @@ private:
 	void CompleteItemDiscardHold();
 	void ApplyProgressionMovementSpeed();
 	void ApplyProgressionSurvivability();
-	bool CanSprintNow() const;
 	void UpdateDebugBodyLight();
 	UFUNCTION(Server, Reliable)
 	void ServerSetSprintIntent(bool bRequested);
@@ -426,6 +424,7 @@ private:
 	void ApplyThirdPersonCameraOffset();
 	void ApplyCameraView();
 	void ApplyCameraPitchLimits();
+	void GetCameraPitchLimits(float& MinPitch, float& MaxPitch) const;
 	void UpdateAimCamera(float DeltaSeconds);
 	void ShiftLocalViewPitch(float DeltaDegrees);
 

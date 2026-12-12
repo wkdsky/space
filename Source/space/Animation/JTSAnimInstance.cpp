@@ -1,7 +1,10 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "space/Animation/JTSAnimInstance.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/SkeletalMeshSocket.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshSocket.h"
 
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -126,10 +129,8 @@ void UJTSAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		const FVector GroundVelocity = IsValid(Movement) ? Movement->Velocity : FVector::ZeroVector;
 		const float PreviousVerticalSpeed = VerticalSpeed;
 		VerticalSpeed = FVector::DotProduct(GroundVelocity, GroundUp);
-		const bool bJumpIntent = Character->bPressedJump && Character->GetLocalRole() != ROLE_SimulatedProxy;
 		const bool bOnFoot = !bGroundClimbing && !Character->IsBoarded();
-		const bool bAirborne = bOnFoot && (bJumpIntent || (IsValid(Movement) && Movement->IsFalling()
-			&& (VerticalSpeed > 0.0f || !Character->IsSupportedByFloor())));
+		const bool bAirborne = bOnFoot && IsValid(Movement) && Movement->IsFalling();
 		if (bAirborne && !bWasAirborne)
 		{
 			bLeftJumpLead = GaitPhase >= 0.5f;
@@ -145,9 +146,6 @@ void UJTSAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		LandingTime = bOnFoot && !bAirborne ? LandingTime + DeltaSeconds : 1.0f;
 		AirPoseAlpha = bOnFoot ? FMath::FInterpConstantTo(AirPoseAlpha, bAirborne ? 1.0f : 0.0f,
 			DeltaSeconds, bAirborne ? 13.0f : 20.0f) : 0.0f;
-		const float Takeoff = bJumpIntent && VerticalSpeed >= 0.0f
-			? 0.65f * (1.0f - FMath::SmoothStep(0.03f, 0.13f, AirTime)) : 0.0f;
-		RisePose = bAirborne ? FMath::Max(Takeoff, FMath::SmoothStep(15.0f, 240.0f, VerticalSpeed)) : 0.0f;
 		FallPose = bAirborne ? FMath::SmoothStep(45.0f, 310.0f, -VerticalSpeed) : 1.0f;
 
 		if (bGroundClimbing || ClimbBlendAlpha > 0.02f)
@@ -360,6 +358,8 @@ void UJTSAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	StellarCastAlpha = FMath::FInterpTo(StellarCastAlpha, bStellarCasting ? 1.0f : 0.0f,
 		DeltaSeconds, FMath::Max(1.0f, StellarPoseBlendSpeed));
 	bHasRangedWeapon = bActiveRangedWeapon;
+	ShoulderAimAlpha = bActiveRangedWeapon
+		? FMath::FInterpConstantTo(ShoulderAimAlpha, bWeaponAiming ? 1.f : 0.f, DeltaSeconds, 6.f) : 0.f;
 }
 
 void UJTSAnimInstance::NativePostEvaluateAnimation()
@@ -505,9 +505,33 @@ void UJTSAnimInstance::ApplyFacingPose()
 	const USkeletalMeshSocket* RightPalm = Mesh->GetSocketByName(TEXT("GripSocket_R"));
 	const USkeletalMeshSocket* LeftPalm = Mesh->GetSocketByName(TEXT("GripSocket_L"));
 	const bool bPalmRig = LeftPalm && RightPalm;
+	if (ApplyWaterPose(Pose, *Mesh, *Skeleton, ActorForward, ActorRight, ActorUp, PlaceLimb, RotateBranch)) return;
 	const bool bWallPose = ClimbBlendAlpha > 0.02f || bWasClimbing;
+	auto TuckFoot = [&](FName Hip, FName Knee, FName Foot, FName OppositeHip, float Side)
+	{
+		const int32 H = Mesh->GetBoneIndex(Hip), K = Mesh->GetBoneIndex(Knee);
+		const int32 F = Mesh->GetBoneIndex(Foot), Other = Mesh->GetBoneIndex(OppositeHip);
+		if (!Pose.IsValidIndex(H) || !Pose.IsValidIndex(K) || !Pose.IsValidIndex(F) || !Pose.IsValidIndex(Other)) return;
+		const FVector Rest = Pose[F].GetLocation();
+		const FQuat Sole = Pose[F].GetRotation();
+		const FVector Center = (Pose[H].GetLocation() + Pose[Other].GetLocation()) * .5;
+		const double Length = FVector::Distance(Pose[H].GetLocation(), Pose[K].GetLocation())
+			+ FVector::Distance(Pose[K].GetLocation(), Rest);
+		// Lift the heels behind the hips while keeping the knees forward and the boots apart.
+		const FVector Goal = Center + Length * (ActorRight * (Side * .085) - ActorForward * .105 - ActorUp * .28);
+		const float Extend = FMath::SmoothStep(310.f, 680.f, -VerticalSpeed);
+		const float Weight = AirPoseAlpha * (1.f - .85f * Extend);
+		PlaceLimb(Hip, Knee, Foot, FMath::Lerp(Rest, Goal, Weight), ActorForward, .99999);
+		const FQuat Ankle = Pose[F].GetRotation();
+		RotateBranch(Foot, Pose[F].GetLocation(), FQuat::Slerp(FQuat::Identity, Sole * Ankle.Inverse(), Weight));
+	};
 	if (bPalmRig && !bWallPose)
 	{
+		if (AirPoseAlpha > .01f)
+		{
+			TuckFoot(TEXT("thigh_l"), TEXT("calf_l"), TEXT("foot_l"), TEXT("thigh_r"), -1.f);
+			TuckFoot(TEXT("thigh_r"), TEXT("calf_r"), TEXT("foot_r"), TEXT("thigh_l"), 1.f);
+		}
 		auto PlacePalm = [&](bool bLeft, const USkeletalMeshSocket& Socket, const FVector& Center, FQuat HandRotation)
 		{
 			const FName Hand = Socket.BoneName;
@@ -524,21 +548,116 @@ void UJTSAnimInstance::ApplyFacingPose()
             FTransform TabletGrip;
             if (Player && Player->GetCommunicatorPalmTarget(TabletGrip))
             {
-                const FTransform Palm = TabletGrip.GetRelativeTransform(Mesh->GetComponentTransform());
-                PlacePalm(false, *RightPalm, Palm.GetLocation(),
-                    Palm.GetRotation() * RightPalm->RelativeRotation.Quaternion().Inverse());
+                const FTransform& MeshFrame = Mesh->GetComponentTransform();
+                const FTransform Carry = TabletGrip.GetRelativeTransform(MeshFrame);
+                const FQuat CarryRotation = Carry.GetRotation() * RightPalm->RelativeRotation.Quaternion().Inverse();
                 const float Raise = Player->GetCommunicatorRaise();
-                const int32 LeftHand = Mesh->GetBoneIndex(LeftPalm->BoneName);
-                if (Raise > UE_KINDA_SMALL_NUMBER && Pose.IsValidIndex(LeftHand))
+                if (Raise <= UE_KINDA_SMALL_NUMBER)
                 {
-                    const FTransform& Hand = Pose[LeftHand];
-                    const FVector Rest = Hand.TransformPosition(LeftPalm->RelativeLocation);
-                    const FVector Edge = Mesh->GetComponentTransform().InverseTransformPosition(Player->CommunicatorGrip(true));
-                    PlacePalm(true, *LeftPalm, FMath::Lerp(Rest, Edge, Raise), Hand.GetRotation());
-                    TurnBone(TEXT("head"), ActorRight, Raise * 15.f);
+                    PlacePalm(false, *RightPalm, Carry.GetLocation(), CarryRotation);
+                    return;
                 }
+
+                const auto HoldEdge = [&](bool bLeft, const USkeletalMeshSocket& Socket)
+                {
+                    FTransform Grip;
+                    if (!Player->GetRaisedCommunicatorGrip(bLeft, Grip)) return;
+                    const int32 Hand = Mesh->GetBoneIndex(Socket.BoneName);
+                    if (!Pose.IsValidIndex(Hand)) return;
+                    const TCHAR* Side = bLeft ? TEXT("_l") : TEXT("_r");
+                    const auto BoneName = [Side](const TCHAR* Digit, const TCHAR* Joint)
+                    {
+                        return FName(*(FString(Digit) + Joint + Side));
+                    };
+                    const FTransform Frame = Grip.GetRelativeTransform(MeshFrame);
+                    const FVector Front = Frame.GetUnitAxis(EAxis::X);
+                    const FVector Up = Frame.GetUnitAxis(EAxis::Z);
+                    const FVector Inward = Frame.GetUnitAxis(EAxis::Y) * (bLeft ? -1.f : 1.f);
+                    const FVector Fingers = (-Front * .55 + Inward * .75 + Up * .12).GetSafeNormal();
+                    const FVector Rest = bLeft ? Pose[Hand].TransformPosition(Socket.RelativeLocation) : Carry.GetLocation();
+                    const FQuat RestRotation = bLeft ? Pose[Hand].GetRotation() : CarryRotation;
+                    FQuat GripRotation = RestRotation;
+                    const int32 Middle = Mesh->GetBoneIndex(BoneName(TEXT("middle"), TEXT("_01")));
+                    const int32 Index = Mesh->GetBoneIndex(BoneName(TEXT("index"), TEXT("_01")));
+                    const int32 Pinky = Mesh->GetBoneIndex(BoneName(TEXT("pinky"), TEXT("_01")));
+                    if (Pose.IsValidIndex(Middle) && Pose.IsValidIndex(Index) && Pose.IsValidIndex(Pinky))
+                    {
+                        const FVector Knuckles = Pose[Middle].GetLocation() - Pose[Hand].GetLocation();
+                        const FVector ThumbSide = Pose[Index].GetLocation() - Pose[Pinky].GetLocation();
+                        const FQuat HandFrame = FRotationMatrix::MakeFromXY(Knuckles, ThumbSide).ToQuat();
+                        const FQuat GripFrame = FRotationMatrix::MakeFromXY(Fingers, Up + Front * .25).ToQuat();
+                        GripRotation = GripFrame * HandFrame.Inverse() * Pose[Hand].GetRotation();
+                    }
+                    PlacePalm(bLeft, Socket, FMath::Lerp(Rest, Frame.GetLocation(), Raise),
+                        FQuat::Slerp(RestRotation, GripRotation, Raise));
+
+                    const auto Bend = [&](const TCHAR* Digit, const TCHAR* From, const TCHAR* To, const FVector& Direction)
+                    {
+                        const FName Root = BoneName(Digit, From);
+                        const FName Tip = BoneName(Digit, To);
+                        const int32 RootIndex = Mesh->GetBoneIndex(Root);
+                        const int32 TipIndex = Mesh->GetBoneIndex(Tip);
+                        if (!Pose.IsValidIndex(RootIndex) || !Pose.IsValidIndex(TipIndex)) return;
+                        const FVector RestDirection = (Pose[TipIndex].GetLocation() - Pose[RootIndex].GetLocation()).GetSafeNormal();
+                        AimSegment(Root, Tip, FMath::Lerp(RestDirection, Direction.GetSafeNormal(), Raise));
+                    };
+                    // Wrap the four fingers behind the grip rail. The thumb rests along the outer bezel.
+                    for (const TCHAR* Digit : {TEXT("index"), TEXT("middle"), TEXT("ring"), TEXT("pinky")})
+                    {
+                        Bend(Digit, TEXT("_01"), TEXT("_02"), Inward - Front * .13 + Up * .16);
+                        Bend(Digit, TEXT("_02"), TEXT("_03"), Inward + Front * .35 + Up * .06);
+                        Bend(Digit, TEXT("_03"), TEXT("_04_leaf"), Inward * .75 + Front * .65);
+                    }
+                    Bend(TEXT("thumb"), TEXT("_01"), TEXT("_02"), Inward * .83 - Front * .47 + Up * .30);
+                    Bend(TEXT("thumb"), TEXT("_02"), TEXT("_03"), Inward * .78 + Front * .08 + Up * .62);
+                    Bend(TEXT("thumb"), TEXT("_03"), TEXT("_04_leaf"), Up + Inward * .25 - Front * .10);
+                };
+                HoldEdge(false, *RightPalm);
+                HoldEdge(true, *LeftPalm);
+                TurnBone(TEXT("head"), ActorRight, Raise * 10.f);
                 return;
             }
+			if (Player && bActiveRangedWeapon)
+			{
+				const auto* Inventory = Player->FindComponentByClass<UJTSInventoryComponent>();
+				const auto* Stellar = Player->FindComponentByClass<UJTSStellarWeaponComponent>();
+				const auto* Item = Inventory && !(Stellar && Stellar->HasActiveWeapon())
+					? UJTSItemDefinitionLibrary::GetItemDefinition(this, Inventory->GetActiveItemId()) : nullptr;
+				const UStaticMesh* Gun = Item ? Item->HeldPresentation.Mesh.Get() : nullptr;
+				const auto* Stock = Gun ? Gun->FindSocket(TEXT("ShoulderStock")) : nullptr;
+				const auto* Support = Gun ? Gun->FindSocket(TEXT("SupportGrip")) : nullptr;
+				const int32 Shoulder = Mesh->GetBoneIndex(TEXT("upperarm_r"));
+				const int32 TriggerHand = Mesh->GetBoneIndex(RightPalm->BoneName);
+				const int32 SupportHand = Mesh->GetBoneIndex(LeftPalm->BoneName);
+				if (Stock && Support && Pose.IsValidIndex(Shoulder) && Pose.IsValidIndex(TriggerHand) && Pose.IsValidIndex(SupportHand))
+				{
+					const auto& Held = Item->HeldPresentation;
+					const FTransform Palm = RightPalm->GetSocketLocalTransform() * Pose[TriggerHand];
+					const FQuat Grip = Held.GripTransform.GetRotation();
+					const FQuat ClipGun = Palm.GetRotation() * Grip.Inverse();
+					const FQuat GunRotation = ClipGun * FRotator(-6.f * (1.f - ShoulderAimAlpha), 0, 0).Quaternion();
+					const FQuat LeftRotation = GunRotation * ClipGun.Inverse() * Pose[SupportHand].GetRotation();
+					const FVector GripLocation = Held.GripTransform.GetLocation();
+					const auto ContactOffset = [&](const UStaticMeshSocket& Socket)
+					{
+						return GunRotation.RotateVector(Socket.RelativeLocation * Held.MeshScale - GripLocation)
+							/ Mesh->GetComponentScale();
+					};
+					// Keep the relaxed clip's elbow bend. When the arms rise, seat the stock at the animated shoulder.
+					const FVector Rest = Palm.GetLocation() - ClipGun.GetAxisX() * 5.f - ClipGun.GetAxisY() * 6.f;
+					const FVector ShoulderContact = Pose[Shoulder].GetLocation() + ActorForward * 2.f;
+					const FVector Trigger = FMath::Lerp(Rest, ShoulderContact - ContactOffset(*Stock), ShoulderAimAlpha);
+					PlacePalm(false, *RightPalm, Trigger, GunRotation * Grip * RightPalm->RelativeRotation.Quaternion().Inverse());
+					const FVector ActualGrip = (RightPalm->GetSocketLocalTransform() * Pose[TriggerHand]).GetLocation();
+					// Lead with the support shoulder in low carry so the forearm can reach under the handguard.
+					const int32 Clavicle = Mesh->GetBoneIndex(TEXT("clavicle_l"));
+					if (Pose.IsValidIndex(Clavicle) && ShoulderAimAlpha < 1.f)
+						RotateBranch(TEXT("clavicle_l"), Pose[Clavicle].GetLocation(),
+							FQuat(ActorUp, FMath::DegreesToRadians(24.f * (1.f - ShoulderAimAlpha))));
+					PlacePalm(true, *LeftPalm, ActualGrip + ContactOffset(*Support), LeftRotation);
+					return;
+				}
+			}
 			const auto* Mining = Mesh->GetOwner()->FindComponentByClass<UJTSMiningStrikeComponent>();
 			FVector Grip, Tip;
 			FQuat Rotation;
@@ -1029,7 +1148,14 @@ void UJTSAnimInstance::ApplyFacingPose()
             if(!Pose.IsValidIndex(WristIndex)) return;
             const FVector Goal=Left?FMath::Lerp(Pose[WristIndex].GetLocation(),Hand,PoseCharacter->GetCommunicatorRaise()):Hand;
             PlaceLimb(Upper,Lower,Wrist,Goal,ActorRight*(Left?-1.f:1.f)-PoseUp);
-            AimSegment(Wrist,Left?TEXT("Index1_L"):TEXT("Index1_R"),PoseForward+PoseUp*.4f);
+            FTransform Grip;
+            if (PoseCharacter->GetCommunicatorRaise() > UE_KINDA_SMALL_NUMBER && PoseCharacter->GetRaisedCommunicatorGrip(Left, Grip))
+            {
+                const FVector Direction = -Grip.GetUnitAxis(EAxis::X) + Grip.GetUnitAxis(EAxis::Y) * (Left ? -.55 : .55);
+                AimSegment(Wrist, Left ? TEXT("Index1_L") : TEXT("Index1_R"),
+                    Mesh->GetComponentTransform().InverseTransformVectorNoScale(Direction));
+            }
+            else AimSegment(Wrist, Left ? TEXT("Index1_L") : TEXT("Index1_R"), PoseForward + PoseUp * .4f);
             CloseGrip(!Left);
         };
         Hold(false);
@@ -1191,19 +1317,7 @@ void UJTSAnimInstance::ApplyFacingPose()
 			// At touchdown the ankles stay on the floor while the hips absorb the impact.
 			if (AirPoseAlpha > 0.01f && LandingTime >= 0.18f)
 			{
-				const bool bLead = (Side == 0) == bLeftJumpLead;
-				const float HipPitch = FMath::Lerp(FMath::Lerp(bLead ? 15.0f : -1.0f, bLead ? 16.0f : -5.0f, FallPose),
-					bLead ? 27.0f : -10.0f, RisePose);
-				const float Flex = FMath::Lerp(FMath::Lerp(33.0f, bLead ? 28.0f : 36.0f, FallPose),
-					bLead ? 48.0f : 23.0f, RisePose);
-				const FVector Thigh = FQuat(Right, FMath::DegreesToRadians(-HipPitch)).RotateVector(-ActorUp);
-				const FVector Shin = FQuat(Right, FMath::DegreesToRadians(-HipPitch + Flex)).RotateVector(-ActorUp);
-				const float Weight = FMath::SmoothStep(0.0f, 1.0f, AirPoseAlpha);
-				AimSegment(Leg.Upper, Leg.Shin, FMath::Lerp(
-					(Pose[Knee].GetLocation() - Pose[Hip].GetLocation()).GetSafeNormal(),
-					(Thigh + Right * SideSign * (0.04f + 0.06f * FallPose)).GetSafeNormal(), Weight));
-				AimSegment(Leg.Shin, Leg.Ankle, FMath::Lerp(
-					(Pose[Ankle].GetLocation() - Pose[Knee].GetLocation()).GetSafeNormal(), Shin, Weight));
+				TuckFoot(Leg.Upper, Leg.Shin, Leg.Ankle, Legs[1-Side].Upper, SideSign);
 			}
 			else if (Drop > 0.01f || TurnShuffleAlpha > 0.02f || Run > 0.01f)
 			{

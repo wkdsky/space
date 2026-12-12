@@ -1,0 +1,23 @@
+============================================================
+资产名称：02C_未来感中屏操控台2
+UE5 建议命名：SM_B3_FuturisticConsoleMediumB
+物理尺寸：0.88m (宽) × 0.65m (深) × 1.52m (高)
+复用与布局：中控室贴墙紧凑型立式操控台（可复用 2~4 台，丰富室内高低错落感）
+============================================================
+
+【1. Tripo 3D 推荐工作流】
+- 使用 Tripo 3D「多视图生成（Multiview to 3D）」模式：
+  - Front（前视图）：前视图_front.png
+  - Left（左视图）：左视图_left.png
+  - Right（右视图）：右视图_right.png
+  - Back（后视图）：后视图_back.png
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Sleek near-future minimalist sci-fi Medium-Screen Operations Console Type 2 standing kiosk in clean matte light-titanium white and dark anodized slate-gray aerospace chassis, streamlined single-column angled monolithic pedestal supporting a medium-sized slightly tilted frameless unlit dark glass display and a slim floating touch-control bar directly beneath it. Watertight futuristic hard-surface geometry, neutral matte studio lighting, PBR game-ready prop, zero colored glow, no keyboard, no cables, no chair.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+retro computer, bulky desk, keyboard, dials, cables, chair, neon glow, screen text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：底座中心底面 (0, 0, 0)
+- 装配与材质说明：与 02A/02B 统一风格但轮廓更紧凑的单柱立式数据操控台：中尺寸 4:3 均衡比例无边框屏 + 极简悬浮触控条，适合沿八角玻璃墙立放。

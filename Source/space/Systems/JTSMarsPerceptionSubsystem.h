@@ -9,7 +9,7 @@ class AJTSIcePoolGrid;
 class UBoxComponent;
 class UJTSFacilityConditionComponent;
 
-enum class EJTSMarsVibration : uint8 { SlowWalk, Walk, Run, Landing, Gunshot, Mining };
+enum class EJTSMarsVibration : uint8 { SlowWalk, Walk, Run, Landing, Gunshot, Mining, IceBreak };
 enum class EJTSMarsLight : uint8 { WaistLamp, TerminalScreen, InsectTrap, NormalZone, ForcedZone, WorkLight };
 
 struct FJTSMarsVibration
@@ -35,6 +35,8 @@ class SPACE_API UJTSMarsPerceptionSubsystem : public UWorldSubsystem
     GENERATED_BODY()
 
 public:
+    DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnAudibleAction, const FVector&, AActor*, float);
+    FOnAudibleAction OnAudibleAction;
     void RegisterSoilZone(AActor* Zone, bool bSoftSoil);
     void UnregisterSoilZone(AActor* Zone);
     AActor* FindSoilZone(const FVector& Point) const;
@@ -49,6 +51,7 @@ public:
     int32 FindIceAmbushCell(const AJTSIcePoolGrid& Pool, const FVector& Location, float Radius) const;
     void ReportIceBlast(const FVector& Origin, float Radius) const;
     static bool IsSubmerged(const AActor* Actor);
+    static bool CanReachPoolsideDevice(const APawn* Pawn);
     static float GetSubmergedSpeedMultiplier(const AActor* Actor);
 
     void RegisterLightSource(AActor* Source, EJTSMarsLight Kind, float Range, const UBoxComponent* Bounds = nullptr);

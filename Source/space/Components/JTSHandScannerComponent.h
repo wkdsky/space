@@ -68,8 +68,7 @@ public:
 private:
 	struct FSweepFrame
 	{
-		FVector Camera;
-		FVector CameraDirection;
+		FVector Eye;
 		FTransform Beam;
 		float EmitterHalfWidth = 0.f;
 	};

@@ -59,6 +59,8 @@ void UJTSCreatureTacticsComponent::BeginPlay()
     Visual->SetStaticMesh(BodyMesh); Visual->SetRelativeScale3D(BodySize); Visual->SetRelativeLocation(BodyOffset);
     if (BodyMaterial) Visual->SetMaterial(0,BodyMaterial);
     Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision); Visual->RegisterComponent();
+    if (bAquaticPatrol && GetNetMode() != NM_DedicatedServer)
+        AquaticGillLamp = Visual->CreateDynamicMaterialInstance(Visual->GetMaterialIndex(TEXT("B3_Status")));
     if (Tactic==EJTSCreatureTactic::LightFlock)
     {
         Visual->SetVisibility(false);
@@ -80,6 +82,24 @@ void UJTSCreatureTacticsComponent::OnRep_Posture()
 {
     if (!Visual) { RefreshPresentation(); return; }
     Visual->SetRelativeScale3D(BodySize);
+    if (bAquaticPatrol)
+    {
+        const bool bWindup = Posture == EJTSCreaturePosture::Warning;
+        if (AquaticGillLamp) AquaticGillLamp->SetVectorParameterValue(TEXT("StatusGlow"),
+            bWindup ? FLinearColor(.24f, 3.8f, 6.8f) : FLinearColor(.025f, .31f, .54f));
+        if (GetNetMode() != NM_DedicatedServer)
+        {
+            const int32 JawSlot = Visual->GetMaterialIndex(TEXT("B3_Jaw"));
+            if (JawSlot != INDEX_NONE)
+            {
+                auto* Jaw = Cast<UMaterialInstanceDynamic>(Visual->GetMaterial(JawSlot));
+                if (!Jaw) Jaw = Visual->CreateDynamicMaterialInstance(JawSlot);
+                if (Jaw) Jaw->SetScalarParameterValue(TEXT("JawOpen"), bWindup ? 1.f : 0.f);
+            }
+        }
+        Visual->SetRelativeRotation(FRotator(bWindup ? 10. : 0., 0., 0.));
+        if (bWindup) Visual->SetRelativeScale3D(BodySize * FVector(.98, 1.1, 1.18));
+    }
     if (Tactic == EJTSCreatureTactic::Roll)
     {
         const bool bAlert = Posture == EJTSCreaturePosture::Warning;

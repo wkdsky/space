@@ -10,6 +10,7 @@
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Core/JTSGameState.h"
 #include "space/Player/JTSCharacter.h"
+#include "space/Player/JTSCharacterMovementComponent.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/Facility/JTSFacilityHazard.h"
@@ -85,6 +86,7 @@ float UJTSMarsPerceptionSubsystem::GroundStrength(EJTSMarsVibration Action, bool
         case EJTSMarsVibration::Landing: return bSoftSoil ? 6.f : 3.f;
         case EJTSMarsVibration::Gunshot: return bSoftSoil ? 6.f : 3.f;
         case EJTSMarsVibration::Mining: return bSoftSoil ? 4.f : 2.f;
+        case EJTSMarsVibration::IceBreak: return 4.f;
     }
     return 0;
 }
@@ -106,6 +108,20 @@ void UJTSMarsPerceptionSubsystem::ReportGroundAction(const FVector& Location, AA
 {
     if (GetWorld()->GetNetMode() == NM_Client || Location.ContainsNaN()
         || (Source && (!Source->HasAuthority() || Source->GetWorld() != GetWorld()))) return;
+    if (OnAudibleAction.IsBound())
+    {
+        float Radius = 100.f;
+        switch (Action)
+        {
+        case EJTSMarsVibration::Run: Radius = 850.f; break;
+        case EJTSMarsVibration::Landing: Radius = 1000.f; break;
+        case EJTSMarsVibration::Gunshot: Radius = 5000.f; break;
+        case EJTSMarsVibration::Mining: Radius = 950.f; break;
+        case EJTSMarsVibration::IceBreak: Radius = 1800.f; break;
+        default: break;
+        }
+        OnAudibleAction.Broadcast(Location, Source, Radius);
+    }
     if (auto* Pool = FindIcePool(Location))
     {
         const int32 Cell = Pool->CellAt(Location);
@@ -166,6 +182,15 @@ bool UJTSMarsPerceptionSubsystem::IsSubmerged(const AActor* Actor)
 float UJTSMarsPerceptionSubsystem::GetSubmergedSpeedMultiplier(const AActor* Actor)
 {
     return IsSubmerged(Actor) ? .3f : 1.f;
+}
+
+bool UJTSMarsPerceptionSubsystem::CanReachPoolsideDevice(const APawn* Pawn)
+{
+    if (!IsValid(Pawn)) return false;
+    const auto* Movement = Cast<UJTSCharacterMovementComponent>(Pawn->GetMovementComponent());
+    if (Movement && Movement->IsPoolClimbing()) return false;
+    if (Movement && Movement->IsPoolSwimming()) return !Movement->IsPoolDiving();
+    return !IsSubmerged(Pawn);
 }
 
 int32 UJTSMarsPerceptionSubsystem::FindIceAmbushCell(const AJTSIcePoolGrid& Pool, const FVector& Location, float Radius) const

@@ -1,0 +1,3 @@
+Asset: H1 Vertical Thermostatic Bio-Incubator (L2 二段跳高台)
+Target Size (UE5): Width ~1.25m, Depth ~1.15m, Height ~1.65m (top deck walkable via L1 jump from G3)
+Tripo Multi-View Prompt: Sleek futuristic Martian research vertical thermostatic bio-incubator in matte titanium-white and deep slate-gray with muted teal trim, flat ribbed anti-slip metallic top deck, intact sealed double-pane glass front door showing illuminated stainless racks and culture dishes inside, recessed rear cooling louvers and flush power socket, light realistic edge scuffing, clean hard-surface PBR.

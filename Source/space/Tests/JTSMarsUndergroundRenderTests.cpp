@@ -66,6 +66,7 @@
 #include "space/World/Facility/JTSFacilityHazard.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/Planets/Mars/JTSMarsB3Devices.h"
+#include "space/Planets/Mars/JTSB3Heating.h"
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
 #include "space/Planets/Mars/JTSMarsBioDevices.h"
 #include "space/Planets/Mars/JTSMarsUndergroundVisuals.h"
@@ -389,9 +390,6 @@ namespace
 				PrepareShot(Now);
 			}
 			if (Now < WaitUntil) return false;
-			if (bStageR4 && Index == 0
-				&& (!PoolFlash->FlashLight->IsVisible() || PoolBeacon->Lens->GetMaterial(0) != PoolBeacon->OfflineMaterial))
-				return Now >= Deadline && Fail(TEXT("No simultaneous B3 fault-light pulse and red control beacon."));
 			if (!bStageR4 && Index < 2 && (!WorkLight->Light->IsVisible() || (Index == 0 && Beacon->LocalLight->Intensity == 0)))
 				return Now >= Deadline && Fail(TEXT("No active B1 work light and beacon frame."));
 			if (!bStageR4 && Index == 1 && !Avatar->GetCharacterMovement()->IsMovingOnGround())
@@ -407,8 +405,6 @@ namespace
 					&& !Fog->ContainsSporeFog(AJTSFacilityHazard::GetSporeSampleLocation(*Avatar)));
 				bVerifiedLanding = true;
 			}
-			if (!bStageR4 && Index == 3 && !PoolFlash->FlashLight->IsVisible())
-				return Now >= Deadline && Fail(TEXT("No B3 fault-light pulse captured."));
 			if (!bStageR4 && Index == 4 && (!Turner->bRunning || !Turner->Headlight->IsVisible()))
 				return Now >= Deadline && Fail(TEXT("B4 turner did not start its headlight."));
 			auto* Viewport = World->GetGameViewport()->Viewport;
@@ -461,7 +457,7 @@ namespace
 		bool Setup()
 		{
 			const TCHAR* FloorNames[] = {TEXT("MC_S22_B1_Floor"), TEXT("MC_S22_B2_Floor"),
-				TEXT("MC_S22_B3_EntryPlatform"), TEXT("MC_S22_B4_Floor")};
+				TEXT("MC_B3MVP_EntryDeckSolid1"), TEXT("MC_S22_B4_Floor")};
 			for (int32 I = 0; I < UE_ARRAY_COUNT(FloorNames); ++I)
 			{
 				auto* Floor = FindStageActor<AStaticMeshActor>(World, FloorNames[I]);
@@ -474,15 +470,20 @@ namespace
 			WorkLight = FindStageActor<AJTSWorkLight>(World, TEXT("MC_MVP_B1_WorkLight_1"));
 			Zone = FindStageActor<AJTSGreenhouseLightZone>(World, TEXT("MC_MVP_B2_LightZone_0"));
 			Pool = FindStageActor<AJTSIcePoolGrid>(World, TEXT("MC_MVP_B3_IcePoolGrid"));
-			PoolFlash = FindStageActor<AJTSFaultyFlickerLight>(World, TEXT("MC_R2_B3_Flicker_1"));
+			const auto* Condenser = FindStageActor<AJTSB3Condenser>(World, TEXT("MC_B3MVP_C7"));
+			const auto* Bridge = FindStageActor<AJTSB3Bridge>(World, TEXT("MC_B3MVP_Bridge"));
 			Turner = FindStageActor<AJTSWindrowTurner>(World, TEXT("MC_MVP_B4_Turner_01"));
 			auto* Planet = FindStageActor<AJTSPlanetAnchor>(World, TEXT("Mars_PlanetAnchor"));
 			auto* AvatarClass = LoadClass<AJTSCharacter>(nullptr,
 				TEXT("/Game/Space/Blueprints/Player/BP_JTSPlayer_Casual_2.BP_JTSPlayer_Casual_2_C"));
 			if (!Test.TestTrue(TEXT("Stage R3 production fixtures exist"),
-				Fog && Beacon && Table && WorkLight && Zone && Pool && PoolFlash && Turner && Planet && AvatarClass)) return false;
+				Fog && Beacon && Table && WorkLight && Zone && Pool && Condenser && Bridge && Turner && Planet && AvatarClass)) return false;
 			Frames[2] = Pool->GetTransform();
-			Test.TestTrue(TEXT("PIE ice pool has 168 cells"), Pool->Cols == 12 && Pool->Rows == 14 && Pool->GetCellCollision(167));
+			Test.TestTrue(TEXT("PIE pool has eight Voronoi sectors and solid condenser towers"),
+				Pool->bVoronoi && Pool->GetCellCount() == 392 && Pool->GetCellCollision(391)
+				&& Condenser->Mesh->GetCollisionProfileName() == TEXT("BlockAll"));
+			Test.TestTrue(TEXT("B3 room has an island status light and stays locked before heating"),
+				Bridge->IslandIndicator && !Bridge->IsDeployed());
 
 			Expedition = World->GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
 			*SavePrefix = FString(bStageR4 ? TEXT("StageR4PIE_") : TEXT("StageR3PIE_")) + FGuid::NewGuid().ToString(EGuidFormats::Digits);
@@ -495,8 +496,7 @@ namespace
 			if (bStageR4)
 			{
 				const auto* Hub = FindStageActor<AStaticMeshActor>(World, TEXT("MC_S22_Hub_Floor"));
-				PoolBeacon = FindStageActor<AJTSControlBeaconLight>(World, TEXT("MC_R2_B3_Beacon"));
-				if (!Test.TestTrue(TEXT("R4 Hub floor and B3 control beacon"), Hub && PoolBeacon)) return false;
+				if (!Test.TestNotNull(TEXT("R4 Hub floor"), Hub)) return false;
 				HubFrame = FTransform(Hub->GetActorQuat(), Hub->GetActorLocation() + Hub->GetActorUpVector() * 20);
 				Expedition->ClearFacilityFlag(TEXT("Mars_B3_Restarted"));
 			}
@@ -562,12 +562,12 @@ namespace
 					/ (Index == 0 ? TEXT("stageR4_b3_dark_pool.png") : TEXT("stageR4_hub_all_cleared.png")));
 				if (Index == 0)
 				{
-					View(Frames[2], FVector(-950, -3160, 760), FVector(450, 240, -60), 91);
-					const int32 Cell = Pool->CellAt(Frames[2].TransformPosition(FVector(200, -1800, 0)));
-					Test.TestTrue(TEXT("B3 lighting sample includes cracked ice and a dark water cell"),
-						Pool->DamageCell(Cell, 78.f) && Pool->GetCellState(Cell) == EJTSIceCellState::Cracked
-						&& Pool->DamageCell(Cell + 1, 100.f) && Pool->GetCellState(Cell + 1) == EJTSIceCellState::Broken
-						&& Pool->DamageCell(Cell + Pool->Cols + 1, 78.f));
+					View(Frames[2], FVector(-950, 2450, 615), FVector(-700, 790, -38), 78);
+					const int32 Cracked = Pool->CellAt(Frames[2].TransformPosition(FVector(-1050, 1400, 0)));
+					const int32 Broken = Pool->CellAt(Frames[2].TransformPosition(FVector(-1470, 1325, 0)));
+					Test.TestTrue(TEXT("B3 lighting sample includes cracked ice and an opening"),
+						Pool->DamageCell(Cracked, 53.f) && Pool->GetCellState(Cracked) == EJTSIceCellState::Cracked
+						&& Pool->DamageCell(Broken, 100.f) && Pool->GetCellState(Broken) == EJTSIceCellState::Broken);
 				}
 				else
 				{
@@ -620,7 +620,7 @@ namespace
 				View(1, FVector(740, -3120, 760), FVector(-1280, -2280, 90), 98);
 				break;
 			case 3:
-				View(2, FVector(-950, -3160, 760), FVector(450, 240, -60), 91);
+				View(2, FVector(630, 2480, 415), FVector(-320, -530, 85), 82);
 				break;
 			case 4:
 				Expedition->SetFacilityFlag(TEXT("Mars_B4_Restarting"));
@@ -659,8 +659,6 @@ namespace
 		AJTSWorkLight* WorkLight = nullptr;
 		AJTSGreenhouseLightZone* Zone = nullptr;
 		AJTSIcePoolGrid* Pool = nullptr;
-		AJTSFaultyFlickerLight* PoolFlash = nullptr;
-		AJTSControlBeaconLight* PoolBeacon = nullptr;
 		AJTSWindrowTurner* Turner = nullptr;
 		FTransform Frames[4];
 		FTransform HubFrame;
@@ -1030,11 +1028,10 @@ namespace
 			auto* B3Door = FindStageActor<AJTSAutomaticAccessDoor>(World, TEXT("MC_B3_LabAccess"));
 			auto* Terminal = FindStageActor<AJTSControlTerminal>(World, TEXT("MC_B2_ControlTerminal"));
 			auto* Pool = FindStageActor<AJTSIcePoolGrid>(World, TEXT("MC_MVP_B3_IcePoolGrid"));
-			auto* Eggs = FindStageActor<AStaticMeshActor>(World, TEXT("MC_B3_IceEggs_1"));
-			auto* FishSettlement = FindStageActor<AJTSPlanetEnemySettlement>(World, TEXT("MC_MVP_B3_PatrolFish"));
+			auto* FishSettlement = FindStageActor<AJTSPlanetEnemySettlement>(World, TEXT("MC_B3MVP_JuvenileSettlement1"));
 			auto* RollerSettlement = FindStageActor<AJTSPlanetEnemySettlement>(World, TEXT("MC_B1_Woodlice"));
 			const auto* B1Floor = FindStageActor<AStaticMeshActor>(World, TEXT("MC_S22_B1_Floor"));
-			if (!B2Door || !B3Door || !Terminal || !Pool || !Eggs || !FishSettlement || !RollerSettlement || !B1Floor)
+			if (!B2Door || !B3Door || !Terminal || !Pool || !FishSettlement || !RollerSettlement || !B1Floor)
 			{
 				Fail(TEXT("Mars design review map fixtures are missing."));
 				return false;
@@ -1205,23 +1202,23 @@ namespace
 			{
 				View(B3Door->GetActorTransform(), FVector(-430, -91, 227), FVector(-10, 0, 277), 75);
 			});
-			const FTransform EggView(Pool->GetActorQuat(), Eggs->GetActorLocation());
-			Shot(TEXT("08a_b3_fish_patrol"), [this, Pool, FishSettlement, EggView]
+			const FTransform SchoolView(Pool->GetActorQuat(), FishSettlement->GetActorLocation());
+			Shot(TEXT("08a_b3_fish_patrol"), [this, Pool, FishSettlement, SchoolView]
 			{
 				FishSettlement->Activate(Mars, nullptr);
 				Test.TestTrue(TEXT("B3 creates a school from the Mars settlement"), FishSettlement->GetSpawnedEnemyCount() >= 3);
 				const FTransform Frame = Pool->GetActorTransform();
-				Place(Frame.TransformPosition(FVector(0, -3070, 104)), Pool->GetActorLocation());
+				Place(Frame.TransformPosition(FVector(0, 2390, 190)), Pool->GetActorLocation());
 				Camera->GetCameraComponent()->PostProcessSettings.AutoExposureBias = -.42f;
-				View(EggView, FVector(38, -345, 88), FVector(18, 360, 91), 71);
-			}, [this, EggView]
+				View(SchoolView, FVector(145, -390, -35), FVector(0, 30, 0), 74);
+			}, [this, SchoolView]
 			{
 				for (TActorIterator<AJTSPlanetSurfaceCreature> It(World); It; ++It)
 				{
 					const auto* Tactics = It->FindComponentByClass<UJTSCreatureTacticsComponent>();
 					if (!Tactics || Tactics->Tactic != EJTSCreatureTactic::IcePatrol) continue;
-					const FVector Position = EggView.InverseTransformPosition(It->GetActorLocation());
-					if (Position.Y > 100. && Position.Y < 1150. && FMath::Abs(Position.X) < (Position.Y + 345.) * .6) return true;
+					const FVector Position = SchoolView.InverseTransformPosition(It->GetActorLocation());
+					if (FMath::Abs(Position.Y) < 300. && FMath::Abs(Position.X) < 350.) return true;
 				}
 				return false;
 			}, 2.0);

@@ -24,6 +24,7 @@
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSWeaponProgression.h"
 #include "space/Player/JTSCharacter.h"
+#include "space/Ships/JTSSpacecraftActor.h"
 #include "space/World/JTSPlanetAnchor.h"
 
 namespace
@@ -1242,6 +1243,21 @@ bool FJTSClimbFaceMustClearHeadRegression::RunTest(const FString& Parameters)
 	Climb->TryAutoAttach();
 	TestFalse(TEXT("An authored non-climbable surface refuses a grab at standing height"), Climb->IsClimbing());
 	Fixture.Wall->Tags.Remove(NoWallClimbTag);
+	Fixture.Advance(0.4f);
+
+	AJTSSpacecraftActor* Ship = Fixture.World->SpawnActor<AJTSSpacecraftActor>(
+		FVector(1500.0f, 0.0f, 200.0f), FRotator::ZeroRotator);
+	if (!TestNotNull(TEXT("Spacecraft spawns"), Ship)) return false;
+	Fixture.Wall->SetOwner(Ship);
+	Climb->TryAutoAttach();
+	TestFalse(TEXT("Ship-owned equipment refuses auto-grab before attachment"), Climb->IsClimbing());
+	Fixture.Advance(0.4f);
+	Fixture.Wall->SetOwner(nullptr);
+	if (!TestTrue(TEXT("Attach the tall face to the ship"), Fixture.Wall->AttachToActor(Ship,
+		FAttachmentTransformRules::KeepWorldTransform))) return false;
+	Climb->ToggleAttach();
+	TestFalse(TEXT("An attached ship part also refuses manual grab"), Climb->IsClimbing());
+	Fixture.Wall->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	Fixture.Advance(0.4f);
 	Climb->TryAutoAttach();
 	TestTrue(TEXT("The same block accepts a grab once its face clears the standing head"), Climb->IsClimbing());

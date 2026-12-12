@@ -7,6 +7,7 @@
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSWallClimbComponent.h"
 #include "space/Player/JTSCharacter.h"
+#include "space/Player/JTSCharacterMovementComponent.h"
 #include "space/Player/JTSPlayerProgressionTypes.h"
 #include "space/Player/JTSPlayerState.h"
 
@@ -79,15 +80,18 @@ void UJTSStaminaComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	const bool bOnFoot = IsValid(Movement)
 		&& (Movement->IsMovingOnGround() || Character->IsSupportedByFloor())
 		&& !Character->IsBoarded() && bAlive;
-	const bool bMoving = bOnFoot && FVector::VectorPlaneProject(Movement->Velocity,
-		-Movement->GetGravityDirection()).SizeSquared() > FMath::Square(30.0f);
+	const auto* WaterMovement = Cast<UJTSCharacterMovementComponent>(Movement);
+	const bool bSwimming = WaterMovement && WaterMovement->IsPoolSwimming() && bAlive;
+	const bool bMoving = bSwimming ? Movement->Velocity.SizeSquared() > FMath::Square(40.f)
+		: bOnFoot && FVector::VectorPlaneProject(Movement->Velocity,
+			-Movement->GetGravityDirection()).SizeSquared() > FMath::Square(30.0f);
 	if (bSprintRequested && bMoving && !bExhausted && !bClimbing)
 	{
 		Spend(FMath::Min(CurrentStamina, SprintDrainPerSecond * DeltaTime));
 		return;
 	}
 	RecoveryDelayRemaining = FMath::Max(0.0f, RecoveryDelayRemaining - DeltaTime);
-	if (bOnFoot && !bClimbing && RecoveryDelayRemaining <= 0.0f && CurrentStamina < MaxStamina)
+	if ((bOnFoot || bSwimming) && !bClimbing && RecoveryDelayRemaining <= 0.0f && CurrentStamina < MaxStamina)
 	{
 		CurrentStamina = FMath::Min(MaxStamina, CurrentStamina + RecoveryPerSecond * DeltaTime);
 		if (bExhausted && CurrentStamina >= MaxStamina * ExhaustionRecoveryFraction) bExhausted = false;

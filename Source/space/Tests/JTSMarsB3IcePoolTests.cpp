@@ -225,14 +225,17 @@ bool FJTSMarsB3IcePool::RunTest(const FString&)
     Advance(.15f);
     TestTrue(TEXT("Ordinary pickup is moved to a dry pier"), Pool->IsPier(Pool->CellAt(Pickup->GetActorLocation()))
         && !Pool->IsSubmergedAt(Pickup->GetActorLocation()));
-    auto* Communicator = World->SpawnActor<AJTSWorldPickupActor>(Hole - FVector::UpVector * 150, FRotator::ZeroRotator);
-    Communicator->InitializeItemInstance(UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::PortableCommunicator));
     auto* Dock = World->SpawnActor<AJTSPortableCredentialDock>(Dry + Across * 600, FRotator::ZeroRotator);
+    const FJTSItemInstance DroppedDevice = Dock->GetDockedItem();
+    Expedition->GetMutableSnapshot().CommunicatorSlots = {FJTSItemInstance()};
+    Dock->InitializeRackSlot(0);
+    auto* Communicator = World->SpawnActor<AJTSWorldPickupActor>(Hole - FVector::UpVector * 150, FRotator::ZeroRotator);
+    Communicator->InitializeItemInstance(DroppedDevice);
     Advance(2.9f);
     TestTrue(TEXT("Communicator stays in the hole for three seconds"), IsValid(Communicator) && !Dock->bAvailable);
     Advance(.25f);
     TestTrue(TEXT("Communicator returns to the existing dock and becomes available"), !IsValid(Communicator)
-        && Dock->bAvailable && Dock->GetDockedItem().ItemId == EJTSItemId::PortableCommunicator);
+        && Dock->bAvailable && Dock->GetDockedItem().InstanceId == DroppedDevice.InstanceId);
 
     constexpr int32 FeederCell = 31;
     constexpr int32 NoiseCell = 39;

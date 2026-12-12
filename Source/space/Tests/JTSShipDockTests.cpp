@@ -21,6 +21,7 @@
 #include "Components/BoxComponent.h"
 #include "space/Interaction/InteractionComponent.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
+#include "space/UI/JTSCommunicatorScreen.h"
 #include "Kismet/GameplayStatics.h"
 
 namespace
@@ -172,8 +173,8 @@ bool FJTSFolioDockProductionTest::RunTest(const FString&)
 	Manager->SetCurrentPlanet(Planet); Manager->SetSurfaceGameplayReady(true); Ship->SetGroundedPlanet(Planet);
 	APawn* Pawn = W.World->SpawnActor<AJTSCharacter>();
 	const FVector Normal = Terminal->ScreenAnchor->GetRightVector();
-	TestEqual(TEXT("The whole-ship flight proxy cannot be an invisible wall for walkers"),
-		Ship->GetFlightCollisionComponent()->GetCollisionResponseToChannel(ECC_Pawn), ECR_Ignore);
+	TestEqual(TEXT("The flight sweep envelope is absent from scene collision"),
+		Ship->GetFlightCollisionComponent()->GetCollisionEnabled(), ECollisionEnabled::NoCollision);
 	FHitResult PassageHit;
 	const FVector ScreenPoint = Terminal->GetScreenWorldLocation();
 	const bool bPassageBlocked = W.World->SweepSingleByChannel(PassageHit,
@@ -194,6 +195,24 @@ bool FJTSFolioDockProductionTest::RunTest(const FString&)
 	if (TestNotNull(TEXT("Central terminal supplies the physical communicator"), Communicator))
 	{
 		const FVector DevicePoint = Communicator->GetInteractionTargetWorldLocation();
+		const FVector AimStart = DevicePoint + Normal * 120;
+		TestTrue(TEXT("A ray through the communicator case selects the slot"),
+			Communicator->IntersectsAim(AimStart, DevicePoint, 0.0));
+		TestFalse(TEXT("A ray stopped by geometry before the case misses the slot"),
+			Communicator->IntersectsAim(AimStart, DevicePoint + Normal * 60, 4.0));
+		if (const UStaticMesh* Mesh = Communicator->Device->GetStaticMesh())
+		{
+			const FBox Bounds = Mesh->GetBoundingBox();
+			FVector LocalEdge = Bounds.GetCenter();
+			LocalEdge.Y = Bounds.Max.Y;
+			const FVector EdgePoint = Communicator->Device->GetComponentTransform().TransformPosition(LocalEdge)
+				+ Communicator->Device->GetRightVector() * 2;
+			const FVector EdgeStart = EdgePoint + Communicator->Device->GetForwardVector() * 120;
+			TestFalse(TEXT("Small miss is outside the direct aim footprint"), Communicator->IntersectsAim(EdgeStart, EdgePoint, 0.0));
+			TestTrue(TEXT("Small miss still gets edge tolerance"), Communicator->IntersectsAim(EdgeStart, EdgePoint, 4.0));
+		}
+		TestFalse(TEXT("Docked communicator display stays off"), Communicator->Display->IsVisible());
+		TestNull(TEXT("Docked communicator has no live map widget"), Communicator->Display->GetUserWidgetObject());
 		Pawn->SetActorLocation(DevicePoint + Normal * 120);
 		TestTrue(TEXT("Exposed communicator has its own usable target"), Communicator->CanInteract_Implementation(Pawn));
 		auto* Occluder = W.World->SpawnActor<AActor>();
@@ -235,6 +254,19 @@ bool FJTSFolioDockProductionTest::RunTest(const FString&)
 		Communicator->Interact_Implementation(Pawn);
 		Pawn->SetActorLocation(DevicePoint + Normal * 1000);
 		TestFalse(TEXT("Device-specific target still rejects remote pickup"), Communicator->CanInteract_Implementation(Pawn));
+
+		TestTrue(TEXT("Starting loadout draws a communicator from the rack"), Terminal->IssueStartingCommunicator(Inventory));
+		const FGuid StartingId = Inventory->FindCarriedItem(EJTSItemId::PortableCommunicator);
+		TestTrue(TEXT("Starting loadout preserves the docked device ID"), RackIds.Contains(StartingId));
+		TestFalse(TEXT("Reapplying a starting loadout does not issue another communicator"), Terminal->IssueStartingCommunicator(Inventory));
+		int32 OccupiedSlots = 0;
+		for (TActorIterator<AJTSPortableCredentialDock> It(W.World); It; ++It)
+			if (It->GetOwner() == Terminal && It->bAvailable)
+			{
+				++OccupiedSlots;
+				TestTrue(TEXT("Only the other rack devices remain docked"), It->GetDockedItem().InstanceId != StartingId);
+			}
+		TestEqual(TEXT("One carried communicator leaves three occupied slots"), OccupiedSlots, 3);
 	}
 	Pawn->SetActorLocation(Terminal->GetScreenWorldLocation()-Normal*120);
 	TestFalse(TEXT("The opposite side of the hull cannot authorize terminal requests"), Ship->CanUseShipTerminal(Pawn));

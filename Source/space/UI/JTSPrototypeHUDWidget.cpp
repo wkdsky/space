@@ -68,6 +68,7 @@
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSItemDefinition.h"
 #include "space/Player/JTSCharacter.h"
+#include "space/Player/JTSCharacterMovementComponent.h"
 #include "space/Player/JTSPlayerController.h"
 #include "space/Player/JTSPlayerState.h"
 #include "space/Ships/JTSSpacecraftActor.h"
@@ -78,8 +79,11 @@
 #include "space/UI/JTSCelestialMarkerWidget.h"
 #include "space/UI/JTSCelestialNavigationLibrary.h"
 #include "space/Planets/Moon/JTSMoonResourceActor.h"
+#include "space/World/Facility/JTSAutomaticAccessDoor.h"
 #include "space/World/Facility/JTSControlTerminal.h"
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
+#include "space/Planets/Mars/JTSMarsB3Devices.h"
+#include "space/Planets/Mars/JTSB3Heating.h"
 #include "space/World/JTSPlanetSurfaceAttachment.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 #include "space/Components/JTSNestBlockadeComponent.h"
@@ -399,9 +403,11 @@ FReply UJTSPrototypeHUDWidget::NativeOnMouseButtonDown(const FGeometry& InGeomet
 	AJTSPlayerController* const Controller = Cast<AJTSPlayerController>(GetOwningPlayer());
 	AJTSCharacter* const Character = Controller ? Cast<AJTSCharacter>(Controller->GetPawn()) : nullptr;
 	UJTSInventoryComponent* const Inventory = IsValid(Character) ? Character->GetInventoryComponent() : nullptr;
-	if (IsValid(Controller) && (Controller->IsSpaceShopOpen() || Controller->IsInventoryArrangementMode()) && IsValid(Inventory)
+	if (IsValid(Controller) && (Controller->IsSpaceShopOpen() || Controller->CanArrangeInventoryWithCursor()) && IsValid(Inventory)
 		&& (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton || InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton))
 	{
+		if (InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton
+			&& Controller->IsAltCursorHeld() && Character->HasCommunicatorInHand()) return FReply::Unhandled();
 		for (int32 VisualIndex = 0; VisualIndex < InventorySlotBorders.Num(); ++VisualIndex)
 		{
 			const UBorder* const Border = InventorySlotBorders[VisualIndex];
@@ -2005,13 +2011,15 @@ void UJTSPrototypeHUDWidget::RefreshGameplayHud()
 		&& CrosshairRanged && CrosshairRanged->IsAiming();
 	const auto* Scanner = PlayerCharacter ? PlayerCharacter->FindComponentByClass<UJTSHandScannerComponent>() : nullptr;
 	const bool bScannerReticle = Scanner && Scanner->CanScan();
+	const bool bCombatReticle = bHasDamagingHeldItem || bEmptyHandAiming || (CrosshairStellar && CrosshairStellar->HasActiveWeapon());
+	const auto* Interaction = PlayerCharacter ? PlayerCharacter->FindComponentByClass<UInteractionComponent>() : nullptr;
+	const bool bCredentialAimPoint = Interaction && Interaction->ShouldShowCredentialAimPoint() && !PlayerCharacter->IsCommunicatorFocused();
 	const bool bShowGameplayAiming = (bEarthCollection || bMoonExploration || bSpaceWorldSurfaceActive)
 		&& !bGameMenuOpen
 		&& PlayerCharacter != nullptr
 		&& !PlayerCharacter->IsBoarded()
 		&& (!PlayerCharacter->IsFirstPersonView() || !PlayerCharacter->IsCommunicatorFocused())
-		&& (bHasDamagingHeldItem || bEmptyHandAiming || bScannerReticle
-			|| (CrosshairStellar && CrosshairStellar->HasActiveWeapon()));
+		&& (bCombatReticle || bScannerReticle || bCredentialAimPoint);
 	const bool bShowPunchHit = !bGameMenuOpen && PlayerCharacter != nullptr
 		&& !PlayerCharacter->IsBoarded() && !PlayerCharacter->IsCommunicatorFocused() && PunchHitFeedback > 0.0f;
 	ApplyLayerVisibility(CrosshairText, bShowGameplayAiming || bShowPunchHit);
@@ -2024,7 +2032,8 @@ void UJTSPrototypeHUDWidget::RefreshGameplayHud()
 		const bool bCriticalHit = bEquippedRanged && Ranged->HasRecentConfirmedCriticalHit();
 		const bool bToolTargetReady = MiningStrike && MiningStrike->IsDirectedToolEquipped()
 			&& CrosshairMelee && IsValid(CrosshairMelee->GetCurrentMeleeTarget());
-		CrosshairText->SetText(FText::FromString(MiningFeedback > 0.f ? TEXT("\u00D7") : TEXT("+")));
+		const bool bShowAimPoint = bShowGameplayAiming && bCredentialAimPoint && !bCombatReticle && !bScannerReticle && !bShowPunchHit && MiningFeedback <= 0.f;
+		CrosshairText->SetText(FText::FromString(bShowAimPoint ? TEXT("\u00B7") : (MiningFeedback > 0.f ? TEXT("\u00D7") : TEXT("+"))));
 		CrosshairText->SetRenderScale(FVector2D(1.0f + 0.22f * ReticleKick + (bCriticalHit ? 0.20f : 0.0f)));
 		CrosshairText->SetColorAndOpacity(FSlateColor(bScannerReticle ? FLinearColor(.42f, .92f, 1.f) : bCriticalHit
 			? FLinearColor(1.0f, 0.78f, 0.20f)
@@ -2472,7 +2481,7 @@ void UJTSPrototypeHUDWidget::RefreshEquipmentHint()
 				}
 				else
 				{
-					Hint = NSLOCTEXT("JTSHandScanner", "AimHint", "[Alt] 瞄准");
+					Hint = NSLOCTEXT("JTSHandScanner", "RaiseHint", "[鼠标右键] 举起通讯器");
 				}
 			}
 			else if (const UJTSInventoryComponent* const Inventory = PlayerCharacter->FindComponentByClass<UJTSInventoryComponent>();
@@ -2502,6 +2511,9 @@ void UJTSPrototypeHUDWidget::RefreshEquipmentHint()
 void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 {
 	FText PromptText;
+	AJTSCharacter* const PlayerCharacter = FindPlayerCharacter();
+	auto* InteractionComponent = PlayerCharacter ? PlayerCharacter->FindComponentByClass<UInteractionComponent>() : nullptr;
+	AActor* PromptTarget = nullptr;
 	const AJTSPlanetEcologyHabitat* WorkHabitat = nullptr;
 	FText TargetName;
 	const AJTSWorldPickupActor* PromptPickup = nullptr;
@@ -2520,8 +2532,9 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 			PromptText = FText::FromString(TEXT("[R] DISEMBARK"));
 			bUseCenteredPrompt = true;
 		}
-		else if (AJTSCharacter* const PlayerCharacter = FindPlayerCharacter())
+		else if (PlayerCharacter)
 		{
+			const auto* Movement = Cast<UJTSCharacterMovementComponent>(PlayerCharacter->GetCharacterMovement());
 			if (AJTSSpacecraftActor* const BoardedSpacecraft = PlayerCharacter->GetBoardedSpacecraft();
 				IsValid(BoardedSpacecraft) && BoardedSpacecraft->CanDisembarkPlayer(PlayerCharacter))
 			{
@@ -2529,10 +2542,15 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 				PromptText = FText::FromString(TEXT("[R] DISEMBARK"));
 				bUseCenteredPrompt = true;
 			}
+			else if (Movement && Movement->CanReleasePoolLadder())
+			{
+				TargetName = NSLOCTEXT("MarsB3", "PoolLadderControls", "[W/↑] 上爬 · [E] 松手");
+				bUseCenteredPrompt = true;
+				bUseCompactPrompt = true;
+			}
 			else if (!PlayerCharacter->IsBoarded() && !PlayerCharacter->IsCommunicatorFocused())
 			{
 				{
-					const UInteractionComponent* const InteractionComponent = PlayerCharacter->FindComponentByClass<UInteractionComponent>();
 					if (InteractionComponent != nullptr)
 					{
 						if (AActor* const Target = InteractionComponent->GetCurrentInteractable())
@@ -2602,14 +2620,17 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 							else if (!PromptText.IsEmpty())
 							{
 								TargetName = IInteractable::Execute_GetInteractionLabel(Target);
-								if (const auto* Terminal = Cast<AJTSControlTerminal>(Target); Terminal && Terminal->bContactlessActivation &&
-									!Terminal->CanExecuteInteraction_Implementation(PlayerCharacter))
+								const auto* Terminal = Cast<AJTSControlTerminal>(Target);
+								const auto* Door = Cast<AJTSAutomaticAccessDoor>(Target);
+								if ((Door && Door->bPlayerTogglesDoor) || (Terminal && Terminal->bContactlessActivation &&
+									!Terminal->CanExecuteInteraction_Implementation(PlayerCharacter)))
 								{
 									TargetName = PromptText;
 									PromptText = FText::GetEmpty();
 								}
 								const auto* Turner = Cast<AJTSWindrowTurner>(Target);
 								PromptAnchor = Turner ? Turner->GetHandleAnchor(PlayerCharacter) : IInteractable::Execute_GetInteractionPromptAnchor(Target);
+								if (Target->IsA<AJTSPoolLadder>() || Target->IsA<AJTSB3HeatingValve>()) PromptTarget = Target;
 								bUseCompactPrompt = true;
 								bHasPromptAnchor = !TargetName.IsEmpty();
 							}
@@ -2677,10 +2698,12 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 		TargetName = FText::Format(NSLOCTEXT("JTS", "GroundPickupStack", "{0} ×{1}"), TargetName, PickupCount);
 	const bool bWorkEnabled = WorkHabitat && WorkHabitat->IsSpeciesAnalyzed();
 	FVector2D PromptScreenPosition = FVector2D::ZeroVector;
-	const bool bProjected = bHasPromptAnchor && ProjectWorldToViewportWidget(PromptAnchor, PromptScreenPosition);
+	const bool bProjected = !PromptTarget && bHasPromptAnchor && ProjectWorldToViewportWidget(PromptAnchor, PromptScreenPosition);
 	// A focused stack keeps its quantity prompt while the world anchor cannot be projected.
-	bUseCenteredPrompt |= PickupCount > 0 && !bProjected;
+	bUseCenteredPrompt |= PromptTarget != nullptr || (PickupCount > 0 && !bProjected);
 	const bool bShowPrompt = !TargetName.IsEmpty() && (bUseCenteredPrompt || bProjected);
+	if (InteractionComponent)
+		InteractionComponent->SetDisplayedPromptTarget(bShowPrompt && InteractionPromptText && IsVisible() ? PromptTarget : nullptr);
 	if (EntranceProgressWidget)
 	{
 		const float Durability = WorkHabitat ? WorkHabitat->Blockade->GetDurabilityFraction() : 0;

@@ -114,7 +114,8 @@ bool AJTSFacilityHazard::ContainsSporeFog(const FVector& Point) const
     const FVector Local = Transform.InverseTransformPosition(Point);
     const FVector Extent = Bounds->GetUnscaledBoxExtent();
     const double Height = (Local.Z + Extent.Z) * FMath::Abs(Transform.GetScale3D().Z);
-    return FMath::Abs(Local.X) <= Extent.X && FMath::Abs(Local.Y) <= Extent.Y && Local.Z <= Extent.Z
+    // Adjacent fog tiles share an edge; only one tile owns a point on that edge.
+    return Local.X >= -Extent.X && Local.X < Extent.X && Local.Y >= -Extent.Y && Local.Y < Extent.Y && Local.Z <= Extent.Z
         && Height >= 0 && Height <= MaxFogTopHeightCm;
 }
 bool AJTSFacilityHazard::ShouldClearSporeFog() const

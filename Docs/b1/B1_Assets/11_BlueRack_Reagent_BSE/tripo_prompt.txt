@@ -1,0 +1,4 @@
+Asset: B-SE Heavy Chemical Reagent Storage High Rack (化学试剂重型高架 · 不可攀爬)
+Target Size (UE5): Modular bay Width ~2.75m (tile 3x for ~8.2m angled run), Depth ~1.50m, Height ~3.00m
+Gameplay Geometry: MUST keep 0.60m clear open undercarriage gap between floor and lowest shelf for Adult Bio-Louse (A7) crawl-through; sloped top fume-extraction hood prevents player standing.
+Tripo Multi-View Prompt: Tall futuristic aerospace modular chemical reagent storage high rack in matte slate-blue, deep slate-gray, and matte titanium-white structural trim, elevated on four sturdy angled steel-composite legs leaving a clear 0.6m open crawl gap underneath, topped with a sharply sloped angled fume-extraction hood, three tiers neatly stocked with intact sealed cylindrical chemical reagent drums, amber glass lab bottles in safety racks, and sealed bio-solution canisters, clean operational hard-surface PBR.

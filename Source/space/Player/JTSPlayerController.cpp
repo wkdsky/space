@@ -30,12 +30,15 @@ void AJTSPlayerController::ShowExpeditionNotice(const FText& Message, float Vert
 }
 
 #include "Blueprint/UserWidget.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerInput.h"
 #include "InputCoreTypes.h"
 #include "InputKeyEventArgs.h"
+#include "Widgets/SViewport.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "space/Core/JTSGameState.h"
@@ -113,6 +116,7 @@ void AJTSPlayerController::BeginPlay()
 void AJTSPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	bGameplayInputModeActive = false;
+	SetAltCursorHeld(false);
 	CloseInventoryQuantityDialog();
 	CloseSpaceShop();
 	CloseMoonShop();
@@ -755,12 +759,12 @@ void AJTSPlayerController::ApplyModalUIInputMode(UUserWidget* FocusWidget)
 	{
 		return;
 	}
+	bGameplayInputModeActive = false;
+	SetAltCursorHeld(false);
 	if (auto* CrewPawn = Cast<AJTSCharacter>(GetPawn()); CrewPawn && CrewPawn->IsCommunicatorFocused())
 	{
 		CrewPawn->SetCommunicatorFocusHeld(false);
 	}
-	bGameplayInputModeActive = false;
-
 	FInputModeUIOnly InputMode;
 	if (IsValid(FocusWidget))
 	{
@@ -961,6 +965,13 @@ void AJTSPlayerController::SetInventoryArrangementMode(bool bEnabled)
 			RestoreGameplayInputAfterModal();
 	}
 }
+
+bool AJTSPlayerController::CanArrangeInventoryWithCursor() const
+{
+	const auto* CrewPawn = Cast<AJTSCharacter>(GetPawn());
+	return bInventoryArrangementMode || (bAltCursorHeld
+		&& !(CrewPawn && CrewPawn->IsFirstPersonView() && CrewPawn->HasCommunicatorInHand()));
+}
 void AJTSPlayerController::DropStellarItemInSpaceShop(const FVector2D& ScreenPosition, int32 StellarIndex, FGuid ExpectedId)
 {
 	if (IsValid(SpaceShopWidget) && SpaceShopWidget->IsShopOpen()) SpaceShopWidget->HandleStellarItemDrop(ScreenPosition, StellarIndex, ExpectedId);
@@ -1145,6 +1156,7 @@ bool AJTSPlayerController::IsGameMenuOpen() const
 void AJTSPlayerController::RestoreGameplayInputAfterModal()
 {
     bGameplayInputModeActive=false;
+	SetAltCursorHeld(false);
 	if (!GetWorld() || GetWorld()->bIsTearingDown || IsActorBeingDestroyed()) return;
 	if (const AJTSSpaceWorldManager* const Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(this);
 		IsValid(Manager) && Manager->IsSurfaceGameplayReady())
@@ -1167,47 +1179,58 @@ void AJTSPlayerController::PawnLeavingGame()
 
 bool AJTSPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
-    auto* CrewPawn = Cast<AJTSCharacter>(GetPawn());
-    const bool bAlt = Params.Key == EKeys::LeftAlt || Params.Key == EKeys::RightAlt;
-    if (Params.Key == CommunicatorHoldKey && Params.Event == IE_Released)
-    {
-        CommunicatorHoldKey = EKeys::Invalid;
-        if (CrewPawn) CrewPawn->SetCommunicatorFocusHeld(false);
-        return true;
-    }
-    if (CrewPawn && CrewPawn->IsCommunicatorFocused())
-    {
-        if (Params.Event == IE_Pressed && CrewPawn->CaptureTerminalKey(Params.Key)) return true;
-        if (Params.Key == EKeys::Escape)
-        {
-            if (Params.Event == IE_Pressed) CrewPawn->SetCommunicatorFocusHeld(false);
-            return true;
-        }
-        if (Params.Key == EKeys::F)
-        {
-            if (Params.Event == IE_Pressed)
-                if (auto* Scanner = CrewPawn->FindComponentByClass<UJTSHandScannerComponent>()) Scanner->RequestScan();
-            return true;
-        }
-        if (!CrewPawn->IsFirstPersonView() || CrewPawn->CanPassCommunicatorKey(Params.Key)) return Super::InputKey(Params);
-        CrewPawn->RouteCommunicatorPointer(Params.Key, Params.Event);
-        return true;
-    }
-    if (Params.Event == IE_Pressed && CrewPawn && CrewPawn->HasCommunicatorInHand()
-        && (bAlt || Params.Key == CrewPawn->GetCommunicatorKey()) && !IsInventoryArrangementMode())
-    {
-        CrewPawn->SetCommunicatorFocusHeld(true);
-        if (CrewPawn->IsCommunicatorFocused())
-        {
-            CommunicatorHoldKey = Params.Key;
-            return true;
-        }
-    }
-	if (bAlt)
+	if (Params.Key == EKeys::LeftAlt || Params.Key == EKeys::RightAlt)
 	{
-		if (Params.Event == IE_Pressed || Params.Event == IE_Released)
-			SetAltCursorHeld(Params.Event == IE_Pressed);
+		if (Params.Event == IE_Pressed) SetAltCursorHeld(true);
+		else if (Params.Event == IE_Released && (!FSlateApplication::IsInitialized()
+			|| !FSlateApplication::Get().GetModifierKeys().IsAltDown()))
+		{
+			SetAltCursorHeld(false);
+		}
 		return true;
+	}
+
+	auto* CrewPawn = Cast<AJTSCharacter>(GetPawn());
+	if (CrewPawn && CrewPawn->HasCommunicatorInHand())
+	{
+		if (Params.Key == EKeys::RightMouseButton)
+		{
+			if (Params.Event == IE_Released) return Super::InputKey(Params);
+			if (Params.Event == IE_Pressed || Params.Event == IE_DoubleClick)
+			{
+				CrewPawn->BeginKeyCapture(NAME_None);
+				CrewPawn->SetCommunicatorFocusHeld(!CrewPawn->IsCommunicatorFocused());
+			}
+			return true;
+		}
+		if (Params.Key == EKeys::V) return Super::InputKey(Params);
+
+		if (bAltCursorHeld && CrewPawn->IsFirstPersonView())
+		{
+			if (Params.Event == IE_Pressed && CrewPawn->CaptureTerminalKey(Params.Key)) return true;
+			if (Params.Key == EKeys::LeftMouseButton || Params.Key == EKeys::MouseScrollUp || Params.Key == EKeys::MouseScrollDown)
+			{
+				CrewPawn->RouteCommunicatorPointer(Params.Key, Params.Event);
+				return true;
+			}
+		}
+		if (CrewPawn->IsCommunicatorFocused())
+		{
+			if (Params.Key == EKeys::Escape)
+			{
+				if (Params.Event == IE_Pressed) CrewPawn->SetCommunicatorFocusHeld(false);
+				return true;
+			}
+			if (Params.Key == EKeys::F)
+			{
+				if (Params.Event == IE_Pressed)
+				{
+					if (auto* Scanner = CrewPawn->FindComponentByClass<UJTSHandScannerComponent>())
+						Scanner->RequestScan();
+				}
+				return true;
+			}
+		}
 	}
 	if (Params.Event == IE_Pressed && Params.Key == EKeys::I && IsNormalGameplayPhase()
 		&& !IsGameMenuOpen() && !IsSpaceShopOpen() && !IsMoonShopOpen() && !IsStellarItemDialogOpen())
@@ -1250,32 +1273,46 @@ bool AJTSPlayerController::InputKey(const FInputKeyEventArgs& Params)
 		return true;
 	}
 
+	if (bAltCursorHeld && Params.Event != IE_Released) return true;
 	return Super::InputKey(Params);
 }
 
 void AJTSPlayerController::SetAltCursorHeld(bool bHeld)
 {
-	if (bAltCursorHeld == bHeld) return;
+	if (!IsLocalController() || bAltCursorHeld == bHeld) return;
+	if (bHeld && (!bGameplayInputModeActive || !IsNormalGameplayPhase())) return;
+
 	bAltCursorHeld = bHeld;
-	SetInventoryArrangementMode(bHeld);
+	if (!bHeld)
+	{
+		if (auto* CrewPawn = Cast<AJTSCharacter>(GetPawn())) CrewPawn->ReleaseCommunicatorCursor();
+		if (auto* Hud = Cast<AJTSPrototypeHUD>(GetHUD()))
+		{
+			if (auto* Widget = Hud->GetPrototypeWidget()) Widget->CancelInventoryDrag();
+		}
+		if (FSlateApplication::IsInitialized()) FSlateApplication::Get().ReleaseAllPointerCapture();
+		SetIgnoreLookInput(false);
+		SetIgnoreMoveInput(false);
+		if (bGameplayInputModeActive) RestoreGameplayInputAfterModal();
+		return;
+	}
+
+	FInputModeGameAndUI Mode;
+	Mode.SetHideCursorDuringCapture(false);
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
+	if (const auto* LocalPlayer = GetLocalPlayer(); LocalPlayer && LocalPlayer->ViewportClient)
+		Mode.SetWidgetToFocus(LocalPlayer->ViewportClient->GetGameViewportWidget());
+	SetInputMode(Mode);
+	bShowMouseCursor = true;
+	SetIgnoreLookInput(true);
+	SetIgnoreMoveInput(true);
+	if (PlayerInput) PlayerInput->FlushPressedKeys();
 }
 
 void AJTSPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
-	if (CommunicatorHoldKey.IsValid() && FSlateApplication::IsInitialized())
-	{
-		const auto& Slate = FSlateApplication::Get();
-		const auto Mods = Slate.GetModifierKeys();
-		if (!Slate.IsActive() || (CommunicatorHoldKey == EKeys::LeftAlt && !Mods.IsLeftAltDown())
-			|| (CommunicatorHoldKey == EKeys::RightAlt && !Mods.IsRightAltDown()))
-		{
-			CommunicatorHoldKey = EKeys::Invalid;
-			if (auto* CrewPawn = Cast<AJTSCharacter>(GetPawn())) CrewPawn->SetCommunicatorFocusHeld(false);
-		}
-	}
-	// Slate still knows physical modifier state when UI-only input owns keyboard focus.
-	// This also recovers after Alt-Tab or releasing Alt while a button/drag has focus.
+	// A widget can own Alt's release, including during a drag or a focus change.
 	if (IsLocalController() && bAltCursorHeld && FSlateApplication::IsInitialized()
 		&& (!FSlateApplication::Get().GetModifierKeys().IsAltDown() || !FSlateApplication::Get().IsActive()))
 		SetAltCursorHeld(false);
@@ -1551,6 +1588,7 @@ void AJTSPlayerController::ApplyInputModeForPhase(EJTSGameplayPhase GameplayPhas
 	case EJTSGameplayPhase::Launching:
 	{
 		bGameplayInputModeActive = false;
+		SetAltCursorHeld(false);
 		HideLobby();
 		FInputModeGameOnly InputMode;
 		InputMode.SetConsumeCaptureMouseDown(true);
@@ -1581,6 +1619,7 @@ void AJTSPlayerController::ApplyInputModeForPhase(EJTSGameplayPhase GameplayPhas
 	case EJTSGameplayPhase::EarthCollectionFinished:
 	{
 		bGameplayInputModeActive = false;
+		SetAltCursorHeld(false);
 		HideLobby();
 		FInputModeGameOnly InputMode;
 		InputMode.SetConsumeCaptureMouseDown(true);

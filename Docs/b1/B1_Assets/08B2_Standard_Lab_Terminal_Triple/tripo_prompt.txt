@@ -1,0 +1,4 @@
+Asset: Computer Room Standard Lab Workstation - Triple Screen (电脑房·普通电脑三屏款)
+Target Size (UE5): Width ~2.00m, Depth ~0.95m, Height ~1.45m
+Material / Engine Note: All three medium screens and small center console screen are BLANK UNLIT BLACK GLASS for dynamic UE5 rendering.
+Tripo Multi-View Prompt: Sleek futuristic aerospace triple-monitor laboratory computer desk in matte titanium-white and deep slate-gray, three gently wrap-around blank unlit black frameless monitors mounted on a simple sleek central pedestal stand and rear horizontal crossbar, multi-key scientific control console deck with recessed keyboard, macro keys, rotary dials, and scanner slot, clean concealed cable routing, hard-surface PBR.

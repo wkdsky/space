@@ -1,0 +1,4 @@
+Asset: B-SW / B-NE Armored Bio-Containment Specimen High Cabinet (重型防爆样本高柜 · 不可攀爬)
+Target Size (UE5): Modular bay Width ~2.20m (tile 3-4x as needed), Depth ~1.50m, Height ~2.90m
+Gameplay Geometry: MUST keep 0.60m clear open undercarriage gap between floor and cabinet base for Adult Bio-Louse (A6/A7) crawl-through; sloped top sensor hood prevents player standing.
+Tripo Multi-View Prompt: Tall futuristic aerospace armored bio-containment double-door high cabinet in matte slate-blue and deep slate-gray with titanium-white trim, elevated on four sturdy angled structural legs leaving a clear 0.6m open crawl gap underneath, topped with a sharply sloped angled air-filtration hood, flush sealed magnetic-lock double doors with small viewport, clean operational hard-surface PBR.

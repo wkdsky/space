@@ -1,0 +1,4 @@
+Asset: G12 / G13 Modular Bio-Sample Buffer Low Cabinet (储样箱与门前缓冲矮柜 · L1 矮台)
+Target Size (UE5): Width ~1.70m, Depth ~0.95m, Height ~0.80m (flat anti-slip top directly jumpable; G13 sits right outside Computer Room airlock)
+Material / Engine Note: Upper front status strip is BLANK UNLIT DARK GLASS.
+Tripo Multi-View Prompt: Compact sturdy futuristic aerospace sealed low buffer storage cabinet in matte titanium-white and deep slate-gray beveled composite armor with muted teal trim, wide flat ribbed anti-slip metallic top deck, twin flush pressure-sealed access doors with recessed magnetic latches, unlit dark glass upper status bar, integrated side recessed lifting grips, clean solid rear panel, hard-surface PBR.

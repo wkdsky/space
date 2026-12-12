@@ -1,6 +1,8 @@
 #include "space/World/Facility/JTSFacilityController.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/LightComponent.h"
+#include "GameFramework/RotatingMovementComponent.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "TimerManager.h"
@@ -13,6 +15,18 @@
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/World/JTSPlanetEnemySettlement.h"
+namespace
+{
+FJTSItemInstance HeldDevice(const APawn* Pawn)
+{
+    const auto* Inventory=Pawn ? Pawn->FindComponentByClass<UJTSInventoryComponent>() : nullptr;
+    return Inventory ? Inventory->GetActiveItem() : FJTSItemInstance();
+}
+bool HasHallKey(const FJTSItemInstance& Device, FName Key)
+{
+    return Device.ItemId==EJTSItemId::PortableCommunicator && Device.CredentialIds.Contains(Key);
+}
+}
 AJTSFacilityController::AJTSFacilityController()
 {
     bReplicates=true; PrimaryActorTick.bCanEverTick=false;
@@ -68,7 +82,15 @@ void AJTSFacilityController::ApplyGrantedCompletion()
     }
     else Refresh();
 }
-void AJTSFacilityController::MulticastRuntimeActivated_Implementation() { OnRuntimeActivated.Broadcast(true); }
+void AJTSFacilityController::MulticastRuntimeActivated_Implementation()
+{
+    OnRuntimeActivated.Broadcast(true);
+    if (ActorHasTag(TEXT("HallFan")) && SyncingSound && GetNetMode()!=NM_DedicatedServer)
+        UGameplayStatics::PlaySoundAtLocation(this,SyncingSound,GetActorLocation());
+    if (HasAuthority() && ActorHasTag(TEXT("HallFan")))
+        if (auto* Hearing = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
+            Hearing->OnAudibleAction.Broadcast(GetActorLocation(), this, 1300.f);
+}
 bool AJTSFacilityController::HasRequiredHeldItem(APawn* Pawn) const
 {
     if (RequiredHeldItem==EJTSItemId::None) return true;
@@ -85,8 +107,15 @@ bool AJTSFacilityController::CanInteract_Implementation(APawn* Pawn) const
 bool AJTSFacilityController::CanExecuteInteraction_Implementation(APawn* Pawn) const
 {
     const bool bSatisfiedByHeldItem=RequiredHeldItem!=EJTSItemId::None && HasRequiredHeldItem(Pawn);
+    if (ActorHasTag(TEXT("HallKeyData")))
+    {
+        const auto Device=HeldDevice(Pawn);
+        if (Device.ItemId!=EJTSItemId::PortableCommunicator || FollowupFlag.IsNone() || HasHallKey(Device,FollowupFlag)) return false;
+        if (bActive) return CanInteract_Implementation(Pawn);
+    }
     if (!CanInteract_Implementation(Pawn) || bActive || bReplacingCore || SyncingEndsAt>0
         || (!bSatisfiedByHeldItem && !Conditions->IsSatisfied()) || !HasRequiredHeldItem(Pawn)) return false;
+    if (ActorHasTag(TEXT("HallFan")) && !HasHallKey(HeldDevice(Pawn),FollowupFlag)) return false;
     const auto* State=GetWorld()?GetWorld()->GetGameState<AJTSGameState>():nullptr;
     const auto* Ship=State?State->GetActiveSpacecraft():nullptr;
     if (!CompletionRewards.IsEmpty() && !Ship) return false;
@@ -96,6 +125,13 @@ bool AJTSFacilityController::CanExecuteInteraction_Implementation(APawn* Pawn) c
 }
 FText AJTSFacilityController::GetInteractionPrompt_Implementation(APawn* Pawn) const
 {
+    if (ActorHasTag(TEXT("HallKeyData")))
+    {
+        const auto Device=HeldDevice(Pawn);
+        if (Device.ItemId!=EJTSItemId::PortableCommunicator) return NSLOCTEXT("JTS","HallKeyDevice","手持通讯器写入密钥");
+        if (HasHallKey(Device,FollowupFlag)) return NSLOCTEXT("JTS","HallKeyPresent","通风密钥已写入");
+        if (bActive) return NSLOCTEXT("JTS","HallKeyCopy","[长按 E] 同步已兑换的通风密钥");
+    }
     if (bActive) return CompletedPrompt.IsEmpty()?NSLOCTEXT("JTS","FacilityComplete","已完成"):CompletedPrompt;
     if (SyncingEndsAt>0)
         return FText::Format(NSLOCTEXT("JTS","FacilitySyncing","高压并网自检中 · {0} 秒"),
@@ -104,6 +140,12 @@ FText AJTSFacilityController::GetInteractionPrompt_Implementation(APawn* Pawn) c
     const bool bSatisfiedByHeldItem=RequiredHeldItem!=EJTSItemId::None && HasRequiredHeldItem(Pawn);
     if (!bSatisfiedByHeldItem && !Conditions->IsSatisfied()) return LockedPrompt.IsEmpty()?NSLOCTEXT("JTS","FacilityUnavailable","未解锁"):LockedPrompt;
     if (!HasRequiredHeldItem(Pawn)) return MissingHeldItemPrompt.IsEmpty()?NSLOCTEXT("JTS","FacilityHeldMissing","需要手持指定物品"):MissingHeldItemPrompt;
+    if (ActorHasTag(TEXT("HallFan")))
+    {
+        if (!HasHallKey(HeldDevice(Pawn),FollowupFlag))
+            return NSLOCTEXT("JTS","HallFanReader","手持通讯器刷通风密钥");
+        return NSLOCTEXT("JTS","HallFanStart","[长按 E] 刷卡启动排风");
+    }
     if (!CanExecuteInteraction_Implementation(Pawn))
     {
         const auto* State = GetWorld() ? GetWorld()->GetGameState<AJTSGameState>() : nullptr;
@@ -120,6 +162,8 @@ FText AJTSFacilityController::GetInteractionPrompt_Implementation(APawn* Pawn) c
         return NSLOCTEXT("JTS", "FacilityMissing", "材料不足");
     }
     if (RequiredHeldItem!=EJTSItemId::None) return HeldItemActionPrompt.IsEmpty()?NSLOCTEXT("JTS","FacilityReplaceAction","[E] 更换组件"):HeldItemActionPrompt;
+    if (ActorHasTag(TEXT("HallKeyData")) || ActorHasTag(TEXT("HallBioData")) || ActorHasTag(TEXT("HallPlanData")))
+        return NSLOCTEXT("JTS","HallExchange","[长按 E] 兑换");
     return CompletionRewards.IsEmpty()?NSLOCTEXT("JTS","FacilityRepairAction","[长按 E] 修复")
         :NSLOCTEXT("JTS","FacilityClaimAction","[长按 E] 领取");
 }
@@ -127,7 +171,13 @@ void AJTSFacilityController::Interact_Implementation(APawn* Pawn)
 {
     if (!HasAuthority() || !CanExecuteInteraction_Implementation(Pawn)) return;
     auto* Expedition=GetGameInstance()?GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>():nullptr;
-    if (!Expedition || Expedition->GetSnapshot().FacilityFlagIds.Contains(CompletedFlag)) return;
+    if (!Expedition) return;
+    if (Expedition->GetSnapshot().FacilityFlagIds.Contains(CompletedFlag))
+    {
+        if (ActorHasTag(TEXT("HallKeyData")))
+            Pawn->FindComponentByClass<UJTSInventoryComponent>()->RecordActiveCredentials({FollowupFlag});
+        return;
+    }
     auto* S=GetWorld()->GetGameState<AJTSGameState>();
     auto* Ship=S?S->GetActiveSpacecraft():nullptr;
     for (const auto& Cost:RepairCosts) if (Cost.Value<0) return;
@@ -148,6 +198,8 @@ void AJTSFacilityController::Interact_Implementation(APawn* Pawn)
         GetWorldTimerManager().SetTimer(RepairTimer,this,&ThisClass::BeginSyncing,1.5f,false);
         return;
     }
+    if (ActorHasTag(TEXT("HallKeyData")))
+        Pawn->FindComponentByClass<UJTSInventoryComponent>()->RecordActiveCredentials({FollowupFlag});
     FinishRepair();
     MulticastRuntimeActivated();
 }
@@ -205,6 +257,18 @@ void AJTSFacilityController::ApplyStatusPresentation()
 {
     for (const auto& A:PoweredActors) if (IsValid(A))
     {
+        if (ActorHasTag(TEXT("HallFan")) && GetNetMode() != NM_DedicatedServer)
+        {
+            auto* Spin = A->FindComponentByClass<URotatingMovementComponent>();
+            if (!Spin && bActive)
+            {
+                Spin = NewObject<URotatingMovementComponent>(A);
+                Spin->RotationRate = FRotator(0, 0, 420);
+                Spin->SetUpdatedComponent(A->GetRootComponent());
+                Spin->RegisterComponent();
+            }
+            if (Spin) Spin->SetComponentTickEnabled(bActive);
+        }
         // Planet presentation also toggles actor visibility when the ship approaches.
         if (auto* Light = A->FindComponentByClass<ULightComponent>()) Light->SetVisibility(bActive);
         for (auto* Component:A->GetComponentsByTag(UStaticMeshComponent::StaticClass(),TEXT("FacilityPowerVisual")))

@@ -8,12 +8,16 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "space/Player/JTSCharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
+#include "ProceduralMeshComponent.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Core/JTSGameState.h"
 #include "space/Items/JTSWorldPickupActor.h"
+#include "space/Planets/Mars/JTSB3Heating.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
@@ -32,6 +36,7 @@ constexpr float FreezeSeconds = 25;
 constexpr float ThickenSeconds = 60;
 constexpr float RescueRange = 360;
 constexpr float SelfRescueSeconds = 3;
+constexpr float GrabLadderSeconds = .32f;
 constexpr float TeamRescueSeconds = 1;
 constexpr double PatrolBiteWarningSeconds = .85;
 constexpr double PatrolBiteIntervalSeconds = 2.4;
@@ -60,6 +65,7 @@ void SetInteractionVolume(UBoxComponent* Box, const FVector& Extent)
 const FName AJTSIcePoolGrid::RestartingFlag(TEXT("Mars_B3_Restarting"));
 const FName AJTSIcePoolGrid::RestartedFlag(TEXT("Mars_B3_Restarted"));
 const FName AJTSB3Bridge::BridgeFlag(TEXT("Mars_B3_Bridge_Down"));
+const FName AJTSB3Bridge::HeatingCompleteFlag(TEXT("Mars_B3_Heating_Complete"));
 
 AJTSIcePoolGrid::AJTSIcePoolGrid()
 {
@@ -73,12 +79,24 @@ AJTSIcePoolGrid::AJTSIcePoolGrid()
 
 FVector AJTSIcePoolGrid::LocalCellCenter(int32 Index) const
 {
+    if (bVoronoi)
+    {
+        return Voronoi.Floes.IsValidIndex(Index) ? FVector(Voronoi.Floes[Index].Center, 0) : FVector::ZeroVector;
+    }
     return FVector((Index % Cols + .5 - Cols * .5) * CellSize,
         (Index / Cols + .5 - Rows * .5) * CellSize, 0);
 }
 
 void AJTSIcePoolGrid::InitializeCellState()
 {
+    if (bVoronoi)
+    {
+        RebuildCellGeometry();
+        Voronoi.Reset();
+        PackedVoronoiStates.Init(0, FMath::DivideAndRoundUp(GetCellCount(), 4));
+        CondenserTimes = Voronoi.ActivatedAt;
+        return;
+    }
     CellStates.Init(EJTSIceCellState::Thick, GetCellCount());
     ReplicatedDurability.Init(MaxDurability, GetCellCount());
     WarningCounts.Init(0, GetCellCount());
@@ -88,6 +106,14 @@ void AJTSIcePoolGrid::InitializeCellState()
 
 void AJTSIcePoolGrid::RebuildCellGeometry()
 {
+    if (bVoronoi)
+    {
+        if (BuiltVoronoiSeed != VoronoiSeed || FloeMeshes.IsEmpty()) BuildVoronoiGeometry();
+        return;
+    }
+    for (UProceduralMeshComponent* Component : FloeMeshes)
+        if (IsValid(Component)) Component->DestroyComponent();
+    FloeMeshes.Reset();
     if (BuiltCols == Cols && BuiltRows == Rows && CellCollisions.Num() == GetCellCount()) return;
     for (auto& Handle : WarningTimers) GetWorldTimerManager().ClearTimer(Handle);
     for (auto* Components : {&CellVisuals, &WarningRipples, &WarningShadows})
@@ -172,6 +198,10 @@ void AJTSIcePoolGrid::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
     DOREPLIFETIME_CONDITION(AJTSIcePoolGrid, Cols, COND_InitialOnly);
     DOREPLIFETIME_CONDITION(AJTSIcePoolGrid, Rows, COND_InitialOnly);
     DOREPLIFETIME_CONDITION(AJTSIcePoolGrid, PierCells, COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AJTSIcePoolGrid, bVoronoi, COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AJTSIcePoolGrid, VoronoiSeed, COND_InitialOnly);
+    DOREPLIFETIME(AJTSIcePoolGrid, PackedVoronoiStates);
+    DOREPLIFETIME(AJTSIcePoolGrid, CondenserTimes);
     DOREPLIFETIME(AJTSIcePoolGrid, CellStates);
     DOREPLIFETIME(AJTSIcePoolGrid, ReplicatedDurability);
     DOREPLIFETIME(AJTSIcePoolGrid, WarningCounts);
@@ -180,23 +210,43 @@ void AJTSIcePoolGrid::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 
 EJTSIceCellState AJTSIcePoolGrid::GetCellState(int32 Index) const
 {
+    if (bVoronoi)
+    {
+        if (!Voronoi.Floes.IsValidIndex(Index)) return EJTSIceCellState::Broken;
+        using ECondition = FJTSB3VoronoiIce::ECondition;
+        switch (FJTSB3VoronoiIce::ReadCondition(PackedVoronoiStates, Index))
+        {
+        case ECondition::LightCrack: return EJTSIceCellState::Cracked;
+        case ECondition::DeepCrack: return EJTSIceCellState::Thin;
+        case ECondition::Broken: return EJTSIceCellState::Broken;
+        default: return EJTSIceCellState::Thick;
+        }
+    }
     return CellStates.IsValidIndex(Index) ? CellStates[Index] : EJTSIceCellState::Broken;
 }
 
 float AJTSIcePoolGrid::GetDurability(int32 Index) const
 {
+    if (bVoronoi)
+    {
+        if (!Voronoi.Floes.IsValidIndex(Index)) return 0;
+        if (HasAuthority()) return Voronoi.Integrity[Index];
+        constexpr float Representative[] = {100.f, 55.f, 25.f, 0.f};
+        return Representative[static_cast<uint8>(FJTSB3VoronoiIce::ReadCondition(PackedVoronoiStates, Index))];
+    }
     if (HasAuthority()) return Durability.IsValidIndex(Index) ? Durability[Index] : 0;
     return ReplicatedDurability.IsValidIndex(Index) ? ReplicatedDurability[Index] : 0;
 }
 
-const UBoxComponent* AJTSIcePoolGrid::GetCellCollision(int32 Index) const
+const UPrimitiveComponent* AJTSIcePoolGrid::GetCellCollision(int32 Index) const
 {
+    if (bVoronoi) return FloeMeshes.IsValidIndex(Index) ? FloeMeshes[Index].Get() : nullptr;
     return CellCollisions.IsValidIndex(Index) ? CellCollisions[Index].Get() : nullptr;
 }
 
 bool AJTSIcePoolGrid::IsPier(int32 Index) const
 {
-    return PierCells.Contains(Index);
+    return !bVoronoi && PierCells.Contains(Index);
 }
 
 FVector AJTSIcePoolGrid::GetCellCenter(int32 Index) const
@@ -207,6 +257,7 @@ FVector AJTSIcePoolGrid::GetCellCenter(int32 Index) const
 int32 AJTSIcePoolGrid::CellAt(const FVector& Point) const
 {
     const FVector Local = GetActorTransform().InverseTransformPosition(Point);
+    if (bVoronoi) return Voronoi.FindCell(FVector2D(Local));
     const double HalfWidth = Cols * CellSize / 2;
     const double HalfLength = Rows * CellSize / 2;
     if (Local.ContainsNaN() || Local.X < -HalfWidth || Local.X >= HalfWidth
@@ -218,12 +269,30 @@ int32 AJTSIcePoolGrid::CellAt(const FVector& Point) const
 
 bool AJTSIcePoolGrid::IsNearIce(const FVector& Point) const
 {
+    if (bVoronoi)
+    {
+        const FVector Local = GetActorTransform().InverseTransformPosition(Point);
+        return Local.Z >= -PoolDepth - 20 && Local.Z <= 110
+            && (FJTSB3VoronoiIce::FindZone(FVector2D(Local)) != INDEX_NONE || IsSubmergedAt(Point));
+    }
     const double Z = GetActorTransform().InverseTransformPosition(Point).Z;
     return CellAt(Point) != INDEX_NONE && Z >= -PoolDepth - 20 && Z <= 110;
 }
 
 bool AJTSIcePoolGrid::IsSubmergedAt(const FVector& Feet) const
 {
+    if (bVoronoi)
+    {
+        const FVector Local = GetActorTransform().InverseTransformPosition(Feet);
+        if (Local.Z < -PoolDepth - 20 || Local.Z > -4) return false;
+        if (FJTSB3VoronoiIce::FindZone(FVector2D(Local)) != INDEX_NONE)
+            return Local.Z < -26 || GetCellState(CellAt(Feet)) == EJTSIceCellState::Broken;
+        return EscapeWells.ContainsByPredicate([&](const FVector2D& Well)
+        {
+            return FMath::Abs(Local.X - Well.X) < 120 && Local.Y >= FJTSB3VoronoiIce::HalfWidth
+                && Local.Y < Well.Y + 120;
+        });
+    }
     const int32 Index = CellAt(Feet);
     if (Index == INDEX_NONE) return false;
     const double Z = GetActorTransform().InverseTransformPosition(Feet).Z;
@@ -248,6 +317,14 @@ bool AJTSIcePoolGrid::IsRestarting() const
 
 bool AJTSIcePoolGrid::DamageCell(int32 Index, float Amount)
 {
+    if (bVoronoi)
+    {
+        if (!HasAuthority() || !FMath::IsFinite(Amount) || Amount <= 0 || GetDurability(Index) <= 0) return false;
+        TArray<int32> Changed;
+        Voronoi.Load(Index, Amount, Changed);
+        PublishVoronoiChanges(Changed);
+        return true;
+    }
     if (!HasAuthority() || !Durability.IsValidIndex(Index) || IsPier(Index) || !FMath::IsFinite(Amount)
         || Amount <= 0 || GetCellState(Index) == EJTSIceCellState::Broken) return false;
     ApplyCellDamage(Index, Amount);
@@ -280,7 +357,8 @@ void AJTSIcePoolGrid::SetDurability(int32 Index, float Value)
 bool AJTSIcePoolGrid::StrikeIce(const FVector& Contact, AJTSCharacter* Source)
 {
     if (!UJTSMarsPerceptionSubsystem::IsActivePlayer(Source) || UJTSMarsPerceptionSubsystem::IsSubmerged(Source)
-        || FMath::Abs(GetActorTransform().InverseTransformPosition(Contact).Z) > IceThickness + 8) return false;
+        || FMath::Abs(GetActorTransform().InverseTransformPosition(Contact).Z)
+            > (bVoronoi ? FJTSB3VoronoiIce::Thickness : IceThickness) + 8) return false;
     if (!DamageCell(CellAt(Contact), 10)) return false;
     if (auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
         Perception->ReportGroundAction(Contact, Source, EJTSMarsVibration::Mining);
@@ -294,7 +372,8 @@ void AJTSIcePoolGrid::ApplyBlast(const FVector& Origin, float Radius)
     for (int32 Index = 0; Index < GetCellCount(); ++Index)
     {
         const FVector Delta = (Local - LocalCellCenter(Index)).GetAbs();
-        const FVector ToCell(FMath::Max(0., Delta.X - CellSize / 2), FMath::Max(0., Delta.Y - CellSize / 2), Delta.Z);
+        const double Footprint = bVoronoi ? 0. : CellSize / 2.;
+        const FVector ToCell(FMath::Max(0., Delta.X - Footprint), FMath::Max(0., Delta.Y - Footprint), Delta.Z);
         if (ToCell.SizeSquared() <= FMath::Square(Radius)) DamageCell(Index, 40);
     }
 }
@@ -342,11 +421,18 @@ void AJTSIcePoolGrid::RefreshCell(int32 Index)
 void AJTSIcePoolGrid::OnRep_Cells()
 {
     RebuildCellGeometry();
+    const bool bAnimate = HasAuthority() || bHasVoronoiSnapshot;
     for (int32 Index = 0; Index < GetCellCount(); ++Index)
     {
+        if (bVoronoi)
+        {
+            RefreshVoronoiCell(Index, bAnimate);
+            continue;
+        }
         RefreshCell(Index);
         if (HasActorBegunPlay()) RefreshWarning(Index);
     }
+    bHasVoronoiSnapshot |= bVoronoi && !PackedVoronoiStates.IsEmpty();
 }
 
 bool AJTSIcePoolGrid::IsCellWarning(int32 Index) const
@@ -356,6 +442,7 @@ bool AJTSIcePoolGrid::IsCellWarning(int32 Index) const
 
 void AJTSIcePoolGrid::SetCellWarning(int32 Index, bool bAdd)
 {
+    if (bVoronoi) return;
     if (!HasAuthority() || !WarningCounts.IsValidIndex(Index)) return;
     WarningCounts[Index] = FMath::Clamp<int32>(WarningCounts[Index] + (bAdd ? 1 : -1), 0, 255);
     if (WarningTimers.IsValidIndex(Index)) RefreshWarning(Index);
@@ -417,6 +504,11 @@ void AJTSIcePoolGrid::UpdatePool()
     const double Now = GetWorld()->GetTimeSeconds();
     const float Elapsed = FMath::Max(0., Now - LastUpdate);
     LastUpdate = Now;
+    if (bVoronoi)
+    {
+        UpdateVoronoiPool(Now, Elapsed);
+        return;
+    }
     const bool bRestarting = IsRestarting();
     const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
     const bool bOpenOutlets = bRestarting || (Perception && Perception->HasFacilityFlag(RestartedFlag));
@@ -557,6 +649,7 @@ bool AJTSIcePoolGrid::IsSafeRescuer(const AJTSCharacter& Character) const
     const FVector Feet = FeetOf(Character);
     const int32 Index = CellAt(Feet);
     const FVector Local = GetActorTransform().InverseTransformPosition(Feet);
+    if (bVoronoi) return !IsSubmergedAt(Feet);
     if (FMath::Abs(Local.Z) > 32) return false;
     if (Index != INDEX_NONE)
     {
@@ -650,14 +743,34 @@ bool AJTSIcePoolGrid::Rescue(AJTSCharacter& Target, const FVector& Near)
     if (!HasAuthority() || !SubmergedPlayers.Contains(&Target)) return false;
     FVector Surface;
     if (!FindSafeSurface(Near, &Target, Surface)) return false;
+    return MoveToSurface(Target, Surface);
+}
+
+bool AJTSIcePoolGrid::MoveToSurface(AJTSCharacter& Target, const FVector& Surface)
+{
+    if (!HasAuthority() || !SubmergedPlayers.Contains(&Target)) return false;
+    const auto* Capsule = Target.GetCapsuleComponent();
+    const FVector Center = Surface + Target.GetActorUpVector() * (Capsule->GetScaledCapsuleHalfHeight() + 5);
+    if (GetWorld()->OverlapBlockingTestByProfile(Center, Target.GetActorQuat(), Capsule->GetCollisionProfileName(),
+        FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleHalfHeight() - 2),
+        FCollisionQueryParams(SCENE_QUERY_STAT(B3ClimbClearance), false, &Target))) return false;
     Target.GetCharacterMovement()->StopMovementImmediately();
-    Target.SetActorLocation(Surface + Target.GetActorUpVector() * (Target.GetSimpleCollisionHalfHeight() + 5),
-        false, nullptr, ETeleportType::TeleportPhysics);
+    Target.SetActorLocation(Center, false, nullptr, ETeleportType::TeleportPhysics);
     Target.GetCharacterMovement()->SetMovementMode(MOVE_Falling);
     SubmergedPlayers.Remove(&Target);
     Target.ForceNetUpdate();
     ForceNetUpdate();
     return true;
+}
+
+bool AJTSIcePoolGrid::ClimbOutAtIceEdge(AJTSCharacter& Target, const FVector& Near) const
+{
+    FVector Surface;
+    const FVector Start = Target.GetActorLocation();
+    auto* Movement = Cast<UJTSCharacterMovementComponent>(Target.GetCharacterMovement());
+    return HasAuthority() && Movement && FindSafeSurface(Near, &Target, Surface)
+        && FVector::DistSquared(Surface, Start) < FMath::Square(250.)
+        && Movement->StartPoolExit(Surface, Start);
 }
 
 AJTSPoolLadder::AJTSPoolLadder()
@@ -676,13 +789,72 @@ void AJTSPoolLadder::SetHole(AJTSIcePoolGrid* InPool, int32 Index)
     Reach->SetBoxExtent(FVector(195, 195, 140));
 }
 
-FVector AJTSPoolLadder::GetInteractionWorldLocation(const FVector& Reference) const
+FVector AJTSPoolLadder::GetInteractionWorldLocation(const FVector& Reference, const AJTSCharacter* Player) const
 {
+    if (Pool && Pool->bVoronoi && bUseFixedLanding)
+    {
+        const FTransform& Frame = GetActorTransform();
+        if (Player && GetMountDistanceSquared(*Player, true) < MAX_dbl)
+            return Frame.TransformPosition(FVector(0., 0., FixedLanding.Z + 32.));
+        const FVector Local = Frame.InverseTransformPosition(Player ? Player->GetActorLocation() : Reference);
+        const double LastRungHeight = FirstRungHeight + FMath::Max(0, RungCount - 1) * RungSpacing;
+        const auto* Movement = Player ? Cast<UJTSCharacterMovementComponent>(Player->GetCharacterMovement()) : nullptr;
+        double AimHeight = Local.Z;
+        if (Movement && Movement->IsPoolSwimming())
+        {
+            AimHeight = Movement->IsPoolDiving() ? Local.Z + 28.
+                : Frame.InverseTransformPosition(Pool->GetActorLocation()).Z + 40.;
+        }
+        return Frame.TransformPosition(FVector(0., 12., FMath::Clamp(AimHeight, double(FirstRungHeight), LastRungHeight)));
+    }
     if (HoleIndex == INDEX_NONE) return GetActorLocation() + GetActorUpVector() * 55;
     FVector Local = GetActorTransform().InverseTransformPosition(Reference);
     const FVector2D Direction = FVector2D(Local.X, Local.Y).GetSafeNormal();
     const float Edge = Direction.IsNearlyZero() ? 0 : 158 / FMath::Max(FMath::Abs(Direction.X), FMath::Abs(Direction.Y));
     return GetActorTransform().TransformPosition(FVector(Direction.X * Edge, Direction.Y * Edge, Local.Z < 0 ? -12 : 15));
+}
+
+double AJTSPoolLadder::GetMountDistanceSquared(const AJTSCharacter& Player, bool bDescending) const
+{
+    if (!Pool || !Pool->bVoronoi || !bUseFixedLanding || RungCount <= 0 || RungSpacing <= 0.f) return MAX_dbl;
+    const auto* Movement = Cast<UJTSCharacterMovementComponent>(Player.GetCharacterMovement());
+    if (!Movement || (bDescending ? !Movement->IsMovingOnGround() : !Movement->IsPoolSwimming())) return MAX_dbl;
+
+    const FTransform& Frame = GetActorTransform();
+    const auto* Capsule = Player.GetCapsuleComponent();
+    const FVector Position = Player.GetActorLocation();
+    const double Radius = Capsule->GetScaledCapsuleRadius();
+    if (bDescending)
+    {
+        const FVector Feet = Position + Movement->GetGravityDirection() * Capsule->GetScaledCapsuleHalfHeight();
+        const FVector Local = Frame.InverseTransformPosition(Feet);
+        if (FMath::Abs(Local.X - FixedLanding.X) > 55. || FMath::Abs(Local.Z - FixedLanding.Z) > 22.
+            || Local.Y < FixedLanding.Y - 35. || Local.Y > -Radius * .5) return MAX_dbl;
+        return FVector::DistSquared(Local, FixedLanding);
+    }
+
+    const FVector Local = Frame.InverseTransformPosition(Position);
+    const double RailOffset = Radius + 21.;
+    // Leave room to swim up far enough to reach the lowest bar.
+    const double LowestApproach = FirstRungHeight - UJTSCharacterMovementComponent::PoolLadderGripAboveMount - RungSpacing;
+    if (FMath::Abs(Local.X) > 65. || Local.Y < 0. || Local.Y > RailOffset + 60.
+        || Local.Z < LowestApproach || Local.Z > FixedLanding.Z) return MAX_dbl;
+    return FMath::Square(Local.X) + FMath::Square(Local.Y - RailOffset);
+}
+
+bool AJTSPoolLadder::TryMount(AJTSCharacter& Player, bool bDescending) const
+{
+    if (!HasAuthority() || GetMountDistanceSquared(Player, bDescending) == MAX_dbl) return false;
+    auto* Movement = Cast<UJTSCharacterMovementComponent>(Player.GetCharacterMovement());
+    if (!Movement) return false;
+
+    const FTransform& Frame = GetActorTransform();
+    const double Clearance = Player.GetCapsuleComponent()->GetScaledCapsuleRadius() + 21.;
+    const FVector Mount = Frame.TransformPosition(FVector(0., Clearance, 0.));
+    const FVector FirstRung = Frame.TransformPosition(FVector(0., 0., FirstRungHeight));
+    const FVector WaterLevel = Pool->GetActorLocation();
+    return Movement->StartPoolExit(Frame.TransformPosition(FixedLanding), Mount, FirstRung, RungSpacing, RungCount,
+        &WaterLevel, bDescending);
 }
 
 AJTSCharacter* AJTSPoolLadder::GetTarget(AJTSCharacter* Rescuer) const
@@ -694,25 +866,49 @@ AJTSCharacter* AJTSPoolLadder::GetTarget(AJTSCharacter* Rescuer) const
         auto* Target = Hold->Target.Get();
         return Pool->CanRescue(Rescuer, Target, Station, HoleIndex) ? Target : nullptr;
     }
-    return Pool->FindRescueTarget(Rescuer, Station, HoleIndex);
+    auto* Target = Pool->FindRescueTarget(Rescuer, Station, HoleIndex);
+    return Pool->bVoronoi && bUseFixedLanding && Target == Rescuer ? nullptr : Target;
 }
 
 bool AJTSPoolLadder::CanInteract_Implementation(APawn* Pawn) const
 {
-    return GetTarget(Cast<AJTSCharacter>(Pawn)) != nullptr;
+    auto* Player = Cast<AJTSCharacter>(Pawn);
+    const auto* Movement = Pawn ? Cast<UJTSCharacterMovementComponent>(Pawn->GetMovementComponent()) : nullptr;
+    if (!UJTSMarsPerceptionSubsystem::IsActivePlayer(Player) || (Movement && Movement->IsPoolClimbing())) return false;
+    return GetMountDistanceSquared(*Player, true) < MAX_dbl
+        || GetMountDistanceSquared(*Player, false) < MAX_dbl || GetTarget(Player) != nullptr;
 }
 
 float AJTSPoolLadder::GetInteractionHoldDuration_Implementation(APawn* Pawn) const
 {
-    const auto* Target = GetTarget(Cast<AJTSCharacter>(Pawn));
-    return Target ? (Target == Pawn ? SelfRescueSeconds : TeamRescueSeconds) : 0;
+    auto* Player = Cast<AJTSCharacter>(Pawn);
+    if (Player && (GetMountDistanceSquared(*Player, true) < MAX_dbl
+        || GetMountDistanceSquared(*Player, false) < MAX_dbl)) return 0.f;
+    const auto* Target = GetTarget(Player);
+    if (!Target) return 0.f;
+    return Target == Pawn ? (Pool->bVoronoi ? GrabLadderSeconds : SelfRescueSeconds) : TeamRescueSeconds;
+}
+
+FText AJTSPoolLadder::GetInteractionLabel_Implementation() const
+{
+    return NSLOCTEXT("MarsB3", "PoolLadderLabel", "梯子");
 }
 
 FText AJTSPoolLadder::GetInteractionPrompt_Implementation(APawn* Pawn) const
 {
-    return GetTarget(Cast<AJTSCharacter>(Pawn)) == Pawn
-        ? NSLOCTEXT("MarsB3", "ClimbOut", "Hold E to climb out")
-        : NSLOCTEXT("MarsB3", "PullOut", "Hold E to pull teammate out");
+    auto* Player = Cast<AJTSCharacter>(Pawn);
+    if (Player && GetMountDistanceSquared(*Player, true) < MAX_dbl)
+        return NSLOCTEXT("MarsB3", "MountLadderFromDeck", "[E] 抓住梯子");
+    if (Player && GetMountDistanceSquared(*Player, false) < MAX_dbl)
+    {
+        const auto* Movement = Cast<UJTSCharacterMovementComponent>(Player->GetCharacterMovement());
+        if (Movement->IsPoolDiving())
+            return NSLOCTEXT("MarsB3", "MountLadderFromDepth", "[E] 抓住梯子");
+        return NSLOCTEXT("MarsB3", "MountLadderFromWater", "[E] 抓住梯子 · [W/↑] 自动抓握");
+    }
+    if (GetTarget(Player) != Pawn)
+        return NSLOCTEXT("MarsB3", "PullOut", "长按 E 拉起队友");
+    return NSLOCTEXT("MarsB3", "ClimbOut", "长按 E 爬上岸");
 }
 
 void AJTSPoolLadder::SetInteractionHeld_Implementation(APawn* Pawn, bool bHeld)
@@ -727,10 +923,31 @@ void AJTSPoolLadder::Interact_Implementation(APawn* Pawn)
 {
     auto* Rescuer = Cast<AJTSCharacter>(Pawn);
     if (!HasAuthority() || !Rescuer) return;
+    if (GetMountDistanceSquared(*Rescuer, true) < MAX_dbl)
+    {
+        TryMount(*Rescuer, true);
+        return;
+    }
+    if (GetMountDistanceSquared(*Rescuer, false) < MAX_dbl)
+    {
+        TryMount(*Rescuer, false);
+        return;
+    }
     const auto* Hold = HeldRescues.Find(Rescuer);
     auto* Target = GetTarget(Rescuer);
-    if (Hold && Target && GetWorld()->GetTimeSeconds() - Hold->StartedAt >= (Target == Rescuer ? SelfRescueSeconds : TeamRescueSeconds))
-        Pool->Rescue(*Target, Rescuer->GetActorLocation());
+    if (!Hold || !Target || GetWorld()->GetTimeSeconds() - Hold->StartedAt < GetInteractionHoldDuration_Implementation(Pawn))
+        return;
+    const FTransform& Frame = GetActorTransform();
+    const FVector Landing = bUseFixedLanding ? Frame.TransformPosition(FixedLanding) : Rescuer->GetActorLocation();
+    if (Pool->bVoronoi && !bUseFixedLanding && Target == Rescuer)
+    {
+        Pool->ClimbOutAtIceEdge(*Target, GetInteractionWorldLocation(Target->GetActorLocation()));
+        return;
+    }
+    if (bUseFixedLanding)
+        for (const double Side : {0., -80., 80., -145., 145.})
+            if (Pool->MoveToSurface(*Target, Frame.TransformPosition(FixedLanding + FVector(Side, 0, 0)))) return;
+    Pool->Rescue(*Target, Landing);
 }
 
 void AJTSPoolLadder::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -809,7 +1026,7 @@ bool AJTSFeederDevice::IsActive() const
 bool AJTSFeederDevice::CanInteract_Implementation(APawn* Pawn) const
 {
     const auto* Character = Cast<AJTSCharacter>(Pawn);
-    return UJTSMarsPerceptionSubsystem::IsActivePlayer(Character) && !UJTSMarsPerceptionSubsystem::IsSubmerged(Character);
+    return UJTSMarsPerceptionSubsystem::IsActivePlayer(Character) && UJTSMarsPerceptionSubsystem::CanReachPoolsideDevice(Character);
 }
 
 bool AJTSFeederDevice::CanExecuteInteraction_Implementation(APawn* Pawn) const
@@ -873,11 +1090,25 @@ AJTSB3Bridge::AJTSB3Bridge()
     FarHandle = CreateDefaultSubobject<UBoxComponent>(TEXT("ExitHandle"));
     FarHandle->SetupAttachment(GetRootComponent());
     SetInteractionVolume(FarHandle, FVector(70, 70, 70));
+    for (int32 N = 0; N < 4; ++N)
+    {
+        auto* Segment = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Segment%d"), N));
+        Segment->SetupAttachment(GetRootComponent());
+        Segment->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Segments.Add(Segment);
+    }
 }
 
 void AJTSB3Bridge::OnConstruction(const FTransform& Transform)
 {
     Super::OnConstruction(Transform);
+    if (bAutomatic)
+    {
+        Deck->SetVisibility(false);
+        for (UStaticMeshComponent* Segment : Segments) Segment->SetStaticMesh(SegmentMesh);
+        UpdateAutomaticDeck();
+        return;
+    }
     DeckCollision->SetRelativeLocation(FVector(0, 0, 4));
     DeckCollision->SetBoxExtent(FVector(Width / 2, Span / 2, 6));
     Deck->SetRelativeScale3D(FVector(Width / 100, Span / 100, .12));
@@ -892,9 +1123,42 @@ void AJTSB3Bridge::BeginPlay()
 {
     Super::BeginPlay();
     if (HasAuthority())
-        if (const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
-            bDeployed = Perception->HasFacilityFlag(BridgeFlag);
+    {
+        if (auto* Expedition = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr)
+        {
+            const auto& Flags = Expedition->GetSnapshot().FacilityFlagIds;
+            bDeployed = Flags.Contains(BridgeFlag);
+            if (bAutomatic && !Flags.Contains(AJTSIcePoolGrid::RestartedFlag))
+            {
+                bDeployed = false;
+                Expedition->ClearFacilityFlag(BridgeFlag);
+            }
+            if (bAutomatic && bDeployed) DeployedAt = ServerTime(*this) - 4.;
+        }
+        if (bAutomatic)
+        {
+            GetWorld()->GameStateSetEvent.AddUObject(this, &ThisClass::BindGameState);
+            BindGameState(GetWorld()->GetGameState());
+            GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::TryAutoDeploy);
+        }
+    }
     OnRep_Deployed();
+}
+
+void AJTSB3Bridge::EndPlay(EEndPlayReason::Type Reason)
+{
+    GetWorld()->GameStateSetEvent.RemoveAll(this);
+    if (auto* State = GameState.Get()) State->OnExpeditionStateChanged.RemoveAll(this);
+    GetWorldTimerManager().ClearTimer(DeployTimer);
+    Super::EndPlay(Reason);
+}
+
+void AJTSB3Bridge::BindGameState(AGameStateBase* NewState)
+{
+    if (auto* State = GameState.Get()) State->OnExpeditionStateChanged.RemoveAll(this);
+    GameState = Cast<AJTSGameState>(NewState);
+    if (auto* State = GameState.Get())
+        State->OnExpeditionStateChanged.AddUniqueDynamic(this, &ThisClass::TryAutoDeploy);
 }
 
 FVector AJTSB3Bridge::GetInteractionWorldLocation(const FVector& Reference) const
@@ -907,8 +1171,8 @@ FVector AJTSB3Bridge::GetInteractionWorldLocation(const FVector& Reference) cons
 bool AJTSB3Bridge::CanInteract_Implementation(APawn* Pawn) const
 {
     const auto* Character = Cast<AJTSCharacter>(Pawn);
-    return !bDeployed && UJTSMarsPerceptionSubsystem::IsActivePlayer(Character)
-        && !UJTSMarsPerceptionSubsystem::IsSubmerged(Character);
+    return !bAutomatic && !bDeployed && UJTSMarsPerceptionSubsystem::IsActivePlayer(Character)
+        && UJTSMarsPerceptionSubsystem::CanReachPoolsideDevice(Character);
 }
 
 bool AJTSB3Bridge::CanExecuteInteraction_Implementation(APawn* Pawn) const
@@ -937,9 +1201,64 @@ void AJTSB3Bridge::Interact_Implementation(APawn* Pawn)
 
 void AJTSB3Bridge::OnRep_Deployed()
 {
+    if (bAutomatic)
+    {
+        UpdateAutomaticDeck();
+        if (IsDeploying())
+            GetWorldTimerManager().SetTimer(DeployTimer, this, &ThisClass::UpdateAutomaticDeck, 1.f/30.f, true);
+        return;
+    }
     DeckCollision->SetCollisionEnabled(bDeployed ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
     Deck->SetVisibility(bDeployed);
     FoldedDeck->SetVisibility(!bDeployed);
+}
+
+double AJTSB3Bridge::GetDeployRatio() const
+{
+    return bDeployed ? FMath::Clamp((ServerTime(*this) - DeployedAt) / 4., 0., 1.) : 0.;
+}
+
+void AJTSB3Bridge::TryAutoDeploy()
+{
+    if (!HasAuthority() || !bAutomatic || bDeployed || HeatingValves.Num() != 4) return;
+    for (const AJTSB3HeatingValve* Valve : HeatingValves)
+        if (!IsValid(Valve) || Valve->GetGear() != AJTSB3HeatingValve::FinalGear) return;
+    auto* Expedition = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr;
+    if (!Expedition) return;
+    Expedition->SetFacilityFlag(HeatingCompleteFlag);
+    if (bDeployed || !Expedition->GetSnapshot().FacilityFlagIds.Contains(AJTSIcePoolGrid::RestartedFlag)) return;
+    bDeployed = true;
+    DeployedAt = ServerTime(*this);
+    Expedition->SetFacilityFlag(BridgeFlag);
+    OnRep_Deployed();
+    ForceNetUpdate();
+}
+
+void AJTSB3Bridge::UpdateAutomaticDeck()
+{
+    constexpr float HalfWidth = 130.f;
+    constexpr float Thickness = 45.f;
+    const double Ratio = GetDeployRatio();
+    for (AJTSB3HeatingValve* Valve : HeatingValves)
+        if (IsValid(Valve)) Valve->RefreshBridgeClearance();
+    const double Extension = Span * FMath::SmoothStep(0., 1., Ratio);
+    DeckCollision->SetRelativeLocation(FVector(0, Extension / 2, -Thickness / 2));
+    DeckCollision->SetBoxExtent(FVector(HalfWidth, FMath::Max(Extension / 2, 1.), Thickness / 2));
+    DeckCollision->SetCollisionEnabled(Extension > 6. ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+    const double SegmentLength = Span / Segments.Num();
+    for (int32 N = 0; N < Segments.Num(); ++N)
+    {
+        const double Offset = Extension - N * SegmentLength;
+        Segments[N]->SetRelativeLocation(FVector(0, Offset - SegmentLength / 2, -FMath::Max(0., 4.-Offset) * N));
+        Segments[N]->SetVisibility(Offset > 2.);
+    }
+    if (IslandIndicator && !IslandLamp)
+        if (auto* Shell = IslandIndicator->FindComponentByClass<UStaticMeshComponent>())
+            IslandLamp = Shell->CreateDynamicMaterialInstance(Shell->GetMaterialIndex(TEXT("B3_Status")));
+    if (IslandLamp)
+        IslandLamp->SetVectorParameterValue(TEXT("StatusGlow"),
+            bDeployed ? FLinearColor(.24f, 2.5f, 1.8f) : FLinearColor(.025f, .12f, .9f));
+    if (Ratio >= 1.) GetWorldTimerManager().ClearTimer(DeployTimer);
 }
 
 void AJTSB3Bridge::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -947,4 +1266,5 @@ void AJTSB3Bridge::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AJTSB3Bridge, RequiredFlag);
     DOREPLIFETIME(AJTSB3Bridge, bDeployed);
+    DOREPLIFETIME(AJTSB3Bridge, DeployedAt);
 }

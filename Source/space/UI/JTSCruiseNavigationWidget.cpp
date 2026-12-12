@@ -115,9 +115,15 @@ TArray<FVector> UJTSCruiseNavigationWidget::GetNavigationBodyProjections() const
 
 TSharedRef<SWidget> UJTSCruiseNavigationWidget::RebuildWidget()
 {
-    NavigationSlate = SNew(SJTSCruiseNavigation);
+    NavigationSlate = SNew(SJTSCruiseNavigation).FullScreenGroundMap(bFullScreenGroundMap);
     if (SurfaceCapture) NavigationSlate->SetSurfaceTexture(SurfaceCapture->GetPresentationResource());
     return NavigationSlate.ToSharedRef();
+}
+
+void UJTSCruiseNavigationWidget::SetFullScreenGroundMap(bool bFullScreen)
+{
+    bFullScreenGroundMap = bFullScreen;
+    if (NavigationSlate) NavigationSlate->SetFullScreenGroundMap(bFullScreen);
 }
 
 void UJTSCruiseNavigationWidget::ReleaseSlateResources(bool bReleaseChildren)

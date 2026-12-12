@@ -38,6 +38,8 @@ public:
     UPROPERTY(EditAnywhere) FVector BodySize=FVector(1);
     UPROPERTY(EditAnywhere) FVector BodyOffset=FVector(0,0,45);
     UPROPERTY(EditAnywhere) FVector StunnedBodyOffset=FVector::ZeroVector;
+    UPROPERTY(EditAnywhere, Category="Aquatic Patrol") bool bAquaticPatrol = false;
+    UPROPERTY(EditAnywhere, Category="Aquatic Patrol") TSubclassOf<class UCameraShakeBase> UnderwaterImpactShake;
     UPROPERTY(EditAnywhere, Category="Roll") TObjectPtr<class UStaticMesh> StunStarMesh;
     UPROPERTY(EditAnywhere, Category="Roll", meta=(ClampMin="0")) float RollChargeMinDistance = 380.f;
     UPROPERTY(EditAnywhere, Category="Roll", meta=(ClampMin="0")) float RollChargeMaxDistance = 750.f;
@@ -148,6 +150,10 @@ private:
     int32 IceBreachCell = INDEX_NONE;
     double NextIceSense = 0;
     void UpdateIcePatrol(AJTSPlanetSurfaceCreature& Creature, UJTSMarsPerceptionSubsystem& Perception, float DeltaSeconds);
+    void UpdateAquaticPatrol(AJTSPlanetSurfaceCreature& Creature, AJTSIcePoolGrid& Pool,
+        UJTSMarsPerceptionSubsystem& Perception, float DeltaSeconds);
+    TWeakObjectPtr<AJTSCharacter> AquaticBiteTarget;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> AquaticGillLamp;
     void UpdateStunEffect();
     void UpdateRollVisual();
     void StunRoller();

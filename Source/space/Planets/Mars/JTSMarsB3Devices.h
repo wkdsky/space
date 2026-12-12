@@ -3,9 +3,11 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "space/Interaction/IInteractable.h"
+#include "space/Planets/Mars/JTSB3VoronoiIce.h"
 #include "JTSMarsB3Devices.generated.h"
 
 class AJTSCharacter;
+class AJTSB3HeatingValve;
 class AJTSGameState;
 class AGameStateBase;
 class AJTSWorldPickupActor;
@@ -13,6 +15,7 @@ class AJTSPoolLadder;
 class UBoxComponent;
 class UMaterialInterface;
 class UPointLightComponent;
+class UProceduralMeshComponent;
 class USoundBase;
 class UStaticMeshComponent;
 
@@ -47,14 +50,22 @@ public:
     UPROPERTY(EditDefaultsOnly, Category="Ice Pool") TObjectPtr<UMaterialInterface> RippleMaterial;
     UPROPERTY(EditDefaultsOnly, Category="Ice Pool") TObjectPtr<UMaterialInterface> ShadowMaterial;
     UPROPERTY(EditDefaultsOnly, Category="Ice Pool") TObjectPtr<USoundBase> WarningSound;
+    UPROPERTY(EditAnywhere, ReplicatedUsing=OnRep_Cells, Category="Ice Pool|Voronoi") bool bVoronoi = false;
+    UPROPERTY(EditAnywhere, ReplicatedUsing=OnRep_Cells, Category="Ice Pool|Voronoi") int32 VoronoiSeed = 20481;
+    UPROPERTY(EditAnywhere, Category="Ice Pool|Voronoi") TArray<TObjectPtr<UMaterialInterface>> VoronoiMaterials;
+    UPROPERTY(EditAnywhere, Category="Ice Pool|Voronoi") TArray<FVector2D> EscapeWells;
+    UPROPERTY(EditAnywhere, Category="Ice Pool|Voronoi") TObjectPtr<USoundBase> ShatterSound;
+    UPROPERTY(EditAnywhere, Category="Ice Pool|Voronoi") TObjectPtr<USoundBase> JuvenileBeaconSound;
+    UPROPERTY(EditAnywhere, Category="Ice Pool|Voronoi") TObjectPtr<UStaticMesh> JuvenileRippleMesh;
+    UPROPERTY(EditAnywhere, Category="Ice Pool|Voronoi") TObjectPtr<UMaterialInterface> JuvenileRippleMaterial;
 
     UFUNCTION(BlueprintPure, Category="Ice Pool") EJTSIceCellState GetCellState(int32 Index) const;
     UFUNCTION(BlueprintPure, Category="Ice Pool") FVector GetCellCenter(int32 Index) const;
     UFUNCTION(BlueprintPure, Category="Ice Pool") bool IsPier(int32 Index) const;
-    int32 GetCellCount() const { return Cols * Rows; }
+    int32 GetCellCount() const { return bVoronoi ? Voronoi.Floes.Num() : Cols * Rows; }
     int32 CellAt(const FVector& Point) const;
     float GetDurability(int32 Index) const;
-    const UBoxComponent* GetCellCollision(int32 Index) const;
+    const UPrimitiveComponent* GetCellCollision(int32 Index) const;
     bool IsSubmergedAt(const FVector& Feet) const;
     bool NeedsPickupRecovery(const AJTSWorldPickupActor& Pickup) const;
     bool IsNearIce(const FVector& Point) const;
@@ -68,6 +79,13 @@ public:
     bool CanRescue(const AJTSCharacter* Rescuer, const AJTSCharacter* Target, const FVector& Station, int32 HoleIndex) const;
     bool Rescue(AJTSCharacter& Target, const FVector& Near);
     bool ApplyPatrolBite(AJTSCharacter& Target, float Damage, AActor& Source);
+    bool MoveToSurface(AJTSCharacter& Target, const FVector& Surface);
+    bool ClimbOutAtIceEdge(AJTSCharacter& Target, const FVector& Near) const;
+    bool ContainsTacticalLocation(const FVector& Point) const;
+    bool ActivateCondenser(int32 Zone, AJTSCharacter& Operator);
+    double GetCondenserAge(int32 Zone) const;
+    void ReportJuvenileContact(AJTSCharacter& Player);
+    bool HasJuvenileBeacon(const AJTSCharacter& Player) const;
     const TArray<TObjectPtr<AJTSCharacter>>& GetSubmergedPlayers() const { return SubmergedPlayers; }
 
 protected:
@@ -79,6 +97,8 @@ protected:
 
 private:
     UPROPERTY(ReplicatedUsing=OnRep_Cells) TArray<EJTSIceCellState> CellStates;
+    UPROPERTY(ReplicatedUsing=OnRep_Cells) TArray<uint8> PackedVoronoiStates;
+    UPROPERTY(Replicated) TArray<double> CondenserTimes;
     UPROPERTY(Replicated) TArray<uint8> ReplicatedDurability;
     UPROPERTY(ReplicatedUsing=OnRep_Cells) TArray<uint8> WarningCounts;
     UPROPERTY(Replicated, BlueprintReadOnly, Category="Ice Pool", meta=(AllowPrivateAccess="true"))
@@ -98,6 +118,21 @@ private:
 
     int32 BuiltCols = 0;
     int32 BuiltRows = 0;
+    int32 BuiltVoronoiSeed = 0;
+    bool bHasVoronoiSnapshot = false;
+    FJTSB3VoronoiIce Voronoi;
+    UPROPERTY(Transient, DuplicateTransient) TArray<TObjectPtr<UProceduralMeshComponent>> FloeMeshes;
+    TArray<FJTSB3VoronoiIce::ECondition> DisplayedConditions;
+    TMap<int32, double> SinkingFloes;
+    TMap<TWeakObjectPtr<AJTSCharacter>, double> NextSprintStep;
+    struct FJuvenileBeacon
+    {
+        double FirstContact = 0.0;
+        double LastContact = 0.0;
+        double NextCue = 0.0;
+    };
+    TMap<TWeakObjectPtr<AJTSCharacter>, FJuvenileBeacon> JuvenileBeacons;
+    FTimerHandle SinkTimer;
 
     UFUNCTION() void OnRep_Cells();
     void RebuildCellGeometry();
@@ -110,6 +145,15 @@ private:
     void SetCellState(int32 Index, EJTSIceCellState State);
     void UpdatePool();
     void UpdatePickups(double Now);
+    void BuildVoronoiGeometry();
+    void RefreshVoronoiCell(int32 Index, bool bAnimate = true);
+    void AnimateSinkingFloes();
+    void PublishVoronoiChanges(const TArray<int32>& Changed);
+    void UpdateVoronoiPool(double Now, float Seconds);
+#if WITH_DEV_AUTOMATION_TESTS
+    friend class FJTSMarsB3AuthorityTest;
+#endif
+    UFUNCTION(NetMulticast, Unreliable) void MulticastJuvenileBeacon(FVector_NetQuantize Location);
     bool IsSafeRescuer(const AJTSCharacter& Character) const;
     bool FindSafeSurface(const FVector& Near, const AJTSCharacter* Target, FVector& Out) const;
 };
@@ -124,10 +168,18 @@ public:
     AJTSPoolLadder();
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Rescue") TObjectPtr<UBoxComponent> Reach;
     UPROPERTY(EditInstanceOnly, Replicated, BlueprintReadOnly, Category="Rescue") TObjectPtr<AJTSIcePoolGrid> Pool;
+    UPROPERTY(EditAnywhere, Category="Rescue") bool bUseFixedLanding = false;
+    UPROPERTY(EditAnywhere, Category="Rescue") FVector FixedLanding = FVector::ZeroVector;
+    UPROPERTY(EditAnywhere, Category="Rescue") float FirstRungHeight = -154.f;
+    UPROPERTY(EditAnywhere, Category="Rescue", meta=(ClampMin="1")) float RungSpacing = 24.8f;
+    UPROPERTY(EditAnywhere, Category="Rescue", meta=(ClampMin="1")) int32 RungCount = 10;
     void SetHole(AJTSIcePoolGrid* InPool, int32 Index);
-    FVector GetInteractionWorldLocation(const FVector& Reference) const;
+    FVector GetInteractionWorldLocation(const FVector& Reference, const AJTSCharacter* Player = nullptr) const;
+    double GetMountDistanceSquared(const AJTSCharacter& Player, bool bDescending) const;
+    bool TryMount(AJTSCharacter& Player, bool bDescending) const;
     virtual bool CanInteract_Implementation(APawn* Pawn) const override;
     virtual float GetInteractionHoldDuration_Implementation(APawn* Pawn) const override;
+    virtual FText GetInteractionLabel_Implementation() const override;
     virtual FText GetInteractionPrompt_Implementation(APawn* Pawn) const override;
     virtual void SetInteractionHeld_Implementation(APawn* Pawn, bool bHeld) override;
     virtual void Interact_Implementation(APawn* Pawn) override;
@@ -193,12 +245,20 @@ public:
     AJTSB3Bridge();
     static constexpr float Width = 250;
     static const FName BridgeFlag;
+    static const FName HeatingCompleteFlag;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Bridge") TObjectPtr<UBoxComponent> DeckCollision;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Bridge") TObjectPtr<UStaticMeshComponent> Deck;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Bridge") TObjectPtr<UStaticMeshComponent> FoldedDeck;
     UPROPERTY(EditAnywhere, Category="Bridge", meta=(ClampMin="100")) float Span = 400;
     UPROPERTY(EditInstanceOnly, Replicated, Category="Bridge") FName RequiredFlag;
+    UPROPERTY(EditAnywhere, Category="Bridge|Automatic") bool bAutomatic = false;
+    UPROPERTY(EditAnywhere, Category="Bridge|Automatic") TObjectPtr<UStaticMesh> SegmentMesh;
+    UPROPERTY(EditInstanceOnly, Category="Bridge|Automatic") TArray<TObjectPtr<AJTSB3HeatingValve>> HeatingValves;
+    UPROPERTY(EditInstanceOnly, Category="Bridge|Automatic") TObjectPtr<AActor> IslandIndicator;
     bool IsDeployed() const { return bDeployed; }
+    bool IsDeploying() const { return bAutomatic && bDeployed && GetDeployRatio() < 1.; }
+    double GetDeployRatio() const;
+    UFUNCTION() void TryAutoDeploy();
     FVector GetInteractionWorldLocation(const FVector& Reference) const;
     virtual bool CanInteract_Implementation(APawn* Pawn) const override;
     virtual bool CanExecuteInteraction_Implementation(APawn* Pawn) const override;
@@ -208,11 +268,19 @@ public:
 protected:
     virtual void OnConstruction(const FTransform& Transform) override;
     virtual void BeginPlay() override;
+    virtual void EndPlay(EEndPlayReason::Type Reason) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 
 private:
     UPROPERTY(VisibleAnywhere, Category="Bridge") TObjectPtr<UBoxComponent> NearHandle;
     UPROPERTY(VisibleAnywhere, Category="Bridge") TObjectPtr<UBoxComponent> FarHandle;
     UPROPERTY(ReplicatedUsing=OnRep_Deployed) bool bDeployed = false;
+    UPROPERTY(ReplicatedUsing=OnRep_Deployed) double DeployedAt = 0.;
+    UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> IslandLamp;
+    UPROPERTY(VisibleAnywhere, Category="Bridge") TArray<TObjectPtr<UStaticMeshComponent>> Segments;
+    FTimerHandle DeployTimer;
+    TWeakObjectPtr<AJTSGameState> GameState;
+    void BindGameState(AGameStateBase* NewState);
+    void UpdateAutomaticDeck();
     UFUNCTION() void OnRep_Deployed();
 };

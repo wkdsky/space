@@ -1622,7 +1622,11 @@ void AJTSWorldPickupActor::ConfigureAppearance()
 		PickupMaterial = nullptr;
 		AppliedPresentationMaterial = nullptr;
 		const FBox Bounds = Mesh->GetBoundingBox();
-		const float Width=ItemInstance.SampleSpanCm>0?ItemInstance.SampleSpanCm:Definition->WorldPickupWidth;
+		// Sample spans are recorded from world bounds and can change with the pickup's rotation.
+		// A firearm using its held model has a fixed authored length on every drop.
+		const bool bUseSampleSpan = ItemInstance.SampleSpanCm > 0.f
+			&& !(Definition->IsRangedWeapon() && Mesh == Definition->HeldPresentation.Mesh.Get());
+		const float Width = bUseSampleSpan ? ItemInstance.SampleSpanCm : Definition->WorldPickupWidth;
 		const float Scale = FMath::Max(1.0f, Width) / FMath::Max(1.0f, Bounds.GetSize().GetAbs().GetMax());
 		PickupMesh->SetRelativeScale3D(FVector(Scale));
 		PickupMesh->SetRelativeLocation(-Bounds.GetCenter() * Scale);

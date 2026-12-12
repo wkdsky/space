@@ -2,6 +2,7 @@
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Components/JTSStellarExchangeComponent.h"
 #include "space/UI/JTSStellarExchangeWidget.h"
+#include "space/UI/JTSWorldScreen.h"
 #include "space/Player/JTSPlayerController.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
@@ -33,6 +34,7 @@ AJTSStellarExchangeDock::AJTSStellarExchangeDock()
 void AJTSStellarExchangeDock::BeginPlay()
 {
 	Super::BeginPlay();
+	JTSWorldScreen::Apply(*Display);
 	Display->InitWidget();
 	if (auto* W = Cast<UJTSStellarExchangeWidget>(Display->GetUserWidgetObject())) W->SetShip(GetSpacecraft(), false);
 	// Only this one machine animates continuously; the other docks keep their dormant ticks.

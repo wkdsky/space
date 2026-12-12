@@ -1,0 +1,4 @@
+Asset: G1 Laboratory Sample Registration Desk (登记小办公桌 · L1 矮台)
+Target Size (UE5): Width ~2.30m, Depth ~1.10m, Height ~0.80m (flat top directly jumpable from ground)
+Role: First entrance teaching platform near B1 airlock; broad flat uncluttered top lets players jump up and peek above the 1.55m spore fog.
+Tripo Multi-View Prompt: Low sturdy futuristic aerospace sample check-in and registration desk in matte titanium-white and deep slate-gray chamfered composite panels, broad completely flat reinforced matte-gray tabletop surface, compact dual side drawer module, clean enclosed rear backplate with zero loose wires, subtle edge wear, hard-surface PBR.

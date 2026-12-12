@@ -2,6 +2,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "space/UI/JTSCommunicatorScreen.h"
 #include "Components/BoxComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
@@ -31,6 +32,9 @@ AJTSPortableCredentialDock::AJTSPortableCredentialDock()
     Device = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Device")); Device->SetupAttachment(Mount);
     Display = CreateDefaultSubobject<UJTSCommunicatorDisplay>(TEXT("Display"));
     Display->SetupAttachment(Device);
+    Display->SetWidgetClass(nullptr);
+    Display->SetVisibility(false);
+    Display->SetTickMode(ETickMode::Disabled);
     Status = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Status")); Status->SetupAttachment(Mount);
     InteractionBounds = CreateDefaultSubobject<UBoxComponent>(TEXT("InteractionBounds"));
     InteractionBounds->SetupAttachment(Mount);
@@ -39,7 +43,6 @@ AJTSPortableCredentialDock::AJTSPortableCredentialDock()
     InteractionBounds->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
     InteractionBounds->SetCollisionObjectType(ECC_WorldDynamic);
     InteractionBounds->SetCollisionResponseToAllChannels(ECR_Ignore);
-    InteractionBounds->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
     Mount->SetCollisionProfileName(TEXT("BlockAll"));
     Device->SetCollisionProfileName(TEXT("BlockAll"));
     Status->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -48,8 +51,14 @@ void AJTSPortableCredentialDock::BeginPlay()
 {
     Super::BeginPlay();
     SeatedPosition=Device->GetRelativeLocation();
+    SeatedScale=Device->GetRelativeScale3D();
+    LampScale=Status->GetRelativeScale3D();
+    // Older Blueprint defaults may still have the live display and aim blocker assigned.
+    Display->SetVisibility(false);
+    Display->SetWidgetClass(nullptr);
+    Display->SetTickMode(ETickMode::Disabled);
+    InteractionBounds->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
     if(!GetOwner() && HasAuthority()) GetWorldTimerManager().SetTimer(TrackingTimer,this,&ThisClass::TrackExpeditionDevice,.3f,true);
-    if(auto* Screen=Cast<UJTSCommunicatorScreen>(Display->GetUserWidgetObject())) Screen->SetDocked(true);
     if (HasAuthority()) DockedItem = UJTSItemDefinitionLibrary::MakeInstance(DeviceItemId);
     Refresh();
 }
@@ -128,7 +137,42 @@ void AJTSPortableCredentialDock::Refresh()
 }
 FVector AJTSPortableCredentialDock::GetInteractionTargetWorldLocation() const
 {
-    return bAvailable && Device->GetStaticMesh() ? Device->Bounds.Origin : InteractionBounds->GetComponentLocation();
+    if (const UStaticMeshComponent* Target = GetTargetMesh())
+        return GetTargetMeshTransform().TransformPosition(Target->GetStaticMesh()->GetBoundingBox().GetCenter());
+    return InteractionBounds->GetComponentLocation();
+}
+
+const UStaticMeshComponent* AJTSPortableCredentialDock::GetTargetMesh() const
+{
+    const UStaticMeshComponent* Target = bAvailable ? Device.Get() : Mount.Get();
+    return Target->GetStaticMesh() ? Target : nullptr;
+}
+
+FTransform AJTSPortableCredentialDock::GetTargetMeshTransform() const
+{
+    // Keep aim stable while the device plays its focus and latch animations.
+    return bAvailable
+        ? FTransform(Device->GetRelativeRotation(), SeatedPosition, SeatedScale) * Mount->GetComponentTransform()
+        : Mount->GetComponentTransform();
+}
+
+bool AJTSPortableCredentialDock::IntersectsAim(const FVector& Start, const FVector& End, double EdgeTolerance) const
+{
+    if (const UStaticMeshComponent* Target = GetTargetMesh())
+    {
+        const FTransform TargetTransform = GetTargetMeshTransform();
+        const FVector LocalStart = TargetTransform.InverseTransformPosition(Start);
+        const FVector LocalEnd = TargetTransform.InverseTransformPosition(End);
+        const FVector LocalTolerance = FVector(EdgeTolerance) * FTransform::GetSafeScaleReciprocal(TargetTransform.GetScale3D().GetAbs());
+        return FMath::LineBoxIntersection(Target->GetStaticMesh()->GetBoundingBox().ExpandBy(LocalTolerance),
+            LocalStart, LocalEnd, LocalEnd - LocalStart);
+    }
+
+    const FTransform& Transform = InteractionBounds->GetComponentTransform();
+    const FVector LocalStart = Transform.InverseTransformPositionNoScale(Start);
+    const FVector LocalEnd = Transform.InverseTransformPositionNoScale(End);
+    const FVector Extent = InteractionBounds->GetScaledBoxExtent() + FVector(EdgeTolerance);
+    return FMath::LineBoxIntersection(FBox(-Extent, Extent), LocalStart, LocalEnd, LocalEnd - LocalStart);
 }
 bool AJTSPortableCredentialDock::CanInteract_Implementation(APawn* Pawn) const
 {
@@ -166,8 +210,7 @@ FText AJTSPortableCredentialDock::GetInteractionLabel_Implementation() const
 FVector AJTSPortableCredentialDock::GetInteractionPromptAnchor_Implementation() const
 {
     FVector Top;
-    const auto* Visual = bAvailable ? Device.Get() : Mount.Get();
-    return JTSSurfacePlacementBounds::GetVisualTopCenter(Visual, GetActorUpVector(), 16.f, Top)
+    return JTSSurfacePlacementBounds::GetVisualTopCenter(GetTargetMesh(), GetActorUpVector(), 8.f, Top)
         ? Top : GetInteractionTargetWorldLocation() + GetActorUpVector() * 30.f;
 }
 void AJTSPortableCredentialDock::Interact_Implementation(APawn* Pawn)
@@ -184,14 +227,30 @@ void AJTSPortableCredentialDock::Interact_Implementation(APawn* Pawn)
     }
     else
     {
-        const auto Item = DockedItem;
-        int32 Remaining=1;
-        if (!Inventory->TryAddItem(Item,Remaining) || Remaining) return;
-        DockedItem.Clear();
+        const FGuid DeviceId = DockedItem.InstanceId;
+        if (!MoveDeviceToInventory(Inventory)) return;
         const auto& Slots=Inventory->GetItemSlots();
-        for (int32 I=0; I<Slots.Num(); ++I) if (Slots[I].InstanceId==Item.InstanceId) { Inventory->ServerEquipInventorySlot(I,Item.InstanceId); break; }
+        for (int32 I=0; I<Slots.Num(); ++I) if (Slots[I].InstanceId==DeviceId) { Inventory->ServerEquipInventorySlot(I,DeviceId); break; }
+        return;
     }
     Refresh();
+}
+
+bool AJTSPortableCredentialDock::MoveDeviceToInventory(UJTSInventoryComponent* Inventory)
+{
+    if (!HasAuthority() || !IsValid(Inventory) || !Inventory->CanAddItemInstance(DockedItem)) return false;
+
+    FJTSItemInstance Item = MoveTemp(DockedItem);
+    for (FName Permit : EarnedPermits()) Item.CredentialIds.AddUnique(Permit);
+    DockedItem.Clear();
+    int32 Remaining = Item.StackCount;
+    if (!Inventory->TryAddItem(Item, Remaining))
+    {
+        DockedItem = MoveTemp(Item);
+        return false;
+    }
+    Refresh();
+    return true;
 }
 void AJTSPortableCredentialDock::RecordDockedItemCredential(EJTSItemId ItemId, FName CredentialId)
 {
@@ -222,7 +281,7 @@ void AJTSPortableCredentialDock::OnRep_Available()
         bInitialized=true;
     }
     Device->SetVisibility(bAvailable);
-    Display->SetVisibility(bAvailable);
+    Device->SetRelativeScale3D(SeatedScale * ((bLocalFocus && bAvailable) ? 1.045 : 1.0));
     Device->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Mount->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     UpdateLamp();
@@ -233,14 +292,14 @@ void AJTSPortableCredentialDock::Tick(float Delta)
     Slide=FMath::Min(1.f,Slide+Delta*6.f);
     float Ease=1.f-FMath::SmoothStep(0.f,1.f,Slide);
     Device->SetRelativeLocation(SeatedPosition+FVector(5*Ease,0,0));
-    Status->SetRelativeScale3D(FVector(1,bLocalFocus?1.24f:1.f,1+Ease));
+    Status->SetRelativeScale3D(LampScale * FVector(1, bLocalFocus ? 1.24f : 1.f, (bLocalFocus ? 1.6f : 1.f) + Ease));
     if(Slide>=1.f) SetActorTickEnabled(false);
 }
 void AJTSPortableCredentialDock::SetSocketFocus(bool Focus)
 {
     bLocalFocus=Focus;
-    Status->SetRelativeScale3D(FVector(1,Focus?1.24f:1.f,Focus?1.6f:1.f));
-    Device->SetRelativeScale3D(FVector((Focus && bAvailable)?1.045f:1.f));
+    Status->SetRelativeScale3D(LampScale * FVector(1, Focus ? 1.24f : 1.f, Focus ? 1.6f : 1.f));
+    Device->SetRelativeScale3D(SeatedScale * ((Focus && bAvailable) ? 1.045 : 1.0));
     UpdateLamp();
 }
 void AJTSPortableCredentialDock::UpdateLamp()

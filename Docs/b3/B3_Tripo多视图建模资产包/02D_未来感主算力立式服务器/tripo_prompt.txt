@@ -1,0 +1,23 @@
+============================================================
+资产名称：02D_未来感主算力立式服务器
+UE5 建议命名：SM_B3_FuturisticComputeServer
+物理尺寸：0.90m (宽) × 0.80m (深) × 2.15m (高)
+复用与布局：中央电脑房后侧/侧墙贴墙立放 2~3 台，全火星基地科研室/机房通用
+============================================================
+
+【1. Tripo 3D 推荐工作流】
+- 使用 Tripo 3D「多视图生成（Multiview to 3D）」模式：
+  - Front（前视图）：前视图_front.png
+  - Left（左视图）：左视图_left.png
+  - Right（右视图）：右视图_right.png
+  - Back（后视图）：后视图_back.png
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Sleek near-future minimalist sci-fi Main Compute Vertical Server Tower in clean matte light-titanium white and dark anodized slate-gray aerospace chassis, tall streamlined monolithic cabinet with sculpted chamfered white side armor panels framing a recessed dark slate-gray front core of horizontal modular blade-compute bays, flush unlit vertical center status channel, subtle top and bottom linear cooling intake vents, and paneled perforated double rear exhaust doors. Watertight futuristic hard-surface geometry, neutral matte studio lighting, PBR game-ready asset, zero glowing LEDs, no rust.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+retro server rack, rusty metal, tangled cables, glowing LEDs, neon lights, text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：底座中心底面 (0, 0, 0)
+- 装配与材质说明：与 02A/02B/02C 未来感控制台保持统一哑光钛白 + 深石板灰航天美学；正面中央竖直暗色状态灯槽在 UE5 拆独立材质槽，可做待机/激活呼吸灯效果。

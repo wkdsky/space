@@ -1,0 +1,114 @@
+{
+  "planet_id": "Neptune",
+  "units": "m",
+  "axes": {
+    "north": [
+      0,
+      0,
+      1
+    ],
+    "front": [
+      1,
+      0,
+      0
+    ]
+  },
+  "landmarks": [
+    {
+      "id": "Meridian_180",
+      "type": "poi",
+      "unit_dir": [
+        -1.0,
+        1.2246467991473532e-16,
+        0.0
+      ],
+      "lat_lon_deg": [
+        0.0,
+        180.0
+      ],
+      "surface_radius_m": 100.0,
+      "position_m": [
+        -100.0,
+        1.2246467991473532e-14,
+        0.0
+      ],
+      "flat_radius_m": 0,
+      "max_measured_slope_deg": 1.70568037828054,
+      "notes": "Back UV seam, U wraps 1 to 0",
+      "ue_local_cm": [
+        -10000.0,
+        -1.2246467991473533e-12,
+        0.0
+      ],
+      "ue_unit_dir": [
+        -1.0,
+        -1.2246467991473532e-16,
+        0.0
+      ]
+    },
+    {
+      "id": "Great_Dark_Spot",
+      "type": "poi",
+      "unit_dir": [
+        0.9418766901760469,
+        0.0,
+        -0.3359587779817861
+      ],
+      "lat_lon_deg": [
+        -19.63085128045205,
+        0.0
+      ],
+      "surface_radius_m": 99.696139196149,
+      "position_m": [
+        93.90146960939929,
+        0.0,
+        -33.49379309384027
+      ],
+      "flat_radius_m": 0,
+      "max_measured_slope_deg": 2.04585055947623,
+      "notes": "Storm eye, planetographic UV latitude",
+      "texture_latitude_deg": -20,
+      "uv": [
+        0.5,
+        0.3888888888888889
+      ],
+      "ue_local_cm": [
+        9390.146960939928,
+        -0.0,
+        -3349.379309384027
+      ],
+      "ue_unit_dir": [
+        0.9418766901760469,
+        -0.0,
+        -0.3359587779817861
+      ]
+    }
+  ],
+  "equatorial_radius_m": 100,
+  "polar_radius_m": 98,
+  "uv_projection": "equirectangular",
+  "longitude_segments": 52,
+  "latitude_divisions": 26,
+  "seam_unit_dir": [
+    -1,
+    0,
+    0
+  ],
+  "front_uv": [
+    0.5,
+    0.5
+  ],
+  "ue_local": {
+    "unit": "cm",
+    "direction_transform": [
+      1,
+      -1,
+      1
+    ],
+    "position_scale": [
+      100,
+      -100,
+      100
+    ]
+  }
+}

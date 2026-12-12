@@ -1,4 +1,7 @@
 #include "space/UI/JTSCommunicatorScreen.h"
+#include "space/UI/SJTSHallRadar.h"
+#include "space/UI/SJTSB3TacticalMap.h"
+#include "space/UI/JTSWorldScreen.h"
 #include "space/UI/JTSCruiseNavigationWidget.h"
 #include "space/UI/JTSFieldGuideWidget.h"
 #include "space/UI/FrontEnd/JTSFrontEndSettingsModel.h"
@@ -6,22 +9,26 @@
 #include "space/Components/JTSHandScannerComponent.h"
 #include "space/Core/JTSGameState.h"
 #include "space/Modes/JTSGameplayGameModeBase.h"
+#include "space/Planets/Mars/JTSB3Heating.h"
+#include "space/Planets/Mars/JTSMarsB3Devices.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Systems/JTSLocalProfileSubsystem.h"
 #include "space/Systems/JTSVoiceSubsystem.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
-#include "Components/NativeWidgetHost.h"
-#include "Components/NamedSlot.h"
 #include "Materials/MaterialInterface.h"
+#include "Rendering/DrawElements.h"
+#include "Widgets/SLeafWidget.h"
 #include "Widgets/SOverlay.h"
 #include "space/World/JTSSpaceWorldManager.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Engine.h"
+#include "EngineUtils.h"
 #include "Sound/SoundBase.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SDPIScaler.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Text/STextBlock.h"
@@ -30,8 +37,47 @@
 
 namespace
 {
+constexpr float CommunicatorRasterScale = 1.5f;
+constexpr float NavTabWidthScale = .9f;
 const FLinearColor CommsInk(.74f,.86f,.95f);
 const FLinearColor PanelTint(.017f,.034f,.056f);
+
+class SCommunicatorTabFace : public SLeafWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SCommunicatorTabFace) {}
+        SLATE_ATTRIBUTE(FLinearColor, Accent)
+    SLATE_END_ARGS()
+
+    void Construct(const FArguments& Args) { Accent = Args._Accent; }
+    FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
+
+    int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&, FSlateWindowElementList& Elements,
+        int32 Layer, const FWidgetStyle&, bool) const override
+    {
+        const FVector2D Size = Geometry.GetLocalSize();
+        const TArray<FVector2D> Corners = {{0, 1}, {Size.X - 16, 10}, {Size.X - 2, 17},
+            {Size.X - 2, Size.Y - 2}, {0, Size.Y - 11}};
+        const FLinearColor Edge = Accent.Get();
+        const FColor Fill = FLinearColor::LerpUsingHSV(FLinearColor(.034f, .012f, .021f), Edge, .22f).ToFColor(true);
+        TArray<FSlateVertex> Vertices;
+        for (const FVector2D& Corner : Corners)
+            Vertices.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(Geometry.GetAccumulatedRenderTransform(),
+                FVector2f(Corner), FVector2f(.5f, .5f), Fill));
+        const TArray<SlateIndex> Triangles = {0, 1, 2, 0, 2, 3, 0, 3, 4};
+        const auto* Brush = FCoreStyle::Get().GetBrush("WhiteBrush");
+        FSlateDrawElement::MakeCustomVerts(Elements, Layer, Brush->GetRenderingResource(), Vertices, Triangles, nullptr, 0, 0);
+        auto Outline = Corners;
+        Outline.Add(Corners[0]);
+        FSlateDrawElement::MakeLines(Elements, Layer + 1, Geometry.ToPaintGeometry(), Outline,
+            ESlateDrawEffect::None, Edge, true, 1.6f);
+        return Layer + 1;
+    }
+
+private:
+    TAttribute<FLinearColor> Accent;
+};
+
 TSharedRef<STextBlock> Label(FString Value, int32 Size=23)
 {
     return SNew(STextBlock).Text(FText::FromString(Value)).AutoWrapText(true)
@@ -85,9 +131,13 @@ void UJTSCommunicatorDisplay::BeginPlay()
 {
     if (GetWorld() && GetWorld()->GetNetMode() != NM_DedicatedServer)
     {
+        // Keep the authored glass dimensions and hit positions while rasterizing Slate at a higher density.
+        SetDrawSize(GetDrawSize() * CommunicatorRasterScale);
+        const FVector GlassScale = GetRelativeScale3D();
+        SetRelativeScale3D(FVector(GlassScale.X, GlassScale.Y / CommunicatorRasterScale, GlassScale.Z / CommunicatorRasterScale));
         auto* Material = GlassMaterial.Get();
         if (!Material) Material = GetDefault<UJTSCommunicatorArchive>()->ScreenMaterial.LoadSynchronous();
-        if (Material) SetMaterial(0, Material);
+        JTSWorldScreen::Apply(*this, Material);
     }
     Super::BeginPlay();
 }
@@ -109,12 +159,16 @@ TSharedRef<SWidget> UJTSCommunicatorScreen::RebuildWidget()
         .SetHoveredSound(Hover).SetPressedSound(Click);
 
     Map = NewObject<UJTSCruiseNavigationWidget>(this);
+    Map->SetFullScreenGroundMap(!bDocked);
     Map->SetClipping(EWidgetClipping::ClipToBounds);
-    Body = SNew(SBorder).Padding(10).Clipping(EWidgetClipping::ClipToBounds)
+    Body = SNew(SBorder).Padding_Lambda([this] { return FMargin(bDocked ? 22.f : ScreenNavWidth * NavTabWidthScale + 18.f, 10, 10, 10); })
+        .Clipping(EWidgetClipping::ClipToBounds)
         .BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(PanelTint);
-    const auto Menu = UseDisplayLayout();
     Open(Page);
-    return SNew(SVerticalBox)
+    return SNew(SDPIScaler)
+        .DPIScale(CommunicatorRasterScale)
+        .Visibility(EVisibility::SelfHitTestInvisible)
+    [SNew(SVerticalBox)
         .Clipping(EWidgetClipping::ClipToBounds)
         .Visibility_Lambda([this]{ return bInteractionEnabled ? EVisibility::SelfHitTestInvisible : EVisibility::HitTestInvisible; })
         + SVerticalBox::Slot().AutoHeight()
@@ -125,83 +179,58 @@ TSharedRef<SWidget> UJTSCommunicatorScreen::RebuildWidget()
         + SOverlay::Slot()
         [SNew(SBorder).Padding(0).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
             .BorderBackgroundColor(ScreenBackground)[Map->TakeWidget()]]
-        + SOverlay::Slot().HAlign(HAlign_Left).Padding(12, 122, 12, 12)
-        [SNew(SBox)
-            .WidthOverride_Lambda([this]{ return FOptionalSize(Page == INDEX_NONE ? ScreenNavWidth + 12.f : 720.f); })
-            .Visibility_Lambda([this]{ return bMenuOpen ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
-            [Menu]]
+        + SOverlay::Slot()[Body.ToSharedRef()]
         + SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(12, 64, 12, 0)
         [SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular", 21)).ColorAndOpacity(FSlateColor(ScreenCyan))
-            .Visibility_Lambda([this]{ return bInteractionEnabled ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+            .Visibility_Lambda([this]{ return Page == EPage::Map || Page == EPage::Cargo
+                ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
             .Text_Lambda([this]{
                 const auto* Scanner = MapViewer.IsValid() ? MapViewer->FindComponentByClass<UJTSHandScannerComponent>() : nullptr;
                 if (!Scanner || !Scanner->CanScan()) return FText::GetEmpty();
                 const FText Feedback = Scanner->GetFeedback();
                 return Feedback.IsEmpty() ? NSLOCTEXT("JTSHandScanner", "ScanHint", "[F] 扫描") : Feedback;
             })]
-        + SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(12, 64, 12, 0)
-        [SNew(SBox)
-            .Visibility_Lambda([this]{ return bInteractionEnabled ? EVisibility::Visible : EVisibility::Collapsed; })
-            [Key(TEXT("菜单"), [this]{ bMenuOpen = !bMenuOpen; Open(INDEX_NONE); })]]]
+        + SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center)
+        [BuildNavigation()]]
         + SVerticalBox::Slot().AutoHeight()
         [SNew(SBox).Visibility_Lambda([this]{ return bDocked ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-            [BuildVoiceStrip()]];
-}
-
-TSharedRef<SWidget> UJTSCommunicatorScreen::UseDisplayLayout()
-{
-    const auto* Config = GetDefault<UJTSCommunicatorArchive>();
-    if (auto* LayoutClass = Config->DisplayLayout.LoadSynchronous())
-    {
-        Layout = GetOwningPlayer()
-            ? CreateWidget<UUserWidget>(GetOwningPlayer(), LayoutClass)
-            : CreateWidget<UUserWidget>(GetWorld(), LayoutClass);
-        if (Layout)
-        {
-            auto* Interactive = Layout->GetWidgetFromName(TEXT("InteractiveLayer"));
-            if (Interactive && Cast<UNamedSlot>(Layout->GetWidgetFromName(TEXT("GlanceLayer")))
-                && Cast<UNamedSlot>(Layout->GetWidgetFromName(TEXT("Telemetry")))
-                && Cast<UNamedSlot>(Layout->GetWidgetFromName(TEXT("TabRail")))
-                && Cast<UNamedSlot>(Layout->GetWidgetFromName(TEXT("Workspace")))
-                && Cast<UNamedSlot>(Layout->GetWidgetFromName(TEXT("VoiceStrip"))))
-            {
-                const auto Mount = [this](FName Name, TSharedRef<SWidget> Panel)
-                {
-                    auto* Host = NewObject<UNativeWidgetHost>(Layout);
-                    Host->SetContent(Panel);
-                    Layout->SetContentForSlot(Name, Host);
-                };
-                Mount(TEXT("Telemetry"), SNullWidget::NullWidget);
-                Mount(TEXT("TabRail"), BuildNavigation());
-                Mount(TEXT("Workspace"), Body.ToSharedRef());
-                Mount(TEXT("VoiceStrip"), SNew(SBox)
-                    .Visibility_Lambda([this]{ return Page == 3 ? EVisibility::Visible : EVisibility::Collapsed; })
-                    [BuildVoiceStrip()]);
-                Interactive->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-                return Layout->TakeWidget();
-            }
-            Layout = nullptr;
-        }
-    }
-    return BuildInteractive();
+            [BuildVoiceStrip()]]];
 }
 
 TSharedRef<SWidget> UJTSCommunicatorScreen::BuildNavigation()
 {
-    auto Nav = SNew(SVerticalBox);
-    const TCHAR* Names[] = {TEXT("地图标记"), TEXT("生物图鉴"), TEXT("星球图鉴"), TEXT("系统设置"), TEXT("扫描 / 货舱")};
-    for (int32 Index = 0; Index < UE_ARRAY_COUNT(Names); ++Index)
+    auto Nav = SNew(SVerticalBox).Visibility_Lambda([this]
     {
-        Nav->AddSlot().AutoHeight().Padding(0,0,0,6)
-        [SNew(SBorder).Padding(3,0,0,0).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-            .BorderBackgroundColor_Lambda([this,Index]
+        return bDocked ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible;
+    });
+    const TPair<EPage, const TCHAR*> Tabs[] = {
+        {EPage::Map, TEXT("地图")}, {EPage::Waypoints, TEXT("地图标记")}, {EPage::Guide, TEXT("生物图鉴")},
+        {EPage::Archive, TEXT("星球图鉴")}, {EPage::Settings, TEXT("系统设置")}, {EPage::Cargo, TEXT("扫描 / 货舱")}
+    };
+    for (const auto& Tab : Tabs)
+    {
+        const EPage Target = Tab.Key;
+        const auto Button = SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder"))
+            .IsFocusable(false).HAlign(HAlign_Fill).VAlign(VAlign_Fill).ContentPadding(0)
+            .HoveredSoundOverride(KeyStyle.HoveredSlateSound).PressedSoundOverride(KeyStyle.PressedSlateSound)
+            .OnClicked_Lambda([this, Target] { Open(Target); return FReply::Handled(); });
+        Button->SetContent(SNew(SOverlay).Visibility(EVisibility::HitTestInvisible)
+            + SOverlay::Slot()
+            [SNew(SCommunicatorTabFace).Accent_Lambda([this, Target, WeakButton = TWeakPtr<SButton>(Button)]
             {
-                if (Index == 2 && HasUnreadIntel()) return ScreenAmber;
-                return Index == Page ? ScreenCyan : PanelTint;
-            })
-            [Key(Names[Index], [this, Index]{ Open(Index); })]];
+                const auto Entry = WeakButton.Pin();
+                if (Entry && Entry->IsHovered()) return FLinearColor(1.f, .33f, .35f);
+                if (Target == EPage::Archive && HasUnreadIntel()) return ScreenAmber;
+                return Target == Page ? FLinearColor(.94f, .15f, .22f) : FLinearColor(.52f, .09f, .14f);
+            })]
+            + SOverlay::Slot().VAlign(VAlign_Center).Padding(13, 3, 12, 0)
+            [SNew(STextBlock).Text(FText::FromString(Tab.Value))
+                .Font(FCoreStyle::GetDefaultFontStyle("Regular", 20)).ColorAndOpacity(CommsInk)]);
+        Nav->AddSlot().AutoHeight().Padding(0, 2)
+        [SNew(SBox).WidthOverride(ScreenNavWidth * NavTabWidthScale).HeightOverride(48.f)
+            .Visibility(EVisibility::SelfHitTestInvisible)[Button]];
     }
-    return SNew(SBox).WidthOverride(ScreenNavWidth)[Nav];
+    return Nav;
 }
 
 TSharedRef<SWidget> UJTSCommunicatorScreen::BuildTelemetry()
@@ -237,7 +266,6 @@ TSharedRef<SWidget> UJTSCommunicatorScreen::BuildVoiceStrip()
             .Text_Lambda([this]
             {
                 const auto* Voice = GetVoice();
-                if (!AnalysisFeedback.IsEmpty() && Page == 4) return AnalysisFeedback;
                 if (!Voice || !Voice->IsVoiceAvailable()) return NSLOCTEXT("JTS","CommsVoiceOffline","语音离线");
                 if (Voice->IsInputMuted()) return NSLOCTEXT("JTS","CommsVoiceMuted","麦克风静音");
                 if (Voice->HasActiveTalkers()) return NSLOCTEXT("JTS","CommsVoiceTraffic","有队员正在通话");
@@ -251,23 +279,12 @@ TSharedRef<SWidget> UJTSCommunicatorScreen::BuildVoiceStrip()
         [Key(TEXT("切换麦克风"), [this]{ if (auto* Voice = GetVoice()) Voice->SetInputMuted(!Voice->IsInputMuted()); }, VoiceReady)]];
 }
 
-TSharedRef<SWidget> UJTSCommunicatorScreen::BuildInteractive()
-{
-    return SNew(SVerticalBox)
-        .Visibility_Lambda([this]{ return bInteractionEnabled ? EVisibility::SelfHitTestInvisible : EVisibility::HitTestInvisible; })
-        + SVerticalBox::Slot().FillHeight(1)
-        [SNew(SHorizontalBox)
-            + SHorizontalBox::Slot().AutoWidth().Padding(0,0,8,0)[BuildNavigation()]
-            + SHorizontalBox::Slot().FillWidth(1)[Body.ToSharedRef()]]
-        + SVerticalBox::Slot().AutoHeight().Padding(0,8,0,0)
-        [SNew(SBox).Visibility_Lambda([this]{ return Page == 3 ? EVisibility::Visible : EVisibility::Collapsed; })
-            [BuildVoiceStrip()]];
-}
-
 void UJTSCommunicatorScreen::SetDocked(bool Value)
 {
     bDocked = Value;
+    if (Map) Map->SetFullScreenGroundMap(!bDocked);
     SetInteractive(false);
+    if (bDocked) Open(EPage::Map);
 }
 
 void UJTSCommunicatorScreen::SetMapViewer(AJTSCharacter* Viewer)
@@ -277,14 +294,7 @@ void UJTSCommunicatorScreen::SetMapViewer(AJTSCharacter* Viewer)
 
 void UJTSCommunicatorScreen::SetInteractive(bool bCanInteract)
 {
-    const bool bWasInteractive = bInteractionEnabled;
     bInteractionEnabled = bCanInteract && !bDocked;
-    if (bWasInteractive && !bInteractionEnabled)
-    {
-        bMenuOpen = false;
-        Open(INDEX_NONE);
-        if (Map) Map->ResetSurfaceView();
-    }
 }
 
 UJTSVoiceSubsystem* UJTSCommunicatorScreen::GetVoice() const
@@ -339,9 +349,11 @@ bool UJTSCommunicatorScreen::HasUnreadIntel() const
 void UJTSCommunicatorScreen::ReleaseSlateResources(bool Children)
 {
     Super::ReleaseSlateResources(Children);
+    HallRadar.Reset();
+    SurveyZone.Reset();
+    B3TacticalPool.Reset();
     WaypointList.Reset();
     Body.Reset();
-    Layout=nullptr;
     Map=nullptr;
 }
 void UJTSCommunicatorScreen::SetAnalysisFeedback(const FText& Message)
@@ -349,49 +361,111 @@ void UJTSCommunicatorScreen::SetAnalysisFeedback(const FText& Message)
     AnalysisFeedback = Message;
     if (CargoGuide) CargoGuide->SetFeedback(Message);
 }
-void UJTSCommunicatorScreen::Open(int32 Index)
+void UJTSCommunicatorScreen::Open(EPage NewPage)
 {
     if (!Body || !Map) return;
-    if (Page == 3 && Index != 3)
+    if (Page == EPage::Settings && NewPage != EPage::Settings)
         if (auto* Character = GetOwningPlayerPawn<AJTSCharacter>()) Character->BeginKeyCapture(NAME_None);
-    Page=Index;
-    Fade=.55f;
+    Page = NewPage;
     WaypointList.Reset();
     WaypointNames.Reset();
-    bGroundSidebar=false;
-    Body->SetVisibility(Page == INDEX_NONE ? EVisibility::Collapsed : EVisibility::Visible);
-    if (Page == INDEX_NONE)
+    bWaypointsOnGround.Reset();
+    Map->SetVisibility(Page == EPage::Map ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    Body->SetVisibility(Page == EPage::Map ? EVisibility::Collapsed : EVisibility::Visible);
+    switch (Page)
     {
-        Body->SetContent(SNullWidget::NullWidget);
-    }
-    else if (Page == 0)
-    {
+    case EPage::Map:
+        if (B3TacticalPool.IsValid() && !bDocked)
+        {
+            HallRadar.Reset();
+            Map->SetVisibility(ESlateVisibility::Collapsed);
+            Body->SetVisibility(EVisibility::Visible);
+            Body->SetContent(SNew(SVerticalBox)
+                + SVerticalBox::Slot().AutoHeight()[Label(TEXT("B3  /  鱼菜共生池"), 24)]
+                + SVerticalBox::Slot().FillHeight(1)
+                [SNew(SJTSB3TacticalMap).Pool(B3TacticalPool.Get()).Viewer(MapViewer.Get())]
+                + SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).AutoWrapText(true)
+                    .ColorAndOpacity(ScreenCyan)
+                    .Text_Lambda([this]
+                    {
+                        return JTSB3Progression::Has(GetWorld(), EJTSB3Module::Condenser)
+                            ? NSLOCTEXT("MarsB3", "TacticalLegend", "阀门  ·  爬梯  ·  冷凝器  ·  队员")
+                            : NSLOCTEXT("MarsB3", "MissingCondenser", "在 BM 兑换冷凝器权限后可远程复冰");
+                    })]);
+        }
+        else if (SurveyZone.IsValid() && !bDocked)
+        {
+            Map->SetVisibility(ESlateVisibility::Collapsed);
+            Body->SetVisibility(EVisibility::Visible);
+            HallRadar=SNew(SJTSHallRadar).Zone(SurveyZone.Get());
+            Body->SetContent(SNew(SVerticalBox)
+                + SVerticalBox::Slot().AutoHeight()[Label(TEXT("B1   /   样本初筛"),24)]
+                + SVerticalBox::Slot().FillHeight(1)[HallRadar.ToSharedRef()]
+                + SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).AutoWrapText(true)
+                    .Text(TAttribute<FText>::CreateSP(HallRadar.Get(), &SJTSHallRadar::Caption))]);
+
+        }
+        else { HallRadar.Reset(); Body->SetContent(SNullWidget::NullWidget); }
+        break;
+    case EPage::Waypoints:
         Body->SetContent(SAssignNew(WaypointList, SScrollBox));
         RefreshWaypoints();
-    }
-    else if(Page==1) Body->SetContent(BuildGuide());
-    else if(Page==2) Body->SetContent(BuildArchive());
-    else if(Page==3) Body->SetContent(BuildSettings());
-    else if(GetOwningPlayer())
-    {
-        if(!CargoGuide) CargoGuide=CreateWidget<UJTSFieldGuideWidget>(GetOwningPlayer(), UJTSFieldGuideWidget::StaticClass());
+        break;
+    case EPage::Guide:
+        Body->SetContent(BuildGuide());
+        break;
+    case EPage::Archive:
+        Body->SetContent(BuildArchive());
+        break;
+    case EPage::Settings:
+        Body->SetContent(SNew(SVerticalBox)
+            + SVerticalBox::Slot().FillHeight(1)[BuildSettings()]
+            + SVerticalBox::Slot().AutoHeight()[BuildVoiceStrip()]);
+        break;
+    case EPage::Cargo:
+        if (!CargoGuide && GetOwningPlayer())
+            CargoGuide = CreateWidget<UJTSFieldGuideWidget>(GetOwningPlayer(), UJTSFieldGuideWidget::StaticClass());
         if (CargoGuide)
         {
             CargoGuide->SetFeedback(AnalysisFeedback);
             Body->SetContent(CargoGuide->TakeWidget());
         }
+        else Body->SetContent(SNullWidget::NullWidget);
+        break;
     }
+    NextRefresh = 0.f;
 }
 void UJTSCommunicatorScreen::NativeTick(const FGeometry& G,float Dt)
 {
     Super::NativeTick(G,Dt);
     if(!Body) return;
-    Fade=FMath::Min(1.f,Fade+Dt*4);
-    Body->SetRenderOpacity(Fade);
     NextRefresh -= Dt;
     if (NextRefresh > 0 || !GetWorld()) return;
     NextRefresh = MapViewer.IsValid() && !MapViewer->IsLocallyControlled() ? 1.f : .2f;
-    if (Page == 2 && bInteractionEnabled)
+    const auto* Viewer=MapViewer.Get();
+    AJTSIcePoolGrid* Pool = nullptr;
+    if (Viewer && !bDocked && !Viewer->IsBoarded() && JTSB3Progression::Has(GetWorld(), EJTSB3Module::Terrain))
+        for (TActorIterator<AJTSIcePoolGrid> It(GetWorld()); It; ++It)
+            if (It->ContainsTacticalLocation(Viewer->GetActorLocation()))
+            {
+                Pool = *It;
+                break;
+            }
+    if (B3TacticalPool.Get() != Pool)
+    {
+        B3TacticalPool = Pool;
+        if (Pool || Page == EPage::Map) Open(EPage::Map);
+    }
+    auto* Interior=Viewer && !bDocked && !Viewer->IsBoarded()
+        ? AJTSInteriorZone::FindAt(GetWorld(),Viewer->GetActorLocation()) : nullptr;
+    if (Interior && !Interior->ActorHasTag(TEXT("ScreeningHall"))) Interior=nullptr;
+    if (SurveyZone.Get()!=Interior)
+    {
+        SurveyZone=Interior;
+        if (Interior || Page==EPage::Map) Open(EPage::Map);
+    }
+    if (Interior && HallRadar && Page==EPage::Map) HallRadar->Sample(Viewer->GetActorLocation());
+    if (Page == EPage::Archive && bInteractionEnabled)
     {
         for (FName Entry : GetAvailableIntel(true)) SeenIntel.Add(Entry);
     }
@@ -431,7 +505,7 @@ TSharedRef<SWidget> UJTSCommunicatorScreen::BuildGuide()
             {
                 const bool Known=Discovery->Knows(Entry->ItemId,Entry->SpecimenId);
                 Rows->AddSlot().Padding(12,2)[Key(Known?Entry->Name.ToString():TEXT("未识别"),[this,ItemId=Entry->ItemId,Species=Entry->SpecimenId,Known]{
-                    if(Known) { SelectedGuideItem=ItemId; SelectedSpecies=Species; Open(1); }
+                    if(Known) { SelectedGuideItem=ItemId; SelectedSpecies=Species; Open(EPage::Guide); }
                 }, Known)];
                 if(Known && SelectedGuideItem!=EJTSItemId::None && Entry->ItemId==SelectedGuideItem && Entry->SpecimenId==SelectedSpecies)
                 {
@@ -442,7 +516,6 @@ TSharedRef<SWidget> UJTSCommunicatorScreen::BuildGuide()
             }
         }
     }
-    Rows->AddSlot().Padding(12)[Key(TEXT("扫描档案 / 货舱"),[this]{Open(4);})];
     return Rows;
 }
 TSharedRef<SWidget> UJTSCommunicatorScreen::BuildArchive()
@@ -461,7 +534,7 @@ TSharedRef<SWidget> UJTSCommunicatorScreen::BuildArchive()
     {
         const FText* Name = Catalog ? Catalog->PlanetNames.Find(Planet) : nullptr;
         const FString Title = Name ? Name->ToString() : Planet.IsNone() ? TEXT("其他区域") : Planet.ToString();
-        Rows->AddSlot().Padding(8, 2)[Key(Title, [this, Planet]{ SelectedAtlasPlanet = Planet; Open(2); },
+        Rows->AddSlot().Padding(8, 2)[Key(Title, [this, Planet]{ SelectedAtlasPlanet = Planet; Open(EPage::Archive); },
             Planet != SelectedAtlasPlanet)];
     }
     if (!Files.ContainsByPredicate([this](const auto& File){ return File.PlanetId == SelectedAtlasPlanet; }))
@@ -516,9 +589,10 @@ TSharedRef<SWidget> UJTSCommunicatorScreen::BuildSettings()
     TWeakObjectPtr<AJTSCharacter> C=GetOwningPlayerPawn<AJTSCharacter>();
     if(C.IsValid())
     {
-        Rows->AddSlot().AutoHeight().Padding(8,3)[Label(TEXT("查看终端    /    按住 Alt"), 20)];
-        const FName Keys[]={TEXT("Inspect"),TEXT("Interact"),TEXT("Equip"),TEXT("Reload")};
-        const TCHAR* Labels[]={TEXT("备用查看键（按住）"),TEXT("交互"),TEXT("装备"),TEXT("装填")};
+        Rows->AddSlot().AutoHeight().Padding(8,3)[Label(TEXT("切换通讯器持握    /    鼠标右键"), 20)];
+        Rows->AddSlot().AutoHeight().Padding(8,3)[Label(TEXT("操作屏幕    /    第一人称按住 Alt"), 20)];
+        const FName Keys[]={TEXT("Interact"),TEXT("Equip"),TEXT("Reload")};
+        const TCHAR* Labels[]={TEXT("交互"),TEXT("装备"),TEXT("装填")};
         for(int32 I=0;I<UE_ARRAY_COUNT(Keys);++I)
         {
             const FName Id=Keys[I];
@@ -540,16 +614,18 @@ void UJTSCommunicatorScreen::RefreshWaypoints()
     TArray<FString> Names;
     for(const auto& Point:Map->GetSurfaceWaypoints()) Names.AddUnique(Point.Name);
     Names.Sort();
-    if(Names==WaypointNames && Ground==bGroundSidebar) return;
+    if (bWaypointsOnGround.IsSet() && Ground == bWaypointsOnGround.GetValue() && Names == WaypointNames) return;
     WaypointNames=Names;
-    bGroundSidebar=Ground;
+    bWaypointsOnGround = Ground;
     WaypointList->ClearChildren();
     if(Ground)
-        WaypointList->AddSlot().Padding(5,6,5,4)[Key(TEXT("定位自身"),[this]{Map->ResetSurfaceView();})];
-    if(!Names.IsEmpty())
+        WaypointList->AddSlot().Padding(5,6,5,4)[Key(TEXT("定位自身"),[this]{ Map->ResetSurfaceView(); Open(EPage::Map); })];
+    if (Names.IsEmpty())
+        WaypointList->AddSlot().Padding(12,6)[Label(TEXT("暂无地图标记"),19)];
+    else
     {
         WaypointList->AddSlot().Padding(12,6)[Label(TEXT("已知标记"),19)];
         for(const auto& Name:Names)
-            WaypointList->AddSlot().Padding(5,2)[Key(Name,[this,Name]{Map->CenterWaypoint(Name);})];
+            WaypointList->AddSlot().Padding(5,2)[Key(Name,[this,Name]{ Map->CenterWaypoint(Name); Open(EPage::Map); })];
     }
 }

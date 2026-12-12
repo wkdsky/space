@@ -1,0 +1,23 @@
+============================================================
+资产名称：02E_未来感液冷数据核心柜
+UE5 建议命名：SM_B3_FuturisticCryoDataCore
+物理尺寸：1.00m (宽) × 0.85m (深) × 1.85m (高)
+复用与布局：中央电脑房后侧核心区摆放 1~2 台，与 02D 形成高低与功能差异（贴合 B3 低温/水培控温主题）
+============================================================
+
+【1. Tripo 3D 推荐工作流】
+- 使用 Tripo 3D「多视图生成（Multiview to 3D）」模式：
+  - Front（前视图）：前视图_front.png
+  - Left（左视图）：左视图_left.png
+  - Right（右视图）：右视图_right.png
+  - Back（后视图）：后视图_back.png
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Sleek near-future minimalist sci-fi Cryo-Cooled Data Core Cabinet in clean matte light-titanium white and dark anodized slate-gray aerospace chassis, sculpted beveled vertical cabinet with clean matte-white outer shells enclosing a central recessed clear neutral glass observation window revealing an internal dark gunmetal cylindrical heat-exchanger core with stacked circular cooling fins, minimal lower modular storage drawers, angled side cooling louvers, and a clean full-height rear thermal radiator grille. Watertight futuristic hard-surface geometry, neutral matte studio lighting, PBR game-ready asset, zero colored glow, no neon.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+retro machinery, neon blue liquid glow, rust, tangled pipes, text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：底座中心底面 (0, 0, 0)
+- 装配与材质说明：正面透明玻璃视窗与内部圆柱叠片式低温换热核心在 UE5 可分别设玻璃材质槽与微弱冰蓝自发光核心槽；背部为整面散热格栅，贴玻璃墙摆放时从室外也能看到未来感工业细节。

@@ -1,0 +1,4 @@
+Asset: Juvenile Bio-Louse (幼年生化虱)
+Target Size (UE5): Length ~0.45m, Width ~0.35m, Height ~0.32m
+Role: Corner nest swarmers, repelled by convective wind corridors, stack in triangular pyramids (Layers 2-4) along platform edges.
+Tripo Multi-View Prompt: Compact lightweight agile alien biomechanical louse juvenile; translucent pale-ivory and glowing amber-crimson veined bulbous spore abdomen; eyeless tapered head with vibration tendrils; six long slender articulated climbing legs with suction-hook pads and interlocking dorsal ridge hooks; clean watertight game-ready mesh, PBR textures, neutral pose.

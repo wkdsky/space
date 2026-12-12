@@ -1,0 +1,4 @@
+Asset: Computer Room Standard Lab Workstation - Dual Screen (电脑房·普通电脑双屏款)
+Target Size (UE5): Width ~1.75m, Depth ~0.95m, Height ~1.45m
+Material / Engine Note: Both medium screens and small center console screen are BLANK UNLIT BLACK GLASS for dynamic UE5 rendering.
+Tripo Multi-View Prompt: Sleek futuristic aerospace dual-monitor laboratory computer desk in matte titanium-white and deep slate-gray, two gently inward-angled blank unlit black frameless monitors mounted on a simple sleek straight central pedestal stand and rear horizontal crossbar, multi-key scientific control console deck with recessed keyboard, macro keys, rotary dials, and scanner slot, clean concealed cable routing, hard-surface PBR.

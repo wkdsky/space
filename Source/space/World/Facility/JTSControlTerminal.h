@@ -85,6 +85,8 @@ public:
     UPROPERTY(EditInstanceOnly, Category="Terminal|Power") TArray<TObjectPtr<ALight>> OnlineLights;
 
     UPROPERTY(EditAnywhere, Category="Terminal|Power") FText ExternalPowerRequiredPrompt;
+    UPROPERTY(EditInstanceOnly, Category="Terminal|Access") FName PendingPrerequisiteFlag;
+    UPROPERTY(EditInstanceOnly, Category="Terminal|Access") FText PendingPrerequisitePrompt;
     UPROPERTY(EditInstanceOnly, Category="Terminal|Power") bool bRequiresMediumBMBattery = false;
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly) void SetExternalSpeedMultiplier(float Multiplier);
     void SetExternalOperatingUnits(int32 RunningUnits);

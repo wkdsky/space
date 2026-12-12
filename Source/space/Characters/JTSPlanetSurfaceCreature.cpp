@@ -1,4 +1,5 @@
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
+#include "space/Components/JTSLouseBehavior.h"
 #include "space/Components/JTSCreatureTacticsComponent.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/Items/JTSWorldPickupActor.h"
@@ -65,6 +66,7 @@ AJTSPlanetSurfaceCreature::AJTSPlanetSurfaceCreature()
 void AJTSPlanetSurfaceCreature::BeginPlay()
 {
 	Super::BeginPlay();
+    if (HasAuthority() && ActorHasTag(TEXT("BioLouseYoung"))) LifeStage=EJTSCreatureLifeStage::Juvenile;
 	Mesh->SetRelativeScale3D(Mesh->GetRelativeScale3D() * BodyScale);
 	Body->SetSphereRadius(Body->GetUnscaledSphereRadius() * BodyScale);
 	if (!CombatBodyBone.IsNone() && Mesh->GetSkeletalMeshAsset())
@@ -107,7 +109,8 @@ bool AJTSPlanetSurfaceCreature::InitializeForSettlement_Implementation(AJTSPlane
 {
 	if (!HasAuthority() || !IsValid(Planet)) return false;
 	FJTSPlanetSurfaceHit SpawnSurface;
-	if (!AJTSInteriorZone::ProjectGameplayGround(Planet, GroundLocation, SpawnSurface) || !Steering->IsWalkable(Planet, SpawnSurface)) return false;
+	if (!CreatureTactics->bAquaticPatrol
+		&& (!AJTSInteriorZone::ProjectGameplayGround(Planet, GroundLocation, SpawnSurface) || !Steering->IsWalkable(Planet, SpawnSurface))) return false;
 	ActivePlanet = Planet;
 	Home = bDefendsNest ? HomeLocation : GroundLocation;
 	Refuge = HomeLocation;
@@ -572,6 +575,7 @@ void AJTSPlanetSurfaceCreature::UpdateBehavior()
 	Body->ComponentVelocity = FVector::ZeroVector;
 	SetActorTickEnabled(false);
 	if (IsHidden()) return;
+    if (auto* Louse=FindComponentByClass<UJTSLouseBehavior>()) { Louse->Advance(Dt); return; }
     if (auto* T=FindComponentByClass<UJTSCreatureTacticsComponent>(); T && T->Update(ActivePlanet.Get(),Dt)) return;
 	if (bColonySheltered && !bEntranceDefense)
 	{

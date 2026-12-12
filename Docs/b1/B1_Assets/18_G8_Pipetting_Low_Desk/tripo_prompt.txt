@@ -1,0 +1,3 @@
+Asset: G8 Precision Pipetting & Liquid-Sampling Low Lab Desk (移液采样矮桌 · L1 矮台)
+Target Size (UE5): Width ~1.75m, Depth ~1.00m, Height ~0.82m (flat top directly jumpable near F2-R fan)
+Tripo Multi-View Prompt: Compact sturdy futuristic aerospace lab table in matte titanium-white and deep slate-gray with strong cantilevered C-legs, flat dark-slate top surface featuring a low-profile recessed microplate well rack and a compact automated electronic pipette docking rack tucked neatly at the back-left corner, under-counter sterile tip drawer, solid enclosed backplate, zero loose wires, hard-surface PBR.

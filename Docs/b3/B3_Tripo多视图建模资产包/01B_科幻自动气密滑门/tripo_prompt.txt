@@ -1,0 +1,23 @@
+============================================================
+资产名称：01B_科幻自动气密滑门
+UE5 建议命名：SM_B3_SciFiAutoAirlockDoor
+物理尺寸：外框 2.2m (宽) × 0.42m (厚) × 2.35m (高)，双开对插 Z 字锁缝玻璃钢门扇
+复用与布局：可替换装配至 01_中央终端平台与玻璃房 前门洞，亦可跨房间复用至 B1/B2/BM 气密隔间
+============================================================
+
+【1. Tripo 3D 推荐工作流】
+- 使用 Tripo 3D「多视图生成（Multiview to 3D）」模式：
+  - Front（前视图）：前视图_front.png
+  - Left（左视图）：左视图_left.png
+  - Right（右视图）：右视图_right.png
+  - Back（后视图）：后视图_back.png
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Low-poly matte sci-fi industrial standalone Bi-Parting Automatic Airlock Sliding Door assembly, heavy chamfered dark gunmetal steel door portal frame, top mechanical sliding track header with horizontal hydraulic actuator pistons, dual interlocking Z-seam clear-glass-and-steel sliding door leaves, and matte side access keypad box. Watertight closed mechanical geometry on all sides, neutral matte studio lighting, PBR game-ready interactive prop, zero colored glow.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+glass building, concrete floor, neon glow, wooden door, plain office door, text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：门框底部几何中心 (0, 0, 0)
+- 装配与材质说明：导入 Blender/UE5 后按中心 Z 字缝拆为 DoorFrame（静）+ DoorLeaf_L（左滑）+ DoorLeaf_R（右滑），触发器感应玩家靠近时左右平推 0.75m 自动开关门；门侧密码键盘屏幕留独立小材质槽做红锁/绿开指示。

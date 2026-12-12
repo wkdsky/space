@@ -1,0 +1,4 @@
+Asset: G4 Mobile Screening Low Cabinet & Modular Tool Chest (初筛矮台/工具箱 · L1 矮台)
+Target Size (UE5): Width ~2.00m, Depth ~1.10m, Height ~0.82m (flat ribbed anti-slip top deck directly jumpable)
+Material / Engine Note: Front upper status strip is BLANK UNLIT DARK GLASS (controllable via UE5 material if needed).
+Tripo Multi-View Prompt: Heavy low-profile futuristic aerospace diagnostic tool chest in matte titanium-white and deep slate-gray beveled armor with muted teal accent lines, flat reinforced ribbed anti-slip dark-gray top deck, four flush modular front drawers with recessed handles, unlit dark glass top status strip, recessed side carry handles, clean solid backplate, hard-surface PBR.

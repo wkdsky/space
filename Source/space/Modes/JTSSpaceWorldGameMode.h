@@ -55,7 +55,7 @@ private:
 		AJTSPlanetAnchor* Planet,
 		AJTSSpacecraftActor* Spacecraft,
 		APlayerController* FallbackController = nullptr);
-	void ApplyConfiguredStartingItems(AJTSCharacter* Character);
+	void ApplyConfiguredStartingItems(AJTSCharacter* Character, AJTSSpacecraftActor* Spacecraft);
 	void InitializeSurfacePlayer(APlayerController* PlayerController, AJTSPlanetAnchor* Planet,
 		AJTSCharacter* Character, AJTSSpacecraftActor* Spacecraft, bool bRestoreLoadout);
 	const FJTSSurfaceGameplayControllerDefinition* FindSurfaceGameplayDefinition(const AJTSPlanetAnchor* Planet) const;

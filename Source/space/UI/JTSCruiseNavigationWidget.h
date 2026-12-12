@@ -62,6 +62,7 @@ public:
     void CenterWaypoint(const FString& Name);
     void ResetSurfaceView();
     void StopLocalSurfaceCapture();
+    void SetFullScreenGroundMap(bool bFullScreen);
 	static FString FormatAstronomicalRange(float Centimeters);
 	static FString FormatNavigationSpeed(float CentimetersPerSecond);
 	/** Stable dial radius for a contact's own AU range, independent of other contacts. */
@@ -78,5 +79,6 @@ private:
 	TUniquePtr<FJTSNavigationMapModel> Model;
 	TUniquePtr<FJTSNavigationMapFrame> Frame;
 	TSharedPtr<SJTSCruiseNavigation> NavigationSlate;
+	bool bFullScreenGroundMap = false;
 	UPROPERTY(Transient) TObjectPtr<UJTSSurfaceMapCapture> SurfaceCapture;
 };

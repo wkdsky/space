@@ -119,7 +119,9 @@ for path in ['/Game/Space/Ships/TwinforkR1/BP_Twinfork_R1','/Game/Space/Blueprin
   elif name=='Step':loc(o,(p.x,-610,p.z))
   elif name in ['HP_L1','HP_L2','HP_L3','HP_R1','HP_R2','HP_R3']:
    hh=next(h for h in hardpoints if h.id==name.removeprefix('HP_'));o.set_editor_property('relative_location',hh.mount_transform.translation)
- cdo.get_editor_property('flight_collision').set_box_extent(unreal.Vector(655,135,210),False)
+ flight_collision=cdo.get_editor_property('flight_collision')
+ flight_collision.set_box_extent(unreal.Vector(655,135,210),False)
+ flight_collision.set_collision_profile_name('NoCollision')
  cdo.get_editor_property('armament').set_editor_property('hardpoints',hardpoints)
  docks=cdo.get_editor_property('dock_component');catalog=list(docks.catalog)
  catalog=[d for d in catalog if str(d.module_id)!='StellarExchange']+[definition];docks.set_editor_property('catalog',catalog)

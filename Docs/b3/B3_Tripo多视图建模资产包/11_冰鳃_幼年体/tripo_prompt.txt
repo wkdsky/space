@@ -1,0 +1,24 @@
+============================================================
+资产名称：11_冰鳃_幼年体
+UE5 建议命名：SK_B3_IceGill_Juvenile
+物理尺寸：体长 0.75m（成年体 1/3 大小）× 羽鳃翼展 0.55m × 体高 0.22m
+复用与布局：B3 水下集群骨骼生物（游速快 2.8 m/s、感知强 18m、低伤围攻 3~4 点并吸引成年体）
+============================================================
+
+【1. Tripo 3D 推荐工作流】
+- 强烈建议使用 Tripo 3D「多视图生成（Multiview to 3D）」模式：
+  - Front（前视图）上传：前视图_front.png
+  - Left（左视图）上传：左视图_left.png
+  - Right（右视图）上传：右视图_right.png
+  - Back（后视图）上传：后视图_back.png
+- 若同时使用文本辅助或单图补全，请直接复制下方英文提示词。
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Low-poly matte sci-fi alien sub-glacial swarmer creature named Ice-Gill Juvenile, strictly straight symmetrical horizontal swimming pose for 3D rigging, streamlined pale-cyan frosted-crystal teardrop body with a small faceted translucent head shield and no ordinary eyes, tiny 3-petal frontal nibbler mouth, disproportionately large sweeping translucent crystalline feather-gill wing fins on both sides, and a single slender straight whip-like tail. Watertight organic-crystalline geometry, neutral matte studio lighting, PBR game creature asset, zero neon glow.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+shark, earth fish, glowing bloom, neon halo, water, bubbles, curved pose, text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：躯干质心，面朝 UE5 +X 前向，严格笔直水平中立游姿
+- 装配与材质说明：轻量化骨骼（头胸1节+羽鳃左右2根+鞭尾3节），支持同屏 8~12 只集群游动；UE5 材质可用半透明冰晶 + 内部神经核点状弱自发光表现幼体通透感。

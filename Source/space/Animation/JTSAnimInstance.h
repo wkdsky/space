@@ -35,6 +35,7 @@ public:
 	bool HasHeldItem() const;
 
 	bool IsClimbPoseActive() const { return ClimbBlendAlpha > 0.02f; }
+	bool IsWaterPoseActive() const { return WaterPoseAlpha > 0.02f; }
 	bool HasProceduralArms() const;
 
 	UPROPERTY(BlueprintReadOnly, Category="Windrow Push") bool bIsPushingWindrowTurner = false;
@@ -48,6 +49,10 @@ protected:
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
 	virtual void NativePostEvaluateAnimation() override;
 	void ApplyFacingPose();
+	bool ApplyWaterPose(TArray<FTransform>& Pose, USkeletalMeshComponent& Mesh, const FReferenceSkeleton& Skeleton,
+		const FVector& Forward, const FVector& Right, const FVector& Up,
+		TFunctionRef<void(FName, FName, FName, const FVector&, const FVector&, double)> PlaceLimb,
+		TFunctionRef<void(FName, const FVector&, const FQuat&)> RotateBranch);
 	void ApplyStiffUnarmedArms(
 		TArray<FTransform>& Pose,
 		USkeletalMeshComponent* Mesh,
@@ -179,7 +184,6 @@ protected:
 
 	float AirPoseAlpha = 0.0f;
 	float AirTime = 0.0f;
-	float RisePose = 0.0f;
 	float FallPose = 0.0f;
 	float VerticalSpeed = 0.0f;
 	float LandingTime = 1.0f;
@@ -205,6 +209,13 @@ protected:
 	/** 0 idle, 1 walk, 2 run. Ground speed selects the run silhouette. */
 	float GaitBlend = 0.0f;
 	float PoseDeltaSeconds = 0.0f;
+	float WaterPoseAlpha = 0.f;
+	float SwimPhase = 0.f;
+	float SwimStroke = 0.f;
+	float DivePoseAlpha = 0.f;
+	float SwimPitch = 0.f;
+	TArray<FTransform> LastWaterPose;
+	float ShoulderAimAlpha = 0.0f;
 	enum class EArmPose : uint8 { Empty, Melee, Mining, Gun, Dual, AimGun, AimDual, Scepter, CarryOneHand, CarryTwoHands, Communicator, CommunicatorFocus };
 	EArmPose LastArmPose = EArmPose::Empty;
 	float ArmTransitionTime = 0.12f;

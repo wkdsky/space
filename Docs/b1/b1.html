@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>B1 孢子培养与样本初筛大厅 · 平面地形与巡逻图（定稿）</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 16px;
+      min-height: 100vh;
+    }
+    .header {
+      width: 100%;
+      max-width: 1120px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #30363d;
+      padding-bottom: 10px;
+    }
+    .header h1 { font-size: 20px; font-weight: 600; color: #f0f6fc; }
+    .header .meta { font-size: 13px; color: #8b949e; margin-top: 4px; }
+    .canvas-wrap {
+      width: 100%;
+      max-width: 1120px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      padding: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: #0f141a;
+      border-radius: 6px;
+    }
+    .legend {
+      width: 100%;
+      max-width: 1120px;
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-size: 12.5px;
+      color: #c9d1d9;
+    }
+    .legend-item { display: flex; align-items: center; gap: 9px; }
+    .swatch { width: 18px; height: 18px; border-radius: 4px; flex-shrink: 0; }
+    .swatch.l1 { background: #2ea043; border: 1.5px solid #a5f3b4; }
+    .swatch.l2 { background: #0e7490; border: 2px solid #f59e0b; }
+    .swatch.blue { background: #1d4ed8; border: 1.5px solid #93c5fd; }
+    .swatch.fan { background: #1f2937; border: 2px solid #f87171; border-radius: 50%; }
+    .swatch.wind { background: rgba(56, 189, 248, 0.14); border: 1.5px dashed #38bdf8; }
+    .swatch.nest { background: rgba(248, 81, 73, 0.22); border: 1.5px dotted #f85149; }
+    .swatch.loop { background: transparent; border-top: 2.5px solid #ef4444; height: 3px; border-radius: 0; }
+    .swatch.cross { background: transparent; border-top: 2.5px dashed #fb923c; height: 3px; border-radius: 0; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>B1 孢子培养与样本初筛大厅 · 平面地形与巡逻图（36m × 32m）</h1>
+      <div class="meta">浓雾能见度：1–2m ｜ 7只成年生化虱（5环线 + 2钻架纵贯）｜ 北区巢穴连片封锁</div>
+    </div>
+    <div class="meta">坐标网格 = 2m × 2m（每格 50px）</div>
+  </div>
+
+  <div class="canvas-wrap">
+    <svg viewBox="0 0 980 860" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse">
+          <path d="M 50 0 L 0 0 0 50" fill="none" stroke="#1e293b" stroke-width="1"/>
+        </pattern>
+        <marker id="arr-red" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444"/>
+        </marker>
+        <marker id="arr-orange" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#fb923c"/>
+        </marker>
+      </defs>
+
+      <!-- Room Boundary: 36m x 32m => 900px x 800px (x:40..940, y:30..830) -->
+      <rect x="40" y="30" width="900" height="800" fill="url(#grid)" stroke="#64748b" stroke-width="4"/>
+
+      <!-- 3 Convection Corridors (对流风道：驱离幼虱，成年免疫) -->
+      <g>
+        <rect x="42" y="155" width="896" height="95" fill="#38bdf8" fill-opacity="0.07" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="8 6"/>
+        <text x="490" y="173" fill="#38bdf8" fill-opacity="0.75" font-size="11.5" text-anchor="middle">对流风道 #1（北）· 驱离幼虱 / 成年免疫</text>
+
+        <rect x="42" y="380" width="896" height="95" fill="#38bdf8" fill-opacity="0.07" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="8 6"/>
+        <text x="490" y="398" fill="#38bdf8" fill-opacity="0.75" font-size="11.5" text-anchor="middle">对流风道 #2（中）· 驱离幼虱 / 成年免疫</text>
+
+        <rect x="42" y="615" width="896" height="95" fill="#38bdf8" fill-opacity="0.07" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="8 6"/>
+        <text x="490" y="633" fill="#38bdf8" fill-opacity="0.75" font-size="11.5" text-anchor="middle">对流风道 #3（南）· 驱离幼虱 / 成年免疫</text>
+      </g>
+
+      <!-- NESTS: Merged North-Left & North-Right Nests + 2 South Corner Nests -->
+      <g>
+        <!-- North-Left Merged Nest Band (连接左上角与电脑房左侧) -->
+        <rect x="44" y="34" width="298" height="86" rx="10" fill="#f85149" fill-opacity="0.18" stroke="#f85149" stroke-dasharray="5 4" stroke-width="1.8"/>
+        <text x="193" y="81" fill="#fca5a5" font-size="12" font-weight="600" text-anchor="middle">北区左连片巢穴带（幼虱密集）</text>
+
+        <!-- North-Right Merged Nest Band (连接电脑房右侧与右上角) -->
+        <rect x="638" y="34" width="298" height="86" rx="10" fill="#f85149" fill-opacity="0.18" stroke="#f85149" stroke-dasharray="5 4" stroke-width="1.8"/>
+        <text x="787" y="81" fill="#fca5a5" font-size="12" font-weight="600" text-anchor="middle">北区右连片巢穴带（幼虱密集）</text>
+
+        <!-- South-Left Corner Nest -->
+        <rect x="44" y="736" width="128" height="90" rx="10" fill="#f85149" fill-opacity="0.18" stroke="#f85149" stroke-dasharray="5 4" stroke-width="1.8"/>
+        <text x="108" y="785" fill="#fca5a5" font-size="11.5" text-anchor="middle">西南墙角巢穴</text>
+
+        <!-- South-Right Corner Nest -->
+        <rect x="808" y="736" width="128" height="90" rx="10" fill="#f85149" fill-opacity="0.18" stroke="#f85149" stroke-dasharray="5 4" stroke-width="1.8"/>
+        <text x="872" y="785" fill="#fca5a5" font-size="11.5" text-anchor="middle">东南墙角巢穴</text>
+      </g>
+
+      <!-- Computer Room (电脑房 - Top Center, only open north passage) -->
+      <g>
+        <rect x="352" y="30" width="276" height="90" fill="#1e293b" stroke="#cbd5e1" stroke-width="2.5"/>
+        <rect x="454" y="114" width="72" height="10" fill="#38bdf8"/>
+        <text x="490" y="72" fill="#f8fafc" font-size="15" font-weight="600" text-anchor="middle">电脑房 / 样本主控终端室</text>
+        <text x="490" y="94" fill="#94a3b8" font-size="11" text-anchor="middle">（北区唯一可直入通道 · 气密主控门）</text>
+      </g>
+
+      <!-- Entrance (Bottom Center) -->
+      <g>
+        <rect x="430" y="822" width="120" height="14" fill="#f59e0b"/>
+        <text x="490" y="852" fill="#fcd34d" font-size="13.5" font-weight="600" text-anchor="middle">▲ B1 气密入口（玩家进入点）</text>
+      </g>
+
+      <!-- 6 Fans (F1-L/R, F2-L/R, F3-L/R) -->
+      <g stroke="#f87171" stroke-width="2.5" fill="#1f2937">
+        <circle cx="64" cy="202" r="22"/><text x="64" y="206" fill="#fca5a5" font-size="11" stroke="none" text-anchor="middle">F1-L</text>
+        <circle cx="64" cy="427" r="22"/><text x="64" y="431" fill="#fca5a5" font-size="11" stroke="none" text-anchor="middle">F2-L</text>
+        <circle cx="64" cy="662" r="22"/><text x="64" y="666" fill="#fca5a5" font-size="11" stroke="none" text-anchor="middle">F3-L</text>
+
+        <circle cx="916" cy="202" r="22"/><text x="916" y="206" fill="#fca5a5" font-size="11" stroke="none" text-anchor="middle">F1-R</text>
+        <circle cx="916" cy="427" r="22"/><text x="916" y="431" fill="#fca5a5" font-size="11" stroke="none" text-anchor="middle">F2-R</text>
+        <circle cx="916" cy="662" r="22"/><text x="916" y="666" fill="#fca5a5" font-size="11" stroke="none" text-anchor="middle">F3-R</text>
+      </g>
+
+      <!-- BLUE: 4 Unclimbable Tall Racks (底层留空，成年生化虱可钻过) -->
+      <g fill="#1d4ed8" stroke="#93c5fd" stroke-width="2">
+        <rect x="42" y="302" width="358" height="38" rx="2"/>
+        <text x="221" y="325" fill="#dbeafe" font-size="11.5" stroke="none" text-anchor="middle">重型冷链连体高架（高3.0m · 底部成年虱可钻过）</text>
+
+        <rect x="716" y="302" width="222" height="38" rx="2"/>
+        <text x="827" y="325" fill="#dbeafe" font-size="11.5" stroke="none" text-anchor="middle">双门标本重型高柜（高2.9m）</text>
+
+        <g transform="rotate(24 140 555)">
+          <rect x="44" y="536" width="192" height="38" rx="2"/>
+          <text x="140" y="559" fill="#dbeafe" font-size="11" stroke="none" text-anchor="middle">倾斜防爆样本柜（封死贴墙）</text>
+        </g>
+
+        <g transform="rotate(22 835 555)">
+          <rect x="738" y="536" width="194" height="38" rx="2"/>
+          <text x="835" y="559" fill="#dbeafe" font-size="11" stroke="none" text-anchor="middle">撞歪的试剂高架（封死贴墙）</text>
+        </g>
+      </g>
+
+      <!-- L2 HIGH PLATFORMS (H1-H4, 需二段跳) -->
+      <g fill="#0e7490" stroke="#f59e0b" stroke-width="2.5">
+        <!-- H4 North-Left -->
+        <rect x="272" y="168" width="58" height="48" rx="4"/>
+        <text x="301" y="196" fill="#fef3c7" font-size="11.5" font-weight="600" stroke="none" text-anchor="middle">H4</text>
+
+        <!-- H3 Mid-Right -->
+        <g transform="rotate(-10 580 388)">
+          <rect x="552" y="364" width="56" height="48" rx="4"/>
+          <text x="580" y="392" fill="#fef3c7" font-size="11.5" font-weight="600" stroke="none" text-anchor="middle">H3</text>
+        </g>
+
+        <!-- H2 Mid-Left -->
+        <g transform="rotate(-24 394 452)">
+          <rect x="366" y="428" width="56" height="48" rx="4"/>
+          <text x="394" y="456" fill="#fef3c7" font-size="11.5" font-weight="600" stroke="none" text-anchor="middle">H2</text>
+        </g>
+
+        <!-- H1 South-Right -->
+        <g transform="rotate(-8 712 630)">
+          <rect x="684" y="606" width="56" height="48" rx="4"/>
+          <text x="712" y="634" fill="#fef3c7" font-size="11.5" font-weight="600" stroke="none" text-anchor="middle">H1</text>
+        </g>
+      </g>
+
+      <!-- L1 LOW PLATFORMS (G1-G13) -->
+      <g fill="#2ea043" stroke="#a5f3b4" stroke-width="1.5">
+        <!-- North Zone -->
+        <rect x="468" y="158" width="44" height="24" rx="2"/><text x="490" y="174" fill="#f0fdf4" font-size="10" stroke="none" text-anchor="middle">G13</text>
+        <g transform="rotate(6 356 226)"><rect x="330" y="214" width="52" height="24" rx="2"/><text x="356" y="230" fill="#f0fdf4" font-size="10" stroke="none" text-anchor="middle">G10</text></g>
+        <g transform="rotate(-6 592 222)"><rect x="566" y="210" width="52" height="24" rx="2"/><text x="592" y="226" fill="#f0fdf4" font-size="10" stroke="none" text-anchor="middle">G11</text></g>
+        <g transform="rotate(10 778 206)"><rect x="754" y="194" width="48" height="24" rx="2"/><text x="778" y="210" fill="#f0fdf4" font-size="10" stroke="none" text-anchor="middle">G12</text></g>
+
+        <!-- Mid Zone -->
+        <rect x="176" y="416" width="44" height="24" rx="2"/><text x="198" y="432" fill="#f0fdf4" font-size="10" stroke="none" text-anchor="middle">G9</text>
+        <g transform="rotate(-24 334 494)"><rect x="308" y="482" width="52" height="24" rx="2"/><text x="334" y="498" fill="#f0fdf4" font-size="10" stroke="none" text-anchor="middle">G5</text></g>
+        <g transform="rotate(14 538 524)"><rect x="520" y="512" width="36" height="24" rx="2"/><text x="538" y="528" fill="#f0fdf4" font-size="10" stroke="none" text-anchor="middle">G6</text></g>
+        <g transform="rotate(-10 644 432)"><rect x="618" y="420" width="52" height="24" rx="2"/><text x="644" y="436" fill="#f0fdf4" font-size="10" stroke="none" text-anchor="middle">G7</text></g>
+        <g transform="rotate(6 774 442)"><rect x="750" y="430" width="48" height="24" rx="2"/><text x="774" y="446" fill="#f0fdf4" font-size="10" stroke="none" text-anchor="middle">G8</text></g>
+
+        <!-- South Zone -->
+        <g transform="rotate(10 278 666)"><rect x="252" y="654" width="52" height="24" rx="2"/><text x="278" y="670" fill="#f0fdf4" font-size="10" stroke="none" text-anchor="middle">G4</text></g>
+        <g transform="rotate(-14 416 704)"><rect x="402" y="692" width="28" height="24" rx="2"/><text x="416" y="708" fill="#f0fdf4" font-size="10" stroke="none" text-anchor="middle">G2</text></g>
+        <g transform="rotate(6 490 688)"><rect x="462" y="676" width="56" height="24" rx="2"/><text x="490" y="692" fill="#f0fdf4" font-size="10" stroke="none" text-anchor="middle">G1</text></g>
+        <g transform="rotate(-8 654 666)"><rect x="630" y="654" width="48" height="24" rx="2"/><text x="654" y="670" fill="#f0fdf4" font-size="10" stroke="none" text-anchor="middle">G3</text></g>
+      </g>
+
+      <!-- 7 ADULT BIO-LICE PATROL ROUTES -->
+      <!-- 5 Closed Loops (Red) -->
+      <g fill="none" stroke="#ef4444" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+        <!-- P1: North Loop (CW) around H4, G10, G11 -->
+        <path d="M 248 150 L 360 150 L 448 192 L 542 192 L 650 200 L 650 264 L 460 272 L 350 282 L 260 220 Z" marker-mid="url(#arr-red)"/>
+        <circle cx="360" cy="150" r="6" fill="#ef4444" stroke="#fff" stroke-width="1.5"/>
+        <text x="360" y="140" fill="#fca5a5" font-size="11" font-weight="700" stroke="none" text-anchor="middle">P1 (顺)</text>
+
+        <!-- P2: Mid-Left Loop (CCW) around H2, G5 -->
+        <path d="M 326 392 L 456 396 L 478 486 L 356 544 L 284 510 L 296 420 Z" marker-mid="url(#arr-red)"/>
+        <circle cx="478" cy="486" r="6" fill="#ef4444" stroke="#fff" stroke-width="1.5"/>
+        <text x="488" y="476" fill="#fca5a5" font-size="11" font-weight="700" stroke="none">P2 (逆)</text>
+
+        <!-- P3: Mid-Right Loop (CW) around H3, G7, G8 -->
+        <path d="M 526 346 L 630 342 L 698 400 L 822 414 L 822 480 L 724 476 L 598 468 L 534 416 Z" marker-mid="url(#arr-red)"/>
+        <circle cx="630" cy="342" r="6" fill="#ef4444" stroke="#fff" stroke-width="1.5"/>
+        <text x="630" y="332" fill="#fca5a5" font-size="11" font-weight="700" stroke="none" text-anchor="middle">P3 (顺)</text>
+
+        <!-- P4: South-Center Loop (CCW) around G4, G2, G1, G6 -->
+        <path d="M 222 710 L 348 756 L 386 644 L 542 652 L 586 520 L 502 504 L 460 596 L 262 612 Z" marker-mid="url(#arr-red)"/>
+        <circle cx="262" cy="612" r="6" fill="#ef4444" stroke="#fff" stroke-width="1.5"/>
+        <text x="262" y="602" fill="#fca5a5" font-size="11" font-weight="700" stroke="none" text-anchor="middle">P4 (逆)</text>
+
+        <!-- P5: South-Right Loop (CW) around H1, G3 -->
+        <path d="M 606 626 L 672 582 L 758 588 L 766 672 L 690 714 L 598 702 Z" marker-mid="url(#arr-red)"/>
+        <circle cx="758" cy="588" r="6" fill="#ef4444" stroke="#fff" stroke-width="1.5"/>
+        <text x="768" y="582" fill="#fca5a5" font-size="11" font-weight="700" stroke="none">P5 (顺)</text>
+      </g>
+
+      <!-- 2 Cross-Map Vertical Patrollers (Orange Dashed, passing UNDER Blue Racks) -->
+      <g fill="none" stroke="#fb923c" stroke-width="3" stroke-dasharray="7 5" stroke-linecap="round">
+        <!-- P6: Left Cross-Map (Starts North, moves South) -->
+        <path d="M 186 126 Q 214 230 226 322 Q 190 430 176 555 Q 178 650 184 744" marker-mid="url(#arr-orange)" marker-end="url(#arr-orange)"/>
+        <circle cx="226" cy="250" r="6.5" fill="#fb923c" stroke="#fff" stroke-width="1.5"/>
+        <text x="208" y="254" fill="#fed7aa" font-size="11" font-weight="700" stroke="none" text-anchor="end">P6 (南下)</text>
+
+        <!-- P7: Right Cross-Map (Starts South, moves North - staggered) -->
+        <path d="M 818 746 Q 740 620 684 522 Q 750 430 756 322 Q 704 220 822 126" marker-mid="url(#arr-orange)" marker-end="url(#arr-orange)"/>
+        <circle cx="722" cy="580" r="6.5" fill="#fb923c" stroke="#fff" stroke-width="1.5"/>
+        <text x="734" y="584" fill="#fed7aa" font-size="11" font-weight="700" stroke="none">P7 (北上)</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><span class="swatch l1"></span><span>L1 矮台 G1–G13（0.65–0.90m，一段跳）</span></div>
+    <div class="legend-item"><span class="swatch l2"></span><span>L2 较高台 H1–H4（1.55–1.75m，二段跳）</span></div>
+    <div class="legend-item"><span class="swatch blue"></span><span>不可攀爬高架 ×4（底部留空，成年虱可钻过）</span></div>
+    <div class="legend-item"><span class="swatch fan"></span><span>壁挂风扇 F1–F3（单开局部/双开对流）</span></div>
+    <div class="legend-item"><span class="swatch wind"></span><span>对流风道 #1–#3（驱离幼虱 / 成年免疫）</span></div>
+    <div class="legend-item"><span class="swatch nest"></span><span>巢穴区（北区左右连片封锁 + 南区双角）</span></div>
+    <div class="legend-item"><span class="swatch loop"></span><span>P1–P5 环线巡逻成年虱（单向不掉头+转角停歇）</span></div>
+    <div class="legend-item"><span class="swatch cross"></span><span>P6–P7 纵贯钻架成年虱（相位错开来回游走）</span></div>
+  </div>
+</body>
+</html>

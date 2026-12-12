@@ -25,6 +25,7 @@
 #include "space/World/Facility/JTSControlTerminal.h"
 #include "space/World/Facility/JTSFacilityHazard.h"
 #include "space/World/Facility/JTSFacilityLightingGroup.h"
+#include "space/Planets/Mars/JTSB3Heating.h"
 #include "space/Planets/Mars/JTSMarsB3Devices.h"
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
 #include "space/Planets/Mars/JTSMarsBioDevices.h"
@@ -32,7 +33,7 @@
 
 namespace
 {
-constexpr TCHAR Map[] = TEXT("/Game/Space/Maps/L_SpaceWorld");
+constexpr TCHAR SpaceWorldMap[] = TEXT("/Game/Space/Maps/L_SpaceWorld");
 const FName SolarPower(TEXT("Mars_Power"));
 const FName BRAuthorized(TEXT("Mars_BR_Authorized"));
 const FName MainLightTag(TEXT("MarsV3MainLight"));
@@ -55,7 +56,6 @@ struct FMarsPowerView
     TArray<AJTSInsectTrap*> Traps;
     AJTSAutomaticAccessDoor* ColdDoor = nullptr;
     AJTSFacilityHazard* Fog = nullptr;
-    AJTSFeederDevice* Feeder = nullptr;
     const ULightComponent* ColdLamp = nullptr;
 
     bool Gather(UWorld* World)
@@ -73,11 +73,10 @@ struct FMarsPowerView
         for (TActorIterator<AJTSInsectTrap> It(World); It; ++It) Traps.Add(*It);
         ColdDoor = Find<AJTSAutomaticAccessDoor>(World, TEXT("MC_MVP_B2_ColdDoor"));
         Fog = Find<AJTSFacilityHazard>(World, TEXT("MC_B1_Spores"));
-        Feeder = Find<AJTSFeederDevice>(World, TEXT("MC_MVP_B3_Feeder_EntryWest"));
         if (const auto* Light = Find<ALight>(World, TEXT("MC_V3_B2_ColdStorageLight")))
             ColdLamp = Light->GetLightComponent();
         return !MainLights.IsEmpty() && !EmergencyLights.IsEmpty() && Zones.Num() == 6 && Traps.Num() == 4
-            && ColdDoor && Fog && Feeder && ColdLamp && !Fog->SporeFogVolumes.IsEmpty();
+            && ColdDoor && Fog && ColdLamp && !Fog->SporeFogVolumes.IsEmpty();
     }
 
     bool HasMains(bool bExpected) const
@@ -103,7 +102,7 @@ struct FMarsPowerView
         return Values;
     }
 
-    bool Matches(bool bPower, bool bRestarted, bool bFeeding) const
+    bool Matches(bool bPower, bool bRestarted) const
     {
         const bool bAux = bPower && bRestarted;
         const bool bZoneLit = Zones.ContainsByPredicate([](auto* Zone) { return Zone->bLit && Zone->Light->IsVisible(); });
@@ -115,8 +114,7 @@ struct FMarsPowerView
             && ColdDoor->bAuthorized == bAux && ColdLamp->IsVisible() == bAux
             && Fog->bFogCleared == bAux
             && !Fog->SporeFogVolumes.ContainsByPredicate([=](const auto& FogVolume)
-                { return !FogVolume || FogVolume->GetComponent()->IsVisible() == bAux; })
-            && Feeder->IsActive() == bFeeding && Feeder->Light->IsVisible() == bFeeding;
+                { return !FogVolume || FogVolume->GetComponent()->IsVisible() == bAux; });
     }
 };
 
@@ -160,6 +158,7 @@ public:
         case EStage::PoweredBeforeRestart: CheckPoweredBeforeRestart(); break;
         case EStage::StepDown: CheckStepDown(); break;
         case EStage::Baseline: CheckBaseline(); break;
+        case EStage::HeatB3: HeatB3(); break;
         case EStage::Read: ReadTerminal(); break;
         case EStage::Access: CheckLabAccess(); break;
         case EStage::Restarted: CheckRestarted(); break;
@@ -173,7 +172,7 @@ public:
     }
 
 private:
-    enum class EStage { Connect, Low, Medium, PoweredBeforeRestart, StepDown, Baseline, Read, Access, Restarted, Powered, Restored, Depleted, Egress, Finish };
+    enum class EStage { Connect, Low, Medium, PoweredBeforeRestart, StepDown, Baseline, HeatB3, Read, Access, Restarted, Powered, Restored, Depleted, Egress, Finish };
 
     void StartPIE()
     {
@@ -202,10 +201,10 @@ private:
         Settings->EnableGameSound = false;
         FRequestPlaySessionParams Request;
         Request.EditorPlaySettings = Settings.Get();
-        Request.GlobalMapOverride = Map;
+        Request.GlobalMapOverride = SpaceWorldMap;
         Request.bAllowOnlineSubsystem = false;
         GEditor->RequestPlaySession(Request);
-        Deadline = FPlatformTime::Seconds() + 90.;
+        Deadline = FPlatformTime::Seconds() + 135.;
     }
 
     void Finish()
@@ -268,10 +267,10 @@ private:
         Expedition = Server->GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
         auto* PeerExpedition = Client->GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
         Test.TestFalse(TEXT("A remote client cannot grant BM power"), PeerExpedition->SetFacilityFlag(BMPower));
-        Test.TestTrue(TEXT("Server and client start with emergency lighting"), ServerView.Matches(false, false, false)
-            && ClientView.Matches(false, false, false));
+        Test.TestTrue(TEXT("Server and client start with emergency lighting"), ServerView.Matches(false, false)
+            && ClientView.Matches(false, false));
         Expedition->BeginNewExpeditionInSlot(4, TEXT("Mars v3 power automation"));
-        Expedition->SetCurrentMap(Map);
+        Expedition->SetCurrentMap(SpaceWorldMap);
         Expedition->SetFacilityFlag(SolarPower);
         Test.TestTrue(TEXT("Solar alone leaves the main circuit dark"), ServerView.HasMains(false));
         SetCharge(EJTSBMCapacityStage::Starting, .28f);
@@ -303,7 +302,7 @@ private:
 
     void CheckPoweredBeforeRestart()
     {
-        if (!BothPeersAt(EJTSBMLightingTier::Full) || !ServerView.Matches(true, false, false) || !ClientView.Matches(true, false, false)) return;
+        if (!BothPeersAt(EJTSBMLightingTier::Full) || !ServerView.Matches(true, false) || !ClientView.Matches(true, false)) return;
         Test.TestTrue(TEXT("Main banks energize in sequence before both peers reach full power"), bSawStaggeredStartup);
         Test.TestTrue(TEXT("Each stage has the intended output relative to the original authored brightness"),
             VerifyBrightness());
@@ -350,7 +349,7 @@ private:
 
     void CheckBaseline()
     {
-        if (ClientHas(BMPower) || !ClientHas(SolarPower) || !ClientView.Matches(false, false, false)) return;
+        if (ClientHas(BMPower) || !ClientHas(SolarPower) || !ClientView.Matches(false, false)) return;
         const auto* Lift = Find<AJTSPhysicalElevatorButton>(Server, TEXT("MC_Station_Elevator"));
         auto* WorkLight = Find<AJTSWorkLight>(Server, TEXT("MC_MVP_B1_WorkLight_1"));
         auto* Switch = Find<AJTSLightSwitchBox>(Server, TEXT("MC_MVP_B2_Switch_0"));
@@ -376,10 +375,8 @@ private:
             Test.TestTrue(TEXT("Solar power leaves the opening infestation blocking the BM turner"),
                 Turner->bJammed && !Turner->CanGrab(Host) && !Turner->InitialObstructions.IsEmpty());
         }
-        Test.TestTrue(TEXT("Blackout devices reject interaction and show BM power prompts"),
-            !Switch->CanExecuteInteraction_Implementation(Host) && Switch->GetInteractionPrompt_Implementation(Host).ToString().Contains(TEXT("BM"))
-            && !ServerView.Feeder->CanExecuteInteraction_Implementation(Host)
-            && ServerView.Feeder->GetInteractionPrompt_Implementation(Host).ToString().Contains(TEXT("BM")));
+        Test.TestTrue(TEXT("Blackout control switch rejects interaction and shows a BM power prompt"),
+            !Switch->CanExecuteInteraction_Implementation(Host) && Switch->GetInteractionPrompt_Implementation(Host).ToString().Contains(TEXT("BM")));
 
         for (const TCHAR* Name : {TEXT("B1"), TEXT("B2"), TEXT("B3")})
             Terminals.Add(Find<AJTSControlTerminal>(Server, FString::Printf(TEXT("MC_%s_ControlTerminal"), Name)));
@@ -393,6 +390,41 @@ private:
         Test.TestTrue(TEXT("Solar alone powers the undocked BM aggregation console"),
             Aggregation && Aggregation->bAggregationTerminal && Aggregation->Conditions->IsSatisfied()
             && !Aggregation->IsAggregationScreenOn());
+        Bridge = Find<AJTSB3Bridge>(Server, TEXT("MC_B3MVP_Bridge"));
+        if (!Bridge || Bridge->HeatingValves.Num() != 4)
+        {
+            Test.AddError(TEXT("B3 bridge or the four heating valves are missing"));
+            Finish();
+            return;
+        }
+        Stage = EStage::HeatB3;
+    }
+
+    void HeatB3()
+    {
+        if (Bridge->HeatingValves.IsValidIndex(HeatingValveIndex))
+        {
+            auto* Valve = Bridge->HeatingValves[HeatingValveIndex].Get();
+            if (!bHeating)
+            {
+                Near(*Valve, FVector(0, 137, 90));
+                if (!Test.TestTrue(TEXT("A dry player can turn a B3 valve without BM power"),
+                    Valve->CanExecuteInteraction_Implementation(Host)))
+                {
+                    Finish();
+                    return;
+                }
+                Valve->SetInteractionHeld_Implementation(Host, true);
+                bHeating = true;
+            }
+            if (Valve->GetGear() == AJTSB3HeatingValve::FinalGear)
+            {
+                ++HeatingValveIndex;
+                bHeating = false;
+            }
+            return;
+        }
+        if (Bridge->GetDeployRatio() < 1.) return;
         Inventory = Host->GetInventoryComponent();
         for (auto* Terminal : Terminals)
         {
@@ -482,7 +514,6 @@ private:
             Expedition->ClearFacilityFlag(BMPower);
             SelectCommunicator();
             BRDoor = Find<AJTSAutomaticAccessDoor>(Server, TEXT("MC_BR_Door"));
-            Bridge = Find<AJTSB3Bridge>(Server, TEXT("MC_MVP_B3_Bridge"));
             if (!BRDoor || !Bridge)
             {
                 Test.AddError(TEXT("BR reader or B3 bridge is missing"));
@@ -518,25 +549,20 @@ private:
 
     void CheckRestarted()
     {
-        if (!BRDoor->bAuthorized || !ClientHas(Terminals[2]->RestartedFlag) || !ClientView.Matches(false, true, false)) return;
-        Near(*Bridge);
-        Bridge->Interact_Implementation(Host);
-        Test.TestTrue(TEXT("B3 bridge deploys on restart with BM off"), Bridge->IsDeployed());
+        if (!BRDoor->bAuthorized || !ClientHas(Terminals[2]->RestartedFlag) || !ClientView.Matches(false, true)) return;
+        Test.TestTrue(TEXT("B3 automatic bridge stays deployed with BM off"), Bridge->IsDeployed());
         const auto* Perception = Server->GetSubsystem<UJTSMarsPerceptionSubsystem>();
         const auto* Fog = ServerView.Fog;
         Test.TestTrue(TEXT("B1 restart in blackout leaves the spore hazard and perception active"),
             Fog->ContainsSporeFog(Fog->GetActorLocation()) && Perception->GetFogDensity(Fog->GetActorLocation()) > 0);
         SetCharge(EJTSBMCapacityStage::Full, .99f);
         Test.TestTrue(TEXT("The BM breaker can restart from a charged reserve"), Expedition->TryIgniteMarsBMBattery());
-        Near(*ServerView.Feeder);
-        ServerView.Feeder->Interact_Implementation(Host);
-        Test.TestTrue(TEXT("Powered feeder runs and lights up"), ServerView.Feeder->IsActive() && ServerView.Feeder->Light->IsVisible());
         Stage = EStage::Powered;
     }
 
     void CheckPowered()
     {
-        if (!ClientHas(BMPower) || !ServerView.Matches(true, true, true) || !ClientView.Matches(true, true, true)) return;
+        if (!ClientHas(BMPower) || !ServerView.Matches(true, true) || !ClientView.Matches(true, true)) return;
         Test.TestTrue(TEXT("Host saves the powered expedition"), Expedition->SaveNow());
         Expedition->ClearFacilityFlag(BMPower);
         Test.TestTrue(TEXT("Host loads BM power back from disk"), Expedition->LoadExpeditionSlot(4)
@@ -551,14 +577,14 @@ private:
         Test.TestFalse(TEXT("Client cannot deplete the server circuit"),
             Client->GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>()->ClearFacilityFlag(BMPower));
         Expedition->ClearFacilityFlag(BMPower);
-        Test.TestTrue(TEXT("Depletion immediately disables the mains, active feeder, and cold storage lighting"),
-            ServerView.HasMains(false) && !ServerView.Feeder->Light->IsVisible() && !ServerView.ColdLamp->IsVisible());
+        Test.TestTrue(TEXT("Depletion immediately disables the mains and cold storage lighting"),
+            ServerView.HasMains(false) && !ServerView.ColdLamp->IsVisible());
         Stage = EStage::Depleted;
     }
 
     void CheckDepleted()
     {
-        if (ClientHas(BMPower) || !ServerView.Matches(false, true, false) || !ClientView.Matches(false, true, false)) return;
+        if (ClientHas(BMPower) || !ServerView.Matches(false, true) || !ClientView.Matches(false, true)) return;
         Test.TestTrue(TEXT("Depletion preserves solar power, the bridge, BR access, and earned badges"),
             ClientHas(SolarPower) && Bridge->IsDeployed() && BRDoor->bAuthorized
             && Client->GetGameState<AJTSGameState>()->HasImportantItem(Terminals[0]->CredentialId));
@@ -586,6 +612,8 @@ private:
     EStage Stage = EStage::Connect;
     int32 Wing = 0;
     int32 Lab = 0;
+    int32 HeatingValveIndex = 0;
+    bool bHeating = false;
     bool bInserted = false;
     bool bCheckedBadgePause = false;
     float PausedBadgeProgress = -1.f;

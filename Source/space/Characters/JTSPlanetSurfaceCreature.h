@@ -94,7 +94,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Creature|Analysis") FName SpecimenId;
 	UPROPERTY(EditDefaultsOnly, Category="Creature|Analysis", meta=(ClampMin="60")) float CorpseRetentionSeconds=1800;
 	UPROPERTY(Replicated) FJTSItemInstance CorpseSample;
-	UPROPERTY(Replicated) EJTSCreatureLifeStage LifeStage = EJTSCreatureLifeStage::Adult;
+	UPROPERTY(EditDefaultsOnly, Replicated, Category="Creature|Analysis") EJTSCreatureLifeStage LifeStage = EJTSCreatureLifeStage::Adult;
 	bool bCorpseCollected=false;
 	UPROPERTY(EditDefaultsOnly, Category="Creature|Appearance", meta=(ClampMin="0.1")) float BodyScale = 1;
 	UPROPERTY(EditDefaultsOnly, Category="Creature|Motion", meta=(ClampMin="1")) float WalkSpeed = 65;

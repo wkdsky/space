@@ -29,6 +29,7 @@ public:
 	void RestoreVitals(float SavedSatiety, float SavedHydration);
 	uint8 GetNauseaSeverity() const { return NauseaSeverity; }
 	void SetNauseaSeverity(uint8 Severity);
+	float GetLocalDamagePulse() const;
 
 	FJTSVitalsChanged OnVitalsChanged;
 
@@ -40,6 +41,7 @@ protected:
 private:
 	UFUNCTION() void OnRep_Vitals();
 	UFUNCTION() void HandleDamage(float CurrentHealth, float MaxHealth, float Damage, AActor* DamageCauser);
+	UFUNCTION(Client, Unreliable) void ClientPlayDamagePulse(float FractionLost);
 	void UpdateVitals();
 
 	UPROPERTY(ReplicatedUsing = OnRep_Vitals) float Satiety = 100.0f;
@@ -55,4 +57,7 @@ private:
 	FTimerHandle VitalsTimer;
 	double LastUpdateTime = 0.0;
 	double LastDamageTime = -TNumericLimits<double>::Max();
+	double LocalHitStart = 0.0;
+	float LocalHitStartStrength = 0.f;
+	float LocalHitPeak = 0.f;
 };

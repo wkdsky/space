@@ -1,0 +1,4 @@
+Asset: B-NW Heavy Cold-Chain Cryo-Storage Rack (重型冷链连体高架 · 不可攀爬)
+Target Size (UE5): Modular bay Width ~3.55m (tile 4x for 14.2m run), Depth ~1.55m, Height ~3.00m
+Gameplay Geometry: MUST keep 0.60m clear open undercarriage gap between floor and bottom shelf for Adult Bio-Louse (A6) crawl-through; sloped top cooling hood prevents player standing.
+Tripo Multi-View Prompt: Tall futuristic aerospace modular cold-chain cryo-storage rack in matte slate-blue, deep slate-gray, and titanium-white trim, elevated on four sturdy angled legs leaving a clear 0.6m open crawl gap underneath, crowned with a sloped angled aerodynamic cryogenic cooling hood, stocked with neat sealed white-and-blue cryogenic canisters and sample cases, clean operational hard-surface PBR.

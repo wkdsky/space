@@ -8,6 +8,7 @@
 class UWidgetComponent;
 class UMaterialInstanceDynamic;
 class UJTSExpeditionSubsystem;
+class AJTSB3ModuleButton;
 
 UCLASS(Blueprintable)
 class SPACE_API AJTSBMControlIsland : public AActor
@@ -22,6 +23,7 @@ public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="BM") TObjectPtr<UWidgetComponent> StandbyScreen;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="BM", meta=(DeprecatedProperty, DeprecationMessage="Use MainScreens or UpgradeScreen")) TObjectPtr<UWidgetComponent> StatsScreen;
     UPROPERTY(EditDefaultsOnly, Category="BM|Presentation") FName CorePresentationTag;
+    UPROPERTY(EditInstanceOnly, Category="BM|Presentation") TArray<TObjectPtr<AJTSB3ModuleButton>> B3ExchangeButtons;
 
     UFUNCTION(BlueprintPure, Category="BM") FJTSBMBatteryState GetBattery() const;
     UFUNCTION(BlueprintPure, Category="BM") float GetReserveRatio() const { return GetBattery().ReserveRatio(); }

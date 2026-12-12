@@ -32,10 +32,7 @@ class SPACE_API UJTSCommunicatorArchive : public UObject
 {
     GENERATED_BODY()
 public:
-    UPROPERTY(Config) TSoftObjectPtr<class UInputAction> FocusAction;
-    UPROPERTY(Config) TSoftObjectPtr<class UInputMappingContext> FocusMapping;
     UPROPERTY(Config) TSoftObjectPtr<class UMaterialInterface> ScreenMaterial;
-    UPROPERTY(Config) TSoftClassPtr<UUserWidget> DisplayLayout;
     UPROPERTY(Config) TSoftObjectPtr<class USoundBase> HoverSound;
     UPROPERTY(Config) TSoftObjectPtr<class USoundBase> ClickSound;
     UPROPERTY(Config) TSoftObjectPtr<class USoundBase> LatchSound;
@@ -95,23 +92,21 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Theme", meta=(ClampMin="120"))
     float ScreenNavWidth = 185.f;
 private:
+    enum class EPage : uint8 { Map, Waypoints, Guide, Archive, Settings, Cargo };
+
     TSharedRef<SWidget> Key(FString Caption,TFunction<void()> Action,TAttribute<bool> Enabled=true);
     TSharedRef<SWidget> BuildNavigation();
     TSharedRef<SWidget> BuildTelemetry();
     TSharedRef<SWidget> BuildVoiceStrip();
-    TSharedRef<SWidget> BuildInteractive();
-    TSharedRef<SWidget> UseDisplayLayout();
     class UJTSVoiceSubsystem* GetVoice() const;
     FText GetLinkLabel() const;
     FText GetChannel() const;
     TSet<FName> SeenIntel;
     TArray<FName> GetAvailableIntel(bool bSelectedPlanetOnly = false) const;
-    bool bMenuOpen = false;
     bool bInteractionEnabled = false;
     FText AnalysisFeedback;
-    UPROPERTY(Transient) TObjectPtr<UUserWidget> Layout;
     FButtonStyle KeyStyle;
-    void Open(int32 Index);
+    void Open(EPage NewPage);
     void RefreshWaypoints();
     TSharedPtr<class SScrollBox> WaypointList;
     TArray<FString> WaypointNames;
@@ -126,9 +121,11 @@ private:
     FName SelectedSpecies;
     FName SelectedAtlasPlanet;
     TWeakObjectPtr<class AJTSCharacter> MapViewer;
-    int32 Page = INDEX_NONE;
+    TWeakObjectPtr<class AJTSInteriorZone> SurveyZone;
+    TWeakObjectPtr<class AJTSIcePoolGrid> B3TacticalPool;
+    TSharedPtr<class SJTSHallRadar> HallRadar;
+    EPage Page = EPage::Map;
     bool bDocked=false;
-    bool bGroundSidebar=false;
+    TOptional<bool> bWaypointsOnGround;
     float NextRefresh = 0;
-    float Fade = 1;
 };

@@ -1,0 +1,3 @@
+Asset: G7 Stainless-Alloy Spore Cultivation Workbench (不锈钢培养台 · L1 矮台)
+Target Size (UE5): Width ~2.10m, Depth ~1.10m, Height ~0.85m (seamless flat stainless top serves as L1 stepping stone to H3 L2 centrifuge)
+Tripo Multi-View Prompt: Heavy-duty futuristic aerospace wet-lab cultivation workbench featuring a thick seamless brushed satin stainless-steel flat top deck with subtle perimeter drainage channels, chamfered matte titanium-white and deep slate-gray structural frame, lower open shelf neatly stacked with sealed transparent culture tray modules and stainless sample canisters, floor-bolted leveling feet, hard-surface PBR.

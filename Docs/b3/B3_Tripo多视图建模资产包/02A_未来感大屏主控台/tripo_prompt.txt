@@ -1,0 +1,23 @@
+============================================================
+资产名称：02A_未来感大屏主控台
+UE5 建议命名：SM_B3_FuturisticMainTerminal
+物理尺寸：2.0m (宽) × 0.85m (深) × 1.55m (高)；右侧斜面预留 0.24m × 0.24m 正方形平板通讯器磁吸感应槽位
+复用与布局：B3 中控室正中核心主控台 1 台（亦可跨房间复用为主线终端）
+============================================================
+
+【1. Tripo 3D 推荐工作流】
+- 使用 Tripo 3D「多视图生成（Multiview to 3D）」模式：
+  - Front（前视图）：前视图_front.png
+  - Left（左视图）：左视图_left.png
+  - Right（右视图）：右视图_right.png
+  - Back（后视图）：后视图_back.png
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Sleek near-future minimalist sci-fi Large-Screen Central Command Terminal Console in clean matte light-titanium white and dark anodized slate-gray aerospace chassis, massive ultra-wide gently curved frameless unlit dark glass display screen on a sculpted cantilevered monolithic pedestal, clean sloped touch-panel deck with only 3 minimal flat touch bars (no keyboard, no retro dials, no cables), and a clean shallow recessed flat SQUARE magnetic wireless induction dock pad on the right side of the deck for placing a square tablet communicator. Watertight futuristic hard-surface geometry, neutral matte studio lighting, PBR game-ready prop, zero colored glow, no chair.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+retro bulky computer, mechanical keyboard, analog dials, cables, mechanical clamp slot, chair, neon glow, screen text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：底座中心底面 (0, 0, 0)
+- 装配与材质说明：极简未来航天风格（哑光钛白 + 深石板灰）：超大微曲无边框暗色玻璃主屏在 UE5 拆独立材质槽绑 UI；右侧台面为平整浅凹正方形磁吸感应区（非机械卡扣），用于交互时放置玩家的正方形平板通讯器。

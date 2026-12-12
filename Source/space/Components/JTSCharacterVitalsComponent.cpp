@@ -132,9 +132,33 @@ void UJTSCharacterVitalsComponent::OnRep_Vitals()
 	OnVitalsChanged.Broadcast(Satiety, Hydration);
 }
 
-void UJTSCharacterVitalsComponent::HandleDamage(float, float, float, AActor*)
+void UJTSCharacterVitalsComponent::HandleDamage(float, float MaxHealth, float Damage, AActor*)
 {
 	LastDamageTime = GetWorld()->GetTimeSeconds();
+	if (MaxHealth > 0.f && GetOwner()->GetNetOwningPlayer())
+	{
+		ClientPlayDamagePulse(Damage / MaxHealth);
+	}
+}
+
+void UJTSCharacterVitalsComponent::ClientPlayDamagePulse_Implementation(float FractionLost)
+{
+	LocalHitStartStrength = GetLocalDamagePulse();
+	LocalHitStart = GetWorld()->GetTimeSeconds();
+	const float HitStrength = FMath::Lerp(.36f, 1.f, FMath::Clamp(FractionLost / .35f, 0.f, 1.f));
+	LocalHitPeak = FMath::Min(1.f, HitStrength + LocalHitStartStrength * .65f);
+}
+
+float UJTSCharacterVitalsComponent::GetLocalDamagePulse() const
+{
+	constexpr float AttackTime = .075f;
+	constexpr float ReleaseEnd = .67f;
+	const float Age = GetWorld()->GetTimeSeconds() - LocalHitStart;
+	if (Age < AttackTime)
+	{
+		return FMath::Lerp(LocalHitStartStrength, LocalHitPeak, FMath::SmoothStep(0.f, AttackTime, Age));
+	}
+	return LocalHitPeak * (1.f - FMath::SmoothStep(AttackTime, ReleaseEnd, Age));
 }
 
 void UJTSCharacterVitalsComponent::UpdateVitals()

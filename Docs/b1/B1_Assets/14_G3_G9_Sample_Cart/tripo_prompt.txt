@@ -1,0 +1,3 @@
+Asset: G3 / G9 Sterile Sample & Petri-Dish Transport Cart (样本/培养皿推车 · L1 矮台)
+Target Size (UE5): Width ~1.80m, Depth ~1.00m, Height ~0.85m (flat clear top deck; G3 serves as L1 stepping stone to H1 L2 incubator)
+Tripo Multi-View Prompt: Low sturdy futuristic wheeled laboratory sample transport trolley in matte titanium-white composite frame, satin stainless steel uprights, and deep slate-gray corner bumpers, broad flat clear top deck with subtle perimeter lip, single-end push bar, middle and lower shelves neatly organized with sealed transparent petri-dish racks and white sample lockboxes, four locking casters, hard-surface PBR.

@@ -1,4 +1,5 @@
 #include "space/World/Facility/JTSPhysicalElevator.h"
+#include "space/UI/JTSWorldScreen.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -273,6 +274,8 @@ AJTSPhysicalElevatorButton::AJTSPhysicalElevatorButton()
 void AJTSPhysicalElevatorButton::BeginPlay()
 {
     Super::BeginPlay();
+    JTSWorldScreen::Apply(*PanelText);
+    JTSWorldScreen::Apply(*CallLight);
     if (IsValid(Elevator)) Elevator->OnStateChanged.AddUObject(this, &ThisClass::RefreshPanel);
     RefreshPanel();
 }

@@ -1,0 +1,24 @@
+============================================================
+资产名称：08_区域低温冷凝器
+UE5 建议命名：SM_B3_CryoCondenser
+物理尺寸：底座直径 1.6m，主机直径 1.1m，总高 5.0m（水下立柱 3.4m + 冰面上主机 1.6m）
+复用与布局：B3 外圈 8 个薄冰区中心各 1 座（共复用 8 次）
+============================================================
+
+【1. Tripo 3D 推荐工作流】
+- 强烈建议使用 Tripo 3D「多视图生成（Multiview to 3D）」模式：
+  - Front（前视图）上传：前视图_front.png
+  - Left（左视图）上传：左视图_left.png
+  - Right（右视图）上传：右视图_right.png
+  - Back（后视图）上传：后视图_back.png
+- 若同时使用文本辅助或单图补全，请直接复制下方英文提示词。
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Low-poly matte sci-fi industrial full-height standalone Regional Cryo-Condenser Tower without ice or water, 5.0m tall weathered dark gunmetal steel cylindrical structure: top dual slim comms antennas and neutral matte off-white recessed ring band, upper cylindrical housing with 4-way louvered exhaust vents and 4 thick curving external coolant pipes, reinforced underwater cylindrical support column with bolted collars, and wide bolted octagonal pool-floor anchor base pedestal. Watertight closed hard-surface geometry, neutral matte studio lighting, PBR game-ready asset, zero glow, zero ice.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+ice, frost, snow, water, blue glow, cyan light, neon, text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：八角形池底基座底面中心 (0, 0, 0)，直接坐实池底 Z = -3.4m
+- 装配与材质说明：无机械运动件，整体做 1 个完整静态网格体即可；顶部哑光白环带在 UE5 拆独立材质槽，分别驱动待机暗白 / 结冰青蓝脉冲 / 25s 冷却橙黄状态；薄冰结冰特效由 UE5 Niagara 与 Voronoi 冰层动态驱动。

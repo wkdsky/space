@@ -1,0 +1,4 @@
+Asset: G2 / G6 Aerospace Laboratory Task Chair (科研实验椅 · L1 矮台)
+Target Size (UE5): Width ~0.68m, Depth ~0.68m, Total Height ~0.85m (seat height ~0.55m)
+Placement Note: Use upright at G2; place 2-3 clustered/tilted instances at G6 (翻倒实验椅组) with a clean walkable collision proxy.
+Tripo Multi-View Prompt: Sleek futuristic ergonomic aerospace laboratory task chair in sculpted matte titanium-white polymer outer shell and deep slate-gray textured technical fabric seat and backrest, integrated low armrests, dark anodized central column with circular footrest ring and five-star caster base, light realistic scuffing, hard-surface PBR.

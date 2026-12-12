@@ -1,0 +1,24 @@
+============================================================
+资产名称：07_供暖阀五辐棘轮手轮
+UE5 建议命名：SM_B3_RatchetHandwheel
+物理尺寸：直径 0.75m × 厚度 0.18m（含背部棘轮齿圈与六角轴套）
+复用与布局：B3 共复用 4 次（分别挂在 4 个供暖阀的 Socket_Handwheel 上）
+============================================================
+
+【1. Tripo 3D 推荐工作流】
+- 强烈建议使用 Tripo 3D「多视图生成（Multiview to 3D）」模式：
+  - Front（前视图）上传：前视图_front.png
+  - Left（左视图）上传：左视图_left.png
+  - Right（右视图）上传：右视图_right.png
+  - Back（后视图）上传：后视图_back.png
+- 若同时使用文本辅助或单图补全，请直接复制下方英文提示词。
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Low-poly matte sci-fi industrial rotatable 5-Spoke Ratchet Handwheel, standalone detached valve wheel, matte weathered orange-red painted heavy cast-steel outer grip rim with subtle notches, 5 sturdy radial spokes, dark gunmetal steel central hexagonal axle hub socket on the back, and an integrated dark steel ratchet gear ring around the rear collar. Watertight closed mechanical geometry, neutral matte studio lighting, PBR game-ready interactive prop.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+pipe, valve body, wall, colored glow, neon light, text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：手轮几何正中心（绕本地旋转轴每档旋转 72°，5 档正好 360°）
+- 装配与材质说明：独立旋转交互组件：按住旋转 1.0s 进一档并发出棘轮咔哒声；未满 1.0s 松手则弹簧回弹回上一锁定档；已锁定档位不回退。

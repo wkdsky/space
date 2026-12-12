@@ -1,0 +1,5 @@
+Asset: Aerospace Convection Exhaust Fan (横流工业风扇 F1-L/R, F2-L/R, F3-L/R)
+Target Size (UE5): Diameter ~2.20m, Depth ~0.85m (wall-mounted)
+Role: Keycard-activated wall fan; single-side clears local fog, opposing pair creates 3.8m fog-free corridor repelling juveniles.
+Material / Engine Note: Protruding right-side RFID scanner box features TWO UNLIT dark glass indicator strips on the front face—assign dynamic emissive material instance in UE5 for Red (idle) / Green (active) state switching. Separate turbine blade rotor mesh for spin animation.
+Tripo Multi-View Prompt: Sleek futuristic sci-fi wall-mounted aerospace duct turbine fan in matte titanium-white and deep slate-gray housing, six carbon-alloy blades behind intact circular safety grille, rear recessed power port, compact protruding right-side RFID keycard scanner box with unlit dark status strips, subtle operational wear, clean hard-surface PBR.

@@ -1,0 +1,3 @@
+Asset: H2 Class-III Biosafety Containment Isolator (L2 二段跳高台)
+Target Size (UE5): Width ~2.10m, Depth ~1.55m, Height ~1.65m (top HEPA module flat & walkable via L1 jump from G5)
+Tripo Multi-View Prompt: Sleek futuristic Martian laboratory Class-III biosafety containment isolator in matte titanium-white and deep slate-gray composite alloy, flat reinforced top HEPA filtration box, intact angled panoramic glass containment window with two sealed circular polymer glove ports, cylindrical side pass-through airlock, enclosed flush rear panels, subtle lived-in wear, clean hard-surface PBR.

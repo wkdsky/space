@@ -1,12 +1,65 @@
 #include "space/Player/JTSCharacterMovementComponent.h"
 
 #include "Engine/ScopedMovementUpdate.h"
+#include "Engine/World.h"
+#include "Components/CapsuleComponent.h"
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
 #include "space/Player/JTSCharacter.h"
+
+float UJTSCharacterMovementComponent::GetGravityZ() const
+{
+    if (IsFalling() && CharacterOwner && CharacterOwner->JumpCurrentCount > 0)
+        return -JumpTakeoffSpeed / JumpRiseSeconds;
+    return Super::GetGravityZ();
+}
+
+void UJTSCharacterMovementComponent::PhysFalling(float DeltaSeconds, int32 Iterations)
+{
+    Super::PhysFalling(DeltaSeconds, Iterations);
+    if (!HasValidData() || !IsFalling() || CharacterOwner->JumpCurrentCount == 0) return;
+    const FVector Up = -GetGravityDirection();
+    const double UpSpeed = FVector::DotProduct(Velocity, Up);
+    const FVector Forward = FVector::VectorPlaneProject(Acceleration, Up).GetSafeNormal();
+    if (Forward.IsNearlyZero() || UpSpeed > 120. || UpSpeed < -320.) return;
+
+    // A toe caught on a lip may settle on it only if the whole capsule fits there.
+    // Use the movement collision channel, profile and gravity frame of this pawn.
+    const UCapsuleComponent* Capsule = CharacterOwner->GetCapsuleComponent();
+    const FVector Start = UpdatedComponent->GetComponentLocation();
+    const FVector Feet = Start - Up * Capsule->GetScaledCapsuleHalfHeight();
+    const FVector Rim = Feet + Forward * (Capsule->GetScaledCapsuleRadius() + 4.);
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(JumpLip), false, CharacterOwner);
+    FCollisionResponseParams Response;
+    InitCollisionParams(Query, Response);
+    FHitResult Top;
+    if (!GetWorld()->LineTraceSingleByChannel(Top, Rim + Up * 14., Rim - Up * 2.,
+        Capsule->GetCollisionObjectType(), Query, Response) || !IsWalkable(Top)) return;
+
+    const FQuat Rotation = UpdatedComponent->GetComponentQuat();
+    FScopedMovementUpdate Step(UpdatedComponent, EScopedUpdate::DeferredUpdates);
+    FHitResult Hit;
+    MoveUpdatedComponent(Up * 16., Rotation, true, &Hit);
+    if (!Hit.bBlockingHit)
+    {
+        MoveUpdatedComponent(Forward * FMath::Clamp(GetMaxSpeed() * DeltaSeconds, 4.f, 14.f), Rotation, true, &Hit);
+        if (!Hit.bBlockingHit)
+        {
+            MoveUpdatedComponent(-Up * 20., Rotation, true, &Hit);
+            if (Hit.IsValidBlockingHit() && Hit.GetComponent() == Top.GetComponent()
+                && IsValidLandingSpot(UpdatedComponent->GetComponentLocation(), Hit))
+            {
+                ProcessLanded(Hit, 0.f, Iterations);
+                return;
+            }
+        }
+    }
+    Step.RevertMove();
+}
 
 float UJTSCharacterMovementComponent::GetMaxSpeed() const
 {
     const auto* Player = Cast<AJTSCharacter>(CharacterOwner);
+    if (IsPoolSwimming()) return Player && Player->CanSprintNow() ? 345.f : 220.f;
     if (IsWindrowPushing() && Player)
         if (const auto* Turner = Player->GetActiveWindrowTurner())
             return Turner->GetEffectiveTravelSpeed();
@@ -23,11 +76,21 @@ void UJTSCharacterMovementComponent::AddImpulse(FVector Impulse, bool bVelocityC
 
 void UJTSCharacterMovementComponent::PhysicsRotation(float DeltaSeconds)
 {
-    if (!IsWindrowPushing()) Super::PhysicsRotation(DeltaSeconds);
+    if (!IsWindrowPushing() && !IsPoolSwimming() && !IsPoolClimbing()) Super::PhysicsRotation(DeltaSeconds);
 }
 
 void UJTSCharacterMovementComponent::PhysCustom(float DeltaSeconds, int32 Iterations)
 {
+    if (IsPoolSwimming())
+    {
+        PhysColdWater(DeltaSeconds);
+        return;
+    }
+    if (IsPoolClimbing())
+    {
+        PhysPoolExit(DeltaSeconds);
+        return;
+    }
     if (!IsWindrowPushing())
     {
         Super::PhysCustom(DeltaSeconds, Iterations);
@@ -68,6 +131,12 @@ void UJTSCharacterMovementComponent::PhysCustom(float DeltaSeconds, int32 Iterat
     const double Actual = FMath::Clamp(FVector::DotProduct(UpdatedComponent->GetComponentLocation() - Start, Forward), 0., Distance);
     Velocity = Forward * (Actual / DeltaSeconds);
     if (Player->HasAuthority()) Turner->RecordPushStep(*Player, Actual);
+}
+
+void UJTSCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaSeconds)
+{
+    Super::UpdateCharacterStateBeforeMovement(DeltaSeconds);
+    CheckPoolEntry();
 }
 
 void UJTSCharacterMovementComponent::PhysSteeredWindrow(float DeltaSeconds, AJTSCharacter& Player, AJTSWindrowTurner& Turner)
@@ -146,6 +215,13 @@ void UJTSCharacterMovementComponent::PhysSteeredWindrow(float DeltaSeconds, AJTS
 void UJTSCharacterMovementComponent::OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode)
 {
     Super::OnMovementModeChanged(PreviousMovementMode, PreviousCustomMode);
+    if (IsPoolClimbing()) bCompletingPoolExit = false;
+    if (PreviousMovementMode == MOVE_Custom && PreviousCustomMode == PoolExitMode
+        && !IsPoolClimbing() && CharacterOwner && CharacterOwner->HasAuthority())
+    {
+        PoolExitPath.bActive = false;
+        CharacterOwner->ForceNetUpdate();
+    }
     if (PreviousMovementMode == MOVE_Custom && PreviousCustomMode == WindrowPushMode && !IsWindrowPushing()
         && CharacterOwner && CharacterOwner->HasAuthority())
         if (auto* Player = Cast<AJTSCharacter>(CharacterOwner))

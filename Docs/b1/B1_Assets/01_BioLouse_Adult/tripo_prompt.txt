@@ -1,0 +1,4 @@
+Asset: Adult Bio-Louse (成年生化虱)
+Target Size (UE5): Length ~1.10m, Width ~0.75m, Height ~0.42m (fits under 0.60m blue rack clearance)
+Role: Slow ground patroller (7x in B1), immune to strong wind, forms Layer-1 wide anchor base for juvenile pyramid stacking.
+Tripo Multi-View Prompt: Wide, low-slung armored flat oval alien biomechanical louse creature; overlapping weathered obsidian-bone and corroded bronze chitin dorsal plates with pale-amber spore nodules; eyeless blind head with large fluted acoustic vibration membranes on flanks and feathery antennae; six short thick heavy-duty hooked legs braced wide; clean watertight game-ready mesh, PBR textures, neutral pose.

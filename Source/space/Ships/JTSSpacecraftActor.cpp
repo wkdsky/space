@@ -16,6 +16,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Engine/CollisionProfile.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
@@ -148,12 +149,7 @@ AJTSSpacecraftActor::AJTSSpacecraftActor()
 	FlightCollision = CreateDefaultSubobject<UBoxComponent>(TEXT("FlightCollision"));
 	FlightCollision->SetupAttachment(SceneRoot);
 	FlightCollision->InitBoxExtent(FVector(150.0f, 100.0f, 75.0f));
-	FlightCollision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	FlightCollision->SetCollisionObjectType(ECC_Pawn);
-	FlightCollision->SetCollisionResponseToAllChannels(ECR_Block);
-	FlightCollision->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
-	FlightCollision->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
-	FlightCollision->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+	FlightCollision->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
 	FlightCollision->SetGenerateOverlapEvents(false);
 	FlightCollision->SetCanEverAffectNavigation(false);
 
@@ -262,7 +258,7 @@ void AJTSSpacecraftActor::OnConstruction(const FTransform& Transform)
 	Super::OnConstruction(Transform);
 	UpdateBoardingTriggerFromSpacecraftMeshBounds();
 	UpdateFlightCollisionFromSpacecraftMeshBounds();
-	ConfigureCameraCollisionResponses();
+	ConfigureCollisionResponses();
 }
 
 void AJTSSpacecraftActor::UpdateFlightCollisionFromSpacecraftMeshBounds()
@@ -279,11 +275,14 @@ void AJTSSpacecraftActor::UpdateFlightCollisionFromSpacecraftMeshBounds()
 	FlightCollision->SetBoxExtent(LocalBounds.GetExtent());
 }
 
-void AJTSSpacecraftActor::ConfigureCameraCollisionResponses()
+void AJTSSpacecraftActor::ConfigureCollisionResponses()
 {
-	// The terrain-sweep envelope spans the empty passage between the arms. Only authored
-	// physical hull components may block walkers, including on legacy Blueprint instances.
-	if (FlightCollision) FlightCollision->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+	// Flight and landing sweeps read the box dimensions directly. Keep the envelope out
+	// of the scene collision, including on instances with legacy Blueprint overrides.
+	if (FlightCollision)
+	{
+		FlightCollision->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+	}
 	TInlineComponentArray<UPrimitiveComponent*> PrimitiveComponents(this);
 	for (UPrimitiveComponent* const PrimitiveComponent : PrimitiveComponents)
 	{
@@ -399,7 +398,7 @@ void AJTSSpacecraftActor::BeginPlay()
 	// Blueprints select the visual mesh, so size this after their component defaults have been applied.
 	UpdateBoardingTriggerFromSpacecraftMeshBounds();
 	UpdateFlightCollisionFromSpacecraftMeshBounds();
-	ConfigureCameraCollisionResponses();
+	ConfigureCollisionResponses();
 	InitializeFlightCameraDistance();
 	if (FlightCamera != nullptr)
 	{

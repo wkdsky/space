@@ -1,0 +1,24 @@
+============================================================
+资产名称：10_冰鳃_成年体
+UE5 建议命名：SK_B3_IceGill_Adult
+物理尺寸：体长 2.4m（约半只鲨鱼大小）× 羽鳃翼展 1.2m × 体高 0.55m
+复用与布局：B3 水下独立骨骼生物（巡游慢 1.85 m/s、感知差 7~8m、单次高伤 30~35）
+============================================================
+
+【1. Tripo 3D 推荐工作流】
+- 强烈建议使用 Tripo 3D「多视图生成（Multiview to 3D）」模式：
+  - Front（前视图）上传：前视图_front.png
+  - Left（左视图）上传：左视图_left.png
+  - Right（右视图）上传：右视图_right.png
+  - Back（后视图）上传：后视图_back.png
+- 若同时使用文本辅助或单图补全，请直接复制下方英文提示词。
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Low-poly matte sci-fi alien sub-glacial predator creature named Ice-Gill Adult, strictly straight symmetrical horizontal swimming T-pose for 3D rigging, flattened frosted pale-icy-blue faceted crystal carapace shield head with no ordinary eyes, compact radial 3-petal mandible jaw underneath front, dark slate-blue matte segmented chitinous torpedo body, symmetrical sweeping translucent crystalline feather-gill fins flaring out from both sides of the thorax, and 3 straight trailing translucent ribbon tails. Watertight organic-crystalline geometry, neutral matte studio lighting, PBR game creature asset, zero neon glow.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+shark, earth fish, glowing bloom, neon halo, water, bubbles, curved pose, text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：躯干质心，面朝 UE5 +X 前向，严格笔直水平中立游姿（便于自动绑骨与蒙皮）
+- 装配与材质说明：导入 UE5 后绑定基础脊椎链（头甲→躯干4节→3条飘带尾）与左右羽鳃骨骼；羽鳃与冰晶头甲在 UE5 中配微弱菲涅尔冰蓝自发光/次表面材质，避免 Tripo 阶段贴图过曝。

@@ -12,6 +12,7 @@
 #include "space/Items/JTSWorldPickupActor.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/UI/JTSBMPanelWidget.h"
+#include "space/UI/JTSWorldScreen.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSPlanetAnchor.h"
 
@@ -51,6 +52,7 @@ void AJTSBMRecycler::BeginPlay()
 	}
 	Super::BeginPlay();
 	if (GetNetMode() == NM_DedicatedServer) return;
+	JTSWorldScreen::Apply(*Screen);
 	Screen->InitWidget();
 	if (auto* Widget = Cast<UJTSBMPanelWidget>(Screen->GetUserWidgetObject())) Widget->SetPanel(EJTSBMPanel::Recycler);
 	RefreshScreen();

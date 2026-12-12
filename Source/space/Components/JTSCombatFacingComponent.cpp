@@ -65,7 +65,7 @@ bool UJTSCombatFacingComponent::UsesViewFacing() const
 	const auto* Character = Cast<AJTSCharacter>(GetOwner());
 	const auto* Gun = GetOwner()->FindComponentByClass<UJTSRangedWeaponComponent>();
 	const auto* Stellar = GetOwner()->FindComponentByClass<UJTSStellarWeaponComponent>();
-	return Character->IsFirstPersonView() || Character->IsCommunicatorFocused()
+	return Character->IsFirstPersonView() || Character->IsCommunicatorFocusedInFirstPerson()
 		|| (Gun && (Gun->IsAiming() || (Gun->HasActiveRangedWeapon() && Gun->IsFiring())))
 		|| (Stellar && Stellar->HasActiveWeapon() && (Stellar->IsAiming() || Stellar->IsCasting()));
 }

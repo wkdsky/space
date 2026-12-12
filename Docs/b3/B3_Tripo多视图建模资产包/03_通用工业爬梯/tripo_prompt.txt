@@ -1,0 +1,24 @@
+============================================================
+资产名称：03_通用工业爬梯
+UE5 建议命名：SM_B3_IndustrialLadder
+物理尺寸：1.2m (宽，略宽于轻便太空服肩宽) × 0.45m (深含挂耳) × 2.7m (总高，水下1.8m+水上0.9m)
+复用与布局：B3 共复用 6 次（中央岛四面各 1 个 + 入口站台左右方孔爬梯井内各居中 1 个），且全火星基地通用
+============================================================
+
+【1. Tripo 3D 推荐工作流】
+- 强烈建议使用 Tripo 3D「多视图生成（Multiview to 3D）」模式：
+  - Front（前视图）上传：前视图_front.png
+  - Left（左视图）上传：左视图_left.png
+  - Right（右视图）上传：右视图_right.png
+  - Back（后视图）上传：后视图_back.png
+- 若同时使用文本辅助或单图补全，请直接复制下方英文提示词。
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Low-poly matte sci-fi industrial wide metal ladder, 1.2m wide x 2.7m tall proportion, matte safety-yellow painted heavy tubular steel side rails, 8 thick anti-slip dark-top horizontal rungs, two curved U-shaped grab handrails looping over the top, and 4 dark gunmetal steel rear bolted wall-mounting brackets. Watertight closed mechanical geometry, neutral matte studio lighting, PBR game-ready modular prop.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+wall, concrete, water, ice, colored glow, thin fragile rods, text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：背部上挂耳贴墙中心，便于在 UE5 中直接对齐平台边缘或方孔井内壁中心
+- 装配与材质说明：在 UE5 中配一套统一的攀爬交互体积（BoxCollision + 顶/底上下梯锚点），摆哪里哪里自动具备攀爬逻辑。

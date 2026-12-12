@@ -1,0 +1,3 @@
+Asset: H4 High-Pressure Plasma-Steam Autoclave Sterilizer (L2 二段跳高台)
+Target Size (UE5): Width ~1.65m, Depth ~1.65m, Height ~1.70m (flat metallic top deck walkable via L1 jump from G10)
+Tripo Multi-View Prompt: Sleek futuristic Martian high-pressure plasma-steam autoclave sterilizer in modular matte titanium-white and deep slate-gray housing enclosing a satin-titanium cylindrical pressure chamber, flat reinforced top deck, closed circular motorized radial-lock front vault door, integrated side thermal conduits, light realistic wear, clean hard-surface PBR.

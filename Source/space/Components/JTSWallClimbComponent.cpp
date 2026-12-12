@@ -3,22 +3,36 @@
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "space/Player/JTSCharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "Net/UnrealNetwork.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSPlanetGravityComponent.h"
 #include "space/Components/JTSStaminaComponent.h"
 #include "space/Player/JTSCharacter.h"
+#include "space/Ships/JTSSpacecraftActor.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/World/JTSPlanetAnchor.h"
 
 namespace
 {
 const FName NoWallClimbTag(TEXT("JTS.NoWallClimb"));
 
-bool BlocksWallClimb(const FHitResult& Hit)
+bool BlocksWallClimb(const UPrimitiveComponent* Component)
 {
-	const AActor* Surface = Hit.GetActor();
-	return IsValid(Surface) && Surface->ActorHasTag(NoWallClimbTag);
+	if (!IsValid(Component)) return false;
+	if (Component->ComponentHasTag(NoWallClimbTag)) return true;
+	const AActor* Surface = Component->GetOwner();
+	for (const AActor* Actor = Surface; IsValid(Actor); Actor = Actor->GetAttachParentActor())
+	{
+		if (Actor->IsA<AJTSSpacecraftActor>() || Actor->ActorHasTag(NoWallClimbTag)) return true;
+	}
+	// Installed equipment can receive its replicated owner before its attachment.
+	for (const AActor* Actor = Surface; IsValid(Actor); Actor = Actor->GetOwner())
+	{
+		if (Actor->IsA<AJTSSpacecraftActor>()) return true;
+	}
+	return false;
 }
 }
 
@@ -128,6 +142,10 @@ bool UJTSWallClimbComponent::CanClimbNow() const
 {
 	const AJTSCharacter* Character = Cast<AJTSCharacter>(GetOwner());
 	if (!IsValid(Character) || Character->IsBoarded() || Character->GetAttachParentActor() != nullptr) return false;
+	const UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
+	if (UJTSMarsPerceptionSubsystem::IsSubmerged(Character) || (Movement
+		&& Movement->MovementMode == MOVE_Custom
+		&& Movement->CustomMovementMode == UJTSCharacterMovementComponent::ColdWaterMode)) return false;
 	const UJTSHealthComponent* Health = Character->GetHealthComponent();
 	const UJTSStaminaComponent* Stamina = Character->GetStaminaComponent();
 	return (!IsValid(Health) || !Health->IsDead()) && IsValid(Stamina) && Stamina->CanClimb();
@@ -151,24 +169,18 @@ bool UJTSWallClimbComponent::TraceClimbSurface(const FVector& Start, const FVect
 	FHitResult VisibilityHit;
 	const bool bVisibilityHit = World->LineTraceSingleByChannel(
 		VisibilityHit, Start, End, ECC_Visibility, Params) && VisibilityHit.bBlockingHit;
-	if (bPlanetHit && (!bVisibilityHit || PlanetHit.Distance <= VisibilityHit.Distance))
-	{
-		OutHit = PlanetHit;
-		return true;
-	}
-	if (bVisibilityHit)
-	{
-		if (BlocksWallClimb(VisibilityHit)) return false;
-		OutHit = VisibilityHit;
-		return true;
-	}
-	return false;
+	if (!bPlanetHit && !bVisibilityHit) return false;
+	const FHitResult& NearestHit = bPlanetHit && (!bVisibilityHit || PlanetHit.Distance < VisibilityHit.Distance)
+		? PlanetHit : VisibilityHit;
+	if (BlocksWallClimb(NearestHit.GetComponent())) return false;
+	OutHit = NearestHit;
+	return true;
 }
 
 bool UJTSWallClimbComponent::HasClimbableRise(const FHitResult& Hit) const
 {
 	const AJTSCharacter* Character = Cast<AJTSCharacter>(GetOwner());
-	if (!Hit.bBlockingHit || !IsValid(Character) || BlocksWallClimb(Hit)) return false;
+	if (!Hit.bBlockingHit || !IsValid(Character) || BlocksWallClimb(Hit.GetComponent())) return false;
 	const UCapsuleComponent* Capsule = Character->GetCapsuleComponent();
 	const float HalfHeight = IsValid(Capsule) ? Capsule->GetScaledCapsuleHalfHeight() : 96.0f;
 	const FVector Up = GetGravityUp();
@@ -245,7 +257,7 @@ void UJTSWallClimbComponent::BeginClimb(const FHitResult& Hit)
 {
 	AJTSCharacter* Character = Cast<AJTSCharacter>(GetOwner());
 	UCharacterMovementComponent* Movement = IsValid(Character) ? Character->GetCharacterMovement() : nullptr;
-	if (!IsValid(Movement)) return;
+	if (!IsValid(Movement) || BlocksWallClimb(Hit.GetComponent())) return;
 	const FVector Up = GetGravityUp();
 	const UCapsuleComponent* Capsule = Character->GetCapsuleComponent();
 	const float Radius = IsValid(Capsule) ? Capsule->GetScaledCapsuleRadius() : 42.0f;
@@ -812,6 +824,11 @@ void UJTSWallClimbComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		if (BestHit.bBlockingHit) BeginClimb(BestHit);
 		return;
 	}
+	if (Character->HasAuthority() && UJTSMarsPerceptionSubsystem::IsSubmerged(Character))
+	{
+		EndClimb(false, TEXT("Submerged"));
+		return;
+	}
 	LockBodyFacingToSurface();
 	// During a step the server blends between grip normals. Clients let the
 	// replicated actor rotation carry that blend instead of reapplying the old
@@ -826,7 +843,7 @@ void UJTSWallClimbComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	if (!Character->HasAuthority()) return;
 	UJTSStaminaComponent* Stamina = Character->GetStaminaComponent();
 	const UJTSHealthComponent* Health = Character->GetHealthComponent();
-	if (Character->IsBoarded() || Character->GetAttachParentActor() != nullptr
+	if (BlocksWallClimb(GripSurfaceComponent.Get()) || Character->IsBoarded() || Character->GetAttachParentActor() != nullptr
 		|| (IsValid(Health) && Health->IsDead()) || !IsValid(Stamina)
 		|| !Stamina->Spend(FMath::Max(0.0f, DeltaTime) * ClingDrainPerSecond))
 	{
@@ -835,6 +852,11 @@ void UJTSWallClimbComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	}
 	if (bStepActive)
 	{
+		if (BlocksWallClimb(StepTargetSurfaceComponent.Get()))
+		{
+			EndClimb(false, TEXT("InvalidStepSurface"));
+			return;
+		}
 		AdvanceStep(DeltaTime);
 		return;
 	}

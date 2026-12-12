@@ -168,6 +168,11 @@ void UJTSCreatureTacticsComponent::UpdateIcePatrol(AJTSPlanetSurfaceCreature& Cr
     if (!IcePool.IsValid()) IcePool = Perception.FindIcePool(Home);
     auto* Pool = IcePool.Get();
     if (!Pool) return;
+    if (bAquaticPatrol && Pool->bVoronoi)
+    {
+        UpdateAquaticPatrol(Creature, *Pool, Perception, DeltaSeconds);
+        return;
+    }
 
     const FTransform Frame = Pool->GetActorTransform();
     const FVector Position = Creature.GetActorLocation();

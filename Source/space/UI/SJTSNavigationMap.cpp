@@ -199,11 +199,43 @@ namespace
 		TArray<FLinearColor> Colors; Colors.Init(Color, 4);
 		Mesh(Elements, Layer, Geometry, Points, Colors, {0, 1, 2, 0, 2, 3});
 	}
-	FVector2D BoundMarker(FVector2D P, float Reach)
-	{
-		const double Extent = FMath::Max(FMath::Abs(P.X), FMath::Abs(P.Y));
-		return Extent > Reach ? P * (Reach / Extent) : P;
-	}
+}
+
+void SJTSCruiseNavigation::SetFullScreenGroundMap(bool bFullScreen)
+{
+	if (bFullScreenGroundMap == bFullScreen) return;
+	bFullScreenGroundMap = bFullScreen;
+	ResetSurfaceView();
+	Invalidate(EInvalidateWidgetReason::Paint);
+}
+
+void SJTSCruiseNavigation::ResetSurfaceView()
+{
+	SurfacePan = FVector2D::ZeroVector;
+	SurfaceScale = bFullScreenGroundMap ? 2.f : 1.f;
+	SelectedWaypoint.Reset();
+}
+
+FVector2D SJTSCruiseNavigation::GetGroundCenter(const FVector2D& Size) const
+{
+	return FVector2D(Size.X * .5, Size.Y * .5 - (bFullScreenGroundMap ? 0. : 10.));
+}
+
+double SJTSCruiseNavigation::GetGroundRadius(const FVector2D& Size) const
+{
+	// The terrain capture is square. Crop its vertical extent to fill the glass without stretching it.
+	const double Span = bFullScreenGroundMap ? FMath::Max(Size.X, Size.Y) : FMath::Min(Size.X - 48, Size.Y - 172);
+	return FMath::Max(1., Span * .5);
+}
+
+FVector2D SJTSCruiseNavigation::GetGroundMarkerOffset(const FVector2D& Position, const FVector2D& Size, double Edge) const
+{
+	const double Radius = GetGroundRadius(Size);
+	const FVector2D Limit = bFullScreenGroundMap ? Size * (.5 * Edge) : FVector2D(Radius * Edge);
+	const FVector2D Offset = Position * Radius;
+	const double Extent = FMath::Max(FMath::Abs(Offset.X) / FMath::Max(1., Limit.X),
+		FMath::Abs(Offset.Y) / FMath::Max(1., Limit.Y));
+	return Offset / FMath::Max(1., Extent);
 }
 
 void SJTSCruiseNavigation::SetSurfaceTexture(UObject* Resource)
@@ -246,6 +278,14 @@ int32 SJTSCruiseNavigation::OnPaint(const FPaintArgs& Args, const FGeometry& Geo
 	const FVector2D Size = Geometry.GetLocalSize();
 	const FLinearColor Tint = Style.GetColorAndOpacityTint();
 	FillQuad(Elements, Layer, Geometry, FVector2D::ZeroVector, Size, PanelFill * Tint);
+	if (bFullScreenGroundMap && GroundBlend > 0)
+	{
+		Elements.PushClip(FSlateClippingZone(Geometry));
+		if (GroundBlend < 1) PaintFlight(Elements, Layer + 2, Geometry, Opacity(Tint, 1 - Ease(GroundBlend)));
+		PaintGround(Elements, Layer + 14, Geometry, Opacity(Tint, Ease(GroundBlend)));
+		Elements.PopClip();
+		return Layer + 27;
+	}
 	StrokeRoundedRect(Elements, Layer + 1, Geometry, FVector2D(2, 2), Size - FVector2D(4, 4), 12, PanelEdge * Tint, 1.5f);
 	const auto TitleFont = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 22);
 	const auto SmallFont = FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 18);
@@ -433,31 +473,35 @@ void SJTSCruiseNavigation::PaintGround(FSlateWindowElementList& Elements, int32 
 	const auto& Data = GroundFrame;
 	if (!Data.Terrain) return;
 	const FVector2D Size = Geometry.GetLocalSize();
-	const FVector2D Center(Size.X * 0.5, (Size.Y - 20) * 0.5);
-	const FVector2D HalfSize((Size.X - 48) * 0.5, (Size.Y - 172) * 0.5);
-	const float Reach = FMath::Min(HalfSize.X, HalfSize.Y);
+	const FVector2D Center = GetGroundCenter(Size);
+	const double Reach = GetGroundRadius(Size);
     for (const auto& W:Data.Waypoints)
     {
-        FVector2D P=W.Position;
-        const double M=FMath::Max(FMath::Abs(P.X),FMath::Abs(P.Y)); if (M>.88) P*=.88/M;
         DrawText(Elements,Layer+8,Geometry,FCoreStyle::GetDefaultFontStyle(TEXT("Regular"),16),
-            FString::Printf(TEXT("◆ %s %.0fm"),*W.Name,W.Meters),Center+P*Reach,Ink*Tint,ETextJustify::Center);
+            FString::Printf(TEXT("◆ %s %.0fm"),*W.Name,W.Meters),
+            Center+GetGroundMarkerOffset(W.Position, Size, .88),Ink*Tint,ETextJustify::Center);
     }
 	const FVector2D Origin = Center - FVector2D(Reach, Reach);
 	if (SurfaceBrush.GetResourceObject())
 		FSlateDrawElement::MakeBox(Elements, Layer, Geometry.ToPaintGeometry(FVector2D(Reach * 2, Reach * 2),
 			FSlateLayoutTransform(Origin)), &SurfaceBrush, ESlateDrawEffect::IgnoreTextureAlpha, Tint);
-	StrokeRoundedRect(Elements, Layer + 1, Geometry, Origin, FVector2D(Reach * 2, Reach * 2), 2, Opacity(InkDim * Tint, 0.5f), 1);
+	if (!bFullScreenGroundMap)
+		StrokeRoundedRect(Elements, Layer + 1, Geometry, Origin, FVector2D(Reach * 2, Reach * 2), 2, Opacity(InkDim * Tint, 0.5f), 1);
 	const auto Font = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 18);
-	const FVector2D Player = Center + BoundMarker(Data.PlayerPosition, 0.94f) * Reach;
+	const FVector2D Player = Center + GetGroundMarkerOffset(Data.PlayerPosition, Size, .94);
 	if (Data.bHasShip)
 	{
-		const FVector2D Ship = Center + BoundMarker(Data.ShipPosition, 0.91f) * Reach;
+		const FVector2D Ship = Center + GetGroundMarkerOffset(Data.ShipPosition, Size, .91);
 		StrokeLine(Elements, Layer + 3, Geometry, Player, Ship, Opacity(PaletteColor(2) * Tint, 0.5f), 1);
 		StrokeCircle(Elements, Layer + 4, Geometry, Ship, 17, Opacity(PaletteColor(2) * Tint, 0.3f), 1);
 		Arrow(Elements, Layer + 5, Geometry, Ship, Data.ShipPosition.Size() > 1 ? Ship - Center : Data.ShipHeading, 12, PaletteColor(2) * Tint);
 		if (FVector2D::Distance(Player, Ship) > 36)
-			DrawText(Elements, Layer + 5, Geometry, Font, TEXT("飞船"), Ship + FVector2D(0, 20), PaletteColor(2) * Tint, ETextJustify::Center);
+		{
+			const FString ShipLabel = bFullScreenGroundMap
+				? FString::Printf(TEXT("飞船 %.0f m"), Data.ShipSurfaceDistance / 100.0)
+				: TEXT("飞船");
+			DrawText(Elements, Layer + 5, Geometry, Font, ShipLabel, Ship + FVector2D(0, 20), PaletteColor(2) * Tint, ETextJustify::Center);
+		}
 	}
 	if (Data.bPlayerOnFoot)
 	{
@@ -465,13 +509,22 @@ void SJTSCruiseNavigation::PaintGround(FSlateWindowElementList& Elements, int32 
 		StrokeCircle(Elements, Layer + 6, Geometry, Player, 13, Opacity(Ink * Tint, 0.65f), 1.6f);
 		Arrow(Elements, Layer + 6, Geometry, Player + Data.PlayerHeading * 24, Data.PlayerHeading, 7, Ink * Tint);
 	}
-	const FVector2D Compass = Origin + FVector2D(28, 36);
+	const FVector2D Compass = bFullScreenGroundMap ? FVector2D(42, 38) : Origin + FVector2D(28, 36);
 	Disc(Elements, Layer + 7, Geometry, Compass, 24, Opacity(PanelFill * Tint, .9f));
 	Arrow(Elements, Layer + 8, Geometry, Compass, Data.NorthHeading, 12, Ink * Tint);
 	DrawText(Elements, Layer + 8, Geometry, Font, TEXT("N"), Compass + FVector2D(0, 24), Ink * Tint, ETextJustify::Center);
-	const FVector2D ScaleStart = Origin + FVector2D(12, Reach * 2 - 26);
-	StrokeLine(Elements, Layer + 7, Geometry, ScaleStart, ScaleStart + FVector2D(Reach * 0.5, 0), Ink * Tint, 2);
-	DrawText(Elements, Layer + 7, Geometry, Font, FString::Printf(TEXT("%.0f m"), Data.GroundHalfWidth / 200), ScaleStart + FVector2D(0, -27), Ink * Tint, ETextJustify::Left);
+	const FVector2D ScaleStart = bFullScreenGroundMap ? FVector2D(24, Size.Y - 23) : Origin + FVector2D(12, Reach * 2 - 26);
+	const double ScalePixels = Reach * (bFullScreenGroundMap ? .25 : .5);
+	StrokeLine(Elements, Layer + 7, Geometry, ScaleStart, ScaleStart + FVector2D(ScalePixels, 0), Ink * Tint, 2);
+	DrawText(Elements, Layer + 7, Geometry, Font, FString::Printf(TEXT("%.0f m"), Data.GroundHalfWidth * ScalePixels / Reach / 100.),
+		ScaleStart + FVector2D(0, -27), Ink * Tint, ETextJustify::Left);
+	if (bFullScreenGroundMap)
+	{
+		const FString Location = SelectedWaypoint.IsEmpty() ? (Data.bIndoor ? Data.InteriorName : Data.PlanetName) : SelectedWaypoint;
+		const auto SmallFont = FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 18);
+		DrawText(Elements, Layer + 9, Geometry, Font, Location, FVector2D(Size.X - 24, Size.Y - 57), Ink * Tint, ETextJustify::Right);
+		DrawText(Elements, Layer + 9, Geometry, SmallFont, Data.Coordinates, FVector2D(Size.X - 24, Size.Y - 31), Ink * Tint, ETextJustify::Right);
+	}
 	if (!SurfaceBrush.GetResourceObject())
 		DrawText(Elements, Layer + 7, Geometry, Font, TEXT("地表扫描中"), Center, InkDim * Tint, ETextJustify::Center);
 }
@@ -641,8 +694,7 @@ FReply SJTSCruiseNavigation::OnMouseMove(const FGeometry& G,const FPointerEvent&
 {
     if(!HasMouseCapture()) return FReply::Unhandled();
     const FVector2D P=G.AbsoluteToLocal(E.GetScreenSpacePosition());
-    const auto Size=G.GetLocalSize();
-    const double Reach=FMath::Max(1.,FMath::Min(Size.X-48,Size.Y-172)*.5);
+    const double Reach=GetGroundRadius(G.GetLocalSize());
     SurfacePan=(SurfacePan-(P-LastPointer)*SurfaceScale/Reach);
     if(SurfacePan.Size()>6.) SurfacePan=SurfacePan.GetSafeNormal()*6.;
     LastPointer=P;
@@ -655,16 +707,12 @@ FReply SJTSCruiseNavigation::OnMouseButtonUp(const FGeometry& G,const FPointerEv
     if(FVector2D::Distance(P,PointerOrigin)<6)
     {
         const auto Size=G.GetLocalSize();
-        const FVector2D Center(Size.X*.5,(Size.Y-20)*.5);
-        const double Reach=FMath::Min(Size.X-48,Size.Y-172)*.5;
+        const FVector2D Center=GetGroundCenter(Size);
         double Nearest=36.;
         SelectedWaypoint.Reset();
         for(const auto& W:GroundFrame.Waypoints)
         {
-            FVector2D V=W.Position;
-            const double Edge=FMath::Max(FMath::Abs(V.X),FMath::Abs(V.Y));
-            if(Edge>.88) V*=.88/Edge;
-            const double D=FVector2D::Distance(P,Center+V*Reach);
+            const double D=FVector2D::Distance(P,Center+GetGroundMarkerOffset(W.Position, Size, .88));
             if(D<Nearest) { Nearest=D; SelectedWaypoint=FString::Printf(TEXT("%s  ·  %.0f m"),*W.Name,W.Meters); }
         }
     }

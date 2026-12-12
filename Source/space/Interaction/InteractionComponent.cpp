@@ -19,6 +19,7 @@
 #include "space/Items/JTSPortableCredentialDock.h"
 #include "space/World/Facility/JTSAutomaticAccessDoor.h"
 #include "space/Planets/Mars/JTSMarsB3Devices.h"
+#include "space/Planets/Mars/JTSB3Heating.h"
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
 #include "space/World/Facility/JTSControlTerminal.h"
 #include "space/Planets/Mars/JTSBMControlIsland.h"
@@ -86,6 +87,10 @@ bool UInteractionComponent::TryInteract()
 	RefreshInteractable();
 	AActor* const Target = GetCurrentInteractable();
 	if (!IsValidInteractable(Target, InteractingPawn) || !IInteractable::Execute_CanExecuteInteraction(Target, InteractingPawn))
+	{
+		return false;
+	}
+	if ((Target->IsA<AJTSPoolLadder>() || Target->IsA<AJTSB3HeatingValve>()) && Target != DisplayedPromptTarget.Get())
 	{
 		return false;
 	}
@@ -299,6 +304,7 @@ bool UInteractionComponent::IsInteractableInView(AActor* Candidate) const
 
 AActor* UInteractionComponent::FindBestInteractable(APawn* InteractingPawn)
 {
+	bLookingAtCredentialRack = false;
 	UWorld* const World = GetWorld();
 	if (!IsValid(InteractingPawn) || World == nullptr || InteractionRadius <= 0.0f)
 	{
@@ -348,14 +354,19 @@ AActor* UInteractionComponent::FindBestInteractable(APawn* InteractingPawn)
 	}
 
 	FCollisionQueryParams AimQueryParams(SCENE_QUERY_STAT(InteractionAim), false, InteractingPawn);
-	AimQueryParams.AddIgnoredActor(InteractingPawn);
 	for (AActor* Candidate : CandidateActors)
+	{
 		if (AJTSSpacecraftActor* Ship = Cast<AJTSSpacecraftActor>(Candidate)) AimQueryParams.AddIgnoredComponent(Ship->GetFlightCollisionComponent());
+		if (const auto* Socket = Cast<AJTSPortableCredentialDock>(Candidate))
+			if (const auto* Dock = Cast<AJTSShipDockActor>(Socket->GetOwner()))
+				if (const auto* Ship = Dock->GetSpacecraft()) AimQueryParams.AddIgnoredComponent(Ship->GetFlightCollisionComponent());
+	}
+	const FVector AimEnd = ViewLocation + ViewForward * FMath::Max(InteractionRadius, InteractionAimTraceDistance);
 	FHitResult AimHit;
 	const bool bHasAimHit = World->LineTraceSingleByChannel(
 		AimHit,
 		ViewLocation,
-		ViewLocation + ViewForward * FMath::Max(InteractionRadius, InteractionAimTraceDistance),
+		AimEnd,
 		ECC_Visibility,
 		AimQueryParams);
 	if (bHasAimHit && IsValid(AimHit.GetActor()))
@@ -369,6 +380,10 @@ AActor* UInteractionComponent::FindBestInteractable(APawn* InteractingPawn)
 	float BestDistanceSquared = TNumericLimits<float>::Max();
 	AActor* BestScreen = nullptr;
 	float BestScreenAlignment = -1.f;
+	AJTSPortableCredentialDock* BestSocket = nullptr;
+	bool bBestSocketDirect = false;
+	double BestSocketAngle = TNumericLimits<double>::Max();
+	const FVector VisibleAimEnd = bHasAimHit ? AimHit.ImpactPoint : AimEnd;
 	for (AActor* const Candidate : CandidateActors)
 	{
 		if (!IsValidInteractable(Candidate, InteractingPawn))
@@ -391,7 +406,25 @@ AActor* UInteractionComponent::FindBestInteractable(APawn* InteractingPawn)
 		}
 
 		const bool bCandidateIsAimHit = bHasAimHit && AimHit.GetActor() == Candidate;
-		if (Candidate->IsA<AJTSPortableCredentialDock>() && !bCandidateIsAimHit) continue;
+		if (auto* Socket = Cast<AJTSPortableCredentialDock>(Candidate))
+		{
+			constexpr double EdgeTolerance = 4.0;
+			const bool bDirect = Socket->IntersectsAim(ViewLocation, VisibleAimEnd, 0.0);
+			const bool bOnEdge = !bDirect && Socket->IntersectsAim(ViewLocation, VisibleAimEnd, EdgeTolerance);
+			bLookingAtCredentialRack |= bDirect || bOnEdge || ViewAlignment >= FMath::Cos(FMath::DegreesToRadians(12.0));
+			if (!bDirect && !bOnEdge) continue;
+
+			// Compare screen-space angle within each hit class. A tiny bias in gaps keeps the highlight steady.
+			double Angle = FMath::Acos(FMath::Clamp(static_cast<double>(ViewAlignment), -1.0, 1.0));
+			if (bOnEdge && Socket == CurrentInteractable.Get()) Angle -= FMath::DegreesToRadians(0.25);
+			if (!BestSocket || (bDirect && !bBestSocketDirect) || (bDirect == bBestSocketDirect && Angle < BestSocketAngle))
+			{
+				BestSocket = Socket;
+				bBestSocketDirect = bDirect;
+				BestSocketAngle = Angle;
+			}
+			continue;
+		}
 		if (Candidate->IsA<AJTSShipDockActor>() && ViewAlignment > BestScreenAlignment)
 		{
 			BestScreen = Candidate;
@@ -413,6 +446,9 @@ AActor* UInteractionComponent::FindBestInteractable(APawn* InteractingPawn)
 			BestTarget = Candidate;
 		}
 	}
+
+	if (BestSocket && (bBestSocketDirect || !bBestTargetIsAimHit || (BestTarget && BestTarget->IsA<AJTSSpacecraftActor>())))
+		return BestSocket;
 
 	// A nearby usable console owns E; the hull remains a fallback target for hold-R boarding.
 	return BestScreen && BestTarget && BestTarget->IsA<AJTSSpacecraftActor>() ? BestScreen : BestTarget;
@@ -587,7 +623,9 @@ FVector UInteractionComponent::GetInteractionTargetWorldLocation(const AActor* C
 	if (const auto* Device = Cast<AJTSPortableCredentialDock>(Candidate)) return Device->GetInteractionTargetWorldLocation();
 	if (const auto* Terminal = Cast<AJTSControlTerminal>(Candidate); Terminal && Terminal->bAggregationTerminal)
 		return Terminal->GetCommunicatorDockLocation();
-	if (const auto* Ladder = Cast<AJTSPoolLadder>(Candidate)) return Ladder->GetInteractionWorldLocation(ReferenceLocation);
+	if (const auto* Ladder = Cast<AJTSPoolLadder>(Candidate))
+		return Ladder->GetInteractionWorldLocation(ReferenceLocation, Cast<AJTSCharacter>(GetOwner()));
+	if (const auto* Valve = Cast<AJTSB3HeatingValve>(Candidate)) return Valve->GetInteractionPromptAnchor_Implementation();
 	if (const auto* Bridge = Cast<AJTSB3Bridge>(Candidate)) return Bridge->GetInteractionWorldLocation(ReferenceLocation);
 	if (const auto* Turner = Cast<AJTSWindrowTurner>(Candidate)) return Turner->GetHandleAnchor(Cast<APawn>(GetOwner()));
 	if (const auto* FuelCell = Cast<AJTSBioFuelCell>(Candidate)) return IInteractable::Execute_GetInteractionPromptAnchor(FuelCell);

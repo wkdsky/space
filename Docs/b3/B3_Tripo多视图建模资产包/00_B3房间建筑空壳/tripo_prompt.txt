@@ -1,0 +1,18 @@
+============================================================
+资产名称：00_B3房间建筑空壳（8 视图 Multi-Photo <20MB 完整版）
+UE5 建议命名：SM_B3_RoomArchitecturalShell
+8 张图片总大小：5.25 MB（已控制在 20 MB 以内，可直接全选上传 Tripo 多图建模模式）
+============================================================
+
+【1. 本包包含的 8 张视角图】
+- 01_前视图_front.png ~ 04_右视图_right.png：四面外立面与气闸门洞
+- 05_俯视图_top.png：36×44m 全室俯视（北东西无走道、中央 7.2×7.2m 地基、南站台与双 2.4m 方孔）
+- 06_整体等轴测图_iso.png：全室剖切等轴测总览
+- 07_特写_中央地基与通道收纳凹槽.png：近距特写中央高台地基与南向伸缩通道收纳凹槽（2.8×0.7m）
+- 08_特写_南站台悬挑水下空腔与对接凹槽.png：近距仰视特写南站台悬挑水下净空（2.5m）、双贯穿方孔与正中对接凹槽（2.8×0.7m）
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Low-poly matte sci-fi industrial EMPTY B3 Hydroponics Pool Room Architectural Shell (36m wide x 44m long interior concrete hall, open-top cutaway, NO water, NO ice, NO glass pavilion, NO ladders, NO bridge). Features: (1) 36m x 36m x 3.4m deep pool basin flush against North/West/East walls with ZERO perimeter walkways; (2) Centered 7.2m x 7.2m x 3.4m tall chamfered octagonal concrete Central Foundation Pier rising from the pool floor with a rectangular inward bridge-storage pocket recess (2.8m wide x 0.7m tall) on its South upper rim; (3) South Entrance Platform (36m x 8m) built as a thick cantilevered concrete slab with an open undercut swim-through cavity underneath (2.5m clearance backed by a recessed support wall), two 2.4m x 2.4m square floor holes punching all the way through into the cavity below, and a matching centered rectangular inward docking pocket recess on its pool-facing edge. Neutral matte studio lighting, watertight concrete and steel geometry, zero colored glow.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+north walkway, west walkway, east walkway, solid non-cantilevered south platform, missing central foundation pier, missing pocket recesses, water, ice, glass room, ladders, bridge, neon glow, text

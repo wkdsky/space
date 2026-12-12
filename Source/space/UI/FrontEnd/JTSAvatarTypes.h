@@ -3,6 +3,8 @@
 #include "Engine/DataAsset.h"
 #include "JTSAvatarTypes.generated.h"
 
+class USkeletalMesh;
+
 /** Small, server-validated identifiers; art remains editor-owned. */
 USTRUCT(BlueprintType)
 struct SPACE_API FJTSAvatarAppearance

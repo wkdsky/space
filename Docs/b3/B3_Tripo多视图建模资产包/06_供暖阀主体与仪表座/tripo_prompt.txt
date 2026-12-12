@@ -1,0 +1,23 @@
+============================================================
+资产名称：06_供暖阀主体与仪表座
+UE5 建议命名：SM_B3_HeatingValveBody
+物理尺寸：1.4m (宽) × 0.9m (进深) × 1.8m (高)，双侧对称 U 型弯管入墙
+复用与布局：B3 东南西北四侧中央供暖阀各 1 处（共 4 处），前端六角阀轴直接套接原资产包中的 07_供暖阀五辐棘轮手轮
+============================================================
+
+【1. Tripo 3D 推荐工作流】
+- 使用 Tripo 3D「多视图生成（Multiview to 3D）」模式：
+  - Front（前视图）：前视图_front.png
+  - Left（左视图）：左视图_left.png
+  - Right（右视图）：右视图_right.png
+  - Back（后视图）：后视图_back.png
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Low-poly matte sci-fi industrial mechanically authentic static U-shaped Wall-Mounted Heating Valve Body Housing without handwheel, symmetrical weathered dark gunmetal steel U-shaped main pipe bending 90 degrees backward into heavy bolted square wall flanges, central cast-steel valve body with exposed front hexagonal valve stem and compact bolted ratchet pawl lever, bolted top cylindrical pedestal holding a pure neutral unlit clear pale-gray glass dome lamp, and a circular 5-notch mechanical pressure dial gauge plumbed vertically on top of the right horizontal pipe via a welded boss and hexagonal brass union nut. Watertight closed industrial piping geometry, neutral matte studio lighting, PBR game-ready asset, zero colored glow.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+handwheel, floating gauge, gauge stuck on gear teeth, red glow, green glow, neon light, wall, text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：背部双侧方形入墙法兰中点 (0, 0, 0)
+- 装配与材质说明：按真实工业管路原型彻底重构：压力表通过焊接三通管座 + 黄铜六角活接头 + 垂直表杆实打实装在右侧水平供暖管正上方；中央阀体顶部立柱装无色透明玻璃灯罩（UE5 独立材质槽驱动红/绿自发光）；前端六角轴与棘轮棘爪紧贴阀盖，无任何悬空零件。

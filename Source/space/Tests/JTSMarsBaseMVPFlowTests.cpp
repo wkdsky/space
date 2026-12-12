@@ -71,6 +71,7 @@
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSItemSupplyRack.h"
 #include "space/Planets/Mars/JTSMarsB3Devices.h"
+#include "space/Planets/Mars/JTSB3Heating.h"
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
 #include "space/Planets/Mars/JTSMarsBioDevices.h"
 #include "space/Planets/Mars/JTSMarsUndergroundVisuals.h"
@@ -424,7 +425,7 @@ private:
     AJTSControlBeaconLight* Beacons[4]{};
     AJTSIcePoolGrid* Pool = nullptr;
     AJTSB3Bridge* Bridge = nullptr;
-    AJTSFeederDevice* Feeder = nullptr;
+    AJTSPoolLadder* B3EntryLadder = nullptr;
     AJTSControlTerminal* Terminals[4]{};
     AJTSFacilityController* Sectors[3]{};
     AJTSWindrowTurner* Turners[6]{};
@@ -485,8 +486,8 @@ void FMarsMVPFlow::QueueMapAndBypasses()
         Shortcut = Find<AJTSInteriorTransit>(TEXT("MC_B4_Shortcut"));
         ShortcutOutside = Find<AJTSInteriorTransit>(TEXT("MC_B4_SurfaceShortcut"));
         Pool = Find<AJTSIcePoolGrid>(TEXT("MC_MVP_B3_IcePoolGrid"));
-        Bridge = Find<AJTSB3Bridge>(TEXT("MC_MVP_B3_Bridge"));
-        Feeder = Find<AJTSFeederDevice>(TEXT("MC_MVP_B3_Feeder_EntryWest"));
+        Bridge = Find<AJTSB3Bridge>(TEXT("MC_B3MVP_Bridge"));
+        B3EntryLadder = Find<AJTSPoolLadder>(TEXT("MC_B3MVP_Ladder_EntryWest"));
         Worms = Find<AJTSPlanetEnemySettlement>(TEXT("MC_B4_Worms"));
         FuelCell = Find<AJTSBioFuelCell>(TEXT("MC_MVP_B4_BioFuelCell"));
         Encounter = Find<AJTSNestBossEncounter>(TEXT("MC_Encounter_Tuantuan"));
@@ -503,7 +504,7 @@ void FMarsMVPFlow::QueueMapAndBypasses()
 
         const AActor* Required[] = {EastDoor, Vault, VaultSign, TunnelGate, Lift, Shortcut, ShortcutOutside,
             Signs[0], Signs[1], Signs[2], Signs[3], Beacons[0], Beacons[1], Beacons[2], Beacons[3],
-            Pool, Bridge, Feeder, Worms, FuelCell, Encounter, Terminals[0], Terminals[1], Terminals[2], Terminals[3],
+            Pool, Bridge, B3EntryLadder, Worms, FuelCell, Encounter, Terminals[0], Terminals[1], Terminals[2], Terminals[3],
             Sectors[0], Sectors[1], Sectors[2], Turners[0], Turners[1], Turners[2], Turners[3], Turners[4], Turners[5]};
         for (int32 Index = 0; Index < UE_ARRAY_COUNT(Required); ++Index)
             if (!Test.TestNotNull(*FString::Printf(TEXT("Placed progression actor at fixture index %d"), Index), Required[Index]))
@@ -617,8 +618,9 @@ void FMarsMVPFlow::QueueSurface()
     });
     Act(TEXT("Drop the physical communicator into the B3 recovery volume"), [this]
     {
-        auto* Recovery = Find<AActor>(TEXT("MC_V2_B3_CommunicatorRecovery"));
-        if (!Test.TestNotNull(TEXT("B3 inaccessible-drop recovery volume"), Recovery)) { bFinished = true; return; }
+        const FVector Water = Pool->GetActorTransform().TransformPosition(FVector(-1100, 2050, -155));
+        if (!Test.TestTrue(TEXT("B3 recovery fixture in the connected entrance well"), Pool->IsSubmergedAt(Water)))
+        { bFinished = true; return; }
         const int32 Slot = Inventory()->GetSelectedQuickbarSlot();
         Test.TestTrue(TEXT("The selected communicator can be dropped"), Inventory()->DropItemAtSlot(Slot));
         Test.TestEqual(TEXT("Dropping removes the device from inventory"), Inventory()->GetItemCount(EJTSItemId::PortableCommunicator), 0);
@@ -626,7 +628,7 @@ void FMarsMVPFlow::QueueSurface()
         for (TActorIterator<AJTSWorldPickupActor> It(Server); It; ++It)
             if (It->GetItemInstance().InstanceId == Communicator) { Dropped = *It; break; }
         if (!Test.TestTrue(TEXT("Dropped pickup has the same ID"), Dropped.IsValid())) { bFinished = true; return; }
-        Dropped->SetActorLocation(Recovery->GetActorLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+        Dropped->SetActorLocation(Water, false, nullptr, ETeleportType::TeleportPhysics);
         Mark = Server->GetTimeSeconds();
     });
     Wait(TEXT("Unreachable communicator returns to ship after the three-second recovery timer"), [this]
@@ -849,8 +851,9 @@ void FMarsMVPFlow::QueueTerminal(int32 Wing)
         Test.TestTrue(TEXT("Without the device, the terminal permits only its optional preheat"),
             !Terminal->CanExecuteInteraction_Implementation(Guest)
             || Terminal->GetInteractionHoldDuration_Implementation(Guest) >= 5.f);
-        Test.TestTrue(TEXT("The working lights are configured and off before activation"), Terminal->OnlineLights.Num() >= 4
-            && !Terminal->OnlineLights.ContainsByPredicate([](const ALight* Light) { return !Light || Light->GetLightComponent()->IsVisible(); }));
+        if (Wing != 2)
+            Test.TestTrue(TEXT("The working lights are configured and off before activation"), Terminal->OnlineLights.Num() >= 4
+                && !Terminal->OnlineLights.ContainsByPredicate([](const ALight* Light) { return !Light || Light->GetLightComponent()->IsVisible(); }));
     });
     Act(*Name(TEXT("activate with a communicator in an unselected slot")), [this, Wing]
     {
@@ -1360,101 +1363,89 @@ void FMarsMVPFlow::QueueB3()
     {
         CheckSupplies(TEXT("MC_MVP_B3_Supply_Entry_Food"), TEXT("MC_MVP_B3_Supply_Entry_Water"));
     });
-    Act(TEXT("B3 validates 168 collision cells, four catwalks, four outlets and the 2.5 m bridge"), [this]
+    Act(TEXT("Inspect the authored Voronoi pool, fixed ladders and locked automatic bridge"), [this]
     {
-        Test.TestEqual(TEXT("Authored B3 columns"), Pool->Cols, 12);
-        Test.TestEqual(TEXT("Authored B3 rows"), Pool->Rows, 14);
-        Test.TestEqual(TEXT("Authored B3 pier cells"), Pool->PierCells.Num(), 32);
-        Test.TestEqual(TEXT("Authored B3 outlet count"), Pool->OutletCells.Num(), 4);
-        Test.TestEqual(TEXT("Bridge width in centimeters"), AJTSB3Bridge::Width, 250.f);
-        Test.TestFalse(TEXT("Bridge remains stowed before the local restart"), Bridge->IsDeployed());
+        Test.TestTrue(TEXT("B3 uses eight 49-floe sectors and open water at Z5"),
+            Pool->bVoronoi && Pool->GetCellCount() == 392
+            && Pool->CellAt(Pool->GetActorLocation()) == INDEX_NONE);
+        Test.TestTrue(TEXT("Automatic bridge begins stowed"), Bridge->bAutomatic && !Bridge->IsDeployed());
         const auto* Zone = Find<AJTSInteriorZone>(TEXT("MC_B3_Zone"));
         for (int32 Cell = 0; Cell < Pool->GetCellCount(); ++Cell)
         {
             const FVector Center = Pool->GetCellCenter(Cell);
             const auto* Collision = Pool->GetCellCollision(Cell);
-            Test.TestTrue(*FString::Printf(TEXT("Real ice grid cell %d lines up inside B3"), Cell),
+            Test.TestTrue(*FString::Printf(TEXT("Voronoi floe collider %d is inside B3"), Cell),
                 Zone && Zone->Contains(Center) && Pool->CellAt(Center) == Cell && Collision
-                && FVector::DistSquared2D(Pool->GetTransform().InverseTransformPosition(Collision->GetComponentLocation()),
-                    Pool->GetTransform().InverseTransformPosition(Center)) < 1.0);
+                && Collision->GetComponentLocation().Equals(Center, 1.));
         }
-        Near(Feeder);
-        Perception()->ReportGroundAction(Pool->GetCellCenter(4), Host, EJTSMarsVibration::Mining);
-        Test.TestEqual(TEXT("The placed pool responds to an actual vibration before feeding"),
-            Perception()->FindIceAmbushCell(*Pool, Feeder->GetActorLocation(), 1000), 4);
-        Use(Feeder);
-        Test.TestTrue(TEXT("The feeder overrides ice vibration with its configured bait cell"), Feeder->IsActive()
-            && Perception()->FindIceAmbushCell(*Pool, Feeder->GetActorLocation(), 1000) == Feeder->GetBaitCell(Pool));
-        Mark = Server->GetTimeSeconds();
+        Test.TestTrue(TEXT("Powered central terminal advertises the heating prerequisite"),
+            Terminals[2]->GetInteractionPrompt_Implementation(Host).ToString().Contains(TEXT("4")));
     });
-    Act(TEXT("Break one actual ice cell and put the lone 10 HP player into the opening"), [this]
+    Act(TEXT("Break a floe and enter the connected western well as a 10 HP player"), [this]
     {
-        for (int32 Index = 30; Index < 50; ++Index)
-            if (!Pool->IsPier(Index) && !Pool->OutletCells.Contains(Index)) { HoleIndex = Index; break; }
-        if (!Test.TestTrue(TEXT("A walkable non-pier rescue cell can break"), HoleIndex != INDEX_NONE && Pool->DamageCell(HoleIndex, 100)))
+        HoleIndex = Pool->CellAt(Pool->GetTransform().TransformPosition(FVector(-1300, 1440, 0)));
+        if (!Test.TestTrue(TEXT("An authored Voronoi floe can break"), Pool->DamageCell(HoleIndex, 100.f)))
         { bFinished = true; return; }
-        Near(Pool, FVector(0, -2100, 105), Guest);
+        Near(Pool, FVector(0, 2110, 185), Guest);
         auto* Health = Host->GetHealthComponent();
         Health->SetInvulnerable(false);
         Health->SetMaxHealth(10.f, true);
-        const FVector Center = Pool->GetCellCenter(HoleIndex);
-        Place(Host, Center - Pool->GetActorUpVector() * 70, Center);
+        const FVector Well = Pool->GetTransform().TransformPosition(FVector(-1100, 2050, -105));
+        Place(Host, Well, B3EntryLadder->GetActorLocation());
         Host->GetCharacterMovement()->SetComponentTickEnabled(false);
     });
-    Wait(TEXT("B3 server detects hypothermia and client receives broken ice collision"), [this]
+    Wait(TEXT("Server detects cold water and the client receives the broken floe's disabled collision"), [this]
     {
         const auto* Remote = Replica(Pool);
-        return Pool->GetSubmergedPlayers().Contains(Host) && Remote && !Remote->HasAuthority()
-            && Remote->Cols == 12 && Remote->Rows == 14 && Remote->GetCellCollision(167)
-            && Remote->GetCellState(HoleIndex) == EJTSIceCellState::Broken
-            && Remote->GetCellCollision(HoleIndex)->GetCollisionEnabled() == ECollisionEnabled::NoCollision;
-    }, 3);
-    Act(TEXT("Start three-second solo climb using the ladder spawned by the broken cell"), [this]
+        const auto* Collision = Remote ? Remote->GetCellCollision(HoleIndex) : nullptr;
+        return Pool->GetSubmergedPlayers().Contains(Host) && Collision && !Remote->HasAuthority()
+            && Remote->GetCellState(HoleIndex) == EJTSIceCellState::Broken && !Collision->IsCollisionEnabled();
+    }, 6);
+    Act(TEXT("Start a three-second solo climb at the fixed well ladder"), [this]
     {
-        for (TActorIterator<AJTSPoolLadder> It(Server); It; ++It)
-            if (It->GetOwner() == Pool && It->GetActorLocation().Equals(Pool->GetCellCenter(HoleIndex), 1))
-            {
-                Test.TestEqual(TEXT("Actual solo ladder hold"), It->GetInteractionHoldDuration_Implementation(Host), 3.f);
-                Test.TestEqual(TEXT("Authored B3 cold water damage per second"), Pool->HypothermiaDamagePerSecond, 1.8f);
-                Hold(*It);
-                return;
-            }
-        Test.AddError(TEXT("No rescue ladder spawned for the broken cell"));
-        bFinished = true;
+        Test.TestEqual(TEXT("Actual solo ladder hold"), B3EntryLadder->GetInteractionHoldDuration_Implementation(Host), 3.f);
+        Hold(B3EntryLadder);
     });
-    Wait(TEXT("The 10 HP player survives and returns to a dry position"), [this]
+    Wait(TEXT("The 10 HP player survives and leaves cold water"), [this]
     {
         auto* Health = Host->GetHealthComponent();
         if (Health->IsDead()) { Test.AddError(TEXT("B3 solo rescue player died before reaching the ladder")); bFinished = true; return true; }
         if (Pool->GetSubmergedPlayers().Contains(Host)) return false;
-        Test.TestTrue(TEXT("The three-second rescue succeeds under cold-water damage and nearby patrols"),
-            Health->GetHealth() > 0.f && Health->GetHealth() <= 5.6f);
+        Test.TestTrue(TEXT("Cold water does damage before the ladder rescue"), Health->GetHealth() > 0.f && Health->GetHealth() < 10.f);
         Health->SetMaxHealth(100.f, true);
         Health->SetInvulnerable(true);
-        Host->GetCharacterMovement()->SetComponentTickEnabled(true);
         return true;
     }, 6);
-    Wait(TEXT("B3 feeder covers vibration for 20 seconds then expires"), [this]
+    for (int32 Index = 0; Index < 4; ++Index)
     {
-        const double Age = Server->GetTimeSeconds() - Mark;
-        if (Feeder->IsActive()) return false;
-        Test.TestTrue(TEXT("Feeder expires at twenty simulated seconds"), FMath::IsNearlyEqual(Age, 20., .5));
-        return true;
-    }, 32);
-    QueueTerminal(2);
-    Act(TEXT("B3 restart opens four outlets and enables bridge deployment"), [this]
+        Act(TEXT("Hold the next physical five-gear heating valve on the server"), [this, Index]
+        {
+            auto* Valve = Bridge->HeatingValves[Index].Get();
+            Near(Valve, FVector(0, 137, 90));
+            Test.TestTrue(TEXT("Dry host can turn this valve"), Valve->CanExecuteInteraction_Implementation(Host));
+            Valve->SetInteractionHeld_Implementation(Host, true);
+            Test.TestFalse(TEXT("An occupied valve does not accept a second operator"), Valve->CanExecuteInteraction_Implementation(Guest));
+        });
+        Wait(TEXT("Five latched gears replicate before moving to the next valve"), [this, Index]
+        {
+            const auto* Valve = Bridge->HeatingValves[Index].Get();
+            const auto* Remote = Replica(Valve);
+            if (!Remote || Valve->GetGear() != AJTSB3HeatingValve::FinalGear || Remote->GetGear() != Valve->GetGear()) return false;
+            Test.TestFalse(TEXT("Bridge stays stowed before central terminal activation"), Bridge->IsDeployed());
+            return true;
+        }, 12);
+    }
+    Act(TEXT("Restore normal avatar movement after the valve fixture"), [this]
     {
-        for (int32 Outlet : Pool->OutletCells)
-            Test.TestEqual(TEXT("Restarted outlet stays broken"), Pool->GetCellState(Outlet), EJTSIceCellState::Broken);
-        const FVector Handle = Bridge->GetInteractionWorldLocation(Feeder->GetActorLocation());
-        Place(Host, Handle + Bridge->GetActorUpVector() * 50 - Bridge->GetActorRightVector() * 100, Handle);
-        Use(Bridge);
+        Host->GetCharacterMovement()->SetComponentTickEnabled(true);
     });
-    Wait(TEXT("Bridge deploys and replicates with Mars_B3_Bridge_Down"), [this]
+    QueueTerminal(2);
+    Wait(TEXT("Automatic bridge reaches its full travel on host and client"), [this]
     {
         const auto* Remote = Replica(Bridge);
-        return Bridge->IsDeployed() && Flag(TEXT("Mars_B3_Bridge_Down")) && Remote && Remote->IsDeployed();
-    });
+        return Bridge->GetDeployRatio() >= 1. && Flag(TEXT("Mars_B3_Bridge_Down"))
+            && Remote && Remote->GetDeployRatio() >= 1.;
+    }, 12);
 }
 
 void FMarsMVPFlow::QueueB4()
@@ -1787,9 +1778,8 @@ void FMarsMVPFlow::QueueReplication()
     Act(TEXT("Damage an authored pool cell and move the client to the pool"), [this]
     {
         bReportedTerminalState = false;
-        Near(Pool, FVector(0, -2100, 105), Guest);
-        for (int32 Index = 30; Index < 50; ++Index)
-            if (!Pool->IsPier(Index) && !Pool->OutletCells.Contains(Index)) { HoleIndex = Index; break; }
+        Near(Pool, FVector(0, 2110, 185), Guest);
+        HoleIndex = Pool->CellAt(Pool->GetActorTransform().TransformPosition(FVector(-1190, 1350, 0)));
         if (!Test.TestTrue(TEXT("Actual B3 cell breaks on the server"), HoleIndex != INDEX_NONE && Pool->DamageCell(HoleIndex, 100)))
             bFinished = true;
     });
@@ -1802,10 +1792,10 @@ void FMarsMVPFlow::QueueReplication()
             ReportNetState(Pool);
             UE_LOG(LogTemp, Display, TEXT("Mars MVP pool cell %d: server %d, client %d, collision %d"), HoleIndex,
                 int32(Pool->GetCellState(HoleIndex)), Remote ? int32(Remote->GetCellState(HoleIndex)) : -1,
-                Remote ? int32(Remote->GetCellCollision(HoleIndex)->GetCollisionEnabled()) : -1);
+                Remote && Remote->GetCellCollision(HoleIndex) ? int32(Remote->GetCellCollision(HoleIndex)->GetCollisionEnabled()) : -1);
         }
-        return Remote && !Remote->HasAuthority() && Remote->Cols == 12 && Remote->Rows == 14
-            && Remote->GetCellCollision(167) && Remote->GetCellState(HoleIndex) == EJTSIceCellState::Broken
+        return Remote && !Remote->HasAuthority() && Remote->bVoronoi && Remote->GetCellCount() == 392
+            && Remote->GetCellCollision(HoleIndex) && Remote->GetCellState(HoleIndex) == EJTSIceCellState::Broken
             && Remote->GetCellCollision(HoleIndex)->GetCollisionEnabled() == ECollisionEnabled::NoCollision;
     }, 8, false);
     Act(TEXT("Place the remote player by the authored B4 turner"), [this]

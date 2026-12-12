@@ -56,8 +56,8 @@ int32 FJTSExpeditionOverlay::Paint(const UUserWidget* W,const FGeometry& G,FSlat
         {
             FSlateDrawElement::MakeBox(E, L, G.ToPaintGeometry(), FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")),
                 ESlateDrawEffect::None, FLinearColor(.10f, .36f, .72f, .18f));
-            const FString Warning = NSLOCTEXT("JTS", "MarsHypothermiaWarning",
-                "落水失温 · 长按 [E] 抓梯自救 3 秒 / 队友 1 秒拉起（武器已禁用）").ToString();
+            const FString Warning = NSLOCTEXT("JTS", "MarsHypothermiaStatus",
+                "落水失温 · 武器已禁用").ToString();
             const auto Font = FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 16);
             const FVector2D WarningSize = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Warning, Font);
             const FVector2D Position((Size.X - WarningSize.X) * .5, Size.Y * .72);

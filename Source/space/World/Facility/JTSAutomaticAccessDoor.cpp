@@ -71,6 +71,7 @@ void AJTSAutomaticAccessDoor::BeginPlay()
     {
         // Door collision and reader state must reach clients independently of the planet center.
         if (GetOwner() == GetAttachParentActor() && IsValid(Cast<AJTSPlanetAnchor>(GetOwner()))) bAlwaysRelevant = true;
+        if (bPlayerTogglesDoor) return;
         Refresh();
         GetWorldTimerManager().SetTimer(PresenceTimer,this,&ThisClass::Refresh,.1f,true);
     }
@@ -197,6 +198,7 @@ void AJTSAutomaticAccessDoor::AdvanceSlide()
 
 FVector AJTSAutomaticAccessDoor::GetInteractionTargetWorldLocation() const
 {
+    if (bPlayerTogglesDoor) return (LeftLeaf->Bounds.Origin+RightLeaf->Bounds.Origin)*.5;
     if (RequiredCarriedItem!=EJTSItemId::None) return GetActorTransform().TransformPosition(DetectionCenter);
     // A side-mounted swipe reader is the target, rather than the center of the whole doorway.
     return bRequireManualActivation && Reader->GetStaticMesh()
@@ -205,6 +207,7 @@ FVector AJTSAutomaticAccessDoor::GetInteractionTargetWorldLocation() const
 
 FVector AJTSAutomaticAccessDoor::GetInteractionPromptAnchor_Implementation() const
 {
+    if (bPlayerTogglesDoor) return GetInteractionTargetWorldLocation();
     if (RequiredCarriedItem!=EJTSItemId::None) return GetInteractionTargetWorldLocation();
     FVector Top;
     return bRequireManualActivation && JTSSurfacePlacementBounds::GetVisualTopCenter(Reader,GetActorUpVector(),16.f,Top)
@@ -214,12 +217,12 @@ FVector AJTSAutomaticAccessDoor::GetInteractionPromptAnchor_Implementation() con
 bool AJTSAutomaticAccessDoor::CanInteract_Implementation(APawn* Pawn) const
 {
     // A silent proximity door must leave focus available for the controls behind it.
-    if (!bRequireManualActivation && RequiredCarriedItem == EJTSItemId::None
+    if (!bPlayerTogglesDoor && !bRequireManualActivation && RequiredCarriedItem == EJTSItemId::None
         && DisplayName.IsEmpty() && LockedPrompt.IsEmpty() && AuthorizedPrompt.IsEmpty()) return false;
     const auto* Character=Cast<AJTSCharacter>(Pawn);
     if (!Character || Character->IsBoarded() || Character->GetHealthComponent()->IsDead()) return false;
     const FVector Local=GetActorTransform().InverseTransformPosition(Character->GetActorLocation())-DetectionCenter;
-    if (bSingleSidedReader && bRequireManualActivation && !bAuthorized && Local.X<=0) return false;
+    if (!bPlayerTogglesDoor && bSingleSidedReader && bRequireManualActivation && !bAuthorized && Local.X<=0) return false;
     return FBox(-ActivationHalfExtents,ActivationHalfExtents).ExpandBy(100).IsInsideOrOn(Local);
 }
 
@@ -251,6 +254,7 @@ bool AJTSAutomaticAccessDoor::HasCarriedAccess(const APawn* Pawn) const
 }
 bool AJTSAutomaticAccessDoor::CanExecuteInteraction_Implementation(APawn* Pawn) const
 {
+    if (bPlayerTogglesDoor) return CanInteract_Implementation(Pawn);
     return bRequireManualActivation && !bAuthorized && !UnlockedFlag.IsNone()
         && ReaderState==EJTSAccessReaderState::Idle
         && CanInteract_Implementation(Pawn) && Conditions->IsSatisfied() && HasRequiredDevice(Pawn);
@@ -258,6 +262,13 @@ bool AJTSAutomaticAccessDoor::CanExecuteInteraction_Implementation(APawn* Pawn) 
 void AJTSAutomaticAccessDoor::Interact_Implementation(APawn* Pawn)
 {
     if (!HasAuthority() || !CanExecuteInteraction_Implementation(Pawn)) return;
+    if (bPlayerTogglesDoor)
+    {
+        bOpen=!bOpen;
+        OnRep_DoorState();
+        ForceNetUpdate();
+        return;
+    }
     if (UsesPhysicalItem())
     {
         ScanningPawn=Pawn;
@@ -323,6 +334,7 @@ void AJTSAutomaticAccessDoor::OnRep_ReaderState()
 }
 FText AJTSAutomaticAccessDoor::GetInteractionPrompt_Implementation(APawn* Pawn) const
 {
+    if (bPlayerTogglesDoor) return bOpen ? NSLOCTEXT("JTS","ToggleDoorClose","[E] 关门") : NSLOCTEXT("JTS","ToggleDoorOpen","[E] 开门");
     if (RequiredCarriedItem!=EJTSItemId::None)
         return (!UnlockedFlag.IsNone() && bAuthorized) || HasCarriedAccess(Pawn)
             ? (Conditions->IsSatisfied() ? AuthorizedPrompt : LockedPrompt) : MissingDevicePrompt;

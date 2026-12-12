@@ -1,0 +1,4 @@
+Asset: Computer Room Central Control Terminal (电脑房·中控电脑)
+Target Size (UE5): Width ~2.10m, Depth ~1.05m, Height ~1.55m
+Material / Engine Note: Main curved panoramic screen and small horizontal touch strip are BLANK UNLIT BLACK GLASS for dynamic UE5 Widget/Media rendering. Right deck features a recessed square magnetic communicator induction dock pad.
+Tripo Multi-View Prompt: Sleek futuristic aerospace central control terminal in matte titanium-white and deep slate-gray, ultra-wide gently curved frameless blank black unlit display on simple rear stand, minimalist sloped console with 3 toggle switches and recessed square magnetic communicator dock pad on right, dual cantilevered pedestal legs with fully concealed cables, clean hard-surface PBR.

@@ -1,0 +1,23 @@
+============================================================
+资产名称：02B_未来感中屏操控台1
+UE5 建议命名：SM_B3_FuturisticConsoleMediumA
+物理尺寸：1.35m (宽) × 0.78m (深) × 1.48m (高)
+复用与布局：中控室侧墙普通操控台（可左右复用 2~3 台，全基地通用）
+============================================================
+
+【1. Tripo 3D 推荐工作流】
+- 使用 Tripo 3D「多视图生成（Multiview to 3D）」模式：
+  - Front（前视图）：前视图_front.png
+  - Left（左视图）：左视图_left.png
+  - Right（右视图）：右视图_right.png
+  - Back（后视图）：后视图_back.png
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Sleek near-future minimalist sci-fi Medium-Screen Operations Console Type 1 in clean matte light-titanium white and dark anodized slate-gray aerospace chassis, medium-sized wide frameless unlit dark glass display monitor on a sculpted dual-strut stand above a thin floating angled touch-control deck with minimal recessed touch pads, clean tapered pedestal base and smooth paneled back housing. Watertight futuristic hard-surface geometry, neutral matte studio lighting, PBR game-ready prop, zero colored glow, no keyboard, no cables, no chair.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+retro computer, chunky keyboard, dials, water tanks, cables, chair, neon glow, screen text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：底座中心底面 (0, 0, 0)
+- 装配与材质说明：与 02A 同一套未来感极简航天语言：中尺寸宽屏无边框暗色显示屏 + 双支撑悬臂底座 + 极简触控斜台面（无键盘、无杂线、不配椅子，站立式交互）。

@@ -230,21 +230,8 @@ FVector UJTSHandScannerComponent::GetAimPoint(FVector& Camera, const FVector& Di
 bool UJTSHandScannerComponent::BuildSweepFrame(FSweepFrame& Frame) const
 {
 	const auto* Character = CastChecked<AJTSCharacter>(GetOwner());
-	const auto* View = Character->FindComponentByClass<UJTSRangedWeaponComponent>();
-	if (!View || !View->GetCameraRay(Frame.Camera, Frame.CameraDirection)) return false;
-	const FVector Up = Character->GetActorUpVector();
-	FVector Origin;
-	if (!Character->GetCommunicatorEmitter(Origin, Frame.EmitterHalfWidth)) return false;
-
-	FVector BeamDirection = Scan.Aim;
-	if (Character->HasAuthority() || Character->IsLocallyControlled())
-	{
-		BeamDirection = (GetAimPoint(Frame.Camera, Frame.CameraDirection) - Origin).GetSafeNormal();
-		// A close wall cannot point the emitter back through the player's hand.
-		if (FVector::DotProduct(BeamDirection, Frame.CameraDirection) <= 0.1) BeamDirection = Frame.CameraDirection;
-	}
-	Frame.Beam = FTransform(FRotationMatrix::MakeFromXZ(BeamDirection, Up).ToQuat(), Origin);
-	return true;
+	Frame.Eye = Character->GetPawnViewLocation();
+	return Character->GetCommunicatorEmitter(Frame.Beam, Frame.EmitterHalfWidth);
 }
 
 void UJTSHandScannerComponent::GatherCandidates(const FSweepFrame& Frame)
@@ -273,7 +260,7 @@ void UJTSHandScannerComponent::GatherCandidates(const FSweepFrame& Frame)
 		{
 			FCollisionQueryParams Visibility(SCENE_QUERY_STAT(HandScanPreview), true, Character);
 			Visibility.AddIgnoredActor(Actor);
-			if (!GetWorld()->LineTraceTestByChannel(Frame.Camera, Target.Center, ECC_Visibility, Visibility))
+			if (!GetWorld()->LineTraceTestByChannel(Frame.Eye, Target.Center, ECC_Visibility, Visibility))
 			{
 				VisibleScanTargets.Add(Actor);
 			}
@@ -350,7 +337,7 @@ void UJTSHandScannerComponent::SampleSweep(const FSweepFrame& Frame, float FromP
 			const FVector Emitter = Frame.Beam.TransformPositionNoScale(Start);
 			if (Ray.SizeSquared() > FMath::Square(RangeCm)
 				|| GetWorld()->LineTraceTestByChannel(Emitter, Point, ECC_Visibility, Visibility)
-				|| GetWorld()->LineTraceTestByChannel(Frame.Camera, Point, ECC_Visibility, Visibility)) continue;
+				|| GetWorld()->LineTraceTestByChannel(Frame.Eye, Point, ECC_Visibility, Visibility)) continue;
 			Candidate.Covered |= Bit;
 		}
 	}

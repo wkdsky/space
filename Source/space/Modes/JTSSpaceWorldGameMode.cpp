@@ -10,9 +10,11 @@
 #include "space/Player/JTSPlayerController.h"
 #include "space/Player/JTSPlayerState.h"
 #include "space/Components/JTSInventoryComponent.h"
+#include "space/Components/JTSShipDockComponent.h"
 #include "space/Items/JTSItemDefinition.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Ships/JTSSpacecraftActor.h"
+#include "space/Ships/JTSShipDockActor.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Systems/JTSOnlineSessionSubsystem.h"
 #include "space/UI/JTSPrototypeHUD.h"
@@ -386,7 +388,7 @@ void AJTSSpaceWorldGameMode::InitializeSurfacePlayer(APlayerController* PlayerCo
 	{
 		Expedition->RestorePlayerState(Character->GetPlayerState<AJTSPlayerState>(), Character);
 	}
-	if (bRestoreLoadout) ApplyConfiguredStartingItems(Character);
+	if (bRestoreLoadout) ApplyConfiguredStartingItems(Character, Spacecraft);
 	Context.Spacecraft = Spacecraft;
 	Context.GameplayData = Definition->GameplayData.IsNull() ? nullptr : Definition->GameplayData.LoadSynchronous();
 	if (!Definition->GameplayData.IsNull() && !IsValid(Context.GameplayData))
@@ -426,7 +428,7 @@ void AJTSSpaceWorldGameMode::InitializeSurfacePlayer(APlayerController* PlayerCo
 		*Planet->GetPlanetId().ToString(), *GetNameSafe(ControllerActor));
 }
 
-void AJTSSpaceWorldGameMode::ApplyConfiguredStartingItems(AJTSCharacter* Character)
+void AJTSSpaceWorldGameMode::ApplyConfiguredStartingItems(AJTSCharacter* Character, AJTSSpacecraftActor* Spacecraft)
 {
 	if (!IsValid(Character) || !HasAuthority())
 	{
@@ -438,6 +440,8 @@ void AJTSSpaceWorldGameMode::ApplyConfiguredStartingItems(AJTSCharacter* Charact
 	{
 		return;
 	}
+	const auto* Docks = Spacecraft ? Spacecraft->GetDockComponent() : nullptr;
+	AJTSShipDockActor* Terminal = Docks ? Docks->GetTerminal() : nullptr;
 
 #if WITH_EDITOR
 	const TArray<EJTSItemId>& TestItemIds = GetDefault<AJTSSpaceWorldGameMode>()->EditorTestStartingItemIds;
@@ -455,9 +459,15 @@ void AJTSSpaceWorldGameMode::ApplyConfiguredStartingItems(AJTSCharacter* Charact
 		TestLoadout.Reserve(TestItemIds.Num());
 		for (const EJTSItemId ItemId : TestItemIds)
 		{
-			TestLoadout.Add(UJTSItemDefinitionLibrary::MakeInstance(ItemId));
+			if (ItemId != EJTSItemId::PortableCommunicator)
+				TestLoadout.Add(UJTSItemDefinitionLibrary::MakeInstance(ItemId));
 		}
+		// Preserve devices restored from the expedition before rebuilding the rest of the test loadout.
+		for (const FJTSItemInstance& Item : Inventory->GetItemSlots())
+			if (Item.ItemId == EJTSItemId::PortableCommunicator && !Item.IsEmpty()) TestLoadout.Add(Item);
 		Inventory->RestoreItems(TestLoadout, 0);
+		if (IsValid(Terminal) && TestItemIds.Contains(EJTSItemId::PortableCommunicator))
+			Terminal->IssueStartingCommunicator(Inventory);
 		return;
 	}
 #endif
@@ -477,7 +487,9 @@ void AJTSSpaceWorldGameMode::ApplyConfiguredStartingItems(AJTSCharacter* Charact
 		const UJTSItemDefinition* const Definition = UJTSItemDefinitionLibrary::GetItemDefinition(this, ItemId);
 		if (IsValid(Definition) && Definition->IsHoldable())
 		{
-			const bool bAdded = Inventory->TryAddItemById(ItemId);
+			const bool bAdded = ItemId == EJTSItemId::PortableCommunicator
+				? IsValid(Terminal) && Terminal->IssueStartingCommunicator(Inventory)
+				: Inventory->TryAddItemById(ItemId);
 			UE_LOG(
 				LogTemp,
 				Log,

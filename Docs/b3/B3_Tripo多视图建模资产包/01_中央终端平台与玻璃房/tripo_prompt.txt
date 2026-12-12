@@ -1,0 +1,24 @@
+============================================================
+资产名称：01_中央终端平台与玻璃房
+UE5 建议命名：SM_B3_CentralIslandPavilion
+物理尺寸：混凝土八角平台 7.2m × 7.2m × 0.9m（0.9m 环形平走道）；垂直玻璃墙高 2.2m + 顶部斜坡玻璃折檐与平玻璃天窗总高 3.3m
+复用与布局：B3 中央终端岛 1 处（垂直墙面不占室内有效面积，控制台可直接贴墙摆放；保留科幻双开 Z 字锁缝自动气密门）
+============================================================
+
+【1. Tripo 3D 推荐工作流】
+- 使用 Tripo 3D「多视图生成（Multiview to 3D）」模式：
+  - Front（前视图）：前视图_front.png
+  - Left（左视图）：左视图_left.png
+  - Right（右视图）：右视图_right.png
+  - Back（后视图）：后视图_back.png
+  - 等轴测参考图：等轴测参考图_iso.png（展示垂直玻璃墙 + 斜坡折檐 + 平玻璃天窗结构）
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Low-poly matte sci-fi industrial Central Terminal Platform and Octagonal Glass Control Pavilion, thick chamfered gray concrete octagonal platform base with yellow-black hazard perimeter stripe and flat unobstructed walkway, supporting VERTICAL straight octagonal dark gunmetal steel-and-glass walls with an exposed horizontal triangular steel truss lintel beam, topped by an 8-sided inward-sloped glass mansard roof fascia meeting a flat octagonal clear glass skylight roof on top. Front vertical wall features a chamfered sci-fi bi-parting interlocking Z-seam automatic airlock sliding door with top hydraulic piston rail and side keypad. Watertight architectural geometry, neutral matte studio lighting, PBR game-ready asset, empty interior, no ladders, no bridge, zero colored glow.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+slanted lower walls, missing door in side/back views, ladders, bridge, interior furniture, water, neon glow, text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：混凝土平台底面几何中心 (0, 0, 0)
+- 装配与材质说明：四视图严格一致（背面透过玻璃可见前门框、左右侧面可见前门外凸）。下层垂直墙 + 水平三角桁架梁 + 顶部斜坡玻璃与平天窗，室内 5.4×5.4m 空间 100% 实用；前门可配合上一版 01B_科幻自动气密滑门 做自动开合动画。

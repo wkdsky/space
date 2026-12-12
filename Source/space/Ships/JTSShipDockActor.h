@@ -10,6 +10,7 @@ class AJTSSpacecraftActor;
 class UStaticMeshComponent;
 class UBoxComponent;
 class AJTSPortableCredentialDock;
+class UJTSInventoryComponent;
 
 /** One replicated command prevents partially updated start time/direction on clients. */
 USTRUCT()
@@ -32,6 +33,7 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 	virtual bool CanRemoveDock() const { return true; }
 	void InitializeDock(AJTSSpacecraftActor* Ship);
+	bool IssueStartingCommunicator(UJTSInventoryComponent* Inventory);
 	void SetDeployed(bool bDeploy);
 	UFUNCTION(BlueprintPure) bool IsDeployed() const;
 	UFUNCTION(BlueprintPure) bool IsStowed() const;

@@ -1,0 +1,24 @@
+============================================================
+资产名称：05_伸缩桥可动桥面段
+UE5 建议命名：SM_B3_BridgeDeckSegment
+物理尺寸：2.6m (净宽) × 3.6m (单段长) × 0.45m (桥体厚，含护栏总高 1.1m)；4 段首尾串联 = 14.4m 全桥
+复用与布局：B3 串联复用 4 段（由 UE5 Timeline/Lerp 沿滑轨逐节平推伸出，总耗时 4.0s）
+============================================================
+
+【1. Tripo 3D 推荐工作流】
+- 强烈建议使用 Tripo 3D「多视图生成（Multiview to 3D）」模式：
+  - Front（前视图）上传：前视图_front.png
+  - Left（左视图）上传：左视图_left.png
+  - Right（右视图）上传：右视图_right.png
+  - Back（后视图）上传：后视图_back.png
+- 若同时使用文本辅助或单图补全，请直接复制下方英文提示词。
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Low-poly matte sci-fi industrial modular Retractable Bridge Movable Sliding Deck Segment, flat weathered dark gunmetal steel grating and diamond-plate walkway deck with subtle yellow-black hazard edge trim, low-profile angled steel side guardrails along left and right edges, reinforced under-deck cross-truss ribs, and bottom outer steel guide rollers. Watertight closed hard-surface geometry, neutral matte studio lighting, PBR game-ready modular asset.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+rail housing, concrete platform, water, ice, colored glow, text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：后端面底缘中心 (0, 0, 0)，便于多段沿 +Y 方向精准首尾无缝拼接与伸缩插值
+- 装配与材质说明：独立可动网格体！伸出后桥面顶面与中央岛 0.9m 走道完全平齐（零台阶、零凸起），两侧护栏仅位于平台外缘之外，彻底避免卡脚。

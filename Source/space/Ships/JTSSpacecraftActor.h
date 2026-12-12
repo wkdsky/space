@@ -549,7 +549,7 @@ private:
 	void SavePersistentStorage() const;
 	void UpdateBoardingTriggerFromSpacecraftMeshBounds();
 	void UpdateFlightCollisionFromSpacecraftMeshBounds();
-	void ConfigureCameraCollisionResponses();
+	void ConfigureCollisionResponses();
 	bool GetPhysicalSpacecraftMeshLocalBounds(FBox& OutLocalBounds) const;
 
 	/** Collision root moved by the flight component with Sweep enabled. */

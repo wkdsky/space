@@ -67,6 +67,9 @@ protected:
 	/** Optional persistent spawn sites. The first half remain active when ReductionFlag is set. */
 	UPROPERTY(EditInstanceOnly, Category = "Planet|Enemy Settlement|Population")
 	TArray<TObjectPtr<AActor>> SpawnAnchors;
+	/** Water and air habitats can spawn directly at freely placed anchors. */
+	UPROPERTY(EditInstanceOnly, Category="Planet|Enemy Settlement|Population")
+	bool bUseAuthoredAnchorPose = false;
 	UPROPERTY(EditAnywhere, Category = "Planet|Enemy Settlement|Population")
 	FName ReductionFlag;
 	/** Retires an anchored population after the expedition clears its source. */

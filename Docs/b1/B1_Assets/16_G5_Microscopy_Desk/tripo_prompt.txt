@@ -1,0 +1,4 @@
+Asset: G5 Bio-Microscopy Laboratory Workbench (显微小操作桌 · L1 矮台)
+Target Size (UE5): Width ~2.30m, Depth ~1.10m, Height ~0.85m (left 2/3 broad flat open deck serves as L1 stepping stone to H2 L2 biosafety cabinet)
+Material / Engine Note: Compact microscope base screen is BLANK UNLIT BLACK GLASS.
+Tripo Multi-View Prompt: Sleek futuristic aerospace bio-microscopy laboratory bench in matte titanium-white and deep slate-gray with heavy anti-vibration C-frame legs, broad flat dark-slate worktop with generous open left surface and a compact futuristic binocular optical-electron microscope plus flush stainless slide trays anchored neatly on the right, unlit black readout screen, concealed under-desk conduits, clean operational hard-surface PBR.

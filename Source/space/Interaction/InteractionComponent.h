@@ -56,10 +56,12 @@ public:
 	/** Returns the target selected by the most recent detection pass. */
 	UFUNCTION(BlueprintPure, Category = "Interaction")
 	AActor* GetCurrentInteractable() const;
+	bool ShouldShowCredentialAimPoint() const { return bLookingAtCredentialRack; }
 
 	/** Returns the prompt supplied by the currently selected target, if it is still valid. */
 	UFUNCTION(BlueprintPure, Category = "Interaction")
 	FText GetCurrentInteractionPrompt() const;
+	void SetDisplayedPromptTarget(AActor* Target) { DisplayedPromptTarget = Target; }
 
 	/**
 	 * Tests an explicitly supplied valid interactable against the same range, camera-cone, and
@@ -95,6 +97,7 @@ private:
 	void SetCurrentInteractable(AActor* NewTarget);
 	void UpdateServerInteractionHold();
 	void ClearServerInteractionHold();
+	TWeakObjectPtr<AActor> DisplayedPromptTarget;
 	TWeakObjectPtr<AActor> HeldTarget;
 	TWeakObjectPtr<AActor> ServerHeldTarget;
 	double HoldStartTime = 0;
@@ -131,6 +134,7 @@ private:
 	/** The closest valid IInteractable actor found during the latest detection pass. */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Interaction", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<AActor> CurrentInteractable;
+	bool bLookingAtCredentialRack = false;
 
 	FTimerHandle DetectionTimerHandle;
 };

@@ -48,6 +48,8 @@ public:
     UPROPERTY(EditAnywhere, Category="Door") FText LockedPrompt;
     UPROPERTY(EditAnywhere, Category="Door") FText DisplayName;
     UPROPERTY(EditAnywhere, Category="Door") FText AuthorizedPrompt;
+    /** Each use reverses the leaves. Presence and access readers do not drive this door. */
+    UPROPERTY(EditAnywhere, Category="Door") bool bPlayerTogglesDoor=false;
     UPROPERTY(EditAnywhere, Category="Door|Access") bool bRequireManualActivation=false;
     UPROPERTY(EditAnywhere, Category="Door|Access") EJTSItemId RequiredHeldItem=EJTSItemId::None;
     UPROPERTY(EditAnywhere, Category="Door|Access") EJTSItemId RequiredCarriedItem=EJTSItemId::None;
@@ -79,7 +81,7 @@ public:
     virtual FText GetInteractionLabel_Implementation() const override { return DisplayName; }
     virtual FVector GetInteractionPromptAnchor_Implementation() const override;
     virtual void Interact_Implementation(APawn* Pawn) override;
-    virtual float GetInteractionHoldDuration_Implementation(APawn*) const override { return bRequireManualActivation && !UsesPhysicalItem()?SwipeSeconds:0; }
+    virtual float GetInteractionHoldDuration_Implementation(APawn*) const override { return !bPlayerTogglesDoor && bRequireManualActivation && !UsesPhysicalItem()?SwipeSeconds:0; }
     FVector GetInteractionTargetWorldLocation() const;
 protected:
     virtual void PostInitializeComponents() override;

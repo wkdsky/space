@@ -1,0 +1,25 @@
+============================================================
+资产名称：09_入口方孔爬梯井框（浅层露口井圈版 · 6 视图）
+UE5 建议命名：SM_B3_LadderHatchRim
+物理尺寸：外框 2.8m × 2.8m × 高 0.45m（露出站台地面的井口框）；中间上下贯通方孔净空 2.4m × 2.4m
+复用与布局：B3 入口站台左右两侧各 1 处（共复用 2 次），直接盖在程序挖空的站台方孔上，梯子直接向下延伸入水
+============================================================
+
+【1. Tripo 3D 推荐工作流（6 视图说明）】
+- 本资产为纯浅层上下贯通方孔井口框（无水下深井壁、无侧面洞口），提供 6 张视图确保中空方框建模精准：
+  - Front（前视图）：前视图_front.png
+  - Back（后视图）：后视图_back.png
+  - Left（左视图）：左视图_left.png
+  - Right（右视图）：右视图_right.png
+  - Top（俯视图，展示上下贯通 2.4m 方孔、黄黑警示缘与四边排水格栅）：俯视图_top.png
+  - Isometric（等轴测图，直观展示浅层井圈厚度与上下镂空结构）：等轴测参考图_iso.png
+
+【2. Tripo 英文建模提示词（Positive Prompt）】
+Low-poly matte sci-fi industrial SHALLOW Open-Through Square Floor Hatch Rim Collar (2.8m x 2.8m outer rim, 2.4m x 2.4m open-through center square hole from top to bottom, only 0.45m shallow collar height, NO deep shaft walls, NO side opening, NO ladder, NO water). Weathered matte gray concrete square deck rim slab with flush dark steel drainage grating strips along all 4 sides, a low raised yellow-black hazard safety curb framing the inner square opening, and bolted steel corner trim plates. Symmetrical closed rim edges around an open hollow center. Neutral matte studio lighting, PBR game-ready modular asset, zero colored glow.
+
+【3. 负向约束（Negative Prompt / Avoid）】
+deep vertical shaft walls, side tunnel archway opening, ladder, rungs, water, ice, solid sealed floor inside hole, glowing lights, text
+
+【4. UE5 轴心（Pivot）与装配规范】
+- 轴心位置：井框底面几何中心 (0, 0, 0)，直接贴合盖在入口站台程序挖空的 2.4×2.4m 开口上方。
+- 爬梯装配：一侧内缘居中吸附 03_通用工业爬梯，爬梯穿过空心方孔直接向下伸入水中。

@@ -17,19 +17,20 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
+#include "Math/RotationMatrix.h"
 #include "SceneView.h"
 #include "UObject/Package.h"
-#include "Widgets/SViewport.h"
+#include "space/Components/JTSHandScannerComponent.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Components/JTSRangedWeaponComponent.h"
-#include "space/Components/JTSStaminaComponent.h"
 #include "space/Components/JTSStellarWeaponComponent.h"
 #include "space/Components/JTSWallClimbComponent.h"
 #include "space/Interaction/InteractionComponent.h"
 #include "space/Items/JTSItemDefinition.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSPortableCredentialDock.h"
+#include "space/Planets/Mars/JTSMarsB3Devices.h"
 #include "space/Player/JTSPlayerController.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Systems/JTSLocalProfileSubsystem.h"
@@ -48,6 +49,34 @@ bool AJTSCharacter::IsCommunicatorFocused() const
     return IsLocallyControlled() ? bLocalCommunicatorFocus : bCommunicatorFocus;
 }
 
+bool AJTSCharacter::IsCommunicatorFocusedInFirstPerson() const
+{
+    return IsCommunicatorFocused() && (IsLocallyControlled() ? bFirstPersonView : bCommunicatorFocusFirstPerson);
+}
+
+void AJTSCharacter::RequestB3Condenser(AJTSIcePoolGrid* Pool, int32 Zone)
+{
+    if (IsValid(Pool) && IsLocallyControlled() && IsCommunicatorFocusedInFirstPerson())
+        ServerActivateB3Condenser(nullptr, Zone);
+}
+
+void AJTSCharacter::ServerActivateB3Condenser_Implementation(AJTSIcePoolGrid* Pool, int32 Zone)
+{
+    if (!bCommunicatorFocus || !bCommunicatorFocusFirstPerson || !CanFocusCommunicator()) return;
+    if (IsValid(Pool))
+    {
+        if (Pool->GetWorld() == GetWorld()) Pool->ActivateCondenser(Zone, *this);
+        return;
+    }
+    // The zone number is an intent. Resolve its pool from the server's current player position.
+    for (TActorIterator<AJTSIcePoolGrid> It(GetWorld()); It; ++It)
+        if (It->ContainsTacticalLocation(GetActorLocation()))
+        {
+            It->ActivateCondenser(Zone, *this);
+            return;
+        }
+}
+
 EJTSCommunicatorState AJTSCharacter::GetCommunicatorState() const
 {
     if (!HasCommunicatorInHand()) return EJTSCommunicatorState::Holstered;
@@ -61,38 +90,8 @@ bool AJTSCharacter::CanFocusCommunicator() const
         && Movement->MovementMode != MOVE_None;
 }
 
-void AJTSCharacter::InitializeCommunicatorInput()
-{
-    const auto* Config = GetDefault<UJTSCommunicatorArchive>();
-    InspectAction = Config->FocusAction.LoadSynchronous();
-    if (const auto* Mapping = Config->FocusMapping.LoadSynchronous())
-    {
-        CommunicatorMapping = DuplicateObject(Mapping, this);
-    }
-    else
-    {
-        CommunicatorMapping = NewObject<UInputMappingContext>(this, TEXT("CommunicatorMapping"), RF_Transient);
-    }
-    if (!InspectAction)
-    {
-        InspectAction = NewObject<UInputAction>(this, TEXT("IA_CommunicatorFocus"), RF_Transient);
-    }
-    if (!CommunicatorMapping->GetMappings().ContainsByPredicate(
-        [this](const FEnhancedActionKeyMapping& Mapping) { return Mapping.Action == InspectAction; }))
-    {
-        CommunicatorMapping->MapKey(InspectAction, EKeys::LeftAlt);
-    }
-    RestoreTerminalKeys();
-}
-
-FKey AJTSCharacter::GetCommunicatorKey() const
-{
-    return GetTerminalActionKey(TEXT("Inspect"));
-}
-
 UInputAction* AJTSCharacter::FindTerminalAction(FName Id) const
 {
-    if (Id == "Inspect") return InspectAction;
     if (Id == "Interact") return InteractAction;
     if (Id == "Equip") return EquipAction;
     if (Id == "Reload") return ReloadAction;
@@ -101,19 +100,11 @@ UInputAction* AJTSCharacter::FindTerminalAction(FName Id) const
 
 FKey AJTSCharacter::GetTerminalActionKey(FName Id) const
 {
-    if (Id == "Inspect" && CommunicatorMapping)
-    {
-        for (const auto& Mapping : CommunicatorMapping->GetMappings())
-        {
-            if (Mapping.Action == InspectAction) return Mapping.Key;
-        }
-    }
     const auto* Local = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>() : nullptr;
     if (Local && Local->Profile)
     {
         if (const auto* Key = Local->Profile->ActionKeys.Find(Id)) return *Key;
     }
-    if (Id == "Inspect") return EKeys::LeftAlt;
     if (Id == "Interact") return EKeys::E;
     if (Id == "Equip") return EKeys::F;
     return EKeys::T;
@@ -122,22 +113,21 @@ FKey AJTSCharacter::GetTerminalActionKey(FName Id) const
 void AJTSCharacter::RestoreTerminalKeys()
 {
     const auto* Local = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>() : nullptr;
-    if (!Local || !Local->Profile || !InputMappingContext || !CommunicatorMapping) return;
-    for (FName Id : {FName("Inspect"), FName("Interact"), FName("Equip"), FName("Reload")})
+    if (!Local || !Local->Profile || !InputMappingContext) return;
+    for (FName Id : {FName("Interact"), FName("Equip"), FName("Reload")})
     {
         auto* Action = FindTerminalAction(Id);
         const FKey* Key = Local->Profile->ActionKeys.Find(Id);
         if (!Action || !Key) continue;
-        UInputMappingContext* Mapping = Id == "Inspect" ? CommunicatorMapping.Get() : InputMappingContext.Get();
-        Mapping->UnmapAllKeysFromAction(Action);
-        Mapping->MapKey(Action, *Key);
+        InputMappingContext->UnmapAllKeysFromAction(Action);
+        InputMappingContext->MapKey(Action, *Key);
     }
 }
 
 bool AJTSCharacter::CaptureTerminalKey(FKey Key)
 {
-    if (PendingKeyAction.IsNone() || !InputMappingContext || !CommunicatorMapping) return false;
-    if (Key == EKeys::Escape || Key == EKeys::RightMouseButton)
+    if (PendingKeyAction.IsNone() || !InputMappingContext) return false;
+    if (Key == EKeys::Escape)
     {
         PendingKeyAction = NAME_None;
         return true;
@@ -147,12 +137,9 @@ bool AJTSCharacter::CaptureTerminalKey(FKey Key)
     const FString KeyName = Key.GetFName().ToString();
     if (KeyName.Len() != 1 || !FChar::IsAlpha(KeyName[0]) || Key == EKeys::I) return true;
     const auto* Action = FindTerminalAction(PendingKeyAction);
-    for (const auto* Context : {InputMappingContext.Get(), CommunicatorMapping.Get()})
+    for (const auto& Mapping : InputMappingContext->GetMappings())
     {
-        for (const auto& Mapping : Context->GetMappings())
-        {
-            if (Mapping.Key == Key && Mapping.Action != Action) return true;
-        }
+        if (Mapping.Key == Key && Mapping.Action != Action) return true;
     }
     auto* Local = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>() : nullptr;
     if (!Local || !Local->Profile || !Action) return true;
@@ -164,28 +151,6 @@ bool AJTSCharacter::CaptureTerminalKey(FKey Key)
     return true;
 }
 
-bool AJTSCharacter::CanPassCommunicatorKey(FKey Key) const
-{
-    if (CommunicatorMapping && CommunicatorMapping->GetMappings().ContainsByPredicate(
-        [this, Key](const FEnhancedActionKeyMapping& Mapping) { return Mapping.Key == Key && Mapping.Action == InspectAction; }))
-    {
-        return true;
-    }
-    if (!InputMappingContext) return false;
-    for (const auto& Mapping : InputMappingContext->GetMappings())
-    {
-        if (Mapping.Key != Key) continue;
-        const auto* Action = Mapping.Action.Get();
-        if (Action == PreviousQuickbarPageAction || Action == NextQuickbarPageAction
-            || QuickbarSlotActions.ContainsByPredicate([Action](const auto& SlotAction) { return SlotAction == Action; }))
-        {
-            return true;
-        }
-        if (bAllowMovementWhileFocused && (Action == MoveForwardAction || Action == MoveRightAction)) return true;
-    }
-    return false;
-}
-
 void AJTSCharacter::SetCommunicatorFocusHeld(bool bHeld)
 {
     if (bHeld != IsCommunicatorFocused() && (!bHeld || CanFocusCommunicator()))
@@ -195,13 +160,16 @@ void AJTSCharacter::SetCommunicatorFocusHeld(bool bHeld)
 void AJTSCharacter::RequestCommunicatorFocus(bool bRaised)
 {
     SetLocalCommunicatorFocus(bRaised);
-    ServerFocusCommunicator(bRaised, ++CommunicatorFocusRequest);
+    ServerFocusCommunicator(bRaised, bFirstPersonView, ++CommunicatorFocusRequest);
 }
 
-void AJTSCharacter::ServerFocusCommunicator_Implementation(bool bRaised, uint16 Request)
+void AJTSCharacter::ServerFocusCommunicator_Implementation(bool bRaised, bool bFirstPerson, uint16 Request)
 {
     CommunicatorFocusRequest = Request;
     const bool bNewFocus = bRaised && CanFocusCommunicator();
+    const bool bNewFirstPerson = bNewFocus && bFirstPerson;
+    const bool bFocusModeChanged = bNewFocus != bCommunicatorFocus || bNewFirstPerson != bCommunicatorFocusFirstPerson;
+    bCommunicatorFocusFirstPerson = bNewFirstPerson;
     if (bNewFocus != bCommunicatorFocus)
     {
         bCommunicatorFocus = bNewFocus;
@@ -215,8 +183,8 @@ void AJTSCharacter::ServerFocusCommunicator_Implementation(bool bRaised, uint16 
             if (MeleeComponent) MeleeComponent->StopAttack();
             if (InteractionComponent) InteractionComponent->CancelInteraction();
         }
-        ForceNetUpdate();
     }
+    if (bFocusModeChanged) ForceNetUpdate();
     if (IsLocallyControlled()) SetLocalCommunicatorFocus(bCommunicatorFocus);
     else if (Controller) ClientResolveCommunicatorFocus(bCommunicatorFocus, Request);
 }
@@ -229,45 +197,101 @@ void AJTSCharacter::ClientResolveCommunicatorFocus_Implementation(bool bRaised, 
 
 void AJTSCharacter::SetLocalCommunicatorFocus(bool bRaised)
 {
+    if (bLocalCommunicatorFocus == bRaised) return;
     bLocalCommunicatorFocus = bRaised;
-    if (!bRaised) ReleaseCommunicatorCursor();
+    if (!IsLocallyControlled()) return;
+    ApplyCameraPitchLimits();
+    if (!bRaised) return;
+    if (bFirstPersonView && IsRealPlanetGameplayActive())
+        UpdatePlanetCameraFrame(GetActivePlanetCameraUp(), 0.f, false);
+
+    bInteractKeyHeld = false;
+    CancelBoardingHold();
+    CancelItemDiscardHold();
+    if (InteractionComponent) InteractionComponent->CancelInteraction();
+    if (RangedWeaponComponent)
+    {
+        RangedWeaponComponent->StopFire();
+        RangedWeaponComponent->StopAim();
+    }
+    if (MeleeComponent) MeleeComponent->StopAttack();
 }
 
 namespace
 {
+const FQuat ScreenFacingPlayer = FRotator(0, 180, 0).Quaternion();
+
+FVector RaisedGripOffset(const UStaticMesh& Tablet, bool bLeft)
+{
+    const FBox Bounds = Tablet.GetBoundingBox();
+    const FVector Center = Bounds.GetCenter();
+    const double Side = bLeft ? Bounds.Max.Y + .6 : Bounds.Min.Y - .6;
+    return FVector(Bounds.Min.X + .8, Side, Center.Z - Bounds.GetExtent().Z * .46);
+}
+
 FTransform RaisedCommunicatorPose(const AJTSCharacter& Player)
 {
-    const FTransform Frame(Player.GetActorQuat(), Player.GetPawnViewLocation());
-    FVector Camera, Direction;
-    const auto* View = Player.FindComponentByClass<UJTSRangedWeaponComponent>();
-    const FVector LocalAim = View && View->GetCameraRay(Camera, Direction)
-        ? Frame.InverseTransformVectorNoScale(Direction) : FVector::ForwardVector;
-    const float Pitch = FMath::Clamp(LocalAim.Rotation().Pitch, -35.f, 35.f);
-    const FTransform WristPitch(FRotator(Pitch, 0, 0));
-    return FTransform(FRotator(15, 180, 0), FVector(36, 0, -10)) * WristPitch * Frame;
+    const FQuat Body = Player.GetActorQuat();
+    const FVector ReachOffset(36, 0, -10);
+    if (!Player.IsCommunicatorFocusedInFirstPerson())
+    {
+        return FTransform(Body * ScreenFacingPlayer, Player.GetPawnViewLocation() + Body.RotateVector(ReachOffset));
+    }
+
+    FVector Aim = Body.RotateVector(FRotator(Player.GetAimPitch(), 0, 0).Vector());
+    if (Player.IsLocallyControlled() || Player.HasAuthority())
+    {
+        FVector Camera, Direction;
+        if (const auto* View = Player.FindComponentByClass<UJTSRangedWeaponComponent>();
+            View && View->GetCameraRay(Camera, Direction))
+        {
+            Aim = Direction;
+        }
+    }
+
+    const FVector Right = FVector::CrossProduct(Player.GetActorUpVector(), Aim)
+        .GetSafeNormal(UE_SMALL_NUMBER, Player.GetActorRightVector());
+    const FQuat AimFrame = FRotationMatrix::MakeFromXY(Aim, Right).ToQuat();
+    // Limit wrist travel as the player looks up or down, while keeping the glass square to aim.
+    const float Pitch = FMath::Clamp(Body.UnrotateVector(Aim).Rotation().Pitch, -15.f, 15.f);
+    const FVector Reach = FRotator(Pitch, 0, 0).RotateVector(ReachOffset);
+    return FTransform(AimFrame * ScreenFacingPlayer, Player.GetPawnViewLocation() + Body.RotateVector(Reach));
 }
 }
 
-bool AJTSCharacter::GetCommunicatorEmitter(FVector& Origin, float& HalfWidth) const
+bool AJTSCharacter::GetCommunicatorEmitter(FTransform& Emitter, float& HalfWidth) const
 {
     const auto* Item = UJTSItemDefinitionLibrary::GetItemDefinition(this, EJTSItemId::PortableCommunicator);
     if (!Item || Item->HandScanEmitterHalfWidth <= 0.f) return false;
     const FTransform Frame = CommunicatorBody->GetStaticMesh() && CommunicatorBody->IsVisible()
         ? CommunicatorBody->GetComponentTransform() : RaisedCommunicatorPose(*this);
-    Origin = Frame.TransformPosition(Item->HandScanEmitterTransform.GetLocation());
-    HalfWidth = Item->HandScanEmitterHalfWidth * Frame.GetScale3D().GetAbs().Y;
+    Emitter = Item->HandScanEmitterTransform * Frame;
+    HalfWidth = Item->HandScanEmitterHalfWidth * Emitter.GetScale3D().GetAbs().Y;
     return true;
 }
 
 FVector AJTSCharacter::CommunicatorGrip(bool bLeft) const
 {
-    if (!bLeft && CommunicatorBody->DoesSocketExist(TEXT("PalmGrip")))
-        return CommunicatorBody->GetSocketLocation(TEXT("PalmGrip"));
+    FTransform Raised;
+    if (GetRaisedCommunicatorGrip(bLeft, Raised))
+    {
+        if (bLeft || !CommunicatorBody->DoesSocketExist(TEXT("PalmGrip"))) return Raised.GetLocation();
+        return FMath::Lerp(CommunicatorBody->GetSocketLocation(TEXT("PalmGrip")), Raised.GetLocation(), CommunicatorRaise);
+    }
     const UStaticMesh* TabletMesh = CommunicatorBody->GetStaticMesh();
     if (!TabletMesh) return CommunicatorBody->GetComponentLocation();
     const FBox Local = TabletMesh->GetBoundingBox();
     const FVector Grip(0, bLeft ? Local.Max.Y : Local.Min.Y, Local.GetCenter().Z - Local.GetExtent().Z * .25);
     return CommunicatorBody->GetComponentTransform().TransformPosition(Grip);
+}
+
+bool AJTSCharacter::GetRaisedCommunicatorGrip(bool bLeft, FTransform& WorldTarget) const
+{
+    const UStaticMesh* Tablet = CommunicatorBody->GetStaticMesh();
+    if (!Tablet || !CommunicatorBody->IsVisible()) return false;
+    const FTransform& Frame = CommunicatorBody->GetComponentTransform();
+    WorldTarget = FTransform(Frame.GetRotation(), Frame.TransformPosition(RaisedGripOffset(*Tablet, bLeft)));
+    return true;
 }
 
 bool AJTSCharacter::GetCommunicatorPalmTarget(FTransform& WorldTarget) const
@@ -281,7 +305,6 @@ bool AJTSCharacter::GetCommunicatorPalmTarget(FTransform& WorldTarget) const
 
 void AJTSCharacter::ReleaseCommunicatorCursor()
 {
-    auto* PC = CommunicatorCursorOwner.Get();
     if (CommunicatorPointer && CommunicatorPointer->IsActive())
     {
         const FVector OffGlass = CommunicatorScreen->GetComponentLocation() + CommunicatorScreen->GetRightVector() * 10000.0;
@@ -291,25 +314,12 @@ void AJTSCharacter::ReleaseCommunicatorCursor()
         CommunicatorPointer->UpdateHit(CancelHit);
         CommunicatorPointer->ReleasePointerKey(EKeys::LeftMouseButton);
         CommunicatorPointer->Deactivate();
-    }
-    if (PC)
-    {
-        PC->SetIgnoreLookInput(false);
-        if (bCommunicatorMoveLock) PC->SetIgnoreMoveInput(false);
-        PC->CurrentMouseCursor = SavedCommunicatorCursor;
-        PC->bShowMouseCursor = false;
-        if (GetWorld() && !GetWorld()->bIsTearingDown && PC->IsLocalController() && !PC->IsActorBeingDestroyed())
-        {
-            PC->SetInputMode(FInputModeGameOnly());
-            PC->RestoreGameplayInputAfterModal();
-        }
         if (auto* Widget = Cast<UJTSCommunicatorScreen>(CommunicatorScreen->GetUserWidgetObject()))
         {
             Widget->SetInteractive(false);
         }
     }
     PendingKeyAction = NAME_None;
-    bCommunicatorMoveLock = false;
     CommunicatorCursorOwner.Reset();
 }
 
@@ -331,7 +341,7 @@ void AJTSCharacter::UpdateCommunicatorPointer()
     auto* PC = CommunicatorCursorOwner.Get();
     FVector Origin, Direction;
     FVector2D Mouse;
-    if (PC && CommunicatorTransition >= .92f && CommunicatorScreen->IsVisible()
+    if (PC && CommunicatorScreen->IsVisible()
         && PC->GetMousePosition(Mouse.X, Mouse.Y)
         && PC->DeprojectScreenPositionToWorld(Mouse.X, Mouse.Y, Origin, Direction))
     {
@@ -372,7 +382,7 @@ void AJTSCharacter::RouteCommunicatorPointer(FKey Key, EInputEvent Event)
             if (Event == IE_Pressed || Event == IE_DoubleClick)
             {
                 UpdateCommunicatorPointer();
-                if (CommunicatorTransition >= .92f && CommunicatorPointer->IsOverHitTestVisibleWidget())
+                if (CommunicatorPointer->IsOverHitTestVisibleWidget())
                     CommunicatorPointer->PressPointerKey(Key);
             }
             else if (Event == IE_Released)
@@ -401,7 +411,7 @@ void AJTSCharacter::UpdateCommunicator(float Delta)
     }
     if (HasAuthority() && bCommunicatorFocus && !CanFocusCommunicator())
     {
-        ServerFocusCommunicator_Implementation(false, CommunicatorFocusRequest);
+        ServerFocusCommunicator_Implementation(false, false, CommunicatorFocusRequest);
     }
     if (GetNetMode() == NM_DedicatedServer || !GetWorld()) return;
 
@@ -409,7 +419,9 @@ void AJTSCharacter::UpdateCommunicator(float Delta)
     const bool bLocal = PC && PC->IsLocalController() && PC->GetPawn() == this;
     if (bLocal && bLocalCommunicatorFocus && !CanFocusCommunicator()) RequestCommunicatorFocus(false);
     const bool bFocus = bHeld && IsCommunicatorFocused();
-    if (!bLocal || !bFocus || !bFirstPersonView) ReleaseCommunicatorCursor();
+    const bool bEye = bLocal && bFirstPersonView && PC->GetViewTarget() == this;
+    const bool bUsePointer = bHeld && bEye && PC->IsAltCursorHeld();
+    if (!bUsePointer) ReleaseCommunicatorCursor();
 
     if (!bHeld)
     {
@@ -437,49 +449,10 @@ void AJTSCharacter::UpdateCommunicator(float Delta)
                 FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("DisplaySurface"));
     }
 
-    if (bFocus && bLocal && bFirstPersonView && !CommunicatorCursorOwner.IsValid())
+    if (bUsePointer && !CommunicatorPointer->IsActive())
     {
         const auto* LocalPlayer = PC->GetLocalPlayer();
-        CommunicatorScreen->SetOwnerPlayer(PC->GetLocalPlayer());
-        CommunicatorScreen->InitWidget();
-        if (!CommunicatorScreen->GetUserWidgetObject())
-        {
-            RequestCommunicatorFocus(false);
-            return;
-        }
         CommunicatorCursorOwner = PC;
-        bSprintInputActive = false;
-        if (StaminaComponent) StaminaComponent->SetSprintRequested(false);
-        if (!HasAuthority()) ServerSetSprintIntent(false);
-        bInteractKeyHeld = false;
-        CancelBoardingHold();
-        CancelItemDiscardHold();
-        if (InteractionComponent) InteractionComponent->CancelInteraction();
-        if (RangedWeaponComponent)
-        {
-            RangedWeaponComponent->StopFire();
-            RangedWeaponComponent->StopAim();
-        }
-        if (MeleeComponent) MeleeComponent->StopAttack();
-        bCommunicatorMoveLock = !bAllowMovementWhileFocused;
-        if (bCommunicatorMoveLock)
-        {
-            GetCharacterMovement()->StopMovementImmediately();
-            PC->SetIgnoreMoveInput(true);
-        }
-        PC->SetIgnoreLookInput(true);
-        SavedCommunicatorCursor = PC->CurrentMouseCursor;
-        PC->CurrentMouseCursor = EMouseCursor::Crosshairs;
-        FInputModeGameAndUI Mode;
-        Mode.SetHideCursorDuringCapture(false);
-        Mode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
-        if (LocalPlayer && LocalPlayer->ViewportClient)
-            Mode.SetWidgetToFocus(LocalPlayer->ViewportClient->GetGameViewportWidget());
-        PC->SetInputMode(Mode);
-        PC->bShowMouseCursor = true;
-        int32 ViewWidth = 0, ViewHeight = 0;
-        PC->GetViewportSize(ViewWidth, ViewHeight);
-        if (ViewWidth > 0 && ViewHeight > 0) PC->SetMouseLocation(ViewWidth / 2, ViewHeight / 2);
         const int32 ViewportInstance = FMath::Max(0, GetWorld()->GetOutermost()->GetPIEInstanceID());
         const int32 LocalIndex = LocalPlayer ? FMath::Clamp(LocalPlayer->GetControllerId(), 0, 3) : 0;
         CommunicatorPointer->VirtualUserIndex = 16 + 4 * ViewportInstance + LocalIndex;
@@ -488,13 +461,14 @@ void AJTSCharacter::UpdateCommunicator(float Delta)
     }
 
     const float Step = Delta / FMath::Max(.01f, CommunicatorTransitionSeconds);
-    CommunicatorTransition = FMath::Clamp(CommunicatorTransition + (bFocus ? Step : -Step), 0.f, 1.f);
+    // An immediately requested scan starts with the aperture pointing straight out.
+    CommunicatorTransition = bFocus && HandScanner && HandScanner->IsScanning() ? 1.f
+        : FMath::Clamp(CommunicatorTransition + (bFocus ? Step : -Step), 0.f, 1.f);
     CommunicatorRaise = CommunicatorTransitionCurve && CommunicatorTransition > 0.f && CommunicatorTransition < 1.f
         ? FMath::Clamp(CommunicatorTransitionCurve->GetFloatValue(CommunicatorTransition), 0.f, 1.f)
         : FMath::SmoothStep(0.f, 1.f, CommunicatorTransition);
 
     const bool bHasPalm = GetMesh()->DoesSocketExist(TEXT("GripSocket_R"));
-    const bool bEye = bLocal && bFirstPersonView;
     const auto* Grip = CommunicatorBody->GetStaticMesh() ? CommunicatorBody->GetStaticMesh()->FindSocket(TEXT("PalmGrip")) : nullptr;
     const bool bInPalm = !bEye && Grip && bHasPalm && CommunicatorTransition <= 0.f;
     USceneComponent* Parent = bInPalm ? static_cast<USceneComponent*>(GetMesh()) : bEye ? static_cast<USceneComponent*>(FollowCamera.Get()) : GetRootComponent();
@@ -530,7 +504,7 @@ void AJTSCharacter::UpdateCommunicator(float Delta)
     {
         Widget->SetMapViewer(this);
         if (bLocal && Widget->GetOwningPlayer() != PC) Widget->SetOwningPlayer(PC);
-        Widget->SetInteractive(bEye && bFocus && CommunicatorTransition >= .92f);
+        Widget->SetInteractive(bUsePointer);
         if (bLocal)
         {
             const bool bUnread = Widget->HasUnreadIntel();
@@ -563,7 +537,7 @@ void AJTSCharacter::UpdateCommunicatorView(const APlayerController& PC)
     if (!bFirstPersonView || CommunicatorBody->GetAttachParent() != FollowCamera
         || !CommunicatorScreen->IsVisible() || !CommunicatorBody->GetStaticMesh()) return;
     // Movement, skeletal animation and camera modifiers have all finished for this view.
-    const FQuat Tilt = FQuat::Slerp(CommunicatorAngledTilt.Quaternion(), FRotator(0, 180, 0).Quaternion(), CommunicatorRaise);
+    const FQuat Tilt = FQuat::Slerp(CommunicatorAngledTilt.Quaternion(), ScreenFacingPlayer, CommunicatorRaise);
     const FBox MeshBounds = CommunicatorBody->GetStaticMesh()->GetBoundingBox();
     const FVector2D Center = FMath::Lerp(CommunicatorCarryScreenCenter, FVector2D(.5, .5), CommunicatorRaise);
     const FVector2D Size = FMath::Lerp(CommunicatorCarryScreenSize, FVector2D(.94, .92), CommunicatorRaise);
@@ -635,13 +609,11 @@ void AJTSCharacter::UpdateCommunicatorView(const APlayerController& PC)
         if (A > UE_SMALL_NUMBER && Reach > 0.)
             Scale = FMath::Min(Scale, float((-B + FMath::Sqrt(FMath::Max(0., Disc))) / A));
     };
-    if (const auto* Grip = CommunicatorBody->GetStaticMesh()->FindSocket(TEXT("PalmGrip")))
-        LimitToArm(false, Grip->RelativeLocation);
+    const UStaticMesh& Tablet = *CommunicatorBody->GetStaticMesh();
+    if (const auto* Grip = Tablet.FindSocket(TEXT("PalmGrip")))
+        LimitToArm(false, FMath::Lerp(Grip->RelativeLocation, RaisedGripOffset(Tablet, false), CommunicatorRaise));
     if (CommunicatorRaise > UE_KINDA_SMALL_NUMBER)
-    {
-        const FVector LeftGrip(0., MeshBounds.Max.Y, MeshBounds.GetCenter().Z - MeshBounds.GetExtent().Z * .25);
-        LimitToArm(true, LeftGrip);
-    }
+        LimitToArm(true, RaisedGripOffset(Tablet, true));
     const float MinScale = NearLimit / ClosestDepth;
     Scale = FMath::Clamp(Scale, FMath::Min(MinScale, 1.f), 1.f);
     CommunicatorBody->SetWorldTransform(FTransform(Frame * Tilt, Eye + Frame.RotateVector(Offset * Scale), FVector(Scale)));
