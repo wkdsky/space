@@ -252,10 +252,14 @@ bool AJTSPortableCredentialDock::MoveDeviceToInventory(UJTSInventoryComponent* I
     Refresh();
     return true;
 }
-void AJTSPortableCredentialDock::RecordDockedItemCredential(EJTSItemId ItemId, FName CredentialId)
+void AJTSPortableCredentialDock::RecordDockedItemCredential(EJTSItemId ItemId, FName CredentialId, bool bGrant)
 {
     if (HasAuthority() && !DockedItem.IsEmpty() && DockedItem.ItemId == ItemId && !CredentialId.IsNone())
-        DockedItem.CredentialIds.AddUnique(CredentialId);
+    {
+        if (bGrant) DockedItem.CredentialIds.AddUnique(CredentialId);
+        else DockedItem.CredentialIds.Remove(CredentialId);
+        ForceNetUpdate();
+    }
 }
 
 bool AJTSPortableCredentialDock::RecoverDroppedDevice(AJTSWorldPickupActor* Pickup)

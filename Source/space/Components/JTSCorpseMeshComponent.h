@@ -23,5 +23,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UAnimSequence> SourcePose;
 	FName CurrentSpecies;
 	int32 CurrentPart = INDEX_NONE;
+	float CurrentSpan = 0.f;
 	FBox SourceBounds = FBox(ForceInit);
 };

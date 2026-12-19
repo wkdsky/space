@@ -369,13 +369,17 @@ void AJTSPlayerState::RestoreShipLockerSlots(const TArray<FJTSShipLockerSlot>& S
 	ForceNetUpdate();
 }
 
-bool AJTSPlayerState::RecordLockerItemCredential(EJTSItemId ItemId, FName CredentialId)
+bool AJTSPlayerState::RecordLockerItemCredential(EJTSItemId ItemId, FName CredentialId, bool bGrant)
 {
 	if (!HasAuthority() || ItemId==EJTSItemId::None || CredentialId.IsNone()) return false;
 	bool Changed=false;
 	for (auto& Slot:ShipLockerSlots)
-		if (!Slot.StandardItem.IsEmpty() && Slot.StandardItem.ItemId==ItemId && !Slot.StandardItem.CredentialIds.Contains(CredentialId))
-		{ Slot.StandardItem.CredentialIds.Add(CredentialId); Changed=true; }
+		if (!Slot.StandardItem.IsEmpty() && Slot.StandardItem.ItemId==ItemId && Slot.StandardItem.CredentialIds.Contains(CredentialId) != bGrant)
+		{
+			if (bGrant) Slot.StandardItem.CredentialIds.Add(CredentialId);
+			else Slot.StandardItem.CredentialIds.Remove(CredentialId);
+			Changed = true;
+		}
 	if (Changed) { OnRep_ShipLockerSlots();ForceNetUpdate(); }
 	return Changed;
 }

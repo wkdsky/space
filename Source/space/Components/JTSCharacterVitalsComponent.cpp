@@ -176,6 +176,22 @@ void UJTSCharacterVitalsComponent::UpdateVitals()
 		const bool bSprinting = Character->IsActivelySprinting();
 		RestoreVitals(Satiety - Elapsed * SatietyDrainPerSecond * (bSprinting ? SprintSatietyMultiplier : 1.0f),
 			Hydration - Elapsed * HydrationDrainPerSecond * (bSprinting ? SprintHydrationMultiplier : 1.0f));
+
+		// Wait for a whole serving's deficit so passive drain cannot spend a stack in seconds.
+		auto* Inventory = Character->GetInventoryComponent();
+		const auto TopUp = [&](EJTSItemId Supply, float Value, float Serving)
+		{
+			if (100.f - Value < Serving || !Inventory || !CanConsumeSupply(Supply)) return;
+			// A timer crossing the threshold by a fraction of a point still costs one unit.
+			const int32 Needed = FMath::CeilToInt((100.f - Value - .1f) / Serving);
+			const int32 Count = FMath::Min(Inventory->GetItemCount(Supply), Needed);
+			if (Count <= 0 || !Inventory->TryRemoveItem(Supply, Count)) return;
+			SetNauseaSeverity(0);
+			const float Restored = Count == Needed ? 100.f : Value + Count * Serving;
+			RestoreVitals(Supply == EJTSItemId::Food ? Restored : Satiety, Supply == EJTSItemId::Water ? Restored : Hydration);
+		};
+		TopUp(EJTSItemId::Food, Satiety, FJTSBiologicalYield::SatietyPerFood);
+		TopUp(EJTSItemId::Water, Hydration, FJTSBiologicalYield::HydrationPerWater);
 	}
 	if (!IsThirsty() && Health->GetHealth() < Health->GetMaxHealth())
 	{

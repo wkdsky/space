@@ -1,0 +1,8 @@
+[Tripo 3D Multi-View Prompt - English]
+Sleek near-future aerospace sci-fi cleanroom transparent borosilicate glass isolation partition panel (SKU: GLASS_SCREEN, Mars B2 Germplasm Vault). Proportions: 2.0m wide x 0.15m thin depth x 2.4m tall. Single-pane crystal-clear neutral colorless transparent glass sheet for maximum unobstructed visibility, anchored firmly in a low sculpted beveled matte titanium-white (#E8ECF0) and deep slate-gray (#2E3642) bolted floor plinth, slim titanium side stanchions, and a sleek chamfered top transom rail with cold aerospace blue-gray (#4B6278) accents. NO wheels, NO orange handles, NO glowing lights, NO colored glass tint.
+
+[UE5 工程与装配规范]
+- 对应场景实例（全室 6 片高硼硅透明隔离屏，统一高 2.4m，按长度模块化拼接/缩放）：
+  * O_isolation_glass (2.0×0.2), F_east_service_screen (0.1×1.8), right_glass (5.1×0.2), west_glass (0.2×3.3), north_glass (6.8×0.2), east_glass (0.2×1.1)
+- 目标米制尺寸（单模块）：X宽 2.00m × Y厚 0.15m × Z高 2.40m（防穿行且保证视线通透）
+- 材质槽拆建议：中间玻璃片拆独立半透明高透物理玻璃材质槽，金属框体独立材质槽

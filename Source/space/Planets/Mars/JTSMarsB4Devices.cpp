@@ -38,8 +38,6 @@ constexpr float RestartCruiseSeconds = 180.f;
 constexpr float JamSeconds = 3.f;
 constexpr float BiteRange = 300.f;
 constexpr double FirstExcavationDistance = 70.;
-// Shared slots preserve the cooldown for coincident samples at 1x, 2x, 3x and 4x.
-constexpr int32 SoilSlotsPerBaseInterval = 12;
 
 const FJTSBMBatteryState* GetBattery(const AActor& Actor)
 {
@@ -113,7 +111,16 @@ void AJTSWindrowTurner::OnConstruction(const FTransform& Transform)
 void AJTSWindrowTurner::BeginPlay()
 {
     Super::BeginPlay();
-    bTravelReverse = bInitiallyReverse;
+    if (bRideable)
+    {
+        SteeringWheel = FindComponentByTag<UStaticMeshComponent>(TEXT("SteeringWheel"));
+        if (auto* Wheel = SteeringWheel.Get())
+        {
+            LeftHandleAnchor->AttachToComponent(Wheel, FAttachmentTransformRules::KeepRelativeTransform);
+            RightHandleAnchor->AttachToComponent(Wheel, FAttachmentTransformRules::KeepRelativeTransform);
+        }
+    }
+    bTravelReverse = !bRideable && bInitiallyReverse;
     if (CanSteer()) SteeringRoom = AJTSInteriorZone::FindAt(GetWorld(), GetActorLocation());
     RefreshHeadlight();
     if (!HasAuthority()) return;
@@ -313,6 +320,11 @@ void AJTSWindrowTurner::MoveAlongBed(double DeltaSeconds)
 bool AJTSWindrowTurner::IsNearHandle(const APawn* Pawn) const
 {
     if (!Pawn) return false;
+    if (bRideable)
+    {
+        const FVector Local = GetActorTransform().InverseTransformPositionNoScale(Pawn->GetActorLocation());
+        return FMath::Abs(Local.X) <= 270. && FMath::Abs(Local.Y) <= 205. && FMath::Abs(Local.Z) <= 145.;
+    }
     const bool bReverse = bBidirectional && (Pawn == Operator ? bTravelReverse : IsFrontHandleClosest(Pawn));
     const FVector Local = GetActorTransform().InverseTransformPositionNoScale(Pawn->GetActorLocation()) - GetLocalHandle(bReverse);
     const double Along = bReverse ? -Local.X : Local.X;
@@ -417,8 +429,8 @@ bool AJTSWindrowTurner::TryGrab(AJTSCharacter& Player)
 {
     if (!HasAuthority() || !CanGrab(&Player)) return false;
 
-    const bool bReverse = bBidirectional ? IsFrontHandleClosest(&Player)
-        : FVector::DotProduct(TrackForward, GetActorForwardVector()) < 0.;
+    const bool bReverse = !bRideable && (bBidirectional ? IsFrontHandleClosest(&Player)
+        : FVector::DotProduct(TrackForward, GetActorForwardVector()) < 0.);
     const FVector Forward = (CanSteer() ? GetActorForwardVector() : TrackForward) * (bReverse ? -1. : 1.);
     const FVector Up = TrackUp;
     const FVector Grip = GetActorTransform().TransformPositionNoScale(GetLocalHandle(bBidirectional && bReverse));
@@ -427,7 +439,13 @@ bool AJTSWindrowTurner::TryGrab(AJTSCharacter& Player)
     FVector Target = Grip - Forward * GripStandOff + Up * FVector::DotProduct(Start - Grip, Up);
     FVector CartOffset = FVector::ZeroVector;
     TOptional<FVector> Approach;
-    if (CanSteer() && !FindGripClearance(Player, Forward, Target, CartOffset, Approach)) return false;
+    if (CanSteer() && !bRideable && !FindGripClearance(Player, Forward, Target, CartOffset, Approach)) return false;
+    if (bRideable)
+    {
+        Target = GetActorTransform().TransformPositionNoScale(DriverOffset);
+        CartOffset = FVector::ZeroVector;
+        Approach = Start + Up * FVector::DotProduct(Target-Start,Up);
+    }
     if (!CartOffset.IsNearlyZero()) SetActorLocation(CartStart + CartOffset);
     Player.GetCapsuleComponent()->IgnoreActorWhenMoving(this, true);
     const auto SweepPlayerTo = [&Player](const FVector& Position)
@@ -464,9 +482,32 @@ bool AJTSWindrowTurner::TryGrab(AJTSCharacter& Player)
 void AJTSWindrowTurner::Release(AJTSCharacter& Player)
 {
     if (!HasAuthority() || Operator != &Player) return;
+    DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+    if (bRideable)
+    {
+        const auto* Capsule = Player.GetCapsuleComponent();
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(TurnerExit), false, &Player);
+        Query.AddIgnoredActor(this);
+        const auto* Room = ResolveSteeringRoom(GetActorLocation());
+        for (const FVector& Local : {FVector(-65,-180,0), FVector(-65,180,0), FVector(-245,0,0),
+            FVector(95,-180,0), FVector(95,180,0), FVector(322,0,0)})
+        {
+            const FVector Above = GetActorTransform().TransformPositionNoScale(Local) + TrackUp * DriverOffset.Z;
+            FHitResult Floor;
+            if (!Room || !Room->Contains(Above)
+                || GetWorld()->SweepTestByChannel(Player.GetActorLocation(), Above, Capsule->GetComponentQuat(),
+                    ECC_Pawn, Capsule->GetCollisionShape(), Query)
+                || !GetWorld()->LineTraceSingleByChannel(Floor, Above, Above - TrackUp * 260., ECC_Pawn, Query)
+                || Floor.ImpactNormal.Dot(TrackUp) < .7) continue;
+            const FVector Exit = Floor.ImpactPoint + TrackUp * (Capsule->GetScaledCapsuleHalfHeight() + 2.);
+            if (!Room->Contains(Exit) || GetWorld()->SweepTestByChannel(Above, Exit, Capsule->GetComponentQuat(),
+                ECC_Pawn, Capsule->GetCollisionShape(), Query)) continue;
+            Player.SetActorLocation(Exit, false, nullptr, ETeleportType::TeleportPhysics);
+            break;
+        }
+    }
     Operator = nullptr;
     ResetWheelPresentation();
-    DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
     if (auto* Parent = TrackParent.Get())
         AttachToComponent(Parent, FAttachmentTransformRules::KeepWorldTransform, TrackSocket);
     if (CanSteer()) Player.AlignBodyForAction(Player.GetActorForwardVector(), TrackUp);
@@ -484,6 +525,12 @@ void AJTSWindrowTurner::SetOperatorCollision(AJTSCharacter& Player, bool bIgnore
 
 void AJTSWindrowTurner::RefreshGripAnchors()
 {
+    if (bRideable)
+    {
+        LeftHandleAnchor->SetRelativeLocationAndRotation(LeftGripOffset, FRotator::ZeroRotator);
+        RightHandleAnchor->SetRelativeLocationAndRotation(RightGripOffset, FRotator::ZeroRotator);
+        return;
+    }
     const bool bReverse = bBidirectional && bTravelReverse;
     const FVector Center = GetLocalHandle(bReverse);
     auto GetOffset = [bReverse](FVector Offset)
@@ -511,8 +558,7 @@ void AJTSWindrowTurner::ExcavateAlongTrack(double PreviousDistance)
         NextExcavationDistance -= FMath::Abs(PushDistance - PreviousDistance);
         if (NextExcavationDistance <= 0.)
         {
-            const int32 Cell = FMath::FloorToInt(PushDistance / BaseSpacing);
-            Excavate(Now, PushDistance, Cell, nullptr);
+            Excavate(Now, PushDistance, nullptr);
             NextExcavationDistance += BaseSpacing;
         }
         return;
@@ -538,17 +584,16 @@ void AJTSWindrowTurner::ExcavateAlongTrack(double PreviousDistance)
     {
         Sample += Direction;
         const double Distance = Origin + Sample * Spacing;
-        const int32 Cell = Sample * (SoilSlotsPerBaseInterval / SamplesPerBaseInterval);
-        Excavate(Now, Distance, Cell, Battery);
+        Excavate(Now, Distance, Battery);
     }
 }
 
-void AJTSWindrowTurner::Excavate(double Now, double Distance, int32 Cell, const FJTSBMBatteryState* Battery)
+void AJTSWindrowTurner::Excavate(double Now, double Distance, const FJTSBMBatteryState* Battery)
 {
-    if (const double* Last = ExcavatedCells.Find(Cell); Last && Now - *Last < SoilRecoverySeconds) return;
     const FVector TrackLocation = TrackCenter + TrackForward * (Distance - TravelLength * .5);
     const auto* Room = AJTSInteriorZone::FindAt(GetWorld(), TrackLocation);
-    if (!Room || !Room->Planet || !IsValid(Bed)) return;
+    if (!Room || !Room->Planet || !IsValid(Bed) || !Bed->ConsumeExcavationCell(TrackLocation, Now, SoilRecoverySeconds, TrackForward,
+        ExcavationSpacing * FJTSBMBatteryState::BaseExcavationFrequency / (Battery ? Battery->ExcavationFrequency() : FJTSBMBatteryState::BaseExcavationFrequency))) return;
 
     const FVector Up = Room->GetGravityUp(TrackLocation);
     const FVector Right = FVector::CrossProduct(Up, TrackForward).GetSafeNormal();
@@ -575,7 +620,6 @@ void AJTSWindrowTurner::Excavate(double Now, double Distance, int32 Cell, const 
         if (auto* Pickup = SpawnExcavatedPickup(Pose))
         {
             Pickup->StartShortGroundDrop(SafeGround.ImpactPoint, Up, FMath::FRandRange(5.f, 8.f));
-            ExcavatedCells.Add(Cell, Now);
         }
     }
 }
@@ -585,7 +629,15 @@ AJTSWorldPickupActor* AJTSWindrowTurner::SpawnExcavatedPickup(const FTransform& 
     auto* Pickup = GetWorld()->SpawnActorDeferred<AJTSWorldPickupActor>(AJTSWorldPickupActor::StaticClass(), Pose,
         this, Operator, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
     if (!Pickup) return nullptr;
-    Pickup->InitializeItemInstance(UJTSItemDefinitionLibrary::MakeInstance(ExcavatedItem));
+    auto Item = UJTSItemDefinitionLibrary::MakeInstance(ExcavatedItem);
+    if (ExcavatedItem == EJTSItemId::Vermicake)
+    {
+        FRandomStream Roll(FMath::Rand());
+        const auto* Battery = GetBattery(*this);
+        const FJTSBMBatteryState Base;
+        Item.BlockGrams.Add((Battery ? *Battery : Base).RollGrams(Roll, Item.bAmberBlock));
+    }
+    Pickup->InitializeItemInstance(Item);
     Pickup->FinishSpawning(Pose);
     return Pickup;
 }
@@ -651,7 +703,7 @@ void AJTSWindrowTurner::Interact_Implementation(APawn* Pawn)
 
 FText AJTSWindrowTurner::GetInteractionLabel_Implementation() const
 {
-    return NSLOCTEXT("JTS", "WindrowTurnerLabel", "翻堆机");
+    return bRideable ? NSLOCTEXT("BM", "SoilVehicle", "翻土车") : NSLOCTEXT("JTS", "WindrowTurnerLabel", "翻堆机");
 }
 
 FText AJTSWindrowTurner::GetInteractionPrompt_Implementation(APawn* Pawn) const
@@ -663,14 +715,16 @@ FText AJTSWindrowTurner::GetInteractionPrompt_Implementation(APawn* Pawn) const
     if (!HasPower()) return NSLOCTEXT("BM", "TurnerSolarRequired", "需要地表太阳能供电");
     if (bWalkBehind)
     {
+        if (bRideable && !Operator) return FText::FromString(TEXT("[鼠标左键] 驾驶翻土车 · W/S 前进倒车 · A/D 转向"));
+        if (bRideable && Operator == Pawn) return FText::FromString(TEXT("W/S 前进倒车 · A/D 转向 · [鼠标左键] 下车"));
         if (Operator && Operator == Pawn)
         {
             if (CanSteer()) return NSLOCTEXT("BM", "SteeredTurnerHeld", "[A/D] 转向 · 松开鼠标左键停止");
             return bBidirectional && IsAtTravelLimit(bTravelReverse)
                 ? NSLOCTEXT("BM", "TurnerHeldLimit", "已达末端 · 松开鼠标左键")
-                : NSLOCTEXT("JTS", "WalkBehindTurnerRelease", "松开鼠标左键停止推行");
+                : NSLOCTEXT("JTS", "WalkBehindTurnerRelease", "松开鼠标左键下车");
         }
-        if (Operator) return NSLOCTEXT("JTS", "WalkBehindTurnerBusy", "队友正在推行");
+        if (Operator) return NSLOCTEXT("JTS", "WalkBehindTurnerBusy", "队友正在驾驶");
         if (!CanSteer() && bBidirectional && IsAtTravelLimit(IsFrontHandleClosest(Pawn)))
             return NSLOCTEXT("BM", "TurnerOtherHandle", "这侧推不动 · 请绕到车身另一侧握把");
         return NSLOCTEXT("JTS", "WalkBehindTurnerPush", "按住鼠标左键推行");
@@ -686,6 +740,7 @@ FVector AJTSWindrowTurner::GetInteractionPromptAnchor_Implementation() const
 
 FVector AJTSWindrowTurner::GetHandleAnchor(const APawn* Pawn) const
 {
+    if (bRideable) return GetActorTransform().TransformPositionNoScale(DriverOffset);
     if (bWalkBehind)
     {
         const bool bReverse = bBidirectional && (Pawn && Pawn == Operator ? bTravelReverse : IsFrontHandleClosest(Pawn));
@@ -782,9 +837,9 @@ FText AJTSBioFuelCell::GetInteractionLabel_Implementation() const
 
 FText AJTSBioFuelCell::GetInteractionPrompt_Implementation(APawn* Pawn) const
 {
-    if (CanExecuteInteraction_Implementation(Pawn)) return NSLOCTEXT("JTS", "BioFuelCellFeed", "[E] 投入蚓珀块");
+    if (CanExecuteInteraction_Implementation(Pawn)) return NSLOCTEXT("JTS", "BioFuelCellFeed", "[E] 投入蠕窝");
     return OutputLevel ? NSLOCTEXT("JTS", "BioFuelCellOnline", "电堆输出中")
-        : NSLOCTEXT("JTS", "BioFuelCellEmpty", "需要蚓珀块");
+        : NSLOCTEXT("JTS", "BioFuelCellEmpty", "需要蠕窝");
 }
 
 void AJTSBioFuelCell::OnRep_Power()

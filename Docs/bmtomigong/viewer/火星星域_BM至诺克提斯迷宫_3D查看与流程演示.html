@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>火星星域 · BM → A段(一号井+镐凿蠕王洞) → 铁轨与坍塌死胡同 → 自然曲折AI绕行道 → 复垦区 → 诺克提斯迷宫</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #070c14; color: #e2e8f0;
+      font-family: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      user-select: none;
+    }
+    #canvas-wrap { position: fixed; inset: 0; width: 100%; height: 100%; }
+    canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+    .glass {
+      background: rgba(11, 18, 30, 0.86);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    .label-3d {
+      position: fixed;
+      pointer-events: none;
+      transform: translate(-50%, -100%);
+      padding: 3px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      background: rgba(8, 14, 24, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      color: #f1f5f9;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.85);
+      transition: opacity 0.2s ease;
+      z-index: 5;
+    }
+    .step-btn.active { background: rgba(14, 165, 233, 0.28); border-color: #38bdf8; color: #e0f2fe; }
+    .cam-btn.active { background: rgba(245, 158, 11, 0.24); border-color: #f59e0b; color: #fef3c7; }
+    .rig-btn.active { background: rgba(34, 197, 94, 0.25); border-color: #22c55e; color: #dcfce7; }
+    .scrollbar-thin::-webkit-scrollbar { width: 5px; height: 5px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.35); border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="labels-layer"></div>
+
+  <!-- Top Bar -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="glass rounded-xl px-3.5 py-2 pointer-events-auto flex items-center gap-3">
+      <div class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_10px_#38bdf8]"></div>
+      <div>
+        <h1 class="text-sm sm:text-base font-bold tracking-wide text-slate-100 leading-tight">
+          火星星域 · BM → A段(一号井+镐凿蠕王巢穴) → 铁轨与坍塌死胡同 → 自然曲折绕行道 → 复垦区 → 迷宫虚影
+        </h1>
+        <p class="text-[11px] text-slate-400 leading-tight mt-0.5">
+          UE5 等比坐标 (1格=1m) · 左键旋转 · 右键/Shift平移 · 滚轮缩放
+        </p>
+      </div>
+    </div>
+
+    <!-- Camera Presets -->
+    <div class="glass rounded-xl px-2 py-1.5 pointer-events-auto flex items-center gap-1 flex-wrap" id="cam-bar">
+      <button data-cam="overview" class="cam-btn active px-2 py-1 text-xs rounded-lg border border-slate-700/70 hover:border-amber-400/70 transition">全局俯瞰</button>
+      <button data-cam="wormking" class="cam-btn px-2 py-1 text-xs rounded-lg border border-slate-700/70 hover:border-amber-400/70 transition">一号井+镐凿蠕王洞</button>
+      <button data-cam="segA" class="cam-btn px-2 py-1 text-xs rounded-lg border border-slate-700/70 hover:border-amber-400/70 transition">A段破口与插销</button>
+      <button data-cam="segB" class="cam-btn px-2 py-1 text-xs rounded-lg border border-slate-700/70 hover:border-amber-400/70 transition">B段铁轨与塌方空地</button>
+      <button data-cam="collapse" class="cam-btn px-2 py-1 text-xs rounded-lg border border-slate-700/70 hover:border-amber-400/70 transition">尽头塌死+曲折绕行</button>
+      <button data-cam="segC" class="cam-btn px-2 py-1 text-xs rounded-lg border border-slate-700/70 hover:border-amber-400/70 transition">熔岩管双武器拦截</button>
+      <button data-cam="recl" class="cam-btn px-2 py-1 text-xs rounded-lg border border-slate-700/70 hover:border-amber-400/70 transition">复垦田+球场看台</button>
+      <button data-cam="maze" class="cam-btn px-2 py-1 text-xs rounded-lg border border-slate-700/70 hover:border-amber-400/70 transition">迷宫全景虚影</button>
+    </div>
+  </header>
+
+  <!-- Right Controls / Live Telemetry Panel -->
+  <aside id="tools-panel" class="fixed top-20 right-3 z-20 w-64 max-w-[calc(100vw-24px)] glass rounded-xl p-3 text-xs space-y-2.5 transition-all">
+    <div class="flex items-center justify-between border-b border-slate-700/70 pb-1.5">
+      <span class="font-bold text-sky-300 tracking-wide">实时沙盘状态与开关</span>
+      <button id="toggle-tools-btn" class="text-[11px] text-slate-400 hover:text-white px-1.5 py-0.5 rounded border border-slate-700">收起</button>
+    </div>
+
+    <div id="tools-body" class="space-y-2.5">
+      <div class="grid grid-cols-2 gap-1.5">
+        <div class="bg-slate-900/80 rounded-lg p-2 border border-slate-800">
+          <div class="text-[10px] text-slate-400">起点空地 / 上限</div>
+          <div class="text-sm font-bold text-amber-300 mt-0.5" id="stat-start-pad">2 / 4 只</div>
+        </div>
+        <div class="bg-slate-900/80 rounded-lg p-2 border border-slate-800">
+          <div class="text-[10px] text-slate-400">终点空地 / 上限</div>
+          <div class="text-sm font-bold text-amber-300 mt-0.5" id="stat-end-pad">1 / 4 只</div>
+        </div>
+        <div class="bg-slate-900/80 rounded-lg p-2 border border-slate-800">
+          <div class="text-[10px] text-slate-400">铁轨矿车状态</div>
+          <div class="text-xs font-bold text-emerald-300 mt-0.5" id="stat-carts">运行中 · 4辆</div>
+        </div>
+        <div class="bg-slate-900/80 rounded-lg p-2 border border-slate-800">
+          <div class="text-[10px] text-slate-400">暴走机器人火力</div>
+          <div class="text-xs font-bold text-rose-400 mt-0.5" id="stat-laser">双武器交替</div>
+        </div>
+      </div>
+
+      <div class="bg-slate-900/70 rounded-lg px-2.5 py-1.5 border border-rose-500/25 text-[10px] space-y-1">
+        <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span><span class="text-rose-200">高能激光：射虫即死 · 射人持续掉血</span></div>
+        <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400"></span><span class="text-amber-200">动能子弹：高速连发压制玩家走位</span></div>
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="text-[10px] text-slate-400 font-semibold">复垦农机三阶实时切换</div>
+        <div class="grid grid-cols-3 gap-1">
+          <button data-rig="1" class="rig-btn active py-1 rounded border border-slate-700 text-[11px] font-medium transition">T1 手推犁</button>
+          <button data-rig="2" class="rig-btn py-1 rounded border border-slate-700 text-[11px] font-medium transition">T2 推车</button>
+          <button data-rig="3" class="rig-btn py-1 rounded border border-slate-700 text-[11px] font-medium transition">T3 自动车</button>
+        </div>
+      </div>
+
+      <div class="space-y-1.5 pt-1 border-t border-slate-800">
+        <button id="btn-backpressure" class="w-full py-1.5 px-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 font-medium text-left flex items-center justify-between transition">
+          <span>模拟背压满载 (4+4+4=12只)</span>
+          <span id="badge-bp" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">关</span>
+        </button>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-toggle-labels" class="py-1.5 px-2 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-200 font-medium transition">3D浮标: 开</button>
+          <button id="btn-toggle-maze" class="py-1.5 px-2 rounded-lg border border-purple-500/40 bg-purple-500/15 text-purple-200 font-medium transition">迷宫虚影: 开</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Gameplay Flow Demonstrator Bar -->
+  <section class="fixed bottom-3 left-3 right-3 z-20 flex justify-center pointer-events-none">
+    <div class="glass rounded-2xl p-3 sm:p-3.5 w-full max-w-5xl pointer-events-auto">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
+        <div class="flex items-start gap-2.5 min-w-0">
+          <span id="step-badge" class="shrink-0 px-2 py-0.5 rounded-md text-xs font-bold bg-sky-500/25 text-sky-300 border border-sky-400/40">步骤 1 / 8</span>
+          <div class="min-w-0">
+            <h2 id="step-title" class="text-sm sm:text-base font-bold text-white truncate">1. 破墙进 A 段旧输料廊：紧邻「一号地表逃生通道」与岩土裂隙</h2>
+            <p id="step-desc" class="text-xs text-slate-300 mt-0.5 leading-relaxed">
+              打破 BM 东墙进入规整的人工混凝土旧输料廊（A段），走出一小段距离即可看到北侧方形支室的「一号地表逃生通道」，紧挨其旁的墙面露出被生物拱松的暗红岩土缝（需拿镐子凿开）。
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-prev" class="px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-xs font-medium transition">上一步</button>
+          <button id="btn-play" class="px-3.5 py-1.5 rounded-lg border border-sky-400/60 bg-sky-500/25 hover:bg-sky-500/35 text-sky-100 text-xs font-bold transition">▶ 自动演示</button>
+          <button id="btn-next" class="px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-xs font-medium transition">下一步</button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 overflow-x-auto scrollbar-thin pb-0.5" id="step-pills">
+        <button data-step="0" class="step-btn active shrink-0 px-2.5 py-1 rounded-lg border border-slate-700/80 text-[11px] font-medium transition">1. 破墙进A段与一号井</button>
+        <button data-step="1" class="step-btn shrink-0 px-2.5 py-1 rounded-lg border border-slate-700/80 text-[11px] font-medium transition">2. 镐凿蠕王洞与BM兑换</button>
+        <button data-step="2" class="step-btn shrink-0 px-2.5 py-1 rounded-lg border border-slate-700/80 text-[11px] font-medium transition">3. 驯服三态与插销启动</button>
+        <button data-step="3" class="step-btn shrink-0 px-2.5 py-1 rounded-lg border border-slate-700/80 text-[11px] font-medium transition">4. B段矿车与防逃课</button>
+        <button data-step="4" class="step-btn shrink-0 px-2.5 py-1 rounded-lg border border-slate-700/80 text-[11px] font-medium transition">5. 终点半塌空地(无二段)</button>
+        <button data-step="5" class="step-btn shrink-0 px-2.5 py-1 rounded-lg border border-slate-700/80 text-[11px] font-medium transition">6. 尽头塌死与AI曲折绕行</button>
+        <button data-step="6" class="step-btn shrink-0 px-2.5 py-1 rounded-lg border border-slate-700/80 text-[11px] font-medium transition">7. 熔岩管双武器拦截</button>
+        <button data-step="7" class="step-btn shrink-0 px-2.5 py-1 rounded-lg border border-slate-700/80 text-[11px] font-medium transition">8. 绕入复垦田+球场看台</button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+  (function () {
+    "use strict";
+
+    // Full continuous Astra Noctis terrain graph (84 nodes, 102 sockets)
+    const ASTRA_GHOST = {"nodes":[[-100.0,0.0,0,12.0,"H"],[-78.0,-24.0,0,8.4,"A1"],[-65.0,-35.0,2.5,3.9,"A_J2"],[-45.0,-43.0,7,8.4,"A2"],[-5.0,-75.0,13,10.5,"A3"],[26.0,-75.0,13,5.3,"A_J5"],[30.0,-106.0,22,8.4,"A4"],[36.0,-137.0,24,3.9,"A_J7"],[60.0,-156.0,32,8.4,"A5"],[75.0,-124.0,40,3.9,"A_J9"],[100.0,-124.0,40,12.0,"A"],[-78.0,24.0,0,8.4,"B1"],[-65.0,35.0,2.5,3.9,"B_J2"],[-45.0,43.0,7,8.4,"B2"],[-5.0,75.0,13,10.5,"B3"],[26.0,75.0,13,5.3,"B_J5"],[30.0,103.0,20,8.4,"B4"],[36.0,121.0,21,3.9,"B_J7"],[59.0,129.0,24,8.4,"B5"],[75.0,105.0,26,3.9,"B_J9"],[100.0,105.0,26,12.0,"B"],[-110.0,-36.0,-5,8.4,"D1"],[-100.0,-62.0,-5,8.4,"D2"],[-77.0,-85.0,-12,3.9,"D_J3"],[-68.0,-108.0,-13,10.5,"D3"],[-77.0,-136.0,-19,8.4,"D4"],[-56.0,-167.0,-19,8.4,"D5"],[-24.0,-167.0,-19,12.0,"D"],[-110.0,36.0,-5,8.4,"C1"],[-100.0,62.0,-5,8.4,"C2"],[-81.0,85.0,-11,3.9,"C_J3"],[-66.0,110.0,-16,10.5,"C3"],[-74.0,136.0,-16,8.4,"C4"],[-55.0,175.0,-22,8.4,"C5"],[-19.0,175.0,-22,12.0,"C"],[9.0,0.0,-5,9.0,"LIFT"],[23.0,0.0,10,6.0,"KEY"],[-5.0,0.0,-5,4.0,"CROSS"],[-5.0,-25.0,-5,9.0,"P1"],[-5.0,25.0,-5,9.0,"P2"],[147.0,-148.0,47.5,4.4,"A_G1"],[145.0,-115.5,47.5,4.4,"A_G2"],[136.0,91.0,33.5,4.4,"B_G1"],[136.0,119.0,33.5,4.4,"B_G2"],[15.0,-173.0,-10.7,4.4,"D_G1"],[14.0,-152.2,-10.7,4.4,"D_G2"],[22.0,155.0,-13.8,4.4,"C_G1"],[22.0,183.2,-12,4.4,"C_G2"],[-61.0,0.0,0,3.4,"J049"],[-27.0,0.0,-5,3.4,"J050"],[26.0,-42.0,20,10.4,"L_CTRL"],[53.0,-42.0,20,8.6,"L_BACK"],[65.0,-65.0,26,5.6,"L_FORK"],[89.0,-91.0,34,4.3,"L_RIDGE"],[23.0,-14.0,10,3.8,"L_KEY"],[40.6,-56.6,20,8.7,"L_PC"],[26.0,42.0,20,10.4,"R_CTRL"],[53.0,42.0,20,8.6,"R_BACK"],[65.0,65.0,26,5.6,"R_FORK"],[84.0,83.0,26,4.3,"R_RIDGE"],[23.0,14.0,10,3.8,"R_KEY"],[40.6,56.6,20,8.7,"R_PC"],[-80.0,-60.0,-5,3.4,"J063"],[-69.0,-48.0,-5,3.4,"J064"],[-61.0,-23.0,-5,3.4,"J065"],[-26.8,-106.0,-8,3.6,"D_APRON"],[1.0,-95.0,1,3.4,"D_PORTAL"],[18.0,-95.0,1,3.4,"J068"],[40.0,-81.0,9.5,3.4,"J069"],[-80.0,60.0,-5,3.4,"J070"],[-69.0,48.0,-5,3.4,"J071"],[-61.0,23.0,-5,3.4,"J072"],[-21.8,102.0,-8,3.6,"C_APRON"],[1.0,95.0,1,3.4,"C_PORTAL"],[18.0,95.0,1,3.4,"J075"],[40.0,81.0,9.5,3.4,"J076"],[-5.0,-47.0,3,4.0,"J077"],[-5.0,47.0,3,4.0,"J078"],[-41.0,-83.0,-13,4.0,"J079"],[-35.0,-58.0,-11,4.0,"J080"],[-35.0,-25.0,-11,4.0,"J081"],[-41.0,83.0,-13,4.0,"J082"],[-35.0,58.0,-11,4.0,"J083"],[-35.0,25.0,-11,4.0,"J084"]],"links":[[-100,0,0,-78,-24,0,4.5],[-78,-24,0,-65,-35,2.5,4.5],[-65,-35,2.5,-45,-43,7,4.5],[-45,-43,7,-5,-75,13,4.5],[-5,-75,13,26,-75,13,4.5],[26,-75,13,30,-106,22,4.5],[30,-106,22,36,-137,24,4.5],[36,-137,24,60,-156,32,4.5],[60,-156,32,75,-124,40,4.5],[114,-148,40,126,-148,47.5,3.5],[126,-148,47.5,147,-148,47.5,3.5],[114,-115.5,40,126,-115.5,47.5,3.5],[126,-115.5,47.5,145,-115.5,47.5,3.5],[75,-124,40,100,-124,40,4.5],[-100,0,0,-78,24,0,4.5],[-78,24,0,-65,35,2.5,4.5],[-65,35,2.5,-45,43,7,4.5],[-45,43,7,-5,75,13,4.5],[-5,75,13,26,75,13,4.5],[26,75,13,30,103,20,4.5],[30,103,20,36,121,21,4.5],[36,121,21,59,129,24,4.5],[59,129,24,75,105,26,4.5],[114,91,26,126,91,33.5,3.5],[126,91,33.5,136,91,33.5,3.5],[114,119,26,126,119,33.5,3.5],[126,119,33.5,136,119,33.5,3.5],[75,105,26,100,105,26,4.5],[-100,0,0,-110,-36,-5,4.5],[-110,-36,-5,-100,-62,-5,4.5],[-100,-62,-5,-77,-85,-12,4.5],[-77,-85,-12,-68,-108,-13,4.5],[-68,-108,-13,-77,-136,-19,4.5],[-77,-136,-19,-56,-167,-19,4.5],[-10,-173,-19,2,-173,-10.7,3.5],[2,-173,-10.7,15,-173,-10.7,3.5],[-10,-152.2,-19,2,-152.2,-10.7,3.5],[2,-152.2,-10.7,14,-152.2,-10.7,3.5],[-56,-167,-19,-24,-167,-19,4.5],[-100,0,0,-110,36,-5,4.5],[-110,36,-5,-100,62,-5,4.5],[-100,62,-5,-81,85,-11,4.5],[-81,85,-11,-66,110,-16,4.5],[-66,110,-16,-74,136,-16,4.5],[-74,136,-16,-55,175,-22,4.5],[-5,155,-22,7,155,-13.8,3.5],[7,155,-13.8,22,155,-13.8,3.5],[-5,183.2,-22,7,183.2,-12,3.5],[7,183.2,-12,22,183.2,-12,3.5],[-55,175,-22,-19,175,-22,4.5],[-5,0,-5,9,0,-5,3.6],[-100,0,0,-61,0,0,2.9],[-61,0,0,-27,0,-5,2.9],[-27,0,-5,-5,0,-5,2.9],[26,-75,13,26,-42,20,3.6],[26,-42,20,53,-42,20,3.6],[53,-42,20,65,-65,26,3.6],[65,-65,26,89,-91,34,3.6],[89,-91,34,100,-124,40,3.6],[26,-42,20,23,-14,10,3.6],[23,-14,10,23,0,10,3.6],[26,-42,20,40.6,-56.6,20,3.6],[26,75,13,26,42,20,3.6],[26,42,20,53,42,20,3.6],[53,42,20,65,65,26,3.6],[65,65,26,84,83,26,3.6],[84,83,26,100,105,26,3.6],[26,42,20,23,14,10,3.6],[23,14,10,23,0,10,3.6],[26,42,20,40.6,56.6,20,3.6],[-100,-62,-5,-80,-60,-5,2.9],[-80,-60,-5,-69,-48,-5,2.9],[-69,-48,-5,-61,-23,-5,2.9],[-61,-23,-5,-61,0,0,2.9],[-26.8,-155.9,-19,-26.8,-106,-8,2.8],[-26.8,-106,-8,1,-95,1,2.8],[1,-95,1,18,-95,1,2.9],[18,-95,1,40,-81,9.5,2.9],[40,-81,9.5,65,-65,26,2.9],[-100,62,-5,-80,60,-5,2.9],[-80,60,-5,-69,48,-5,2.9],[-69,48,-5,-61,23,-5,2.9],[-61,23,-5,-61,0,0,2.9],[-21.8,163.9,-22,-21.8,102,-8,2.8],[-21.8,102,-8,1,95,1,2.8],[1,95,1,18,95,1,2.9],[18,95,1,40,81,9.5,2.9],[40,81,9.5,65,65,26,2.9],[-5,-25,-5,-5,0,-5,4],[-5,0,-5,-5,25,-5,4],[-5,-75,13,-5,-47,3,4],[-5,-47,3,-5,-25,-5,4],[-5,75,13,-5,47,3,4],[-5,47,3,-5,25,-5,4],[-68,-108,-13,-41,-83,-13,4],[-41,-83,-13,-35,-58,-11,4],[-35,-58,-11,-35,-25,-11,4],[-35,-25,-11,-5,-25,-5,4],[-66,110,-16,-41,83,-13,4],[-41,83,-13,-35,58,-11,4],[-35,58,-11,-35,25,-11,4],[-35,25,-11,-5,25,-5,4]]};
+
+    function ue(ux, uy, uz) {
+      return new THREE.Vector3(ux, uz, uy);
+    }
+
+    const wrap = document.getElementById("canvas-wrap");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x070c14);
+    scene.fog = new THREE.FogExp2(0x070c14, 0.00145);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.5, 1600);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    wrap.appendChild(renderer.domElement);
+
+    // Lighting
+    scene.add(new THREE.HemisphereLight(0x8ec5fc, 0x1e293b, 0.9));
+    const dirLight = new THREE.DirectionalLight(0xfff5e4, 0.95);
+    dirLight.position.set(-160, 170, -100);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.left = -280;
+    dirLight.shadow.camera.right = 280;
+    dirLight.shadow.camera.top = 200;
+    dirLight.shadow.camera.bottom = -200;
+    scene.add(dirLight);
+
+    const lightBM = new THREE.PointLight(0x38bdf8, 1.3, 95);
+    lightBM.position.copy(ue(-338, 0, 8));
+    scene.add(lightBM);
+
+    const lightBoss = new THREE.PointLight(0xef4444, 1.7, 75);
+    lightBoss.position.copy(ue(-270, -18, 9));
+    scene.add(lightBoss);
+
+    const lightCollapseAI = new THREE.PointLight(0xa855f7, 1.5, 75);
+    lightCollapseAI.position.copy(ue(-192, -24, 7));
+    scene.add(lightCollapseAI);
+
+    const lightCombat = new THREE.PointLight(0xef4444, 1.3, 65);
+    lightCombat.position.copy(ue(-112, -34, 3));
+    scene.add(lightCombat);
+
+    const lightRecl = new THREE.PointLight(0x22c55e, 1.3, 95);
+    lightRecl.position.copy(ue(-125, 0, 12));
+    scene.add(lightRecl);
+
+    const grid = new THREE.GridHelper(680, 68, 0x1e3a5f, 0x111c2b);
+    grid.position.set(-130, -5.5, 0);
+    scene.add(grid);
+
+    function addBox(w, h, d, color, pos, opts = {}) {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        roughness: opts.roughness !== undefined ? opts.roughness : 0.7,
+        metalness: opts.metalness !== undefined ? opts.metalness : 0.25,
+        transparent: !!opts.transparent,
+        opacity: opts.opacity !== undefined ? opts.opacity : 1.0,
+        emissive: opts.emissive || 0x000000,
+        emissiveIntensity: opts.emissiveIntensity || 0
+      });
+      const m = new THREE.Mesh(geo, mat);
+      m.position.copy(pos);
+      if (opts.rot) m.rotation.set(opts.rot[0], opts.rot[1], opts.rot[2]);
+      if (opts.castShadow) m.castShadow = true;
+      if (opts.receiveShadow !== false) m.receiveShadow = true;
+      (opts.parent || scene).add(m);
+      return m;
+    }
+
+    function addCyl(rt, rb, h, seg, color, pos, opts = {}) {
+      const geo = new THREE.CylinderGeometry(rt, rb, h, seg);
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        roughness: opts.roughness !== undefined ? opts.roughness : 0.6,
+        metalness: opts.metalness !== undefined ? opts.metalness : 0.3,
+        transparent: !!opts.transparent,
+        opacity: opts.opacity !== undefined ? opts.opacity : 1.0,
+        emissive: opts.emissive || 0x000000,
+        emissiveIntensity: opts.emissiveIntensity || 0
+      });
+      const m = new THREE.Mesh(geo, mat);
+      m.position.copy(pos);
+      if (opts.castShadow) m.castShadow = true;
+      (opts.parent || scene).add(m);
+      return m;
+    }
+
+    // =========================================================================
+    // 1. BM CENTRAL HUB (UE X: -354 to -322, Y: -16 to +16) — Solid North/South/West walls!
+    // =========================================================================
+    const bmGroup = new THREE.Group();
+    scene.add(bmGroup);
+    addBox(32, 0.8, 32, 0x1b2b3b, ue(-338, 0, -0.4), { parent: bmGroup });
+    addBox(0.8, 4.5, 32, 0x263b4f, ue(-353.6, 0, 2.25), { parent: bmGroup }); // West solid
+    addBox(32, 4.5, 0.8, 0x263b4f, ue(-338, 15.6, 2.25), { parent: bmGroup }); // South solid
+    addBox(32, 4.5, 0.8, 0x263b4f, ue(-338, -15.6, 2.25), { parent: bmGroup }); // North solid (Worm King moved into tunnel!)
+    // East wall with breached tunnel doorway (Y in [-3.2, +3.2])
+    addBox(0.8, 4.5, 12.8, 0x263b4f, ue(-322.4, -9.6, 2.25), { parent: bmGroup });
+    addBox(0.8, 4.5, 12.8, 0x263b4f, ue(-322.4, 9.6, 2.25), { parent: bmGroup });
+    addBox(1.4, 0.7, 7.2, 0xf59e0b, ue(-322, 0, 4.6), { parent: bmGroup, emissive: 0xb45309, emissiveIntensity: 0.7 });
+
+    // BM Central Machine
+    addBox(6.5, 4.2, 6.5, 0x334155, ue(-338, 0, 2.1), { parent: bmGroup, castShadow: true });
+    addCyl(1.6, 1.1, 1.4, 12, 0xd97706, ue(-338, 0, 4.7), { parent: bmGroup, emissive: 0x78350f, emissiveIntensity: 0.3 });
+    addBox(1.2, 1.6, 1.2, 0x22c55e, ue(-338, -3.7, 1.5), { parent: bmGroup, emissive: 0x15803d, emissiveIntensity: 0.4 });
+    addBox(1.2, 1.6, 1.2, 0x0ea5e9, ue(-338, 3.7, 1.5), { parent: bmGroup, emissive: 0x0369a1, emissiveIntensity: 0.4 });
+    const exchangeScreen = addBox(0.3, 2.1, 3.2, 0x38bdf8, ue(-334.6, 0, 2.2), {
+      parent: bmGroup, emissive: 0x0ea5e9, emissiveIntensity: 1.0
+    });
+
+    // =========================================================================
+    // 2. SEGMENT A: BREACHED OLD CONVEYOR CORRIDOR (UE X: -322 to -294, 28m)
+    //    ★ Escape Shaft #1 is an ENCLOSED ROOM on the -Y side;
+    //      its side (+X) wall has a BLACK BROKEN HOLE opening straight into the Worm King Cavern!
+    // =========================================================================
+    addBox(28, 0.8, 6.4, 0x1f3244, ue(-308, 0, -0.4));
+    [-319, -313, -304, -296].forEach(rx => {
+      addBox(0.45, 3.6, 0.45, 0x334e68, ue(rx, -3.2, 1.8));
+      addBox(0.45, 3.6, 0.45, 0x334e68, ue(rx, 3.2, 1.8));
+    });
+    // +Y wall (solid, holds lever socket)
+    addBox(28, 1.8, 0.4, 0x2d4459, ue(-308, 3.2, 0.9));
+    // -Y wall with wide doorway into Escape Shaft #1 Room (X in [-313, -303])
+    addBox(9, 1.8, 0.4, 0x2d4459, ue(-317.5, -3.2, 0.9));
+    addBox(9, 1.8, 0.4, 0x2d4459, ue(-298.5, -3.2, 0.9));
+
+    // ★ ESCAPE SHAFT #1 ROOM (逃生井房间: UE X -317 to -299, Y -3.2 to -19.6)
+    addBox(18.0, 0.9, 16.4, 0x102a3d, ue(-308, -11.4, -0.45));
+    // Room West wall (X = -317)
+    addBox(0.55, 3.8, 16.4, 0x1e4e68, ue(-317, -11.4, 1.9));
+    // Room Far (-Y) wall (Y = -19.6)
+    addBox(18.4, 3.8, 0.55, 0x1e4e68, ue(-308, -19.6, 1.9));
+    // Room East (+X) wall (X = -299) SPLIT around the BLACK BROKEN HOLE (Y in [-14.2, -9.2])
+    addBox(0.55, 3.8, 6.0, 0x1e4e68, ue(-299, -6.2, 1.9));
+    addBox(0.55, 3.8, 5.4, 0x1e4e68, ue(-299, -16.9, 1.9));
+    // Escape Shaft #1 Elevator inside the room
+    addCyl(2.6, 2.6, 34, 24, 0x38bdf8, ue(-308, -11.4, 17), { transparent: true, opacity: 0.22, emissive: 0x0284c7, emissiveIntensity: 0.6 });
+    [0.5, 11, 22, 33].forEach(z => {
+      addCyl(2.85, 2.85, 0.45, 24, 0x7dd3fc, ue(-308, -11.4, z), { emissive: 0x0369a1, emissiveIntensity: 0.6 });
+    });
+    const elevatorCar1 = addCyl(2.2, 2.2, 0.6, 20, 0x38bdf8, ue(-308, -11.4, 1.0), {
+      emissive: 0x0284c7, emissiveIntensity: 0.6
+    });
+
+    // ★ BLACK BROKEN HOLE ON ROOM SIDE WALL (房间侧壁黑色被破坏的洞: X=-299, Y=-11.7)
+    const bossRockMat = new THREE.MeshStandardMaterial({ color: 0x6b2820, roughness: 0.9 });
+    const blackHoleMat = new THREE.MeshBasicMaterial({ color: 0x050608 });
+    // Dark void doorway + jagged shattered dark concrete/rock frame
+    addBox(1.8, 3.6, 4.8, 0x050608, ue(-298.6, -11.7, 1.8));
+    const pickaxeWallGroup = new THREE.Group();
+    [[-298.8, -9.3, 1.6, 1.1], [-298.8, -14.1, 1.6, 1.1], [-298.8, -11.7, 3.6, 1.3]].forEach(([px, py, pz, s]) => {
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(s * 0.72, 0), new THREE.MeshStandardMaterial({ color: 0x171717, roughness: 0.95 }));
+      m.position.copy(ue(px, py, pz));
+      pickaxeWallGroup.add(m);
+    });
+    scene.add(pickaxeWallGroup);
+
+    // Short dark neck connecting the black broken hole (-298, -11.7) straight into the Worm King Cavern (-287, -13.5)
+    const wormTunnelCurve = new THREE.CatmullRomCurve3([
+      ue(-301, -11.7, 0),
+      ue(-296, -11.8, 0),
+      ue(-290, -12.6, 0),
+      ue(-283, -14.5, 0)
+    ]);
+    addBox(13.0, 0.85, 5.4, 0x1a0d0c, ue(-292.5, -12.4, -0.42));
+    [[-294, -9.4], [-289, -9.8], [-294, -15.4], [-289, -15.8]].forEach(([rx, ry]) => {
+      const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4, 0), bossRockMat);
+      rk.scale.set(1.1, 1.5, 1.1);
+      rk.position.copy(ue(rx, ry, 1.4));
+      scene.add(rk);
+    });
+
+    // ★ WORM KING CAVERN (蠕王巢穴 — rounded blue-outline shape directly west/east off the room's black hole!)
+    //   Center UE (-270, -18), ~29m × 25m organic rounded chamber
+    addCyl(14.8, 15.6, 0.9, 22, 0x3d1c19, ue(-270, -18, -0.45));
+    addCyl(11.2, 12.0, 0.86, 18, 0x451f1b, ue(-262, -23, -0.43));
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      const rx = -268 + Math.cos(ang) * 16.0;
+      const ry = -19.5 + Math.sin(ang) * 13.8;
+      // Leave entry neck open around (-284, -13.5)
+      if (Math.hypot(rx - (-284), ry - (-13.5)) < 6.4) continue;
+      const pillar = new THREE.Mesh(new THREE.DodecahedronGeometry(2.2 + (i % 3) * 0.35, 0), bossRockMat);
+      pillar.scale.set(1.05, 1.95 + (i % 2) * 0.45, 1.0);
+      pillar.position.copy(ue(rx, ry, 2.2));
+      scene.add(pillar);
+    }
+    const wormKing = new THREE.Group();
+    wormKing.position.copy(ue(-268, -19, 0));
+    const kingMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x991b1b, emissiveIntensity: 0.65, roughness: 0.45 });
+    for (let k = 0; k < 5; k++) {
+      const seg = new THREE.Mesh(new THREE.SphereGeometry(2.1 - k * 0.22, 14, 12), kingMat);
+      seg.position.set(Math.sin(k * 0.65) * 1.8, 1.8 + k * 0.95, -k * 0.9);
+      wormKing.add(seg);
+    }
+    const kingMaw = new THREE.Mesh(new THREE.ConeGeometry(1.6, 1.8, 10), new THREE.MeshBasicMaterial({ color: 0x450a0a }));
+    kingMaw.rotation.x = Math.PI / 2;
+    kingMaw.position.set(0.2, 5.5, -2.5);
+    wormKing.add(kingMaw);
+    scene.add(wormKing);
+    const lootOrb = addCyl(0.7, 0.7, 0.3, 16, 0xfbbf24, ue(-277, -16, 0.25), {
+      emissive: 0xf59e0b, emissiveIntensity: 1.0
+    });
+
+    // Minecart Lever Socket on A-segment +Y wall at (-306, +2.6, 0)
+    addBox(1.4, 1.8, 1.0, 0x475569, ue(-306, 2.6, 0.9), { castShadow: true });
+    const leverPivot = new THREE.Group();
+    leverPivot.position.copy(ue(-306, 2.1, 1.3));
+    scene.add(leverPivot);
+    addCyl(0.12, 0.12, 1.3, 8, 0xf59e0b, new THREE.Vector3(0, 0.65, 0), { parent: leverPivot, emissive: 0xb45309, emissiveIntensity: 0.5 });
+    addCyl(0.24, 0.24, 0.25, 10, 0xfef08a, new THREE.Vector3(0, 1.3, 0), { parent: leverPivot, emissive: 0xf59e0b, emissiveIntensity: 0.8 });
+    const leverBeacon = addCyl(0.32, 0.32, 0.4, 12, 0xef4444, ue(-306, 2.6, 2.05), { emissive: 0xef4444, emissiveIntensity: 0.9 });
+
+    // =========================================================================
+    // 3. SEGMENT B: PARALLEL WALKWAY + 76m CLOSED MINECART LOOP (UE X: -294 to -218)
+    // =========================================================================
+    addBox(76, 0.8, 4.2, 0x1b2e3e, ue(-256, -2.9, -0.4));
+    addBox(76, 1.4, 0.35, 0x2d4459, ue(-256, -5.0, 0.7));
+    addBox(76, 1.2, 0.2, 0x60a5fa, ue(-256, -0.3, 0.65), { transparent: true, opacity: 0.38, emissive: 0x1d4ed8, emissiveIntensity: 0.25 });
+
+    // Anti-Worm Air-Curtain Barrier Gate at X = -256m
+    addBox(0.5, 3.0, 0.4, 0xf59e0b, ue(-256, -4.8, 1.5), { emissive: 0xd97706, emissiveIntensity: 0.5 });
+    addBox(0.5, 3.0, 0.4, 0xf59e0b, ue(-256, -0.9, 1.5), { emissive: 0xd97706, emissiveIntensity: 0.5 });
+    addBox(0.5, 0.4, 4.3, 0xf59e0b, ue(-256, -2.85, 3.0), { emissive: 0xd97706, emissiveIntensity: 0.6 });
+    const antiWormCurtain = addBox(0.15, 2.7, 3.8, 0xf59e0b, ue(-256, -2.85, 1.4), {
+      transparent: true, opacity: 0.28, emissive: 0xf59e0b, emissiveIntensity: 0.8
+    });
+
+    addBox(76, 0.8, 5.2, 0x22201b, ue(-256, 3.1, -0.4));
+
+    const RAIL_X0 = -291, RAIL_X1 = -221, RAIL_YC = 3.1, RAIL_R = 1.5;
+    const STRAIGHT_LEN = RAIL_X1 - RAIL_X0;
+    const ARC_LEN = Math.PI * RAIL_R;
+    const TOTAL_LOOP = 2 * STRAIGHT_LEN + 2 * ARC_LEN;
+
+    function getTrackPoint(dist) {
+      let s = ((dist % TOTAL_LOOP) + TOTAL_LOOP) % TOTAL_LOOP;
+      if (s < STRAIGHT_LEN) return { x: RAIL_X0 + s, y: RAIL_YC + RAIL_R, angle: 0, seg: "eastbound" };
+      s -= STRAIGHT_LEN;
+      if (s < ARC_LEN) {
+        const a = Math.PI / 2 - (s / ARC_LEN) * Math.PI;
+        return { x: RAIL_X1 + RAIL_R * Math.cos(a), y: RAIL_YC + RAIL_R * Math.sin(a), angle: a - Math.PI / 2, seg: "end_bend" };
+      }
+      s -= ARC_LEN;
+      if (s < STRAIGHT_LEN) return { x: RAIL_X1 - s, y: RAIL_YC - RAIL_R, angle: Math.PI, seg: "westbound" };
+      s -= STRAIGHT_LEN;
+      const a = -Math.PI / 2 - (s / ARC_LEN) * Math.PI;
+      return { x: RAIL_X0 + RAIL_R * Math.cos(a), y: RAIL_YC + RAIL_R * Math.sin(a), angle: a - Math.PI / 2, seg: "start_bend" };
+    }
+
+    const railPts = [];
+    for (let i = 0; i <= 160; i++) {
+      const p = getTrackPoint((i / 160) * TOTAL_LOOP);
+      railPts.push(ue(p.x, p.y, 0.14));
+    }
+    const railMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts, true), 180, 0.14, 6, true),
+      new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.7, roughness: 0.3, emissive: 0x78350f, emissiveIntensity: 0.35 })
+    );
+    scene.add(railMesh);
+    const railLedStrip = addBox(74, 0.12, 0.25, 0xf59e0b, ue(-256, 0.35, 0.15), { emissive: 0xf59e0b, emissiveIntensity: 0.9 });
+
+    // Start Waiting Pad (intact)
+    addBox(10, 0.8, 8.5, 0x2c2a18, ue(-292, 9.95, -0.4));
+    addBox(10.2, 0.12, 0.35, 0xeab308, ue(-292, 14.1, 0.08), { emissive: 0xca8a04, emissiveIntensity: 0.6 });
+    addBox(0.35, 0.12, 8.5, 0xeab308, ue(-297, 9.95, 0.08), { emissive: 0xca8a04, emissiveIntensity: 0.6 });
+    addBox(0.35, 0.12, 8.5, 0xeab308, ue(-287, 9.95, 0.08), { emissive: 0xca8a04, emissiveIntensity: 0.6 });
+
+    // ★ End Waiting Pad (第二个空地 — EAST HALF PARTIALLY COLLAPSED → NO 2nd minecart section!)
+    addBox(10, 0.8, 8.5, 0x2c2a18, ue(-220, 9.95, -0.4));
+    addBox(7.2, 0.12, 0.35, 0xeab308, ue(-221.5, 14.1, 0.08), { emissive: 0xca8a04, emissiveIntensity: 0.6 });
+    addBox(0.35, 0.12, 8.5, 0xeab308, ue(-225, 9.95, 0.08), { emissive: 0xca8a04, emissiveIntensity: 0.6 });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x6b3a2a, roughness: 0.92, metalness: 0.05 });
+    const darkRockMat = new THREE.MeshStandardMaterial({ color: 0x4a251c, roughness: 0.95, metalness: 0.04 });
+    [
+      { p: [-215.5, 11.8, 1.3], s: [3.6, 2.8, 3.8], r: [0.2, 0.5, 0.1] },
+      { p: [-214.2, 8.8, 1.0], s: [3.0, 2.2, 2.8], r: [-0.2, 0.3, 0.4] },
+      { p: [-216.8, 13.4, 0.8], s: [2.4, 1.8, 2.5], r: [0.4, -0.2, 0.2] }
+    ].forEach(b => {
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rockMat);
+      rock.scale.set(b.s[0] * 0.55, b.s[1] * 0.55, b.s[2] * 0.55);
+      rock.position.copy(ue(b.p[0], b.p[1], b.p[2]));
+      rock.rotation.set(b.r[0], b.r[1], b.r[2]);
+      rock.castShadow = true;
+      scene.add(rock);
+    });
+
+    // =========================================================================
+    // 4A. DEAD-END COLLAPSED OLD TUNNEL (尽头彻底塌陷堵死: UE X -218 to -200, Y ~ 0..+5)
+    // =========================================================================
+    addBox(16, 0.8, 9.2, 0x281e1a, ue(-210, 1.2, -0.4));
+    addBox(10, 0.18, 2.2, 0x52525b, ue(-213, 3.1, 0.08));
+    [
+      { p: [-204, 1.2, 2.4], s: [6.8, 5.2, 6.2], r: [0.2, 0.4, -0.15] },
+      { p: [-206, 4.4, 1.9], s: [5.4, 4.0, 5.2], r: [-0.1, 0.8, 0.25] },
+      { p: [-205, -2.0, 1.8], s: [4.8, 3.8, 4.6], r: [0.3, -0.5, 0.1] },
+      { p: [-209, 3.8, 1.3], s: [3.8, 2.8, 3.5], r: [0.1, 0.2, -0.3] },
+      { p: [-201, 2.2, 2.0], s: [5.0, 4.2, 5.8], r: [-0.2, 0.6, 0.2] }
+    ].forEach(b => {
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rockMat);
+      rock.scale.set(b.s[0] * 0.58, b.s[1] * 0.58, b.s[2] * 0.58);
+      rock.position.copy(ue(b.p[0], b.p[1], b.p[2]));
+      rock.rotation.set(b.r[0], b.r[1], b.r[2]);
+      rock.castShadow = true;
+      scene.add(rock);
+    });
+    addBox(0.45, 5.5, 0.45, 0x9a3412, ue(-208, 1.5, 2.2), { rot: [0.38, 0.12, -0.45], castShadow: true });
+    addBox(6.2, 0.35, 0.35, 0x9a3412, ue(-206, 2.8, 3.9), { rot: [0.15, 0.3, -0.28] });
+
+    // =========================================================================
+    // 4B. ORGANIC SIDE-EXCAVATED BYPASS TUNNEL → D1 PLATFORM HOLE → STAIRS UP TO RECLAMATION!
+    //     Follows user red drawing: winds around -Y flank, descends Z: 0 -> -5m,
+    //     punches a hole directly into Maze Left Platform D1 (-110, -36, -5),
+    //     then turns RIGHT (+Y) up the stairs into Reclamation Soil Field (-116, -13, 0)!
+    // =========================================================================
+    const BYPASS_CURVE = new THREE.CatmullRomCurve3([
+      ue(-216.0, -2.8,  0.0),  // 0.00: Side cut beside dead-end collapse
+      ue(-207.0, -14.0, -0.4), // 0.16: Natural bend around cave-in
+      ue(-192.0, -23.5, -1.2), // 0.34: Widened AI Adaptive Passing Bay (会车/自适应硐室)
+      ue(-172.0, -25.0, -2.4), // 0.54: Natural Lava Tube bend
+      ue(-146.0, -31.5, -3.8), // 0.76: Sweeping around Reclamation Field's left (-Y) flank
+      ue(-118.5, -36.0, -5.0)  // 1.00: Punches directly into Maze Left Platform D1 (-110, -36, -5)!
+    ]);
+
+    const BYPASS_SEGS = 44;
+    for (let i = 0; i < BYPASS_SEGS; i++) {
+      const u0 = i / BYPASS_SEGS, u1 = (i + 1) / BYPASS_SEGS;
+      const um = (u0 + u1) * 0.5;
+      const p0 = BYPASS_CURVE.getPoint(u0), p1 = BYPASS_CURVE.getPoint(u1);
+      const mid = p0.clone().add(p1).multiplyScalar(0.5);
+      const dir = p1.clone().sub(p0);
+      const segLen = dir.length() + 1.1;
+      const yaw = Math.atan2(dir.x, dir.z);
+      const nx = Math.cos(yaw), nz = -Math.sin(yaw);
+
+      const bayBoost = Math.exp(-Math.pow((um - 0.34) / 0.12, 2)) * 5.2;
+      const width = 7.2 + bayBoost + Math.sin(um * 22.0) * 0.55;
+
+      const floorColor = um < 0.24 ? 0x2c1f1a : (um < 0.48 ? 0x221d2d : 0x2a181c);
+      const floor = addBox(width, 0.85, segLen, floorColor, new THREE.Vector3(mid.x, mid.y - 0.42, mid.z));
+      floor.rotation.y = yaw;
+
+      [-1, 1].forEach(side => {
+        const jitter = Math.sin(i * 2.7 + side * 1.9) * 0.6;
+        const rRad = 1.45 + ((i * 7 + (side > 0 ? 3 : 0)) % 4) * 0.3;
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rRad, 0), (um > 0.52 ? darkRockMat : rockMat));
+        rock.scale.set(1.15, 1.55 + ((i + 1) % 3) * 0.25, 1.2);
+        rock.position.set(mid.x + nx * side * (width * 0.52 + jitter), mid.y + 1.35, mid.z + nz * side * (width * 0.52 + jitter));
+        rock.rotation.set(i * 0.3, yaw + side * 0.5, i * 0.2);
+        scene.add(rock);
+      });
+
+      if (um > 0.20 && um < 0.48 && i % 3 === 0) {
+        const rib = addBox(width * 0.92, 0.32, 0.35, 0x3b82f6, new THREE.Vector3(mid.x, mid.y + 4.3, mid.z), {
+          emissive: 0x1d4ed8, emissiveIntensity: 0.28
+        });
+        rib.rotation.y = yaw;
+        [-1, 1].forEach(side => {
+          const post = addBox(0.35, 4.4, 0.35, 0x3b82f6, new THREE.Vector3(mid.x + nx * side * (width * 0.45), mid.y + 2.2, mid.z + nz * side * (width * 0.45)), {
+            emissive: 0x1d4ed8, emissiveIntensity: 0.25
+          });
+          post.rotation.y = yaw;
+        });
+      }
+    }
+
+    // Orange power cable snake laid along the winding bypass
+    const cablePts = [];
+    for (let i = 0; i <= 56; i++) {
+      const u = i / 56;
+      const p = BYPASS_CURVE.getPoint(u);
+      const tng = BYPASS_CURVE.getTangent(u);
+      const nx = tng.z, nz = -tng.x;
+      cablePts.push(new THREE.Vector3(p.x + nx * 2.3, p.y + 0.14, p.z + nz * 2.3));
+    }
+    const cableMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cablePts), 72, 0.11, 6, false),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.85 })
+    );
+    scene.add(cableMesh);
+
+    // AI Adaptive Charging Dock & Worker Bot inside widened Passing Bay (-192, -28.5, -1.2)
+    addBox(5.2, 2.8, 2.2, 0x1e1b4b, ue(-192, -28.5, 0.2), { castShadow: true, emissive: 0x312e81, emissiveIntensity: 0.45 });
+    const aiCoreNode = addCyl(0.7, 0.7, 2.2, 12, 0xa855f7, ue(-192, -27.0, 0.3), { emissive: 0xa855f7, emissiveIntensity: 1.0 });
+    const workerBot = new THREE.Group();
+    workerBot.position.copy(ue(-187.5, -26.8, -1.2));
+    addCyl(0.7, 0.85, 1.1, 10, 0x475569, new THREE.Vector3(0, 0.55, 0), { parent: workerBot });
+    addBox(0.9, 0.7, 0.9, 0x6d28d9, new THREE.Vector3(0, 1.35, 0), { parent: workerBot, emissive: 0x7c3aed, emissiveIntensity: 0.6 });
+    scene.add(workerBot);
+
+    // ★ D1 SMALL PLATFORM (复垦区左侧小平台 UE -110, -36, Z=-5, r=8.8) + PUNCHED ENTRY HOLE + ROCK LIP COVER
+    addCyl(9.0, 9.5, 0.9, 8, 0x1e3246, ue(-110, -36, -5.45));
+    // Punched dark hole frame where the bypass exits onto D1 (-118.5, -36, -5)
+    addBox(1.4, 3.8, 5.8, 0x090b10, ue(-118.6, -36, -3.1));
+    // Protective waist-high rock lip cover right inside the hole edge (blind spot for safe worm scent-check!)
+    addBox(1.3, 1.35, 3.2, 0x64748b, ue(-116.5, -34.6, -4.3), { castShadow: true });
+    addBox(1.35, 0.16, 3.3, 0x22c55e, ue(-116.5, -34.6, -3.55), { emissive: 0x16a34a, emissiveIntensity: 0.75 });
+
+    // ★ STAIRCASE CLIMBING RIGHT (+Y) FROM D1 (-110, -28, Z=-5) UP TO RECLAMATION FIELD (-116, -13, Z=0)
+    const STAIR_STEPS = 12;
+    for (let s = 0; s < STAIR_STEPS; s++) {
+      const f = (s + 0.5) / STAIR_STEPS;
+      const sx = -110 - f * 5.0;
+      const sy = -28.0 + f * 14.5;
+      const sz = -5.0 + f * 5.0;
+      addBox(5.2, 0.55, 1.45, 0x2a4359, ue(sx, sy, sz - 0.25), { castShadow: true });
+    }
+    // Glowing green soil-scent guidance strip along the staircase railing
+    addBox(0.22, 0.22, 15.2, 0x4ade80, ue(-110.2, -20.8, -2.0), { emissive: 0x22c55e, emissiveIntensity: 0.9, rot: [-0.32, 0.32, 0] });
+
+    // Dual-Weapon Rogue Robots: 1 in Lava-Tube Bend + 1 guarding the D1 Small Platform!
+    const activeBullets = [];
+    function createDualWeaponBot(ux, uy, uz = 0) {
+      const g = new THREE.Group();
+      g.position.copy(ue(ux, uy, uz));
+      addCyl(0.95, 1.15, 1.2, 12, 0x334155, new THREE.Vector3(0, 0.6, 0), { parent: g, castShadow: true });
+      const head = new THREE.Group();
+      head.position.set(0, 1.65, 0);
+      addBox(1.25, 0.95, 1.25, 0x991b1b, new THREE.Vector3(0, 0, 0), { parent: head, emissive: 0x7f1d1d, emissiveIntensity: 0.45 });
+
+      const laserPod = addCyl(0.24, 0.24, 0.85, 10, 0xef4444, new THREE.Vector3(-0.78, -0.05, 0.35), { parent: head, emissive: 0xdc2626, emissiveIntensity: 0.8 });
+      laserPod.rotation.x = Math.PI / 2;
+      const beamGeo = new THREE.CylinderGeometry(0.12, 0.12, 15, 8);
+      beamGeo.translate(0, 7.5, 0);
+      beamGeo.rotateX(Math.PI / 2);
+      const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xff2222, transparent: true, opacity: 0.85 }));
+      beam.position.set(-0.78, -0.05, 0.75);
+      head.add(beam);
+
+      const gunPod = addCyl(0.18, 0.22, 1.05, 8, 0xf59e0b, new THREE.Vector3(0.78, -0.05, 0.45), { parent: head, emissive: 0xb45309, emissiveIntensity: 0.5 });
+      gunPod.rotation.x = Math.PI / 2;
+      const muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.9 }));
+      muzzleFlash.position.set(0.78, -0.05, 1.02);
+      muzzleFlash.visible = false;
+      head.add(muzzleFlash);
+
+      g.add(head);
+      scene.add(g);
+      return { group: g, head, beam, muzzleFlash, fireCooldown: 0 };
+    }
+    const rogueBot1 = createDualWeaponBot(-152, -31.0, -3.5); // Lava-tube bend patrol
+    const rogueBot2 = createDualWeaponBot(-107, -36.5, -5.0); // D1 Small Platform guard!
+
+    const bulletGeo = new THREE.SphereGeometry(0.16, 6, 6);
+    const bulletMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+    function spawnBullet(bot) {
+      const m = new THREE.Mesh(bulletGeo, bulletMat);
+      const sW = new THREE.Vector3(0.78, -0.05, 1.05);
+      bot.head.localToWorld(sW);
+      const fW = new THREE.Vector3(0.78, -0.05, 2.05);
+      bot.head.localToWorld(fW);
+      m.position.copy(sW);
+      scene.add(m);
+      activeBullets.push({ mesh: m, dir: fW.sub(sW).normalize(), life: 0.55 });
+    }
+
+    // Green Safety Isolation Curtain at TOP of the D1 -> Reclamation Staircase (-115, -13.8, Z=0)
+    addBox(6.8, 4.0, 0.3, 0x22c55e, ue(-115, -13.8, 2.0), { transparent: true, opacity: 0.22, emissive: 0x22c55e, emissiveIntensity: 0.9 });
+    addBox(7.2, 0.4, 0.5, 0x22c55e, ue(-115, -13.8, 4.1), { emissive: 0x16a34a, emissiveIntensity: 0.8 });
+
+    // =========================================================================
+    // 5. UNIFIED RECLAMATION COMPLEX (NO EXTRA CORRIDOR!):
+    //    Back (West X: -150 to -112): Soil Field | Front (East X: -112 to -98): Stadium Glass Overlook!
+    // =========================================================================
+    // Unified base slab from X=-150 all the way into H (-96)
+    addBox(54, 0.9, 28, 0x1a2e1f, ue(-123, 0, -0.45));
+    // Back half: Furrowed Mars Soil Field (X: -148 to -114, Y: -12 to +12)
+    addBox(34, 0.25, 24, 0x3b2b1d, ue(-131, 0, 0.08));
+    for (let i = -3; i <= 3; i++) {
+      addBox(32, 0.22, 1.3, 0x4e3724, ue(-131, i * 3.2, 0.22));
+    }
+
+    // ★ FRONT HALF: STADIUM-STYLE GLASS OVERLOOK & ROBOT COMMAND DECK (UE X: -112 to -97, Y: -13 to +13)
+    //   Directly backed by the soil field (zero hallway in between!), looking East (+X) over the ENTIRE Ghost Maze!
+    // 3 Tiered Stadium Steps rising toward the glass overlook
+    addBox(4.0, 1.5, 24, 0x1e293b, ue(-111, 0, 0.75), { castShadow: true });
+    addBox(4.0, 3.0, 24, 0x263447, ue(-107, 0, 1.5), { castShadow: true });
+    addBox(7.0, 4.5, 24, 0x2c3e55, ue(-101.5, 0, 2.25), { castShadow: true }); // Upper command terrace at Z=+4.5m!
+
+    // Giant Angled Panoramic Stadium Glass Wall overlooking the Noctis Maze (+X)
+    const stadiumGlass = addBox(0.35, 5.6, 23.2, 0x38bdf8, ue(-97.5, 0, 7.1), {
+      transparent: true, opacity: 0.28, emissive: 0x0ea5e9, emissiveIntensity: 0.5, rot: [0, 0, -0.18]
+    });
+    // Structural stadium roof canopy & side ribs
+    addBox(12, 0.5, 25, 0x1e3a5f, ue(-103, 0, 10.2), { castShadow: true });
+    [-11.8, -4, 4, 11.8].forEach(ry => {
+      addBox(0.5, 5.8, 0.45, 0x64748b, ue(-97.5, ry, 7.1), { rot: [0, 0, -0.18] });
+    });
+
+    // 4 Glowing Robot Command Terminal Screens right along the Stadium Glass front row!
+    [-7.5, -2.5, 2.5, 7.5].forEach(ty => {
+      addBox(1.1, 1.3, 2.2, 0x334155, ue(-99.4, ty, 5.15));
+      addBox(0.25, 1.35, 2.0, 0x38bdf8, ue(-98.8, ty, 6.0), {
+        emissive: 0x0ea5e9, emissiveIntensity: 1.0, rot: [0, 0, -0.25]
+      });
+    });
+
+    // Switchable 3-Tier Farming Rig on Soil Field
+    const rigGroup = new THREE.Group();
+    rigGroup.position.copy(ue(-136, 0, 0.35));
+    scene.add(rigGroup);
+    const rigT1 = new THREE.Group();
+    addBox(2.2, 0.5, 1.4, 0x94a3b8, new THREE.Vector3(0, 0.5, 0), { parent: rigT1 });
+    addBox(0.4, 0.8, 1.6, 0xf59e0b, new THREE.Vector3(1.1, 0.3, 0), { parent: rigT1 });
+    rigGroup.add(rigT1);
+    const rigT2 = new THREE.Group();
+    addBox(3.4, 1.1, 2.5, 0xf59e0b, new THREE.Vector3(0, 0.85, 0), { parent: rigT2, castShadow: true });
+    addCyl(0.45, 0.45, 2.7, 12, 0x1e293b, new THREE.Vector3(1.5, 0.45, 0), { parent: rigT2 });
+    rigT2.children[1].rotation.x = Math.PI / 2;
+    rigT2.visible = false;
+    rigGroup.add(rigT2);
+    const rigT3 = new THREE.Group();
+    addBox(4.4, 1.4, 3.4, 0x22c55e, new THREE.Vector3(0, 1.0, 0), { parent: rigT3, castShadow: true, emissive: 0x14532d, emissiveIntensity: 0.4 });
+    addCyl(0.55, 0.55, 3.6, 12, 0x38bdf8, new THREE.Vector3(2.1, 0.55, 0), { parent: rigT3, emissive: 0x0284c7, emissiveIntensity: 0.6 });
+    rigT3.children[1].rotation.x = Math.PI / 2;
+    addCyl(0.35, 0.35, 0.5, 10, 0x38bdf8, new THREE.Vector3(-0.6, 1.95, 0), { parent: rigT3, emissive: 0x38bdf8, emissiveIntensity: 1.0 });
+    rigT3.visible = false;
+    rigGroup.add(rigT3);
+
+    // =========================================================================
+    // 6. ESCAPE SHAFT #2 (South of Reclamation Soil Field: UE -126, +21, 0)
+    // =========================================================================
+    addBox(4.4, 0.8, 3.6, 0x1b3b4b, ue(-126, 15.6, -0.4));
+    addBox(8.2, 0.9, 8.2, 0x0f354c, ue(-126, 21, -0.45));
+    addCyl(2.6, 2.6, 34, 24, 0x38bdf8, ue(-126, 21, 17), { transparent: true, opacity: 0.22, emissive: 0x0284c7, emissiveIntensity: 0.6 });
+    [0.5, 11, 22, 33].forEach(z => {
+      addCyl(2.85, 2.85, 0.45, 24, 0x7dd3fc, ue(-126, 21, z), { emissive: 0x0369a1, emissiveIntensity: 0.6 });
+    });
+    const elevatorCar2 = addCyl(2.2, 2.2, 0.6, 20, 0xf59e0b, ue(-126, 21, 1.0), { emissive: 0xb45309, emissiveIntensity: 0.6 });
+
+    // =========================================================================
+    // 7. ONE SINGLE UNIFIED NOCTIS MAZE GHOST SILHOUETTE (All 84 Nodes + 102 Links!)
+    // =========================================================================
+    const mazeGhostGroup = new THREE.Group();
+    scene.add(mazeGhostGroup);
+
+    // Subtle unified holographic dome outline enclosing the ONE continuous Noctis Maze
+    const domeGeo = new THREE.BoxGeometry(250, 26, 310);
+    const domeWire = new THREE.LineSegments(
+      new THREE.EdgesGeometry(domeGeo),
+      new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.16 })
+    );
+    domeWire.position.copy(ue(25, 0, 3));
+    mazeGhostGroup.add(domeWire);
+
+    const nodeMatDefault = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.18 });
+    const nodeMatCore = new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.28 });
+    const linkMat = new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.18 });
+
+    ASTRA_GHOST.nodes.forEach(([ux, uy, uz, r, id]) => {
+      if (id === "H") return; // H is now seamlessly occupied by our Stadium Glass Overlook!
+      const isCore = (id === "CROSS" || id === "LIFT" || id === "KEY" || id === "P1" || id === "P2");
+      const m = new THREE.Mesh(
+        new THREE.CylinderGeometry(Math.max(2.2, r * 0.75), Math.max(2.2, r * 0.75), 0.7, 8),
+        isCore ? nodeMatCore : nodeMatDefault
+      );
+      m.position.copy(ue(ux, uy, uz - 0.35));
+      mazeGhostGroup.add(m);
+    });
+
+    ASTRA_GHOST.links.forEach(([ax, ay, az, bx, by, bz, w]) => {
+      const pA = ue(ax, ay, az);
+      const pB = ue(bx, by, bz);
+      const dist = pA.distanceTo(pB);
+      if (dist < 0.5) return;
+      const mid = pA.clone().add(pB).multiplyScalar(0.5);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(dist, 0.35, Math.max(2.0, w * 0.7)), linkMat);
+      m.position.copy(mid);
+      m.lookAt(pB);
+      m.rotateY(Math.PI / 2);
+      mazeGhostGroup.add(m);
+    });
+
+    // =========================================================================
+    // 8. WORMS, 4 MINECARTS, HERO PLAYER AVATAR
+    // =========================================================================
+    function createWorm(tamed = true) {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: tamed ? 0xf3c6a5 : 0xdc2626,
+        emissive: tamed ? 0x451a03 : 0x991b1b,
+        emissiveIntensity: tamed ? 0.15 : 0.7,
+        roughness: 0.55
+      });
+      const s1 = new THREE.Mesh(new THREE.SphereGeometry(0.52, 12, 10), bodyMat); s1.position.set(0.55, 0.52, 0);
+      const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), bodyMat); s2.position.set(0, 0.45, 0);
+      const s3 = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), bodyMat); s3.position.set(-0.48, 0.36, 0);
+      g.add(s1, s2, s3);
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      const eL = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), eyeMat); eL.position.set(0.96, 0.66, -0.2);
+      const eR = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), eyeMat); eR.position.set(0.96, 0.66, 0.2);
+      g.add(eL, eR);
+
+      const mouth = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.45, 8), new THREE.MeshBasicMaterial({ color: 0x450a0a }));
+      mouth.rotation.z = -Math.PI / 2; mouth.position.set(1.02, 0.5, 0); mouth.visible = !tamed;
+      g.add(mouth);
+
+      g.userData = { bodyMat, eL, eR, mouth };
+      return g;
+    }
+
+    function setWormState(worm, isTamed) {
+      const u = worm.userData;
+      u.bodyMat.color.setHex(isTamed ? 0xf3c6a5 : 0xdc2626);
+      u.bodyMat.emissive.setHex(isTamed ? 0x451a03 : 0x991b1b);
+      u.bodyMat.emissiveIntensity = isTamed ? 0.15 : 0.75;
+      u.eL.visible = isTamed; u.eR.visible = isTamed; u.mouth.visible = !isTamed;
+    }
+
+    const carts = [];
+    for (let i = 0; i < 4; i++) {
+      const cg = new THREE.Group();
+      addBox(2.8, 1.1, 1.6, 0xd97706, new THREE.Vector3(0, 0.75, 0), { parent: cg, castShadow: true });
+      addBox(2.4, 0.6, 1.2, 0x1e293b, new THREE.Vector3(0, 1.05, 0), { parent: cg });
+      const passenger = createWorm(true);
+      passenger.scale.setScalar(0.85); passenger.position.set(0, 0.85, 0); passenger.visible = (i % 2 === 0);
+      cg.add(passenger);
+      scene.add(cg);
+      carts.push({ group: cg, dist: (i / 4) * TOTAL_LOOP, worm: passenger });
+    }
+
+    const startPadWorms = [], endPadWorms = [];
+    for (let i = 0; i < 4; i++) {
+      const sw = createWorm(true); sw.position.copy(ue(-294.5 + i * 1.7, 9.2 + (i % 2) * 1.6, 0)); sw.rotation.y = Math.PI / 2; scene.add(sw); startPadWorms.push(sw);
+      const ew = createWorm(true); ew.position.copy(ue(-222.5 + i * 1.7, 9.2 + (i % 2) * 1.6, 0)); ew.rotation.y = Math.PI / 2; scene.add(ew); endPadWorms.push(ew);
+    }
+    [[-142, -8], [-136, 6], [-126, -9], [-120, 5], [-131, 1], [-143, 9]].forEach(([wx, wy], idx) => {
+      const fw = createWorm(true); fw.position.copy(ue(wx, wy, 0.15)); fw.rotation.y = idx * 1.1; scene.add(fw);
+    });
+
+    const player = new THREE.Group();
+    addCyl(0.42, 0.48, 1.35, 10, 0x38bdf8, new THREE.Vector3(0, 0.7, 0), { parent: player, emissive: 0x0284c7, emissiveIntensity: 0.45 });
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x38bdf8, emissiveIntensity: 0.5 }));
+    helmet.position.set(0, 1.62, 0); player.add(helmet);
+    const commRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 24), new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
+    commRing.rotation.x = -Math.PI / 2; commRing.position.set(0, 0.12, 0); player.add(commRing);
+    scene.add(player);
+
+    const heroWorm = createWorm(true);
+    scene.add(heroWorm);
+
+    // =========================================================================
+    // 9. FLOATING 3D LABELS
+    // =========================================================================
+    const labelDefs = [
+      { text: "BM 中央中枢", pos: ue(-340, 8, 8.0), color: "#38bdf8" },
+      { text: "一号逃生井房间", pos: ue(-310, -14, 24.0), color: "#38bdf8" },
+      { text: "侧壁黑色破洞→蠕王洞", pos: ue(-298, -11.7, 7.5), color: "#fb923c" },
+      { text: "蠕王巢穴 (蓝色轮廓)", pos: ue(-268, -25, 14.0), color: "#f87171" },
+      { text: "A段 · 矿车拉杆插销", pos: ue(-306, 6.5, 2.5), color: "#fbbf24" },
+      { text: "起点空地 (上限4只)", pos: ue(-288, 18.5, 2.0), color: "#fde047" },
+      { text: "B段 · 76m平行铁轨", pos: ue(-256, 3.0, 6.5), color: "#fbbf24" },
+      { text: "终点空地 (东侧坍塌·无二段)", pos: ue(-222, 19.0, 2.0), color: "#fde047" },
+      { text: "旧矿道尽头塌死", pos: ue(-204, 6.0, 5.5), color: "#fb923c" },
+      { text: "旁挖蜿蜒绕行 · AI会车硐室", pos: ue(-192, -32.0, 10.0), color: "#c084fc" },
+      { text: "D1小平台破洞 (蠕虫右转嗅土·遇怪驻足)", pos: ue(-116, -42.0, 4.5), color: "#f87171" },
+      { text: "上行楼梯 → 复垦区", pos: ue(-112, -21.0, 3.0), color: "#4ade80" },
+      { text: "复垦耕作田 (T1→T3)", pos: ue(-136, -6.0, 10.5), color: "#4ade80" },
+      { text: "球场看台玻璃观景操控台", pos: ue(-94, -4.0, 16.0), color: "#38bdf8" },
+      { text: "二号地表逃生井", pos: ue(-126, 26, 15.0), color: "#38bdf8" },
+      { text: "诺克提斯迷宫 (连续84节点虚影)", pos: ue(-10, 18, 12.0), color: "#a78bfa", maze: true }
+    ];
+    const labelsLayer = document.getElementById("labels-layer");
+    const labelEls = labelDefs.map(d => {
+      const el = document.createElement("div");
+      el.className = "label-3d";
+      el.textContent = d.text;
+      el.style.borderColor = d.color;
+      el.style.color = d.color;
+      labelsLayer.appendChild(el);
+      return { el, def: d };
+    });
+
+    // =========================================================================
+    // 10. ORBIT / PAN / ZOOM CAMERA CONTROLLER
+    // =========================================================================
+    const camState = {
+      target: ue(-190, -2, 0),
+      desiredTarget: ue(-190, -2, 0),
+      radius: 310,
+      desiredRadius: 310,
+      theta: -0.18,
+      desiredTheta: -0.18,
+      phi: 0.84,
+      desiredPhi: 0.84,
+      dragging: false, panning: false, lastX: 0, lastY: 0
+    };
+
+    const camPresets = {
+      overview: { target: ue(-190, -6, 0),    radius: 315, theta: -0.18, phi: 0.84 },
+      wormking: { target: ue(-290, -15, 2),   radius: 82,  theta: -0.30, phi: 0.86 },
+      segA:     { target: ue(-308, -6, 2),    radius: 62,  theta: -0.35, phi: 0.86 },
+      segB:     { target: ue(-256, 3, 1),     radius: 84,  theta: -0.15, phi: 0.84 },
+      collapse: { target: ue(-188, -18, 0),   radius: 82,  theta: -0.28, phi: 0.84 },
+      segC:     { target: ue(-122, -28, -2),  radius: 66,  theta: -0.32, phi: 0.84 },
+      recl:     { target: ue(-118, 2, 5),     radius: 68,  theta: -0.62, phi: 0.92 },
+      maze:     { target: ue(-25, 0, 2),      radius: 260, theta: -0.38, phi: 0.82 }
+    };
+
+    function setCamPreset(key, highlightBtn = true) {
+      const p = camPresets[key];
+      if (!p) return;
+      camState.desiredTarget.copy(p.target);
+      camState.desiredRadius = p.radius;
+      camState.desiredTheta = p.theta;
+      camState.desiredPhi = p.phi;
+      if (highlightBtn) {
+        document.querySelectorAll(".cam-btn").forEach(b => b.classList.toggle("active", b.dataset.cam === key));
+      }
+    }
+
+    const dom = renderer.domElement;
+    dom.addEventListener("contextmenu", e => e.preventDefault());
+    dom.addEventListener("pointerdown", e => {
+      camState.dragging = true;
+      camState.panning = (e.button === 2 || e.shiftKey);
+      camState.lastX = e.clientX; camState.lastY = e.clientY;
+    });
+    window.addEventListener("pointerup", () => { camState.dragging = false; });
+    window.addEventListener("pointermove", e => {
+      if (!camState.dragging) return;
+      const dx = e.clientX - camState.lastX, dy = e.clientY - camState.lastY;
+      camState.lastX = e.clientX; camState.lastY = e.clientY;
+      if (camState.panning) {
+        const panScale = camState.desiredRadius * 0.0014;
+        const right = new THREE.Vector3(Math.cos(camState.theta), 0, -Math.sin(camState.theta));
+        const forward = new THREE.Vector3(-Math.sin(camState.theta), 0, -Math.cos(camState.theta));
+        camState.desiredTarget.addScaledVector(right, -dx * panScale);
+        camState.desiredTarget.addScaledVector(forward, dy * panScale);
+      } else {
+        camState.desiredTheta -= dx * 0.0065;
+        camState.desiredPhi = Math.max(0.22, Math.min(1.42, camState.desiredPhi - dy * 0.0065));
+      }
+    });
+    dom.addEventListener("wheel", e => {
+      e.preventDefault();
+      camState.desiredRadius = Math.max(20, Math.min(480, camState.desiredRadius * (1 + e.deltaY * 0.001)));
+    }, { passive: false });
+
+    // =========================================================================
+    // 11. 8-STEP INTERACTIVE GAMEPLAY & NARRATIVE FLOW ENGINE
+    // =========================================================================
+    const flowSteps = [
+      {
+        title: "1. 破墙进 A 段旧输料廊：紧邻「一号地表逃生通道」与岩土裂隙",
+        desc: "打破 BM 东墙进入 A 段旧输料廊，北侧即为独立的「一号逃生井房间」；房间侧壁上有一个黑色的被破坏破洞，直通蠕王巢穴。",
+        cam: "segA", cartsActive: false, rig: 1
+      },
+      {
+        title: "2. 拿镐子凿开岩壁 → 深入「蠕王土洞 / 蠕王巢穴」决战并回 BM 兑换",
+        desc: "穿过一号逃生井房间侧壁的黑色破洞进入大圆弧形「蠕王巢穴」；击败蠕王拾取实体「矿车拉杆」与「蠕王信息素」，回 BM 兑换「蠕虫指纹」。",
+        cam: "wormking", cartsActive: false, rig: 1
+      },
+      {
+        title: "3. 掏出通讯器驯服蠕虫 + A段插入矿车拉杆启动全线",
+        desc: "掏出带「蠕虫指纹」的通讯器，怒红张口蠕虫褪色闭嘴露出小眼睛，按 [E] 跟随；在 A 段插销座（X=-306m）插入拉杆，B 段 76m 平行铁轨通电、4 辆矿车开始循环。",
+        cam: "segA", cartsActive: true, rig: 1
+      },
+      {
+        title: "4. B段（76m）：起点候车上车 + 检修道防逃课冲刺",
+        desc: "蠕虫进入起点空地（上限4只）后自动排队跃入空矿车（1车限1只，单程18.5s）；玩家沿检修道冲刺（13.8s）穿过「防虫气幕闸」提前 4.7s 抵达终点接虫。",
+        cam: "segB", cartsActive: true, rig: 1
+      },
+      {
+        title: "5. 终点空地（东侧部分坍塌 · 无第二段矿车）：限额排队与背压绕圈",
+        desc: "第二个空地东半侧已被塌方岩块压毁，因此取消第二段矿车；西半侧保留上限 4 只排队区，排满后矿车上的蠕虫随车绕圈不卸货（4+4+4 无损暂存），玩家按 [E] 单领 1 只准备绕行。",
+        cam: "segB", cartsActive: true, rig: 1
+      },
+      {
+        title: "6. 旧矿道尽头彻底塌死 → 旁侧自然曲折开挖绕行 + AI 自适应会车硐室",
+        desc: "笔直的旧人类主矿道在尽头彻底塌陷堵死；地下 AI 指挥机器人从侧壁另挖出一条自然弯曲的非直线通道，并拓宽出带重构钢架、外接橙缆与紫色充电坞的「AI 自适应会车硐室」（借鉴旧版地形叙事）。",
+        cam: "collapse", cartsActive: true, rig: 1
+      },
+      {
+        title: "7. 蜿蜒通道打洞接入 D1 小平台：蠕虫右转嗅土引导 + 清怪上楼梯",
+        desc: "绕行通道顺坡降至 Z=-5m 打洞接入复垦区左侧 D1 小平台；蠕虫出洞即右转朝向楼梯（土壤吸引），但若平台有机器人则缩在洞口岩唇安全线内不敢冲出——清怪后自动沿楼梯爬上复垦区！",
+        cam: "segC", cartsActive: true, rig: 2
+      },
+      {
+        title: "8. 自然绕入复垦田 + 球场看台玻璃观景操控台（直面诺克提斯迷宫）",
+        desc: "曲折通道自然汇入复垦耕作田西口安全光幕（背后即耕作田，支持 T1犁→T2推车→T3自动车，南侧设二号逃生井）；前方无缝升起球场看台全景玻璃操控台，俯瞰整座连续诺克提斯迷宫！",
+        cam: "recl", cartsActive: true, rig: 3
+      }
+    ];
+
+    let currentStep = 0, stepElapsed = 0, autoPlay = false, backpressureMode = false, showLabels = true, showMaze = true, activeRig = 1;
+
+    function setRigTier(tier) {
+      activeRig = tier;
+      rigT1.visible = (tier === 1); rigT2.visible = (tier === 2); rigT3.visible = (tier === 3);
+      document.querySelectorAll(".rig-btn").forEach(b => b.classList.toggle("active", Number(b.dataset.rig) === tier));
+    }
+
+    function applyStep(idx) {
+      currentStep = ((idx % flowSteps.length) + flowSteps.length) % flowSteps.length;
+      stepElapsed = 0;
+      const st = flowSteps[currentStep];
+      document.getElementById("step-badge").textContent = `步骤 ${currentStep + 1} / ${flowSteps.length}`;
+      document.getElementById("step-title").textContent = st.title;
+      document.getElementById("step-desc").textContent = st.desc;
+      document.querySelectorAll(".step-btn").forEach(b => b.classList.toggle("active", Number(b.dataset.step) === currentStep));
+      setCamPreset(st.cam, true);
+      setRigTier(st.rig);
+      if (currentStep === 4) setBackpressure(true);
+      else if (currentStep < 4) setBackpressure(false);
+    }
+
+    function setBackpressure(on) {
+      backpressureMode = on;
+      const badge = document.getElementById("badge-bp");
+      badge.textContent = on ? "满载" : "关";
+      badge.className = on ? "text-[10px] px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 font-bold" : "text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300";
+    }
+
+    document.querySelectorAll(".cam-btn").forEach(btn => btn.addEventListener("click", () => setCamPreset(btn.dataset.cam, true)));
+    document.querySelectorAll(".step-btn").forEach(btn => btn.addEventListener("click", () => applyStep(Number(btn.dataset.step))));
+    document.querySelectorAll(".rig-btn").forEach(btn => btn.addEventListener("click", () => setRigTier(Number(btn.dataset.rig))));
+    document.getElementById("btn-prev").addEventListener("click", () => applyStep(currentStep - 1));
+    document.getElementById("btn-next").addEventListener("click", () => applyStep(currentStep + 1));
+    document.getElementById("btn-play").addEventListener("click", () => {
+      autoPlay = !autoPlay;
+      const btn = document.getElementById("btn-play");
+      btn.textContent = autoPlay ? "⏸ 暂停演示" : "▶ 自动演示";
+      btn.classList.toggle("bg-emerald-500/30", autoPlay);
+    });
+    document.getElementById("btn-backpressure").addEventListener("click", () => setBackpressure(!backpressureMode));
+    document.getElementById("btn-toggle-labels").addEventListener("click", (e) => {
+      showLabels = !showLabels; e.currentTarget.textContent = showLabels ? "3D浮标: 开" : "3D浮标: 关";
+    });
+    document.getElementById("btn-toggle-maze").addEventListener("click", (e) => {
+      showMaze = !showMaze; mazeGhostGroup.visible = showMaze; e.currentTarget.textContent = showMaze ? "迷宫虚影: 开" : "迷宫虚影: 关";
+    });
+    document.getElementById("toggle-tools-btn").addEventListener("click", (e) => {
+      const hidden = document.getElementById("tools-body").classList.toggle("hidden");
+      e.currentTarget.textContent = hidden ? "展开" : "收起";
+    });
+
+    // =========================================================================
+    // 12. MAIN ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+    const statStart = document.getElementById("stat-start-pad");
+    const statEnd = document.getElementById("stat-end-pad");
+    const statCarts = document.getElementById("stat-carts");
+    const statLaser = document.getElementById("stat-laser");
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+      stepElapsed += dt;
+
+      if (autoPlay && stepElapsed > 6.5) applyStep(currentStep + 1);
+
+      const st = flowSteps[currentStep];
+      const cartsRunning = st.cartsActive || backpressureMode;
+
+      leverPivot.rotation.x += ((cartsRunning ? 0.85 : -0.65) - leverPivot.rotation.x) * 0.12;
+      leverBeacon.material.color.setHex(cartsRunning ? 0x22c55e : 0xef4444);
+      leverBeacon.material.emissive.setHex(cartsRunning ? 0x22c55e : 0xef4444);
+      railLedStrip.material.emissiveIntensity = cartsRunning ? (0.7 + 0.35 * Math.sin(t * 4)) : 0.08;
+
+      const cartSpeed = cartsRunning ? 12.5 : 0;
+      carts.forEach(c => {
+        c.dist = (c.dist + cartSpeed * dt) % TOTAL_LOOP;
+        const p = getTrackPoint(c.dist);
+        c.group.position.copy(ue(p.x, p.y, 0.1));
+        c.group.rotation.y = -p.angle;
+        c.worm.visible = backpressureMode ? true : (cartsRunning && (p.seg === "eastbound" || p.seg === "end_bend"));
+      });
+
+      const startCount = backpressureMode ? 4 : (cartsRunning ? 2 : 1);
+      const endCount = backpressureMode ? 4 : (cartsRunning ? 2 : 0);
+      startPadWorms.forEach((w, i) => { w.visible = i < startCount; w.position.y = Math.abs(Math.sin(t * 3 + i)) * 0.18; });
+      endPadWorms.forEach((w, i) => { w.visible = i < endCount; w.position.y = Math.abs(Math.sin(t * 3 + i + 1)) * 0.18; });
+
+      statStart.textContent = `${startCount} / 4 只`;
+      statEnd.textContent = backpressureMode ? "4 / 4 只 (背压)" : `${endCount} / 4 只`;
+      statCarts.textContent = backpressureMode ? "全满绕圈 · 4/4虫" : (cartsRunning ? "循环运转 · 4辆" : "待插拉杆启动");
+
+      // Dual-Weapon Rogue Robots
+      const wCycle = t % 6.0;
+      let mode = "cool";
+      if (wCycle < 1.2) mode = "laser_warn";
+      else if (wCycle < 3.2) mode = "laser_fire";
+      else if (wCycle < 5.2) mode = "bullet_burst";
+
+      [rogueBot1, rogueBot2].forEach((bot, idx) => {
+        const baseYaw = idx === 0 ? Math.PI : 0;
+        bot.head.rotation.y = baseYaw + Math.sin(t * 1.15 + idx * 2.0) * 0.62;
+        if (mode === "laser_warn") {
+          bot.beam.visible = true; bot.beam.scale.set(0.28, 0.28, 1.0);
+          bot.beam.material.color.setHex(0xfca5a5); bot.beam.material.opacity = 0.5 + 0.35 * Math.sin(t * 25);
+          bot.muzzleFlash.visible = false;
+        } else if (mode === "laser_fire") {
+          bot.beam.visible = true; bot.beam.scale.set(1.35, 1.35, 1.0);
+          bot.beam.material.color.setHex(0xff1e1e); bot.beam.material.opacity = 0.92;
+          bot.muzzleFlash.visible = false;
+        } else if (mode === "bullet_burst") {
+          bot.beam.visible = false;
+          bot.fireCooldown -= dt;
+          if (bot.fireCooldown <= 0) { spawnBullet(bot); bot.fireCooldown = 0.16; bot.muzzleFlash.visible = true; }
+          else { bot.muzzleFlash.visible = (bot.fireCooldown > 0.1); }
+        } else {
+          bot.beam.visible = false; bot.muzzleFlash.visible = false;
+        }
+      });
+
+      for (let i = activeBullets.length - 1; i >= 0; i--) {
+        const b = activeBullets[i];
+        b.mesh.position.addScaledVector(b.dir, 26 * dt);
+        b.life -= dt;
+        if (b.life <= 0) { scene.remove(b.mesh); activeBullets.splice(i, 1); }
+      }
+
+      statLaser.textContent =
+        mode === "laser_fire" ? "左臂：高能激光发射!" :
+        mode === "bullet_burst" ? "右臂：动能子弹连射!" :
+        mode === "laser_warn" ? "红线锁定预警..." : "武器散热窗口";
+
+      // Ambient animations
+      wormKing.rotation.y = Math.sin(t * 1.4) * 0.35;
+      lootOrb.position.y = 0.4 + Math.sin(t * 3.5) * 0.25;
+      aiCoreNode.material.emissiveIntensity = 0.7 + 0.45 * Math.sin(t * 3.2);
+      workerBot.rotation.y = Math.sin(t * 0.9) * 0.5;
+      const furrowX = -144 + ((t * (activeRig === 1 ? 2.2 : activeRig === 2 ? 4.5 : 6.8)) % 26);
+      rigGroup.position.copy(ue(furrowX, activeRig === 3 ? -3.2 : 0, 0.35));
+      elevatorCar1.position.y = 1.2 + (Math.sin(t * 0.65) * 0.5 + 0.5) * 24;
+      elevatorCar2.position.y = 1.2 + (Math.cos(t * 0.7) * 0.5 + 0.5) * 24;
+
+      // 8-Step Choreography
+      const cycle = (stepElapsed % 6.0) / 6.0;
+      commRing.visible = (currentStep === 1 || currentStep === 2);
+      commRing.scale.setScalar(1.0 + 0.2 * Math.sin(t * 5));
+
+      pickaxeWallGroup.visible = true;
+
+      if (currentStep === 0) {
+        player.position.copy(ue(-322 + cycle * 24, -cycle * 2.5, 0));
+        heroWorm.visible = false;
+      } else if (currentStep === 1) {
+        const pt = wormTunnelCurve.getPoint(Math.min(1, cycle * 1.1));
+        player.position.copy(pt);
+        heroWorm.visible = false;
+      } else if (currentStep === 2) {
+        player.position.copy(ue(-306, 1.5, 0));
+        heroWorm.visible = true;
+        setWormState(heroWorm, cycle > 0.35);
+        heroWorm.position.copy(ue(-309, -0.8, 0));
+        heroWorm.rotation.y = Math.PI;
+      } else if (currentStep === 3) {
+        player.position.copy(ue(-292 + cycle * 72, -2.9, 0));
+        heroWorm.visible = false;
+      } else if (currentStep === 4) {
+        player.position.copy(ue(-221, 7.4, 0));
+        heroWorm.visible = true; setWormState(heroWorm, true);
+        heroWorm.position.copy(ue(-219, 4.6, 0));
+      } else if (currentStep === 5) {
+        const uP = cycle * 0.52;
+        const uW = Math.max(0, uP - 0.05);
+        player.position.copy(BYPASS_CURVE.getPoint(uP));
+        heroWorm.visible = true; setWormState(heroWorm, true);
+        heroWorm.position.copy(BYPASS_CURVE.getPoint(uW));
+      } else if (currentStep === 6) {
+        // Exit bypass hole onto D1 (-118.5, -36, -5): worm turns RIGHT (+Y) facing stairs, pauses behind cover lip until clear, then climbs stairs!
+        if (cycle < 0.45) {
+          const uP = 0.72 + (cycle / 0.45) * 0.28;
+          player.position.copy(BYPASS_CURVE.getPoint(uP));
+          heroWorm.visible = true; setWormState(heroWorm, true);
+          heroWorm.position.copy(BYPASS_CURVE.getPoint(Math.max(0.68, uP - 0.04)));
+          heroWorm.rotation.y = -Math.PI / 2; // sniffing RIGHT toward stairs!
+        } else {
+          const f = (cycle - 0.45) / 0.55;
+          const sx = -110 - f * 5.0, sy = -28.0 + f * 14.5, sz = -5.0 + f * 5.0;
+          player.position.copy(ue(sx, sy, sz));
+          heroWorm.visible = true; setWormState(heroWorm, true);
+          const fw = Math.max(0, f - 0.12);
+          heroWorm.position.copy(ue(-110 - fw * 5.0, -28.0 + fw * 14.5, -5.0 + fw * 5.0));
+          heroWorm.rotation.y = -Math.PI / 2;
+        }
+      } else {
+        // Walk from Soil Field (-128) right up the Stadium Overlook steps to Glass Command Terminals (-100, 0, +4.5m)!
+        const px = -126 + cycle * 25;
+        const pz = px < -113 ? 0 : Math.min(4.5, ((px + 113) / 10) * 4.5);
+        player.position.copy(ue(px, 0, pz));
+        heroWorm.visible = true; setWormState(heroWorm, true);
+        heroWorm.position.copy(ue(-130, -2, 0.15));
+      }
+
+      antiWormCurtain.material.opacity = 0.20 + 0.12 * Math.sin(t * 4.5);
+      exchangeScreen.material.emissiveIntensity = 0.8 + 0.25 * Math.sin(t * 3.0);
+
+      // Camera Damping
+      camState.target.lerp(camState.desiredTarget, 0.08);
+      camState.radius += (camState.desiredRadius - camState.radius) * 0.08;
+      camState.theta += (camState.desiredTheta - camState.theta) * 0.08;
+      camState.phi += (camState.desiredPhi - camState.phi) * 0.08;
+
+      const sinPhi = Math.sin(camState.phi);
+      camera.position.set(
+        camState.target.x + camState.radius * sinPhi * Math.sin(camState.theta),
+        camState.target.y + camState.radius * Math.cos(camState.phi),
+        camState.target.z + camState.radius * sinPhi * Math.cos(camState.theta)
+      );
+      camera.lookAt(camState.target);
+
+      // Project Labels
+      const w = window.innerWidth, h = window.innerHeight;
+      labelEls.forEach(({ el, def }) => {
+        if (!showLabels || (def.maze && !showMaze)) { el.style.opacity = "0"; return; }
+        const v = def.pos.clone().project(camera);
+        if (v.z > 1) { el.style.opacity = "0"; return; }
+        const sx = (v.x * 0.5 + 0.5) * w, sy = (-v.y * 0.5 + 0.5) * h;
+        el.style.left = sx + "px"; el.style.top = sy + "px";
+        el.style.opacity = (sx > 20 && sx < w - 20 && sy > 55 && sy < h - 90) ? "1" : "0";
+      });
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    applyStep(0);
+    setCamPreset("overview", true);
+    animate();
+  })();
+  </script>
+</body>
+</html>

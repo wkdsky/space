@@ -1,0 +1,425 @@
+{
+  "meta": {
+    "project": "Jump to Space - Mars Sector",
+    "module": "BM Central Hub -> Tunnel -> D1 Platform -> Reclamation -> Noctis Maze Docking",
+    "coordinate_system": "UE5 Left-Handed (1 unit = 1m in JSON; cm = m * 100 in CSV). +X=East, +Y=South(Right), +Z=Up",
+    "docking_anchors_matching_Noctis_Final_Kit": {
+      "H_Reclamation_Front": [
+        -100.0,
+        0.0,
+        0.0
+      ],
+      "D1_Left_Platform": [
+        -110.0,
+        -36.0,
+        -5.0
+      ]
+    }
+  },
+  "zones": [
+    {
+      "id": "BM_HUB",
+      "name": "BM 中央中枢",
+      "bounds_m": {
+        "x": [
+          -354,
+          -322
+        ],
+        "y": [
+          -16,
+          16
+        ],
+        "z": [
+          0,
+          4.5
+        ]
+      },
+      "center_m": [
+        -338,
+        0,
+        0
+      ],
+      "features": [
+        "Central Machine (-338, 0): bio-inlet center, food/water chutes on left/right flanks, interactive Material Exchange Screen on east face (-334.6, 0)",
+        "All outer walls solid except Breached East Wall doorway at X=-322, Y in [-3.2, +3.2]",
+        "Exchange catalog (digital injection to all communicators): B1/B2/B3 bio/map/key/controller + Worm Fingerprint (unlocks only when Worm King Pheromone holder visits screen)"
+      ]
+    },
+    {
+      "id": "SEG_A",
+      "name": "A段·破墙旧输料廊",
+      "bounds_m": {
+        "x": [
+          -322,
+          -294
+        ],
+        "y": [
+          -3.2,
+          3.2
+        ],
+        "z": [
+          0,
+          3.6
+        ]
+      },
+      "lever_socket_m": [
+        -306,
+        2.6,
+        0
+      ],
+      "storytelling": "Intact straight human concrete conveyor corridor with regular steel ribs."
+    },
+    {
+      "id": "SHAFT_1_ROOM",
+      "name": "一号逃生井房间",
+      "bounds_m": {
+        "x": [
+          -317,
+          -299
+        ],
+        "y": [
+          -19.6,
+          -3.2
+        ],
+        "z": [
+          0,
+          3.8
+        ]
+      },
+      "elevator_center_m": [
+        -308,
+        -11.4,
+        0
+      ],
+      "black_broken_hole_m": {
+        "pos": [
+          -299,
+          -11.7,
+          1.8
+        ],
+        "width_m": 4.8,
+        "height_m": 3.6,
+        "wall": "East (+X) wall of room"
+      },
+      "notes": "Independent enclosed room branching off Seg A -Y wall. Side (+X) wall contains a jagged black broken breach leading straight into Worm King Cavern."
+    },
+    {
+      "id": "WORM_KING_LAIR",
+      "name": "蠕王巢穴",
+      "center_m": [
+        -270,
+        -18,
+        0
+      ],
+      "approx_size_m": [
+        29,
+        25
+      ],
+      "entry_neck_curve_m": [
+        [
+          -301,
+          -11.7,
+          0
+        ],
+        [
+          -296,
+          -11.8,
+          0
+        ],
+        [
+          -290,
+          -12.6,
+          0
+        ],
+        [
+          -283,
+          -14.5,
+          0
+        ]
+      ],
+      "boss_pos_m": [
+        -268,
+        -19,
+        0
+      ],
+      "drops": [
+        "Physical Minecart Lever (fits Seg A socket)",
+        "Physical Worm King Pheromone (required at BM Exchange Screen to unlock Worm Fingerprint)"
+      ]
+    },
+    {
+      "id": "SEG_B",
+      "name": "B段·76m平行铁轨与检修道",
+      "bounds_m": {
+        "x": [
+          -294,
+          -218
+        ],
+        "y": [
+          -5.0,
+          5.7
+        ],
+        "z": [
+          0,
+          3.5
+        ]
+      },
+      "walkway_y_m": [
+        -5.0,
+        -0.8
+      ],
+      "anti_worm_air_curtain_m": [
+        -256,
+        -2.85,
+        0
+      ],
+      "rail_loop": {
+        "x0": -291,
+        "x1": -221,
+        "yc": 3.1,
+        "radius_m": 1.5,
+        "carts": 4,
+        "capacity_per_cart": 1,
+        "one_way_time_s": 18.5,
+        "player_sprint_time_s": 13.8
+      },
+      "start_pad": {
+        "center_m": [
+          -292,
+          9.95,
+          0
+        ],
+        "size_m": [
+          10,
+          8.5
+        ],
+        "capacity": 4,
+        "status": "intact"
+      },
+      "end_pad": {
+        "center_m": [
+          -220,
+          9.95,
+          0
+        ],
+        "size_m": [
+          10,
+          8.5
+        ],
+        "capacity": 4,
+        "status": "east_half_collapsed_no_2nd_minecart",
+        "max_total_buffered_worms": 12
+      }
+    },
+    {
+      "id": "DEAD_END_COLLAPSE",
+      "name": "旧矿道尽头彻底塌陷堵死",
+      "bounds_m": {
+        "x": [
+          -218,
+          -200
+        ],
+        "y": [
+          -2.0,
+          6.0
+        ],
+        "z": [
+          0,
+          4.5
+        ]
+      },
+      "notes": "Straight human mine corridor ends in total ceiling collapse with massive rockfall, snapped rail ties, and twisted steel ribs. Explains absence of 2nd minecart section."
+    },
+    {
+      "id": "ORGANIC_BYPASS",
+      "name": "旁挖自然曲折绕行通道 (AI会车硐室 + 熔岩管)",
+      "spline_control_points_m": [
+        [
+          -216.0,
+          -2.8,
+          0.0
+        ],
+        [
+          -207.0,
+          -14.0,
+          -0.4
+        ],
+        [
+          -192.0,
+          -23.5,
+          -1.2
+        ],
+        [
+          -172.0,
+          -25.0,
+          -2.4
+        ],
+        [
+          -146.0,
+          -31.5,
+          -3.8
+        ],
+        [
+          -118.5,
+          -36.0,
+          -5.0
+        ]
+      ],
+      "width_profile_m": {
+        "base": 7.2,
+        "ai_passing_bay_peak_at_u034": 12.4,
+        "organic_variation": 0.55
+      },
+      "ai_passing_bay_center_m": [
+        -192,
+        -27.5,
+        -1.2
+      ],
+      "patrol_bot_bypass_m": [
+        -152,
+        -31.0,
+        -3.5
+      ],
+      "storytelling": "Transitions organically from side-cut notch -> rough curved rock -> widened AI Adaptive Passing Bay (blue jury-rigged ribs, orange cable, purple AI charging dock) -> dark basalt lava tube descending smoothly to Z=-5m."
+    },
+    {
+      "id": "D1_PLATFORM_AND_STAIRS",
+      "name": "D1小平台破洞与上行楼梯",
+      "platform_center_m": [
+        -110.0,
+        -36.0,
+        -5.0
+      ],
+      "platform_radius_m": 9.0,
+      "punched_hole_m": [
+        -118.5,
+        -36.0,
+        -5.0
+      ],
+      "rock_lip_cover_m": {
+        "pos": [
+          -116.5,
+          -34.6,
+          -5.0
+        ],
+        "height_m": 1.35,
+        "purpose": "Initial laser blind spot for safe worm sniff-check & player peek"
+      },
+      "platform_guard_bot_m": [
+        -107.0,
+        -36.5,
+        -5.0
+      ],
+      "staircase": {
+        "start_m": [
+          -110.0,
+          -28.0,
+          -5.0
+        ],
+        "end_m": [
+          -115.0,
+          -13.8,
+          0.0
+        ],
+        "steps": 12,
+        "width_m": 5.2,
+        "turn_direction_from_hole": "RIGHT (+Y)"
+      },
+      "safety_curtain_top_of_stairs_m": [
+        -115.0,
+        -13.8,
+        0.0
+      ],
+      "worm_guidance_state_machine": {
+        "stage_1_sniff": "At 2-3m inside D1 hole, worm turns RIGHT (+Y) facing stairs, leans & sniffs (soil attraction cue).",
+        "stage_2_threat_brake": "Checks D1 platform radius for live rogue robots. If threat > 0, worm halts & recoils behind 1.2m rock lip with anxious chirps (prevents suicide).",
+        "stage_3_auto_climb": "Once D1 robots are cleared, worm autonomously climbs the 12-step staircase into Reclamation Soil Field (reduces tedium on repeat worm runs)."
+      }
+    },
+    {
+      "id": "RECLAMATION_COMPLEX",
+      "name": "复垦耕作田 + 球场看台玻璃观景操控台",
+      "soil_field_bounds_m": {
+        "x": [
+          -148,
+          -114
+        ],
+        "y": [
+          -12,
+          12
+        ],
+        "z": [
+          0,
+          0.3
+        ]
+      },
+      "farming_rig_tiers": [
+        "T1 Hand Plow (手推犁)",
+        "T2 Push Cart (翻土推车)",
+        "T3 Autonomous Harvester (自动车)"
+      ],
+      "stadium_overlook_bounds_m": {
+        "x": [
+          -112,
+          -97
+        ],
+        "y": [
+          -13,
+          13
+        ],
+        "z": [
+          0,
+          4.5
+        ]
+      },
+      "terminal_screens_m": [
+        [
+          -98.8,
+          -7.5,
+          6.0
+        ],
+        [
+          -98.8,
+          -2.5,
+          6.0
+        ],
+        [
+          -98.8,
+          2.5,
+          6.0
+        ],
+        [
+          -98.8,
+          7.5,
+          6.0
+        ]
+      ],
+      "escape_shaft_2_m": [
+        -126,
+        21,
+        0
+      ],
+      "notes": "Zero corridor between soil field and stadium overlook: directly behind the overlook is the soil field; glass overlook faces +X overlooking the entire continuous 84-node Noctis Maze."
+    }
+  ],
+  "mechanics": {
+    "worm_taming": {
+      "untamed": "Angry red skin, wide open maw, hostile/fleeing",
+      "communicator_out_with_fingerprint": "Fades from red to normal skin, retracts maw, reveals two cute eyes, stands still awaiting command",
+      "follow_trigger": "Player presses [E] to follow"
+    },
+    "rogue_robot_weapons": {
+      "left_arm_laser": {
+        "warn_s": 1.2,
+        "fire_s": 2.0,
+        "effect_on_worm": "instant_kill",
+        "effect_on_player": "continuous_DoT"
+      },
+      "right_arm_kinetic_bullets": {
+        "burst_s": 2.0,
+        "cadence_s": 0.16,
+        "role": "suppressive_fire_forcing_cover_movement"
+      }
+    }
+  }
+}

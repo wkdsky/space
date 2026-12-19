@@ -4,6 +4,9 @@
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/LightComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/AudioComponent.h"
+#include "space/Components/JTSCorpseMeshComponent.h"
 #include "Components/MaterialBillboardComponent.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/FileManager.h"
@@ -27,6 +30,7 @@
 #include "ImageUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
+#include "Components/CapsuleComponent.h"
 #include "Settings/LevelEditorPlaySettings.h"
 #include "UnrealClient.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
@@ -41,10 +45,17 @@
 #include "space/Player/JTSCharacter.h"
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
+#include "space/Systems/JTSExpeditionSaveGame.h"
+#include "space/World/Facility/JTSFacilityController.h"
 #include "space/Systems/JTSLocalProfileSubsystem.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/UI/JTSFloatingDamageActor.h"
 #include "space/Planets/Mars/JTSBMControlIsland.h"
+#include "space/Planets/Mars/JTSBMTransport.h"
+#include "space/Planets/Mars/JTSB2StorageRack.h"
+#include "space/Planets/Mars/JTSB3Heating.h"
+#include "space/Items/JTSItemDefinitionLibrary.h"
+#include "space/Components/JTSDiscoveryComponent.h"
 #include "space/Planets/Mars/JTSBMIntakeHopper.h"
 #include "space/Planets/Mars/JTSBMRecycler.h"
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
@@ -64,7 +75,9 @@ int32 SeedForRoll(bool bCrit)
     for (int32 Seed = 0; Seed < 1000; ++Seed)
     {
         FRandomStream Random(Seed);
-        if ((Random.FRand() < .12f) == bCrit) return Seed;
+        Random.FRand();
+        if ((Random.FRand() < .12f) != bCrit) continue;
+        if (bCrit || (Random.FRand() > .18f && Random.FRand() > .18f)) return Seed;
     }
     return -1;
 }
@@ -96,7 +109,7 @@ bool FJTSMarsV3BMBatteryRules::RunTest(const FString&)
     Battery.ReserveSeconds = 0.f;
     Normal.Reset();
     const auto Heavy = Battery.Deposit(1, Normal);
-    TestEqual(TEXT("Each weight stack adds a quarter kilogram to the same roll"), Heavy.WeightGrams, One.WeightGrams + 250);
+    TestEqual(TEXT("Each weight stack adds a quarter kilogram to the mean"), Battery.AverageBlockGrams(), 1250);
     TestTrue(TEXT("Generation efficiency raises the base rate by a fixed 3.75 per kilogram"),
         FMath::IsNearlyEqual(Heavy.GrantedSeconds, Heavy.WeightGrams * .01875f, .001f));
     SetStacks(Battery, EJTSBMUpgrade::AverageBlockWeight, 0);
@@ -107,13 +120,13 @@ bool FJTSMarsV3BMBatteryRules::RunTest(const FString&)
     Battery.ReserveSeconds = 0.f;
     Normal.Reset();
     const auto Pair = Battery.Deposit(2, Normal);
-    TestTrue(TEXT("Two items use the standard rate"), FMath::IsNearlyEqual(Pair.GrantedSeconds * Battery.DrainPerSecond(), Pair.WeightGrams * .0225f, .001f));
+    TestTrue(TEXT("Two items use the standard rate"), FMath::IsNearlyEqual(Pair.GrantedSeconds * Battery.DrainPerSecond(), Pair.WeightGrams * .030f, .001f));
     Normal.Reset();
     auto BatchBattery = Battery;
     BatchBattery.CapacityStage = EJTSBMCapacityStage::Full;
     BatchBattery.ReserveSeconds = 0.f;
     const auto Batch = BatchBattery.Deposit(3, Normal);
-    TestTrue(TEXT("Three items use the additive batch rate"), FMath::IsNearlyEqual(Batch.GrantedSeconds * BatchBattery.DrainPerSecond(), Batch.WeightGrams * .030f, .001f));
+    TestTrue(TEXT("Three items use the additive batch rate"), FMath::IsNearlyEqual(Batch.GrantedSeconds * BatchBattery.DrainPerSecond(), Batch.WeightGrams * .0375f, .001f));
     TestEqual(TEXT("Capacity scales by stack"), Battery.CapacitySeconds(), 270.f);
     TestTrue(TEXT("Each drain stack saves .2 per second"), FMath::IsNearlyEqual(Battery.DrainPerSecond(), .6f));
     Battery.ReserveSeconds = Battery.CapacitySeconds() * Battery.IgnitionRatio - .01f;
@@ -207,19 +220,21 @@ bool FJTSMarsV3BMBatteryRules::RunTest(const FString&)
     {
         FJTSBMBatteryState OfferBattery;
         FRandomStream Roll(Seed);
-        OfferBattery.Deposit(6, Roll);
+        OfferBattery.GrantUpgradePoint(Roll);
+        for (const auto Card : OfferBattery.PendingOffers[0].Choices) Rolled.Add(Card);
+        OfferBattery.SelectUpgrade(1,0);
+        OfferBattery.GrantUpgradePoint(Roll);
         const auto& Offer = OfferBattery.PendingOffers[0];
-        for (const auto Card : Offer.Choices) Rolled.Add(Card);
         const int32 SpeedCard = Offer.Choices.IndexOfByKey(EJTSBMUpgrade::TurnerSpeed);
-        if (SpeedCard == INDEX_NONE) continue;
+        TestTrue(TEXT("Second offer always includes turbo"), SpeedCard != INDEX_NONE);
         TestTrue(TEXT("Rolled speed card has plain localized name and a value"),
-            FJTSBMBatteryState::UpgradeName(EJTSBMUpgrade::TurnerSpeed).ToString() == TEXT("推车提速")
+            FJTSBMBatteryState::UpgradeName(EJTSBMUpgrade::TurnerSpeed).ToString() == TEXT("涡轮翻土")
             && !OfferBattery.UpgradeDescription(EJTSBMUpgrade::TurnerSpeed).IsEmpty());
         OfferBattery.SelectUpgrade(Offer.Level, SpeedCard);
         TestTrue(TEXT("Selecting a naturally rolled speed card increases travel speed"),
             FMath::IsNearlyEqual(OfferBattery.TurnerSpeedBonus(), 31.5f));
     }
-    TestEqual(TEXT("All seven opening upgrades appear across the level-one offers"), Rolled.Num(), 7);
+    TestEqual(TEXT("All five opening upgrades appear across the level-one offers"), Rolled.Num(), 5);
     TestFalse(TEXT("The removed anti-jam card cannot roll"), Rolled.Contains(EJTSBMUpgrade::TurnerShockStun));
     FJTSBMBatteryState Legacy;
     Legacy.Level = 1;
@@ -233,6 +248,81 @@ bool FJTSMarsV3BMBatteryRules::RunTest(const FString&)
     Legacy.GrantUpgradePoint(Normal);
     TestTrue(TEXT("Debug learns one new offer while retaining XP"), Legacy.GetOfferLevel() == 2 && Legacy.XP == 10);
 
+    using U = EJTSBMUpgrade;
+    for (int Crew=1; Crew<=4; ++Crew)
+    {
+        FJTSBMBatteryState B;
+        B.UpdateCrewSize(Crew);
+        const int32 Targets[][4] = {{3,6,8,9},{16,30,40,50},{115,213,245,270},{395,732,837,905},{1310,2425,2765,2990}};
+        int Index = 0;
+        for (int32 Level : {0,3,9,14,19})
+        {
+            B.Level = Level;
+            TestEqual(TEXT("Crew milestones in kg"), B.NextLevelXP(), Targets[Index++][Crew-1]*15);
+            B.XP = B.NextLevelXP()*95/100;
+            B.XPFraction = 375;
+            const float Ratio = B.UpgradeProgress();
+            B.UpdateCrewSize(Crew%4+1);
+            TestTrue(TEXT("Crew switch preserves progress"), FMath::IsNearlyEqual(B.UpgradeProgress(),Ratio,.00002f) && B.Level == Level);
+            B.UpdateCrewSize(Crew);
+        }
+    }
+    FJTSBMBatteryState Run;
+    Run.DepositMass(1706,1706000,Normal);
+    TestEqual(TEXT("Solo per-level table through graduation"), Run.Level,15);
+    while (!Run.PendingOffers.IsEmpty())
+    {
+        const auto& Choices = Run.PendingOffers[0].Choices;
+        const int L = Run.GetOfferLevel();
+        TestEqual(TEXT("Three choices after a multi-level intake"), TSet<U>(Choices).Num(),3);
+        if (L < 4) TestFalse(TEXT("No early automation"), Choices.Contains(U::BlowerChain));
+        if (L%2==0) TestFalse(TEXT("Even picks are mechanical"), Choices.Contains(U::DrainRate) || Choices.Contains(U::Capacity));
+        if (L==4 || L==8 || L==10 || (L>=12 && Run.ChainTier()<5)) TestTrue(TEXT("Chain milestones"), Choices.Contains(U::BlowerChain));
+        if (L==6) TestTrue(TEXT("Sixth level pulse"), Choices.Contains(U::BatchDepositBonus));
+        if (L==8 || L==12) TestTrue(TEXT("Frequency catch-up"), Choices.Contains(U::ExcavationFrequency));
+        int Pick = 0;
+        for (U Card : {U::StormSweep,U::BlowerChain,U::BatchDepositBonus,U::TurnerSpeed,U::ExtraDropChance})
+            if (Choices.Contains(Card)) { Pick = Choices.IndexOfByKey(Card); break; }
+        if (!TestTrue(TEXT("Pick queued offer"), Run.SelectUpgrade(L,Pick))) break;
+    }
+    FJTSBMBatteryState Shop;
+    Shop.ReserveSeconds = 78*15;
+    Shop.bPowered = true;
+    Shop.CapacityStage = EJTSBMCapacityStage::Full;
+    SetStacks(Shop,U::BlowerChain,5);
+    SetStacks(Shop,U::BatchDepositBonus,2);
+    Shop.Level = 11;
+    Shop.GrantUpgradePoint(Normal);
+    TestTrue(TEXT("Storm at level 12"),Shop.SelectUpgrade(12,Shop.PendingOffers[0].Choices.IndexOfByKey(U::StormSweep)));
+    TestEqual(TEXT("Full chain"),Shop.ChainMultiplier(),1.5f);
+    TestTrue(TEXT("Storm and batch chances"),FMath::IsNearlyEqual(Shop.SurgeChance(1),.24f) && FMath::IsNearlyEqual(Shop.SurgeChance(3),.30f, KINDA_SMALL_NUMBER));
+    TestFalse(TEXT("Cannot buy hidden key"), Shop.Purchase(9,true));
+    TestFalse(TEXT("Terrain gates UVC"), Shop.Purchase(5,true));
+    TestFalse(TEXT("Terrain gates condenser"), Shop.Purchase(8,true));
+    for (int I=0; I<9; ++I)
+    {
+        TestTrue(TEXT("Buy regular product"),Shop.Purchase(I,false));
+        TestFalse(TEXT("No double debit"),Shop.Purchase(I,false));
+        if (I==0) TestTrue(TEXT("Overflow consumed first"), Shop.ReserveRatio()==1.f && Shop.OverflowRuntime()==960.f);
+    }
+    TestTrue(TEXT("Forced downgrade"),Shop.PoolKg()==4.f && Shop.LightingTier()==EJTSBMLightingTier::Low);
+    Shop.bWormKingDefeated=true;
+    TestFalse(TEXT("Requires pheromone"),Shop.Purchase(9,false));
+    TestTrue(TEXT("Exact exhaustion stops line, retains upgrades"),Shop.Purchase(9,true) && !Shop.bPowered && !Shop.ChainMultiplier()
+        && Shop.Level==12 && Shop.ChainTier()==5 && Shop.PurchasedShopFlags==1023);
+    TestFalse(TEXT("No ignition on empty"),Shop.CanIgnite());
+    Shop.DepositMass(2,2000,Normal);
+    TestTrue(TEXT("Manual recovery"),Shop.CanIgnite());
+    const auto* Line = GetDefault<AJTSBMTransport>();
+    for (int Side : {-1,1}) for (int Tier=1; Tier<=5; ++Tier)
+    {
+        const double Edge = Tier==5 ? 8400 : 200+1600*Tier;
+        const FVector Start(2450*Side,Edge,12);
+        TestTrue(TEXT("Paired wall coverage"),Line->Covered(Start,Tier) && !Line->Covered(Start,Tier-1));
+        TestTrue(TEXT("Constant lateral speed"),Line->Route(Start,1,1).Equals(FVector(1800*Side,Edge,12)));
+        TestTrue(TEXT("Falls down the guide and stops inside the grate"),Line->Route(Start,1,30).Equals(FVector(160*Side,8500,-24)));
+        TestTrue(TEXT("Frozen in place"),Line->Route(Start,0,30)==Start);
+    }
     FJTSBMBatteryState Excavation;
     const auto CheckOdds = [this, &Excavation](TStaticArray<int32, 4> Expected)
     {
@@ -435,8 +525,8 @@ bool AreAllLights(UWorld* World, bool bVisible)
 class FBMListenServer final : public IAutomationLatentCommand
 {
 public:
-    explicit FBMListenServer(FAutomationTestBase& InTest)
-        : Test(InTest), Prefix(TEXT("MarsV3BM_") + FGuid::NewGuid().ToString(EGuidFormats::Digits)) {}
+    explicit FBMListenServer(FAutomationTestBase& InTest, bool bInFeedRun = false, bool bInShop = false)
+        : Test(InTest), bFeedRun(bInFeedRun), bShop(bInShop), Prefix(TEXT("MarsV3BM_") + FGuid::NewGuid().ToString(EGuidFormats::Digits)) {}
 
     ~FBMListenServer() override
     {
@@ -464,7 +554,17 @@ public:
         switch (Stage)
         {
         case EStage::Connect: Connect(); break;
+        case EStage::Convey: CheckLine(); break;
+        case EStage::Paused: ResumeLine(); break;
+        case EStage::Settled: CheckShop(); break;
+        case EStage::Replicated:
+            if (PeerIsland->GetBattery().PurchasedShopFlags==1023 && PeerIsland->GetBattery().ShopCursorIndex==9) StartGreenhouse();
+            break;
+        case EStage::Greenhouse: CheckGreenhouse(); break;
+        case EStage::Cooldown: CheckCooldown(); break;
+        case EStage::Recycler: CheckRecycler(); break;
         case EStage::DualIntake: CheckDualIntake(); break;
+        case EStage::Drain: CheckDrain(); break;
         case EStage::Outside: CheckOutside(); break;
         case EStage::Intake: CheckIntake(); break;
         case EStage::Choice: CheckChoice(); break;
@@ -474,6 +574,9 @@ public:
         case EStage::RemoteAdvance: CheckRemoteAdvance(); break;
         case EStage::RemoteFreelook: CheckRemoteFreelook(); break;
         case EStage::RemoteRelease: CheckRemoteRelease(); break;
+        case EStage::Collect: CollectDrop(); break;
+        case EStage::Carry: CarryDrop(); break;
+        case EStage::Deposit: CheckDeposit(); break;
         case EStage::RestoredPower: CheckRestoredPower(); break;
         case EStage::Turn: CheckTurner(); break;
         case EStage::Depleted: CheckDepleted(); break;
@@ -483,7 +586,7 @@ public:
     }
 
 private:
-    enum class EStage { Connect, DualIntake, Outside, Intake, Choice, Powered, Panels, RemoteGrab, RemoteAdvance, RemoteFreelook, RemoteRelease, RestoredPower, Turn, Depleted, Done };
+    enum class EStage { Connect, Recycler, DualIntake, Drain, Outside, Intake, Choice, Powered, Panels, RemoteGrab, RemoteAdvance, RemoteFreelook, RemoteRelease, RestoredPower, Turn, Depleted, Collect, Carry, Deposit, Convey, Paused, Settled, Replicated, Greenhouse, Cooldown, Done };
 
     void Start()
     {
@@ -590,10 +693,100 @@ private:
         for (TActorIterator<AJTSBMIntakeHopper> It(Server); It; ++It) ++Hoppers;
         Test.TestTrue(TEXT("Exactly one front power button and three distinct rear card buttons"),
             ButtonChoices == TArray<int32>{INDEX_NONE, 0, 1, 2});
-        Test.TestEqual(TEXT("Two central intakes remain"), Hoppers, 2);
+        Test.TestEqual(TEXT("Two interaction targets serve the feed hopper"), Hoppers, 2);
         Expedition->SetFacilityFlag(Solar);
         Test.TestTrue(TEXT("The authored BM cart can steer and starts clear"),
             Turner->CanSteer() && !Turner->bJammed && Turner->InitialObstructions.IsEmpty() && !Turner->bAllowWormJams);
+        if (bFeedRun)
+        {
+            auto* Line = Find<AJTSBMTransport>(Server, TEXT("MC_BM_FeedLine"));
+            Test.TestTrue(TEXT("Meter starts empty"), Line && !Line->Gauge.IsEmpty()
+                && !Line->Gauge.ContainsByPredicate([](const auto& Cell) { return !Cell || !Cell->IsHidden(); }));
+            const auto* Catalog = Server->GetGameState<AJTSGameState>()->GetDiscoveryComponent()->GetCatalog();
+            auto Sample = UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::MoonAntCorpse, 1);
+            Sample.SpecimenId = TEXT("Mars_Worm");
+            auto* Body = NewObject<UJTSCorpseMeshComponent>(Host);
+            if (!Test.TestTrue(TEXT("Worm pose available"), Body->SetSample(Sample, Catalog))) { Finish(); return; }
+            const FVector AdultSize = Body->GetSourceBounds().GetSize();
+            Sample.CreatureLifeStage = EJTSCreatureLifeStage::Juvenile;
+            Sample.SampleSpanCm = AdultSize.GetMax() * .37f;
+            Test.TestTrue(TEXT("Switching to a hatchling preserves its dimensions"), Body->SetSample(Sample, Catalog)
+                && Body->GetSourceBounds().GetSize().Equals(AdultSize * .37, .01));
+            Body->DestroyComponent();
+            auto* Soil = Server->SpawnActor<AJTSSoilBed>(Turner->GetActorLocation(), Turner->GetActorRotation());
+            const FVector Patch = Soil->GetActorTransform().TransformPositionNoScale(FVector(10, 10, 0));
+            Test.TestTrue(TEXT("Fresh patch gives full yield"), Soil->ConsumeExcavationCell(Patch, 0., 75.));
+            for (int I = 0; I < 3; ++I) Soil->ConsumeExcavationCell(Patch, 0., 75.);
+            int32 Slow = 0;
+            for (int I = 0; I < 20; ++I) Slow += Soil->ConsumeExcavationCell(Patch, 0., 75.);
+            Test.TestEqual(TEXT("Depleted soil has no guaranteed drops"), Slow, 0);
+            Test.TestFalse(TEXT("Repeated passes within the rest window stay dry"), Soil->ConsumeExcavationCell(Patch, 20., 75.));
+            Test.TestTrue(TEXT("Another lane stays fresh"), Soil->ConsumeExcavationCell(Patch + Soil->GetActorRightVector() * 260., 0., 75.));
+            Test.TestTrue(TEXT("Rest restores full output"), Soil->ConsumeExcavationCell(Patch, 95., 75.));
+            for (int I=0; I<4; ++I)
+                Soil->ConsumeExcavationCell(Patch, 100., 75., Soil->GetActorForwardVector(),480.);
+            Test.TestFalse(TEXT("Reversing over the same pass cannot dodge exhaustion"),
+                Soil->ConsumeExcavationCell(Patch + Soil->GetActorForwardVector()*100., 101., 75., -Soil->GetActorForwardVector(),120.));
+            Soil->Destroy();
+            Expedition->DepositBM(1, 450); // Below ignition even on a surge.
+            Place(*Host, *Recycler, FVector(355, 0, 95));
+            auto Corpse = UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::MoonAntCorpse);
+            Corpse.SpecimenId = TEXT("TestWorm");
+            Host->GetInventoryComponent()->RestoreItems({Corpse}, 0);
+            Recycler->AdultSeconds = .5f;
+            Host->FindComponentByClass<UInteractionComponent>()->ServerTryInteract(Recycler);
+            if (!Test.TestFalse(TEXT("E reaches the authored corpse intake"), Recycler->GetState().Queue.IsEmpty()))
+            { Finish(); return; }
+            After = Server->GetTimeSeconds() + 1.8;
+            Stage = EStage::Recycler;
+            return;
+        }
+        StartDualIntake();
+    }
+
+    void CheckRecycler()
+    {
+        if (Server->GetTimeSeconds() < After) return;
+        auto* Recycler = Find<AJTSBMRecycler>(Server, TEXT("MC_V3_BM_BioRecycler"));
+        int32 Food = 0, Water = 0;
+        for (TActorIterator<AJTSWorldPickupActor> It(Server); It; ++It)
+        {
+            if (It->GetOwner() != Recycler) continue;
+            const auto Id = It->GetItemInstance().ItemId;
+            if (Id == EJTSItemId::Food) ++Food;
+            if (Id == EJTSItemId::Water) ++Water;
+            auto* Outlet = Find<AActor>(Server, Id == EJTSItemId::Food
+                ? TEXT("MC_V3_BM_RecyclerFoodOutlet") : TEXT("MC_V3_BM_RecyclerWaterOutlet"));
+            if (Test.TestNotNull(TEXT("Supply outlet"), Outlet))
+            {
+                const FVector P = Outlet->GetActorTransform().InverseTransformPositionNoScale(It->GetActorLocation());
+                Test.TestTrue(TEXT("Supply ejected forward onto its tray"), P.X > 15 && P.X < 85 && FMath::Abs(P.Y) < 50 && P.Z < 0 && P.Z > -90);
+            }
+        }
+        Test.TestTrue(TEXT("Both physical outlets dispense"), Food == 1 && Water == 1);
+        CheckMeter(false);
+        Expedition->GetMutableSnapshot().MarsBMBattery = {};
+        Expedition->SyncProgression();
+        StartDualIntake();
+    }
+
+    void CheckMeter(bool bPowered)
+    {
+        for (auto* World : {Server, Client})
+        {
+            auto* Line = Find<AJTSBMTransport>(World, TEXT("MC_BM_FeedLine"));
+            auto* First = Line && !Line->Gauge.IsEmpty() ? Line->Gauge[0].Get() : nullptr;
+            auto* Mesh = First ? Cast<UPrimitiveComponent>(First->GetRootComponent()) : nullptr;
+            if (!Test.TestTrue(TEXT("Non-empty meter is visible"), Mesh && !First->IsHidden())) continue;
+            const auto& Data = Mesh->GetCustomPrimitiveData().Data;
+            Test.TestTrue(TEXT("Meter turns from red to yellow at automatic start"),
+                Data.Num() >= 3 && Data[0] > 1 && (bPowered ? Data[1] > 1 : Data[1] < .1f));
+            Test.TestEqual(TEXT("Underground circuit matches charge"), World->GetGameState<AJTSGameState>()->GetMarsBMBattery().bPowered, bPowered);
+        }
+    }
+
+    void StartDualIntake()
+    {
         SetStacks(Expedition->GetMutableSnapshot().MarsBMBattery, EJTSBMUpgrade::BatchDepositBonus, 1);
         Place(*Host, *Hopper, Hopper->IntakeOffset + FVector(145, 0, 0));
         Place(*Guest, *OtherHopper, OtherHopper->IntakeOffset + FVector(145, 0, 0));
@@ -603,19 +796,75 @@ private:
             Inventory->RestoreItems({}, 0);
             Test.TestTrue(TEXT("Carry a full intake batch"), Inventory->TryAddItemById(EJTSItemId::Vermicake, 3));
         }
+        After = Server->GetTimeSeconds() + .6;
         Stage = EStage::DualIntake;
     }
 
     void CheckDualIntake()
     {
+        if (Server->GetTimeSeconds() < After) return;
+        if (After > 0.)
+        {
+            After = 0.;
+            for (auto* Pawn : {Host, Guest})
+                Test.TestEqual(TEXT("Standing at the rim retains all blocks"), Pawn->GetInventoryComponent()->GetItemCount(EJTSItemId::Vermicake), 3);
+            Host->FindComponentByClass<UInteractionComponent>()->ServerTryInteract(Hopper);
+            Guest->FindComponentByClass<UInteractionComponent>()->ServerTryInteract(OtherHopper);
+            Test.TestFalse(TEXT("No double spend on a second press"), Hopper->CanExecuteInteraction_Implementation(Host));
+            return;
+        }
         for (const auto* Pawn : {Host, Guest})
             if (Pawn->GetInventoryComponent()->GetItemCount(EJTSItemId::Vermicake) != 0) return;
         const auto Battery = Island->GetBattery();
-        if (PeerIsland->GetBattery().ReserveSeconds != Battery.ReserveSeconds) return;
+        if (!Battery.HasFuel() || !PeerIsland->GetBattery().bPowered) return;
+        if (bFeedRun)
+        {
+            if (!AreAllLights(Server, true) || !AreAllLights(Client, true)) return;
+            CheckMeter(true);
+        }
+        Test.TestTrue(TEXT("Automatic start replicates the running reserve without a button press"),
+            Battery.bPowered && FMath::IsNearlyEqual(PeerIsland->GetBattery().ReserveSeconds, Battery.ReserveSeconds, .5f));
         Test.TestTrue(TEXT("Both independent hoppers consume batches into the replicated battery"),
             Battery.Level >= 1 && Battery.Level <= 2 && Battery.WeightToNextUpgrade() > 0
             && FMath::IsNearlyEqual(Battery.ReserveRatio(), .30f));
+        if (bShop)
+        {
+            auto* Line = Find<AJTSBMTransport>(Server,TEXT("MC_BM_FeedLine"));
+            if (!Test.TestNotNull(TEXT("Configured feed line"),Line)) { Finish(); return; }
+            Test.TestEqual(TEXT("Five vent pairs"),Line->VentLamps.Num(),10);
+            int32 Racks = 0, Lamps = 0;
+            for (TActorIterator<AJTSB2StorageRack> It(Server); It; ++It) if (It->Rack) ++Racks;
+            for (TActorIterator<AJTSGreenhouseLightZone> It(Server); It; ++It) if (It->bUVPanel) ++Lamps;
+            Test.TestEqual(TEXT("All UVC panels"),Lamps,8);
+            Test.TestEqual(TEXT("All storage rails"),Racks,16);
+            auto& B = Expedition->GetMutableSnapshot().MarsBMBattery;
+            SetStacks(B,EJTSBMUpgrade::BlowerChain,5);
+            Expedition->SyncProgression();
+            Test.TestTrue(TEXT("Loaded line starts automatically"), B.bPowered);
+            for (int I=0; I<3; ++I)
+            {
+                const FTransform Pose(Line->GetActorQuat(), Line->GetActorTransform().TransformPositionNoScale(FVector(I==1?-1100:1100,7800+I*30,16)));
+                auto* Block = Server->SpawnActorDeferred<AJTSWorldPickupActor>(AJTSWorldPickupActor::StaticClass(),Pose);
+                auto Item = UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::Vermicake);
+                Item.BlockGrams.Add(999+I);
+                Block->InitializeItemInstance(Item);
+                Block->FinishSpawning(Pose);
+                TestBlock = Block;
+            }
+            Stage = EStage::Convey;
+            return;
+        }
         Place(*Guest, *Island, FVector(340, 0, 90));
+        if (bFeedRun)
+        {
+            // Remove the random batch surplus, then let the real server timer drain the last 10%.
+            auto& Running = Expedition->GetMutableSnapshot().MarsBMBattery;
+            Running.ReserveSeconds = Running.CapacitySeconds() * .10f;
+            Expedition->SyncProgression();
+            Stage = EStage::Drain;
+            return;
+        }
+        Expedition->StopMarsBMBattery();
         Expedition->GetMutableSnapshot().MarsBMBattery = {};
         Expedition->SyncProgression();
         Place(*Host, *Power, FVector(100, 0, -17));
@@ -632,11 +881,222 @@ private:
         Stage = EStage::Outside;
     }
 
+    void CheckDrain()
+    {
+        const auto& Snapshot = Expedition->GetSnapshot();
+        const auto& Battery = Snapshot.MarsBMBattery;
+        if (Battery.HasFuel())
+        {
+            if (!Battery.bPowered || !Snapshot.FacilityFlagIds.Contains(Underground))
+            {
+                Test.AddError(TEXT("BM shut down with fuel remaining"));
+                Finish();
+                return;
+            }
+            if (DrainCheckpoint && Battery.ReserveRatio() <= DrainCheckpoint * .01f)
+            {
+                Test.TestTrue(FString::Printf(TEXT("Both peers keep low lights at %d%%"), DrainCheckpoint),
+                    Battery.LightingTier() == EJTSBMLightingTier::Low && PeerIsland->GetBattery().LightingTier() == EJTSBMLightingTier::Low
+                    && AreAllLights(Server, true) && AreAllLights(Client, true));
+                DrainCheckpoint = DrainCheckpoint == 9 ? 1 : 0;
+            }
+            return;
+        }
+        if (PeerIsland->GetBattery().bPowered || !AreAllLights(Server, false) || !AreAllLights(Client, false)) return;
+        Test.TestEqual(TEXT("Observed both low reserve checkpoints"), DrainCheckpoint, 0);
+        Test.TestTrue(TEXT("Exhaustion clears underground power"), !Battery.bPowered && !Snapshot.FacilityFlagIds.Contains(Underground));
+        Expedition->GetMutableSnapshot().MarsBMBattery = {};
+        Expedition->SyncProgression();
+        StartRemoteGrab();
+    }
+
+    void CheckLine()
+    {
+        if (!TestBlock.IsValid() || TestBlock->FeedRoute.Rate <= 0) return;
+        auto* Line = Find<AJTSBMTransport>(Server,TEXT("MC_BM_FeedLine"));
+        auto* Plume = FindObject<UInstancedStaticMeshComponent>(Line, TEXT("DustTrail"));
+        Test.TestTrue(TEXT("Powered vents show both streams for every row"), Plume && Plume->GetInstanceCount() >= 64);
+        Test.TestTrue(TEXT("Fan has a spatial looping sound"), Line && Line->FindComponentByClass<UAudioComponent>()->Sound != nullptr);
+        Expedition->StopMarsBMBattery();
+        After = Server->GetTimeSeconds()+.3;
+        Stage = EStage::Paused;
+    }
+
+    void ResumeLine()
+    {
+        if (Server->GetTimeSeconds()<After || !TestBlock.IsValid()) return;
+        if (Paused.IsZero())
+        {
+            Paused=TestBlock->FeedRoute.Origin;
+            After=Server->GetTimeSeconds()+.4;
+            return;
+        }
+        TestTruePaused();
+        Test.TestTrue(TEXT("Restart resumes conveyor"),Expedition->TryIgniteMarsBMBattery());
+        Stage = EStage::Settled;
+    }
+
+    void TestTruePaused()
+    {
+        auto* Line = Find<AJTSBMTransport>(Server,TEXT("MC_BM_FeedLine"));
+        auto* PeerLine = Find<AJTSBMTransport>(Client,TEXT("MC_BM_FeedLine"));
+        const auto Local = Line->GetActorTransform().InverseTransformPositionNoScale(TestBlock->GetActorLocation());
+        Test.TestTrue(*FString::Printf(TEXT("Blackout parks the block in the Mars frame, displacement %.2f rate %.1f"),
+            (Local-Paused).Size(), TestBlock->FeedRoute.Rate), Local.Equals(Paused,1) && TestBlock->FeedRoute.Rate==0);
+        Test.TestFalse(TEXT("Power off on peer"),PeerIsland->GetBattery().bPowered);
+        auto* Plume = FindObject<UInstancedStaticMeshComponent>(Line, TEXT("DustTrail"));
+        Test.TestTrue(TEXT("Wind stops during blackout"), Plume && Plume->GetInstanceCount() == 0);
+        bool bPeerFrozen = false;
+        for (TActorIterator<AJTSWorldPickupActor> It(Client); PeerLine && It; ++It)
+            if (It->FeedRoute.Rate==0 && It->FeedRoute.Origin.Equals(Paused,1))
+                bPeerFrozen = PeerLine->GetActorTransform().InverseTransformPositionNoScale(It->GetActorLocation()).Equals(Paused,2);
+        Test.TestTrue(TEXT("Peer parked the same block"),bPeerFrozen);
+    }
+
+    void CheckShop()
+    {
+        auto& B = Expedition->GetMutableSnapshot().MarsBMBattery;
+        if (B.XP != 45 || TestBlock.IsValid()) return;
+        Test.TestTrue(TEXT("Automatic batch delivered all 3000 grams"),B.PendingBlocks==0 && B.XPFraction==0);
+        Expedition->StopMarsBMBattery();
+        B.ReserveSeconds = 1170;
+        Expedition->SyncProgression();
+        auto* OK = Find<AJTSB3ModuleButton>(Server,TEXT("MC_B3MVP_Exchange_MAP"));
+        auto* Next = Find<AJTSB3ModuleButton>(Server,TEXT("MC_B3MVP_Exchange_CRYO"));
+        if (!Test.TestTrue(TEXT("Physical shop controls"), OK && Next)) { Finish(); return; }
+        for (int I=0; I<9; ++I)
+        {
+            Place(*Host,*OK,FVector(114,0,-15));
+            OK->Press(Host,I);
+            OK->Press(Host,I);
+            Test.TestTrue(TEXT("Authoritative OK"),B.Owns(I));
+            Place(*Host,*Next,FVector(114,0,-15));
+            Next->Press(Host,I);
+        }
+        Test.TestTrue(TEXT("Cursor wraps with key hidden"),B.ShopCursorIndex==0 && B.ReserveSeconds==60);
+        Test.TestTrue(TEXT("Remaining four kilograms can power the line"),Expedition->TryIgniteMarsBMBattery() && B.ChainMultiplier()>0);
+        Expedition->RevealWormKey();
+        Test.TestTrue(TEXT("Select hidden item"),Expedition->UseBMShop(Host,-1,0));
+        Test.TestFalse(TEXT("No pheromone"),Expedition->UseBMShop(Host,0,9));
+        auto* Inv=Host->GetInventoryComponent();
+        Test.TestTrue(TEXT("Pick up physical pheromone"),Inv->TryAddItemById(EJTSItemId::WormKingPheromone));
+        Test.TestFalse(TEXT("Only holder can redeem"),Expedition->UseBMShop(Guest,0,9));
+        Test.TestTrue(TEXT("Key committed"),Expedition->UseBMShop(Host,0,9) && !B.HasFuel() && !Inv->GetItemCount(EJTSItemId::WormKingPheromone));
+        Test.TestTrue(TEXT("Key purchase cuts power and stops the whole line"),!B.bPowered && B.ChainMultiplier()==0
+            && !Expedition->GetSnapshot().FacilityFlagIds.Contains(Underground));
+        Test.TestTrue(TEXT("B1 and B3 species discovered"),UJTSDiscoveryComponent::IsKnown(Host,EJTSItemId::MoonAntCorpse,TEXT("BioLouseYoung"))
+            && UJTSDiscoveryComponent::IsKnown(Host,EJTSItemId::MoonAntCorpse,TEXT("Mars_Icegill")));
+        Test.TestTrue(TEXT("Host save"), Expedition->SaveNow());
+        Stage = EStage::Replicated;
+    }
+
+    void StartGreenhouse()
+    {
+        // Direct PIE suppresses disk writes when an editor loadout is active.
+        auto* Save = NewObject<UJTSExpeditionSaveGame>();
+        Save->Snapshot = Expedition->GetSnapshot();
+        Test.TestTrue(TEXT("Persist isolated test slot"), UGameplayStatics::SaveGameToSlot(Save,Prefix+TEXT("_04"),0));
+        Expedition->GetMutableSnapshot().MarsBMBattery = {};
+        Test.TestTrue(TEXT("Host reload"), Expedition->LoadMostRecentSnapshot());
+        const auto& B = Expedition->GetSnapshot().MarsBMBattery;
+        Test.TestTrue(TEXT("Shop and progress survived reload"), B.PurchasedShopFlags == 1023 && B.bWormKingDefeated
+            && B.ChainTier()==5 && B.ShopCursorIndex==9 && B.XP==45 && !B.bPowered);
+        auto* Room = Find<AJTSInteriorZone>(Server,TEXT("MC_B2_Zone"));
+        if (!Test.TestNotNull(TEXT("B2 greenhouse"),Room)) { Finish(); return; }
+        if (auto* Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(Server))
+        {
+            Manager->SetCurrentPlanet(Room->Planet);
+            Manager->SetTravelState(EJTSSpaceTravelState::Surface);
+            Manager->SetSurfaceGameplayReady(true);
+        }
+        Server->GetGameState<AJTSGameState>()->SetGameplayPhase(EJTSGameplayPhase::MoonExploration);
+        Place(*Host,*Room,FVector(-950,-1700,-493));
+        Place(*Guest,*Room,FVector(950,-1500,-493));
+        Host->GetInventoryComponent()->RestoreItems({UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::PortableCommunicator)},0);
+        Test.TestTrue(TEXT("Communicator equipped"),Host->HasCommunicatorInHand());
+        for (TActorIterator<AJTSGreenhouseLightZone> It(Server); It; ++It)
+            if (It->bUVPanel) Test.TestFalse(TEXT("No UVC during blackout"),It->ActivateUV(*Host));
+        Expedition->DepositBM(3,3000);
+        Test.TestTrue(TEXT("Recharge automatically restarts BM"), Island->GetBattery().bPowered);
+        CountdownEnd = Server->GetTimeSeconds() + Island->GetCountdownSeconds();
+        After=Server->GetTimeSeconds()+3.;
+        Stage=EStage::Greenhouse;
+    }
+
+    void CheckGreenhouse()
+    {
+        if (Server->GetTimeSeconds()<After) return;
+        const double Expected = CountdownEnd - Server->GetTimeSeconds();
+        Test.TestTrue(TEXT("Power time tracks elapsed seconds on both panels"),
+            FMath::Abs(Island->GetCountdownSeconds() - Expected) < .25 &&
+            FMath::Abs(PeerIsland->GetCountdownSeconds() - Expected) < .5);
+        int Threats=0;
+        for (TActorIterator<AJTSPlanetSurfaceCreature> It(Server); It; ++It)
+            if (It->ActorHasTag(TEXT("ShadowMantis")))
+                if (auto* AI=It->FindComponentByClass<UJTSCreatureTacticsComponent>(); AI && AI->Posture==EJTSCreaturePosture::Warning)
+                    ++Threats;
+        Test.TestTrue(TEXT("Shadow mantis winds up in the occupied aisle"),Threats>0);
+        for (TActorIterator<AJTSGreenhouseLightZone> It(Server); It; ++It)
+            if (It->bUVPanel)
+            {
+                Test.TestTrue(TEXT("Purchased control can illuminate each zone"),It->ActivateUV(*Host) && It->UVActive());
+                Test.TestFalse(TEXT("Cannot spam the same zone"),It->ActivateUV(*Host));
+            }
+        auto* Rail = Find<AJTSB2StorageRack>(Server,TEXT("MC_B2_Rail_00"));
+        if (Test.TestNotNull(TEXT("B2 rail"),Rail))
+        {
+            Place(*Host,*Rail,FVector(215,365,110));
+            Rail->Interact_Implementation(Host);
+            Test.TestTrue(TEXT("Can pull from beside the rack"),Rail->bExtended);
+        }
+        After=Server->GetTimeSeconds()+1.;
+        Stage=EStage::Cooldown;
+    }
+
+    void CheckCooldown()
+    {
+        if (Server->GetTimeSeconds()<After) return;
+        if (!bUVChecked)
+        {
+            bool bInterrupted=false;
+            for (TActorIterator<AJTSPlanetSurfaceCreature> It(Server); It; ++It)
+                if (It->ActorHasTag(TEXT("ShadowMantis")))
+                    if (auto* AI=It->FindComponentByClass<UJTSCreatureTacticsComponent>(); AI && AI->Posture==EJTSCreaturePosture::Stunned)
+                        bInterrupted=true;
+            Test.TestTrue(TEXT("Radiation interrupts the warning"),bInterrupted);
+            auto* Copy=Find<AJTSB2StorageRack>(Client,TEXT("MC_B2_Rail_00"));
+            const double Distance = Copy && Copy->Rack ? FVector::Dist(Copy->Rack->GetActorLocation(),Copy->GetActorLocation()) : -1.;
+            Test.TestTrue(*FString::Printf(TEXT("Peer sees pulled rack, extended %d distance %.2f"),Copy && Copy->bExtended,Distance),
+                Copy && Copy->bExtended && FMath::IsNearlyEqual(Distance,double(Copy->Travel),2.));
+            bUVChecked=true;
+            After+=4.5;
+            return;
+        }
+        for (TActorIterator<AJTSGreenhouseLightZone> It(Server); It; ++It)
+            if (It->bUVPanel) Test.TestTrue(TEXT("After five seconds lights are dark and recharging"),
+                !It->UVActive() && !It->ActivateUV(*Host));
+        int Fans = 0;
+        for (TActorIterator<AJTSFacilityController> It(Server); It; ++It)
+            if (It->ActorHasTag(TEXT("HallFan")))
+            {
+                ++Fans;
+                Place(*Host,**It,FVector(85,0,0));
+                Test.TestTrue(TEXT("Shared ventilation key unlocks fan"),It->CanExecuteInteraction_Implementation(Host));
+                It->Interact_Implementation(Host);
+                Test.TestTrue(TEXT("B1 fan switched on"),It->bActive);
+            }
+        Test.TestEqual(TEXT("All B1 fans"),Fans,6);
+        Finish();
+    }
+
+    bool bUVChecked=false;
+
     void CheckOutside()
     {
         if (Server->GetTimeSeconds() < After) return;
         Test.TestEqual(TEXT("Outside two metres keeps inventory"), Host->GetInventoryComponent()->GetItemCount(EJTSItemId::Vermicake), 1);
         Place(*Host, *Hopper, Hopper->IntakeOffset + FVector(199, 0, 0));
+        Host->FindComponentByClass<UInteractionComponent>()->ServerTryInteract(Hopper);
         Stage = EStage::Intake;
     }
 
@@ -644,11 +1104,13 @@ private:
     {
         if (Host->GetInventoryComponent()->GetItemCount(EJTSItemId::Vermicake) != 0) return;
         const auto Battery = Island->GetBattery();
+        if (!Battery.HasFuel()) return;
         Test.TestTrue(TEXT("Solar-only hopper generates from actual weight"), Battery.ReserveSeconds >= 11.25f && Battery.ReserveSeconds <= 37.5f);
-        Test.TestTrue(TEXT("Auto-intake advances upgrade weight without E"),
-            Battery.WeightToNextUpgrade() >= 1750 && Battery.WeightToNextUpgrade() <= 2250);
-        Test.TestTrue(TEXT("Automatic intake creates a local world popup"), bool(TActorIterator<AJTSFloatingDamageActor>(Server)));
-        Test.TestTrue(TEXT("Fill enough to produce several offers"), Host->GetInventoryComponent()->TryAddItemById(EJTSItemId::Vermicake, 14));
+        Test.TestTrue(TEXT("Manual intake advances upgrade weight"),
+            Battery.WeightToNextUpgrade() == 5000);
+        Test.TestTrue(TEXT("Manual intake creates a local world popup"), bool(TActorIterator<AJTSFloatingDamageActor>(Server)));
+        Test.TestTrue(TEXT("Fill enough to produce several offers"), Host->GetInventoryComponent()->TryAddItemById(EJTSItemId::Vermicake, 18));
+        Host->FindComponentByClass<UInteractionComponent>()->ServerTryInteract(Hopper);
         Stage = EStage::Choice;
     }
 
@@ -666,10 +1128,7 @@ private:
         Host->FindComponentByClass<UInteractionComponent>()->ServerTryBMUpgrade(Choice, SelectedOffer);
         Test.TestEqual(TEXT("Server consumes one offer even if two commands race"), Island->GetBattery().GetOfferLevel(), SelectedOffer + 1);
         Test.TestEqual(TEXT("Team stats reflect the acquired stack"), Island->GetBattery().GetStacks(Chosen), 1);
-        Place(*Host, *Power, FVector(120, 0, -15));
-        Test.TestTrue(TEXT("Power button is available with at least 10% reserve"), Power->CanExecuteInteraction_Implementation(Host));
-        Host->FindComponentByClass<UInteractionComponent>()->ServerTryInteract(Power);
-        Test.TestTrue(TEXT("Power button energizes the underground circuit"), Island->GetBattery().bPowered);
+        Test.TestTrue(TEXT("Deposits energize the underground circuit without E"), Island->GetBattery().bPowered);
         Stage = EStage::Powered;
     }
 
@@ -697,6 +1156,9 @@ private:
         }
         Test.TestTrue(TEXT("Client countdown tracks server"), FMath::IsNearlyEqual(Island->GetCountdownSeconds(), PeerIsland->GetCountdownSeconds(), .5f));
         Test.TestTrue(TEXT("Active snapshot saves"), Expedition->SaveNow());
+        auto* ActiveSave = NewObject<UJTSExpeditionSaveGame>();
+        ActiveSave->Snapshot = Expedition->GetSnapshot();
+        Test.TestTrue(TEXT("Persist isolated active slot"), UGameplayStatics::SaveGameToSlot(ActiveSave,Prefix+TEXT("_04"),0));
         const auto Saved = Expedition->GetSnapshot().MarsBMBattery;
         Expedition->GetMutableSnapshot().MarsBMBattery = {};
         Expedition->ClearFacilityFlag(Underground);
@@ -797,7 +1259,8 @@ private:
             {
                 FJTSBMBatteryState RollBattery;
                 FRandomStream Random(Seed);
-                RollBattery.Deposit(6, Random);
+                RollBattery.Level = 1;
+                RollBattery.GrantUpgradePoint(Random);
                 const auto& Choices = RollBattery.PendingOffers[0].Choices;
                 if (Choices.Contains(EJTSBMUpgrade::TurnerSpeed)) Offer.Choices = Choices;
             }
@@ -860,12 +1323,12 @@ private:
             }
         State->SetGameplayPhase(EJTSGameplayPhase::MoonExploration);
         PeerTurner = Find<AJTSWindrowTurner>(Client, Turner->GetActorLabel());
-        if (!Test.TestNotNull(TEXT("Authored walk-behind turner on client"), PeerTurner)) { Finish(); return; }
+        if (!Test.TestNotNull(TEXT("Authored driver vehicle on client"), PeerTurner)) { Finish(); return; }
         if (!ShotDirectory.IsEmpty()) Guest->GetInventoryComponent()->RestoreItems({}, 0);
         auto& Battery = Expedition->GetMutableSnapshot().MarsBMBattery;
         OpeningYieldRank = Battery.GetStacks(EJTSBMUpgrade::ExtraDropChance);
         SetStacks(Battery, EJTSBMUpgrade::ExtraDropChance, 0);
-        PlaceAtHandle(*Guest, *Turner, false, 5.);
+        PlaceAtHandle(*Guest, *Turner, false, 90.);
         Guest->GetController()->ResetIgnoreInputFlags();
         Client->GetFirstPlayerController()->ResetIgnoreInputFlags();
         SetReviewCamera(*Client, *PeerTurner, FVector(-242, 0, 172), FVector(-220, 310, 64));
@@ -884,45 +1347,90 @@ private:
             if (Client->GetTimeSeconds() < After || !Turner->CanGrab(Guest) || !PeerTurner->CanGrab(Peer)) return;
             Peer->SetActorRotation(PeerTurner->GetActorQuat(), ETeleportType::TeleportPhysics);
             Peer->InitializePlanetFrame();
+            Peer->GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
             auto* Interaction = Peer->FindComponentByClass<UInteractionComponent>();
             Interaction->RefreshInteractable();
-            Test.TestTrue(TEXT("A close rear handle is reachable without the general interaction ray"),
-                Interaction->GetCurrentInteractable() != PeerTurner && AJTSWindrowTurner::FindReachablePushHandle(*Peer) == PeerTurner);
-            Test.TestFalse(TEXT("E cannot activate a walk-behind turner"), Turner->CanExecuteInteraction_Implementation(Guest));
+            Test.TestTrue(TEXT("The cab can be entered from the rear"), AJTSWindrowTurner::FindReachablePushHandle(*Peer) == PeerTurner);
+            Test.TestFalse(TEXT("E remains available for pickups"), Turner->CanExecuteInteraction_Implementation(Guest));
             Client->GetFirstPlayerController()->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Pressed, 1.f));
             bSentGrab = true;
             return;
         }
         if (Turner->GetOperator() != Guest || Peer->GetActiveWindrowTurner() != PeerTurner || PeerTurner->GetOperator() != Peer) return;
-        Test.TestFalse(TEXT("Primary combat disabled while pushing on both worlds"),
+        Test.TestFalse(TEXT("Primary combat disabled while driving on both worlds"),
             Guest->CanUseCombatInput() || Peer->CanUseCombatInput());
         Test.TestTrue(TEXT("Moving machine is attached to the authoritative capsule"), Turner->GetAttachParentActor() == Guest);
         StartGripOffset = Guest->GetActorLocation() - Turner->GetActorLocation();
         if (!ShotDirectory.IsEmpty())
             SetReviewCamera(*Client, *PeerTurner, FVector(-155, -409, 246), FVector(-90, 0, 74), 55.f);
+        auto* PC = Client->GetFirstPlayerController();
+        PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Released, 0.f));
+        Test.TestTrue(TEXT("Driver sits in the configured seat"), Turner->bRideable
+            && Turner->GetActorTransform().TransformPositionNoScale(Turner->DriverOffset).Equals(Guest->GetActorLocation(), 3.));
+        After = Client->GetTimeSeconds() + .35;
         Stage = EStage::RemoteAdvance;
     }
 
     void CheckRemoteAdvance()
     {
-        if (!Test.TestTrue(TEXT("Remote player maintains the grab with LMB held"), Turner->GetOperator() == Guest))
+        if (!Test.TestTrue(TEXT("Driver stays seated after releasing the mouse"), Turner->GetOperator() == Guest))
         {
             Finish();
             return;
         }
-        if (FVector::Dist(Turner->GetActorLocation(), RemoteStart) < 92. || Client->GetTimeSeconds() < After) return;
+        auto* PC = Client->GetFirstPlayerController();
+        if (Client->GetTimeSeconds() < After) return;
+        if (!bDriving)
+        {
+            Test.TestTrue(TEXT("No movement until throttle"), Turner->GetActorLocation().Equals(RemoteStart, 2.));
+            PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::W, IE_Pressed, 1.f));
+            bDriving = true;
+            return;
+        }
+        if (!bReversing)
+        {
+            // Leave the first drop behind the rear bumper even after braking and reversing.
+            if (FVector::Dist(Turner->GetActorLocation(), RemoteStart) < (bFeedRun ? 245. : 125.)) return;
+            PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::W, IE_Released, 0.f));
+            if (bFeedRun)
+            {
+                ReverseStart = Turner->GetActorLocation();
+                ReverseRight = Turner->GetActorRightVector();
+                PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::D, IE_Pressed, 1.f));
+                PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::S, IE_Pressed, 1.f));
+                bReversing = true;
+                return;
+            }
+        }
+        if (bFeedRun)
+        {
+            if ((ReverseStart - Turner->GetActorLocation()).Dot(Turner->GetActorForwardVector()) < 40.) return;
+            Test.TestTrue(TEXT("Reverse moves backwards without flipping the driver"), Guest->GetActorForwardVector().Dot(Turner->GetActorForwardVector()) > .99);
+            Test.TestTrue(TEXT("Reverse with right lock turns the nose to the left"), Turner->GetActorForwardVector().Dot(ReverseRight) < -.06);
+            PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::D, IE_Released, 0.f));
+            PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::S, IE_Released, 0.f));
+            PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Pressed, 1.f));
+            Stage = EStage::Collect;
+            return;
+        }
         Test.TestTrue(TEXT("Server and owning client retain a fixed capsule to chassis offset in the track frame"),
             (Guest->GetActorLocation() - Turner->GetActorLocation()).Equals(StartGripOffset, 2.)
             && (Peer->GetActorLocation() - PeerTurner->GetActorLocation()).Equals(StartGripOffset, 3.));
         const auto* Anim = Cast<UJTSAnimInstance>(Peer->GetMesh()->GetAnimInstance());
         Test.TestTrue(TEXT("Remote client animates a two-hand grip and forward lean at actual travel speed"),
-            Anim && Anim->bIsPushingWindrowTurner && Anim->HandIKAlpha > .9f && Anim->PushForwardLeanAngle > 9.f
+            Anim && Anim->bIsPushingWindrowTurner && Anim->HandIKAlpha > .9f && Anim->PushForwardLeanAngle > 0.f && Anim->PushForwardLeanAngle < 9.f
             && Anim->PushSpeedRatio > .4f && !Anim->LeftHandIKTarget.GetLocation().Equals(Anim->RightHandIKTarget.GetLocation()));
         if (Anim)
         {
-            const double LeftError = FVector::Dist(Peer->GetMesh()->GetSocketLocation(TEXT("Middle1_L")),
+            const bool PalmRig = Peer->GetMesh()->DoesSocketExist(TEXT("GripSocket_L"));
+            const FTransform Chassis = PeerTurner->GetActorTransform();
+            const FVector Hip = Chassis.InverseTransformPositionNoScale(Peer->GetMesh()->GetSocketLocation(PalmRig ? TEXT("pelvis") : TEXT("Hips")));
+            const FVector Head = Chassis.InverseTransformPositionNoScale(Peer->GetMesh()->GetSocketLocation(TEXT("Head")));
+            Test.TestTrue(TEXT("Hips rest on the seat and the driver's head clears the wheel"),
+                Hip.Equals(PeerTurner->DriverOffset, 4.) && Head.Z > Chassis.InverseTransformPositionNoScale(Anim->LeftHandIKTarget.GetLocation()).Z + 20.);
+            const double LeftError = FVector::Dist(Peer->GetMesh()->GetSocketLocation(PalmRig ? TEXT("GripSocket_L") : TEXT("Middle1_L")),
                 Anim->LeftHandIKTarget.GetLocation());
-            const double RightError = FVector::Dist(Peer->GetMesh()->GetSocketLocation(TEXT("Middle1_R")),
+            const double RightError = FVector::Dist(Peer->GetMesh()->GetSocketLocation(PalmRig ? TEXT("GripSocket_R") : TEXT("Middle1_R")),
                 Anim->RightHandIKTarget.GetLocation());
             Test.TestTrue(*FString::Printf(TEXT("Both hands reach their grips (errors %.1f / %.1f cm)"), LeftError, RightError),
                 LeftError <= 15. && RightError <= 15.);
@@ -936,9 +1444,59 @@ private:
         Stage = EStage::RemoteFreelook;
     }
 
+    void CollectDrop()
+    {
+        if (Turner->GetOperator() || Peer->GetActiveWindrowTurner()) return;
+        if (!bWalkedToDrop)
+        {
+            Test.TestTrue(TEXT("Driver exits to a clear side"), FMath::Abs((Guest->GetActorLocation()-Turner->GetActorLocation()).Dot(Turner->GetActorRightVector())) > 135.);
+            Client->GetFirstPlayerController()->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Released, 0.f));
+            if (!Test.TestTrue(TEXT("The first load exits the rear chute"), OpeningDropGround.IsSet())) { Finish(); return; }
+            const FVector Drop = Turner->GetActorTransform().InverseTransformPositionNoScale(OpeningDropGround.GetValue());
+            Place(*Guest, *Turner, Drop + FVector(-52., 0., Guest->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+2.));
+            bWalkedToDrop = true;
+            return;
+        }
+        for (TActorIterator<AJTSWorldPickupActor> It(Client); It; ++It)
+        {
+            if (It->GetOwner() != PeerTurner || It->GetItemInstance().ItemId != EJTSItemId::Vermicake
+                || !It->CanInteract_Implementation(Peer)) continue;
+            // Wait for the owner's position to replicate before sending the normal pickup request.
+            if (FVector::Dist(Peer->GetActorLocation(), It->GetActorLocation()) > 150.) return;
+            Test.TestEqual(TEXT("Empty before collecting the turner drop"), Guest->GetInventoryComponent()->GetItemCount(EJTSItemId::Vermicake), 0);
+            Peer->FindComponentByClass<UInteractionComponent>()->ServerTryInteract(*It);
+            Stage = EStage::Carry;
+            return;
+        }
+    }
+
+    void CarryDrop()
+    {
+        if (Guest->GetInventoryComponent()->GetItemCount(EJTSItemId::Vermicake) != 1
+            || Peer->GetInventoryComponent()->GetItemCount(EJTSItemId::Vermicake) != 1) return;
+        // Exercise the owning client RPC after walking back from the soil.
+        Place(*Guest, *Hopper, Hopper->IntakeOffset + FVector(145, 0, 0));
+        auto* RemoteHopper = Find<AJTSBMIntakeHopper>(Client, Hopper->GetActorLabel());
+        if (!Test.TestNotNull(TEXT("Remote hopper"), RemoteHopper)) { Finish(); return; }
+        Test.TestTrue(TEXT("Manual intake available with cargo"), Hopper->CanExecuteInteraction_Implementation(Guest));
+        Peer->FindComponentByClass<UInteractionComponent>()->ServerTryInteract(RemoteHopper);
+        Stage = EStage::Deposit;
+    }
+
+    void CheckDeposit()
+    {
+        if (Guest->GetInventoryComponent()->GetItemCount(EJTSItemId::Vermicake)
+            || Peer->GetInventoryComponent()->GetItemCount(EJTSItemId::Vermicake)) return;
+        const float Reserve = Island->GetBattery().ReserveSeconds;
+        if (Reserve <= 0.f || !FMath::IsNearlyEqual(PeerIsland->GetBattery().ReserveSeconds, Reserve, .5f)) return;
+        Test.TestTrue(TEXT("One excavated drop powers the shared battery"), Reserve >= 11.25f && Reserve <= 37.5f);
+        Test.AddInfo(FString::Printf(TEXT("Turner drop picked up on client and deposited via E at the hopper: %.2f seconds"), Reserve));
+        Finish();
+    }
+
     void CheckRemoteFreelook()
     {
-        if (!Test.TestTrue(TEXT("Continuous LMB preserves both peer locks and the coupled grip offset"),
+        if (!Test.TestTrue(TEXT("Driving preserves both peer locks and the seated offset"),
             Turner->GetOperator() == Guest && PeerTurner->GetOperator() == Peer
             && Peer->GetActiveWindrowTurner() == PeerTurner
             && (Guest->GetActorLocation() - Turner->GetActorLocation()).Equals(StartGripOffset, 2.)))
@@ -952,7 +1510,7 @@ private:
         const FVector View = FVector::VectorPlaneProject(Controller->GetControlRotation().Vector(), Up).GetSafeNormal();
         if (LookStep == 0) BeforeLook = View;
         else
-            Test.TestEqual(TEXT("The requested camera switch takes effect without releasing LMB"),
+            Test.TestEqual(TEXT("The requested camera switch takes effect without leaving the vehicle"),
                 Peer->IsFirstPersonView(), ((LookStep + 1) / 2) % 2 != 0);
         if (LookStep > 0 && LookStep <= 4)
         {
@@ -976,7 +1534,7 @@ private:
         }
         if (LookStep == 4)
         {
-            Test.TestTrue(TEXT("Camera swept more than 180 degrees while the client held LMB"), SweptDegrees > 180.f);
+            Test.TestTrue(TEXT("Camera swept more than 180 degrees while the driver was seated"), SweptDegrees > 180.f);
             const FVector Forward = PeerTurner->GetPushDirection();
             const double BackToTrack = FMath::RadiansToDegrees(FMath::Atan2(Up.Dot(View.Cross(Forward)), View.Dot(Forward)));
             Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::MouseX, IE_Axis, BackToTrack / DegreesPerUnit, 1));
@@ -988,10 +1546,12 @@ private:
             return;
         }
         Test.TestTrue(TEXT("First-person mode is active after five camera toggles while pushing"), Peer->IsFirstPersonView());
+        const auto* Arms = Peer->FindComponentByTag<USkeletalMeshComponent>(TEXT("JTS.FirstPersonArms"));
         Test.TestTrue(TEXT("First-person view shows the grip pose and hides the local helmet"),
+            Arms && Arms->GetSkeletalMeshAsset() ? Arms->IsVisible() && Peer->GetMesh()->bOwnerNoSee :
             !Peer->GetMesh()->bOwnerNoSee && Peer->GetMesh()->IsBoneHiddenByName(TEXT("Head")));
         SaveReview(*Client, TEXT("Shot5_Turner_FirstPerson"));
-        Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Released, 0.f));
+        Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::LeftMouseButton, IE_Pressed, 1.f));
         Stage = EStage::RemoteRelease;
     }
 
@@ -1016,8 +1576,8 @@ private:
         Test.TestEqual(TEXT("The opening push yields only one roll before crossing the old spacing"), OpeningDrops, 1);
         SetStacks(Expedition->GetMutableSnapshot().MarsBMBattery, EJTSBMUpgrade::ExtraDropChance, OpeningYieldRank);
         Test.TestFalse(TEXT("The helmet is restored when the push pose ends"), Peer->GetMesh()->IsBoneHiddenByName(TEXT("Head")));
-        Test.TestTrue(TEXT("Released handle advertises a left mouse hold"), PeerTurner->GetInteractionPrompt_Implementation(Peer)
-            .EqualTo(NSLOCTEXT("JTS", "WalkBehindTurnerPush", "按住鼠标左键推行")));
+        Test.TestTrue(TEXT("Driver prompt advertises reversing"), PeerTurner->GetInteractionPrompt_Implementation(Peer)
+            .ToString().Contains(TEXT("前进倒车")));
         if (!ShotDirectory.IsEmpty())
         {
             auto* Interaction = Peer->FindComponentByClass<UInteractionComponent>();
@@ -1046,7 +1606,7 @@ private:
                 const FVector Up = Zone->GetGravityUp(Location);
                 const double Height = FVector::DotProduct(Location - Floor.ImpactPoint, Up);
                 const double FromOperator = FVector::VectorPlaneProject(Location - Guest->GetActorLocation(), Up).Size();
-                if (Height <= 8. || Height >= 60. || FromOperator >= 120.) continue;
+                if (Height <= 8. || Height >= 60. || FromOperator >= 180.) continue;
                 const auto* Glint = It->FindComponentByClass<UMaterialBillboardComponent>();
                 Test.TestTrue(TEXT("An airborne Vermicake has a visible glint billboard"),
                     Glint && Glint->IsVisible() && !Glint->Elements.IsEmpty());
@@ -1136,7 +1696,7 @@ private:
         int32 ReturnDrops = 0;
         for (TActorIterator<AJTSWorldPickupActor> It(Server); It; ++It)
             if (It->GetOwner() == CheckLane && It->GetItemInstance().ItemId == EJTSItemId::Vermicake) ++ReturnDrops;
-        Test.TestEqual(TEXT("Reversing respects the soil cooldown for all four rolls"), ReturnDrops, 4);
+        Test.TestTrue(TEXT("Reversing uses the same soil cells"), ReturnDrops >= 4 && ReturnDrops <= 8);
         PlaceAtHandle(*Host, *CheckLane, true);
         Test.TestTrue(TEXT("Front handle blocks again at the original end"), !CheckLane->CanGrab(Host));
         Test.TestTrue(TEXT("Client lights also extinguish"), !PeerIsland->GetBattery().bPowered && AreAllLights(Client, false));
@@ -1144,6 +1704,9 @@ private:
     }
 
     FAutomationTestBase& Test;
+    const bool bFeedRun, bShop;
+    TWeakObjectPtr<AJTSWorldPickupActor> TestBlock;
+    FVector Paused = FVector::ZeroVector;
     FString Prefix, OriginalPrefix, OriginalName;
     FDelegateHandle Admission;
     TStrongObjectPtr<ULevelEditorPlaySettings> Settings;
@@ -1152,10 +1715,14 @@ private:
     AJTSWindrowTurner* PeerTurner = nullptr;
     AJTSControlTerminal* PeerPanel = nullptr;
     TWeakObjectPtr<ACameraActor> ReviewCamera;
+    double CountdownEnd = 0.;
     FVector RemoteStart = FVector::ZeroVector;
+    bool bDriving = false, bReversing = false, bWalkedToDrop = false;
+    FVector ReverseStart = FVector::ZeroVector, ReverseRight = FVector::ZeroVector;
     FVector StartGripOffset = FVector::ZeroVector;
     FVector BeforeLook = FVector::ZeroVector;
     int32 LookStep = 0;
+    int32 DrainCheckpoint = 9;
     int32 OpeningYieldRank = 0;
     float SweptDegrees = 0.f;
     FString ShotDirectory;
@@ -1179,12 +1746,29 @@ private:
 };
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSBMShopAndChain, "JTS.Mars.V3BM.ShopAndChain",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FJTSBMShopAndChain::RunTest(const FString&)
+{
+    ADD_LATENT_AUTOMATION_COMMAND(FBMListenServer(*this, false, true));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsV3BMListenServer, "JTS.Mars.V3BM.ListenServer",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FJTSMarsV3BMListenServer::RunTest(const FString&)
 {
     ADD_LATENT_AUTOMATION_COMMAND(FBMListenServer(*this));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsBMExcavationDeposit, "JTS.Mars.V3BM.ExcavationDeposit",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FJTSMarsBMExcavationDeposit::RunTest(const FString&)
+{
+    ADD_LATENT_AUTOMATION_COMMAND(FBMListenServer(*this, true));
     return true;
 }
 

@@ -288,6 +288,13 @@ bool UJTSExpeditionSubsystem::LoadSnapshotFromSaveGameSlot(const FString& Physic
 	}
 
 	Snapshot = SaveGame->Snapshot;
+	// Resolve banked weight against the revised curve before scaling for a different crew.
+	auto& Battery = Snapshot.MarsBMBattery;
+	while (Battery.XP >= Battery.NextLevelXP())
+	{
+		Battery.XP -= Battery.NextLevelXP();
+		Battery.GrantUpgradePoint(MarsBMRandom);
+	}
 	if (Snapshot.MarsBMBattery.CrewSize == 0) Snapshot.MarsBMBattery.UpdateCrewSize(Snapshot.Players.Num());
 	const FName BmPowerFlag = UJTSMarsPerceptionSubsystem::UndergroundPowerFlag;
 	if (!Snapshot.MarsBMBattery.bPowered || !Snapshot.MarsBMBattery.HasFuel()

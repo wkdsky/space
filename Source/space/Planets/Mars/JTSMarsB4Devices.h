@@ -26,14 +26,21 @@ public:
     AJTSSoilBed();
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Soil") TObjectPtr<UBoxComponent> Bounds;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Soil") TObjectPtr<UStaticMeshComponent> SoilMesh;
-    bool ConsumeExcavationCell(const FVector& Location, double Now, double RecoverySeconds);
+    bool ConsumeExcavationCell(const FVector& Location, double Now, double RecoverySeconds,
+        FVector Travel = FVector::ZeroVector, double Spacing = 0.);
 
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(EEndPlayReason::Type Reason) override;
 
 private:
-    TMap<FIntPoint, double> ExcavatedCells;
+    struct FSoilCell
+    {
+        double LastPass = 0.;
+        double Fatigue = 0.;
+        double Progress = 0.;
+    };
+    TMap<FIntPoint, FSoilCell> ExcavatedCells;
 };
 
 // Purpose: Run the soil-bed turner and light its path.
@@ -58,6 +65,8 @@ public:
     UPROPERTY(EditAnywhere, ReplicatedUsing=RefreshHeadlight, Category="Turner") bool bUseHeadlight = false;
     UPROPERTY(EditAnywhere, Category="Turner") bool bWalkBehind = false;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Turner") bool bBidirectional = false;
+    UPROPERTY(EditInstanceOnly) bool bRideable = false;
+    UPROPERTY(EditInstanceOnly) FVector DriverOffset = FVector(-67,0,155);
     UPROPERTY(EditAnywhere, Category="Turner") FVector HandleOffset = FVector(-120, 0, 34);
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Turner|Grip") TObjectPtr<USceneComponent> LeftHandleAnchor;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Turner|Grip") TObjectPtr<USceneComponent> RightHandleAnchor;
@@ -120,7 +129,7 @@ private:
     void MoveAlongBed(double DeltaSeconds);
     void RefreshGripAnchors();
     void ExcavateAlongTrack(double PreviousDistance);
-    void Excavate(double Now, double Distance, int32 Cell, const FJTSBMBatteryState* Battery);
+    void Excavate(double Now, double Distance, const FJTSBMBatteryState* Battery);
     void ExcavateWhileSteering(double Step, const FTransform& Pose);
     bool HasChassisBounds() const;
     AJTSInteriorZone* ResolveSteeringRoom(const FVector& Point) const;
@@ -137,7 +146,6 @@ private:
     UPROPERTY(Replicated) double PushDistance = 0;
     double NextExcavationDistance = 0;
     TOptional<double> ExcavationGridOrigin;
-    TMap<int32, double> ExcavatedCells;
     FVector GetPatrolLocation(double PatrolPhase, double Length) const;
     bool HasPower() const;
     bool CanClearJam() const;
@@ -157,6 +165,8 @@ private:
         float SideSign = 0.f;
     };
     TArray<FWheelVisual> WheelVisuals;
+    TWeakObjectPtr<UStaticMeshComponent> SteeringWheel;
+    double SteeringAngle = 0.;
     FVector LastWheelLocation = FVector::ZeroVector;
     FVector LastWheelForward = FVector::ZeroVector;
     bool bHasWheelSample = false;

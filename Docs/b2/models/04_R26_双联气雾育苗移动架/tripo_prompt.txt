@@ -1,0 +1,10 @@
+[Tripo 3D Multi-View Prompt - English]
+Sleek near-future aerospace sci-fi dual-bay aeroponic seedling mobile rack (SKU: R26, Mars B2 Germplasm Vault). Sculpted chamfered matte titanium-white (#E8ECF0) armored nutrient reservoir base and canopy, recessed deep slate-gray (#2E3642) ribs, and cold aerospace blue-gray (#4B6278) accents. Open hollow see-through eye-level section (1.2m-1.9m height) with angled struts and clear colorless polycarbonate trays. FIXED UNIDIRECTIONAL inline wheels inside sculpted rigid non-swivel armored wheel shrouds aligned strictly along the ±Y push-pull axis (NO swivel casters, NO rails). Prominent cantilevered push-pull handlebars wrapped in VIVID SAFETY-ORANGE (#FF6B1A) ribbed rubber grips projecting clearly outward from ONLY the Front (-Y) and Back (+Y) ends, unmistakably visible in all 4 views; zero handles along the long sides. All recessed displays and overhead strips are strictly unlit pure black with zero glow.
+
+[UE5 工程与装配规范]
+- 对应场景实例（共复用 3 次，均为南北向 ±Y）：
+  * RACK_O：X=[-0.4, 1.2], Y=[26.5, 29.1]
+  * RACK_L：X=[0.3, 1.9], Y=[33.8, 36.4]
+  * RACK_I：X=[2.4, 4.0], Y=[48.2, 50.8]
+- 目标米制尺寸：X宽 1.60m × Y长 2.60m × Z高 2.40m（不可翻越）
+- 轴心（Pivot）：底部几何中心 (0, 0, 0)，局部 Y 轴为唯一推拉轴向

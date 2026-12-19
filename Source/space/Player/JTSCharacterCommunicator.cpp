@@ -31,6 +31,7 @@
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSPortableCredentialDock.h"
 #include "space/Planets/Mars/JTSMarsB3Devices.h"
+#include "space/Planets/Mars/JTSMarsBioDevices.h"
 #include "space/Player/JTSPlayerController.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Systems/JTSLocalProfileSubsystem.h"
@@ -52,6 +53,13 @@ bool AJTSCharacter::IsCommunicatorFocused() const
 bool AJTSCharacter::IsCommunicatorFocusedInFirstPerson() const
 {
     return IsCommunicatorFocused() && (IsLocallyControlled() ? bFirstPersonView : bCommunicatorFocusFirstPerson);
+}
+
+void AJTSCharacter::ServerActivateBMUV_Implementation(int32 Zone)
+{
+    if (Zone < 0 || Zone >= 8 || !bCommunicatorFocus || !bCommunicatorFocusFirstPerson || !CanFocusCommunicator()) return;
+    for (TActorIterator<AJTSGreenhouseLightZone> It(GetWorld()); It; ++It)
+        if (It->bUVPanel && It->ZoneIndex == Zone && It->ActivateUV(*this)) return;
 }
 
 void AJTSCharacter::RequestB3Condenser(AJTSIcePoolGrid* Pool, int32 Zone)
@@ -235,7 +243,11 @@ FTransform RaisedCommunicatorPose(const AJTSCharacter& Player)
     const FVector ReachOffset(36, 0, -10);
     if (!Player.IsCommunicatorFocusedInFirstPerson())
     {
-        return FTransform(Body * ScreenFacingPlayer, Player.GetPawnViewLocation() + Body.RotateVector(ReachOffset));
+        // Orbit yaw stays free. Use the same gravity-relative pitch on the owner, server and observers.
+        const double Tilt = FMath::Clamp(double(Player.GetAimPitch()) * .65, -40., 35.);
+        const FQuat Wrist = FRotator(Tilt, 0., 0.).Quaternion();
+        const FVector Reach = FRotator(Tilt * .4, 0., 0.).RotateVector(ReachOffset);
+        return FTransform(Body * Wrist * ScreenFacingPlayer, Player.GetPawnViewLocation() + Body.RotateVector(Reach));
     }
 
     FVector Aim = Body.RotateVector(FRotator(Player.GetAimPitch(), 0, 0).Vector());
@@ -263,7 +275,8 @@ bool AJTSCharacter::GetCommunicatorEmitter(FTransform& Emitter, float& HalfWidth
 {
     const auto* Item = UJTSItemDefinitionLibrary::GetItemDefinition(this, EJTSItemId::PortableCommunicator);
     if (!Item || Item->HandScanEmitterHalfWidth <= 0.f) return false;
-    const FTransform Frame = CommunicatorBody->GetStaticMesh() && CommunicatorBody->IsVisible()
+    const bool bThirdPersonScan = IsCommunicatorFocused() && !IsCommunicatorFocusedInFirstPerson();
+    const FTransform Frame = !bThirdPersonScan && CommunicatorBody->GetStaticMesh() && CommunicatorBody->IsVisible()
         ? CommunicatorBody->GetComponentTransform() : RaisedCommunicatorPose(*this);
     Emitter = Item->HandScanEmitterTransform * Frame;
     HalfWidth = Item->HandScanEmitterHalfWidth * Emitter.GetScale3D().GetAbs().Y;
@@ -461,7 +474,7 @@ void AJTSCharacter::UpdateCommunicator(float Delta)
     }
 
     const float Step = Delta / FMath::Max(.01f, CommunicatorTransitionSeconds);
-    // An immediately requested scan starts with the aperture pointing straight out.
+    // An immediate scan must use the fully raised pose on its first sample.
     CommunicatorTransition = bFocus && HandScanner && HandScanner->IsScanning() ? 1.f
         : FMath::Clamp(CommunicatorTransition + (bFocus ? Step : -Step), 0.f, 1.f);
     CommunicatorRaise = CommunicatorTransitionCurve && CommunicatorTransition > 0.f && CommunicatorTransition < 1.f

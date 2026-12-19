@@ -1,0 +1,6 @@
+[Tripo 3D Multi-View Prompt - English (Juvenile Nymph Final Gold Master Rigging Mesh)]
+Distinct, less-developed, weaker JUVENILE NYMPH stage of the alien arthropod 'Shadow-Mantis' (Mars B2 Germplasm Vault, 0.85m body length). Retains the species' 6 sunken pitch-black glossy unlit eyes (NO baked glow) and 6-limbed insectoid body plan, but with clearly immature, regressed features: smooth pale bone-ivory and cool ash-gray soft unarmored nymph carapace (lacking the adult's heavy dark armor and back spines), slender smooth non-serrated developing forelimbs (no adult war-scythes), tiny stubby semi-translucent vestigial wing-buds sprouting from the upper back (incapable of full gliding flight), slender lightly-spined legs, and a softer rounded segmented nymph abdomen. NORMAL MOUTH STATE: Smaller, modest curved outer side palps protruding slightly on both sides while the central inner mouth is tightly closed shut. Watertight clean rigging topology.
+
+[UE5 工程规范]
+- 目标体量：体长约 0.85m（无宽大翼展，仅背部短小半透明翅芽）
+- 生态与视觉区分：未角质化的嫩灰若虫壳 + 退化翅芽 + 细弱前爪 + 温和外腭，一眼可判为低威胁幼体；6 颗漆黑复眼独立拆材质槽。

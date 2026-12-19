@@ -17,12 +17,25 @@
 #include "space/World/Facility/JTSControlTerminal.h"
 #include "space/World/Facility/JTSFacilityController.h"
 
+#include "space/World/JTSNestBossEncounter.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
+#include "space/Planets/Mars/JTSMarsB3Devices.h"
+#include "space/Planets/Mars/JTSB3Heating.h"
+
 bool FJTSDebugStageShortcut::IsActive(const AJTSGameState& State) const
 {
-	if (!ActiveFlag.IsNone()) return State.FacilityFlagIds.Contains(ActiveFlag);
-	if (!ImportantItems.IsEmpty())
-		return Algo::AllOf(ImportantItems, [&State](FName Item) { return State.HasImportantItem(Item); });
-	return !FacilityFlags.IsEmpty() && Algo::AllOf(FacilityFlags, [&State](FName Flag) { return State.FacilityFlagIds.Contains(Flag); });
+	if (!EncounterId.IsNone()) return State.DefeatedEncounterIds.Contains(EncounterId);
+	if (!ToggleCredential.IsNone()) return State.HasImportantItem(ToggleCredential) && State.FacilityFlagIds.Contains(ActiveFlag);
+	if (!ActiveFlag.IsNone() && !State.FacilityFlagIds.Contains(ActiveFlag)) return false;
+	return (!FacilityFlags.IsEmpty() || !ImportantItems.IsEmpty() || !ActiveFlag.IsNone())
+		&& Algo::AllOf(ImportantItems, [&State](FName Item) { return State.HasImportantItem(Item); })
+		&& Algo::AllOf(FacilityFlags, [&State](FName Flag) { return State.FacilityFlagIds.Contains(Flag); });
+}
+
+bool FJTSDebugStageShortcut::IsLocked(const AJTSGameState& State) const
+{
+	if (!ToggleCredential.IsNone()) return !LockFlag.IsNone() && State.FacilityFlagIds.Contains(LockFlag);
+	return !EncounterId.IsNone() && IsActive(State);
 }
 
 AJTSSpaceDebugTravelManager::AJTSSpaceDebugTravelManager()
@@ -75,15 +88,15 @@ void AJTSSpaceDebugTravelManager::GrantAccessPermit(AJTSPlayerController* Contro
 	Expedition->RequestSave();
 }
 
-void AJTSSpaceDebugTravelManager::ProgramDeviceCredential(EJTSItemId DeviceItemId, FName CredentialId) const
+void AJTSSpaceDebugTravelManager::ProgramDeviceCredential(EJTSItemId DeviceItemId, FName CredentialId, bool bGrant) const
 {
 	if (DeviceItemId == EJTSItemId::None || CredentialId.IsNone()) return;
 	for (TActorIterator<AJTSCharacter> It(GetWorld()); It; ++It)
-		if (auto* Inventory = It->GetInventoryComponent()) Inventory->RecordItemCredential(DeviceItemId, CredentialId);
-	for (TActorIterator<AJTSWorldPickupActor> It(GetWorld()); It; ++It) It->RecordItemCredential(DeviceItemId, CredentialId);
-	for (TActorIterator<AJTSPlayerState> It(GetWorld()); It; ++It) It->RecordLockerItemCredential(DeviceItemId, CredentialId);
-	for (TActorIterator<AJTSControlTerminal> It(GetWorld()); It; ++It) It->RecordDockedItemCredential(DeviceItemId, CredentialId);
-	for (TActorIterator<AJTSPortableCredentialDock> It(GetWorld()); It; ++It) It->RecordDockedItemCredential(DeviceItemId, CredentialId);
+		if (auto* Inventory = It->GetInventoryComponent()) Inventory->RecordItemCredential(DeviceItemId, CredentialId, bGrant);
+	for (TActorIterator<AJTSWorldPickupActor> It(GetWorld()); It; ++It) It->RecordItemCredential(DeviceItemId, CredentialId, bGrant);
+	for (TActorIterator<AJTSPlayerState> It(GetWorld()); It; ++It) It->RecordLockerItemCredential(DeviceItemId, CredentialId, bGrant);
+	for (TActorIterator<AJTSControlTerminal> It(GetWorld()); It; ++It) It->RecordDockedItemCredential(DeviceItemId, CredentialId, bGrant);
+	for (TActorIterator<AJTSPortableCredentialDock> It(GetWorld()); It; ++It) It->RecordDockedItemCredential(DeviceItemId, CredentialId, bGrant);
 }
 
 void AJTSSpaceDebugTravelManager::ApplyStageShortcut(AJTSPlayerController* Controller, FName ShortcutId)
@@ -91,7 +104,24 @@ void AJTSSpaceDebugTravelManager::ApplyStageShortcut(AJTSPlayerController* Contr
 	if (!HasAuthority() || !CanUse(Controller) || ShortcutId.IsNone()) return;
 	const auto* Entry = StageShortcuts.FindByPredicate([ShortcutId](const auto& Shortcut) { return Shortcut.Id == ShortcutId; });
 	auto* Expedition = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr;
-	if (!Entry || !Expedition) return;
+	const auto* State = GetWorld()->GetGameState<AJTSGameState>();
+	if (!Entry || !Expedition || !State || Entry->IsLocked(*State)) return;
+
+	if (!Entry->ToggleCredential.IsNone() && Entry->IsActive(*State))
+	{
+		auto& Snapshot = Expedition->GetMutableSnapshot();
+		Snapshot.ImportantItemIds.Remove(Entry->ToggleCredential);
+		Snapshot.FacilityFlagIds.Remove(Entry->ActiveFlag);
+		ProgramDeviceCredential(Entry->DeviceItemId, Entry->ToggleCredential, false);
+		Expedition->SyncProgression();
+		for (TActorIterator<AJTSControlTerminal> It(GetWorld()); It; ++It)
+			if (It->RestartedFlag == Entry->ActiveFlag) It->ApplyGrantedCompletion();
+		Expedition->RequestSave();
+		return;
+	}
+
+	if (Entry->FacilityFlags.Contains(UJTSMarsPerceptionSubsystem::UndergroundPowerFlag))
+		Expedition->EnsureDebugMarsBMPower();
 
 	for (FName ItemId : Entry->ImportantItems) ProgramDeviceCredential(Entry->DeviceItemId, ItemId);
 	Expedition->GrantProgression(Entry->FacilityFlags, Entry->ImportantItems);
@@ -101,6 +131,15 @@ void AJTSSpaceDebugTravelManager::ApplyStageShortcut(AJTSPlayerController* Contr
 			if (Entry->FacilityFlags.Contains(It->CompletedFlag)) It->ApplyGrantedCompletion();
 		for (TActorIterator<AJTSControlTerminal> It(GetWorld()); It; ++It)
 			if (Entry->FacilityFlags.Contains(It->RestartedFlag)) It->ApplyGrantedCompletion();
+		if (Entry->FacilityFlags.Contains(AJTSB3Bridge::HeatingCompleteFlag))
+			for (TActorIterator<AJTSB3HeatingValve> It(GetWorld()); It; ++It) It->ApplyGrantedHeating();
+	}
+	if (!Entry->EncounterId.IsNone())
+	{
+		for (TActorIterator<AJTSNestBossEncounter> It(GetWorld()); It; ++It)
+			if (It->EncounterId == Entry->EncounterId) It->GrantDebugDefeat();
+		// A streamed-out encounter restores its door and reward from the snapshot on BeginPlay.
+		Expedition->MarkEncounterDefeated(Entry->EncounterId);
 	}
 	Expedition->RequestSave();
 }

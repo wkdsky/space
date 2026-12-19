@@ -184,6 +184,36 @@ bool FJTSBossCombatTest::RunTest(const FString&)
 	TestTrue(TEXT("Fully faded corpse is cleaned up by the server"), Boss->IsActorBeingDestroyed());
 	return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSDormantBossPartyTest, "JTS.BossEncounter.DormantPartyHealth", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FJTSDormantBossPartyTest::RunTest(const FString&)
+{
+	FJTSBossTestWorld S;
+	auto* Room = S.World->SpawnActor<AJTSInteriorZone>(S.Origin, FRotator::ZeroRotator);
+	auto* Boss = S.World->SpawnActor<AJTSPlanetBoss>(S.Origin, FRotator::ZeroRotator);
+	Boss->Health->SetMaxHealth(1100.f, true);
+	Boss->ExtraPlayerHealth = 400.f;
+	Boss->InitializeOnPlanet(S.Planet, Room, true);
+	APlayerController* Last = nullptr;
+	for (const float Expected : {1100.f, 1500.f, 1900.f, 2300.f})
+	{
+		Last = S.World->SpawnActor<APlayerController>();
+		Last->Possess(S.World->SpawnActor<APawn>());
+		Boss->RefreshPartyHealth();
+		Boss->RefreshPartyHealth();
+		TestEqual(TEXT("Repeated dormant refreshes scale from base health"), Boss->Health->GetMaxHealth(), Expected);
+		TestEqual(TEXT("Dormant health is full"), Boss->Health->GetHealth(), Expected);
+	}
+	Boss->Combat->Wake();
+	Boss->Health->ApplyDamage(100.f, Last, Last->GetPawn(), true);
+	Last->UnPossess();
+	Boss->RefreshPartyHealth();
+	TestEqual(TEXT("Roster changes cannot heal an active fight"), Boss->Health->GetHealth(), 2200.f);
+	Boss->ResetEncounter();
+	Boss->RefreshPartyHealth();
+	TestEqual(TEXT("The next encounter uses the current party"), Boss->Health->GetHealth(), 1900.f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSBossRoomTraversalTest, "JTS.BossEncounter.RoomTraversal", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FJTSBossRoomTraversalTest::RunTest(const FString&)
 {

@@ -1,0 +1,9 @@
+[Tripo 3D Multi-View Prompt - English]
+Sleek near-future aerospace sci-fi modular wide low hydroponic planter bed (SKU: PLANTER_WIDE, Mars B2 Germplasm Vault). Proportions: 2.4m wide x 4.0m modular length x 1.2m tall. Single unified 2.4m-wide monolithic chamfered matte titanium-white (#E8ECF0) and deep slate-gray (#2E3642) armored chassis with ZERO center seam or split gap, cold aerospace blue-gray (#4B6278) accents, and flat flush end caps for seamless end-to-end tiling. Top deck holds two parallel recessed dark slate hydroponic substrate troughs planted with neat uniform green seedlings. STRICTLY NO glass walls, NO protective shields, NO overhead light gantry, NO wheels, NO orange handles (climbable low fixed planter). All recessed side telemetry strips are strictly unlit pure black with zero glow.
+
+[UE5 工程与装配规范]
+- 对应场景实例（东西 100% 镜像对齐，Y=9.0~35.8m，总长 26.8m）：
+  * PLANTER_WIDE_WEST：X=[-7.2, -4.8], Y=[9.0, 35.8]（单段 4.0m 拼接 7 段并裁齐/缩放至 26.8m）
+  * PLANTER_WIDE_EAST：X=[4.8, 7.2], Y=[9.0, 35.8]
+- 目标米制尺寸（单模块）：X宽 2.40m × Y长 4.00m × Z高 1.20m（无玻璃、可翻越）
+- 轴心（Pivot）：底部几何中心 (0, 0, 0)

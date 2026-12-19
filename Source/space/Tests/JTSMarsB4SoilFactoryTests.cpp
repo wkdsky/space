@@ -708,6 +708,19 @@ bool FJTSMarsHandScanner::RunTest(const FString&)
     TestTrue(TEXT("Third-person orbit keeps the raised communicator in front of the player"),
         Player->GetCommunicatorEmitter(OrbitEmitter, EmitterWidth) && OrbitEmitter.Equals(RaisedEmitter, .05));
 
+    Controller->SetControlRotation(FRotator(-55.,0.,0.));
+    Test.Step();
+    FTransform Down, Up;
+    Player->GetCommunicatorEmitter(Down, EmitterWidth);
+    Controller->SetControlRotation(FRotator(55.,0.,0.));
+    Test.Step();
+    Player->GetCommunicatorEmitter(Up, EmitterWidth);
+    TestTrue(TEXT("Third-person pitch steers the physical scan aperture relative to local gravity"),
+        Up.GetUnitAxis(EAxis::X).Dot(Player->GetActorUpVector()) > .4
+        && Down.GetUnitAxis(EAxis::X).Dot(Player->GetActorUpVector()) < -.4);
+    Controller->SetControlRotation(FRotator::ZeroRotator);
+    Test.Step();
+
     // The directed sweeps below use the first-person camera to aim the communicator.
     Player->PawnClientRestart();
     const auto* Input = Cast<UEnhancedInputComponent>(Player->InputComponent);

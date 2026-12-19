@@ -47,6 +47,7 @@ public:
     bool AllowsDamageFrom(AActor* Causer) const;
     void DamageArmor(float Damage);
     void ResetPhases();
+    void EvaluateHealthPhase();
     UPROPERTY(EditAnywhere) bool bCooperativeFlip=false;
     UPROPERTY(ReplicatedUsing=OnRep_Flip,BlueprintReadOnly) double FlippedUntil=0;
     /** Mesh-space correction for a foot-origin model when rolled onto its back. */

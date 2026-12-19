@@ -1,0 +1,11 @@
+[Tripo 3D Multi-View Prompt - English]
+Sleek near-future aerospace sci-fi triple-bay full-spectrum mobile specimen rack (SKU: T32, Mars B2 Germplasm Vault). Sculpted beveled matte titanium-white (#E8ECF0) monocoque canopy and lower chassis, recessed deep slate-gray (#2E3642) channels, and cold aerospace blue-gray (#4B6278) accents. Open hollow see-through eye-level zone (1.2m-1.9m height) with angled titanium columns and clear colorless polycarbonate trays. FIXED UNIDIRECTIONAL inline wheels inside sculpted rigid non-swivel wheel housings aligned strictly along the ±Y push-pull axis (NO swivel casters, NO floor tracks). Prominent cantilevered push-pull handlebars wrapped in VIVID SAFETY-ORANGE (#FF6B1A) ribbed rubber grips with orange mounting brackets projecting outward ONLY from the Front (-Y) and Back (+Y) ends, clearly visible in all 4 views; zero handles on the long sides. All overhead light modules and screens are strictly unlit pure black with zero glow.
+
+[UE5 工程与装配规范]
+- 对应场景实例（共复用 4 次）：
+  * RACK_F（0° 放置，南北向 ±Y）：X=[-0.8, 0.8], Y=[39.2, 42.4]
+  * RACK_E（Z轴旋转 90°，东西向 ±X）：X=[-3.2, 0.0], Y=[13.7, 15.3]
+  * RACK_G（Z轴旋转 90°，东西向 ±X）：X=[-4.4, -1.2], Y=[39.2, 40.8]
+  * RACK_H（Z轴旋转 90°，东西向 ±X）：X=[0.8, 4.0], Y=[45.0, 46.6]
+- 目标米制尺寸：局部 X宽 1.60m × 局部 Y长 3.20m × Z高 2.40m（不可翻越）
+- 轴心（Pivot）：底部几何中心 (0, 0, 0)，旋转 90° 后定向轮与橙色把手同步转向东西向 (±X)

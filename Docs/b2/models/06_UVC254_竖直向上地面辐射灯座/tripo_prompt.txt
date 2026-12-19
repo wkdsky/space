@@ -1,0 +1,9 @@
+[Tripo 3D Multi-View Prompt - English]
+Near-future aerospace research facility floor-mounted UVC-254nm vertical-upward floodlight fixture (SKU: UV_LAMP, Mars B2 Germplasm Vault). Low-profile square heavy-duty beveled housing (1.5m x 1.5m x 0.25m tall) in matte titanium white (#E8ECF0) and deep slate gray (#2E3642), with 4 bolted corner floor mounting flanges and recessed lateral cooling fins. Top center features a large square optical emitter bay pointing strictly straight upward (90 degrees), shielded by a dark titanium protective lattice grill over a completely unlit neutral colorless clear quartz glass lens and dark matte-black internal reflector (STRICTLY NO purple light, NO glow, NO emissive colors baked into texture). Clean pristine aerospace engineering, zero rust or damage.
+
+[UE5 工程与装配规范]
+- 对应场景实例（全厅镜像复用 8 次，四等分区几何正中）：
+  * 西侧：UV_LAMP_L1 (-12, 1), L2 (-12, 19), L3 (-12, 37), L4 (-12, 55)
+  * 东侧：UV_LAMP_R1 (+12, 1), R2 (+12, 19), R3 (+12, 37), R4 (+12, 55)
+- 目标米制尺寸：X宽 1.50m × Y长 1.50m × Z高 0.25m
+- 轴心（Pivot）：底面中心 (0, 0, 0)

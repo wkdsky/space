@@ -1,0 +1,26 @@
+[
+  {
+    "file": "Mine.glb",
+    "groups": 370,
+    "triangles": 540268,
+    "vertices": 1226038,
+    "maps": 58,
+    "bytes": 42312256
+  },
+  {
+    "file": "CavernClosure.glb",
+    "groups": 20,
+    "triangles": 9568,
+    "vertices": 25874,
+    "maps": 0,
+    "bytes": 857076
+  },
+  {
+    "file": "Fleet.glb",
+    "groups": 6,
+    "triangles": 4752,
+    "vertices": 8728,
+    "maps": 0,
+    "bytes": 311600
+  }
+]

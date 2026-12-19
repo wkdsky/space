@@ -1,4 +1,5 @@
 #include "JTSPlayerController.h"
+#include "Algo/Find.h"
 #include "Kismet/GameplayStatics.h"
 #include "space/UI/JTSReadableDocumentWidget.h"
 #include "space/Items/JTSReadableDocument.h"
@@ -1343,12 +1344,54 @@ void AJTSPlayerController::ServerRequestDebugStageShortcut_Implementation(FName 
 	if (auto* Debug = AJTSSpaceDebugTravelManager::Find(this)) Debug->ApplyStageShortcut(this, ShortcutId);
 }
 
+static UJTSExpeditionSubsystem* PrepareDebugBM(AJTSPlayerController* Controller, AJTSSpaceDebugTravelManager* Debug)
+{
+	auto* Game = Controller->GetGameInstance();
+	auto* Expedition = Game ? Game->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr;
+	if (!Expedition) return nullptr;
+	const auto* State = Controller->GetWorld()->GetGameState<AJTSGameState>();
+	for (const auto& Entry : Debug->GetStageShortcuts())
+		if (Entry.bBMUpgradePrerequisite && Entry.ToggleCredential.IsNone() && State && !Entry.IsActive(*State))
+			Debug->ApplyStageShortcut(Controller, Entry.Id);
+	return Expedition;
+}
+
 void AJTSPlayerController::ServerRequestDebugMarsBMUpgradePoint_Implementation()
 {
-    const auto* Debug = AJTSSpaceDebugTravelManager::Find(this);
-    if (!HasAuthority() || !Debug || !Debug->CanUse(this)) return;
-    if (auto* Game = GetGameInstance())
-        if (auto* Expedition = Game->GetSubsystem<UJTSExpeditionSubsystem>()) Expedition->GrantDebugMarsBMUpgradePoint();
+	auto* Debug = AJTSSpaceDebugTravelManager::Find(this);
+	if (!HasAuthority() || !Debug || !Debug->CanUse(this)) return;
+	if (auto* Expedition = PrepareDebugBM(this, Debug)) Expedition->GrantDebugMarsBMUpgradePoint();
+}
+
+void AJTSPlayerController::ServerRequestDebugVermicake_Implementation(int32 Delta)
+{
+	if (!HasAuthority() || !Algo::Find(DebugVermicakeDeltas, Delta)) return;
+	auto* Debug = AJTSSpaceDebugTravelManager::Find(this);
+	if (!Debug || !Debug->CanUse(this)) return;
+
+	if (Delta > 0)
+	{
+		auto* Expedition = PrepareDebugBM(this, Debug);
+		if (!Expedition) return;
+		// Delta counts finished drops, so only roll each block's weight and amber quality.
+		const auto& Battery = Expedition->GetSnapshot().MarsBMBattery;
+		FRandomStream Random(FMath::Rand());
+		int32 Grams = 0;
+		for (int32 Index = 0; Index < Delta; ++Index)
+		{
+			bool bAmber;
+			Grams += Battery.RollGrams(Random, bAmber);
+		}
+		Expedition->DepositBM(Delta, Grams);
+		return;
+	}
+
+	auto* ControlledCharacter = ResolveExpeditionCharacter();
+	auto* Inventory = IsValid(ControlledCharacter) ? ControlledCharacter->GetInventoryComponent() : nullptr;
+	if (!Inventory) return;
+	constexpr auto ItemId = EJTSItemId::Vermicake;
+	const int32 Count = FMath::Min(-Delta, Inventory->GetItemCount(ItemId));
+	if (Count > 0) Inventory->TryRemoveItem(ItemId, Count);
 }
 
 void AJTSPlayerController::ServerRequestDebugMaxAbilities_Implementation()

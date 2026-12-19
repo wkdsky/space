@@ -262,16 +262,21 @@ bool FJTSMarsB3AuthorityTest::RunTest(const FString&)
     Inventory->TryAddItem(Amber, Remaining);
     auto* Button = World->SpawnActor<AJTSB3ModuleButton>(FVector(0, -2440, 160), FRotator::ZeroRotator, Spawn);
     Put(FVector(0, -2490, 160));
-    Button->Module = EJTSB3Module::Condenser;
-    Button->Interact_Implementation(Player);
-    TestEqual(TEXT("Cryo purchase rejects missing map without debit"), Inventory->GetItemCount(Amber.ItemId), 3);
+    Expedition->SetFacilityFlag(TEXT("Mars_Power"));
+    auto& Battery = Expedition->GetMutableSnapshot().MarsBMBattery;
+    Battery.ReserveSeconds = 38*15;
+    Battery.ShopCursorIndex = 8;
+    Button->Module = EJTSB3Module::Terrain; // physical OK
+    Button->Press(Player,8);
+    TestEqual(TEXT("Cryo purchase rejects missing map without debit"), Battery.PoolKg(), 38.f);
     for (const EJTSB3Module Module : {EJTSB3Module::Biology, EJTSB3Module::Terrain, EJTSB3Module::Condenser})
     {
-        Button->Module = Module;
-        Button->Interact_Implementation(Player);
+        Battery.ShopCursorIndex = 6 + int32(Module);
+        Button->Press(Player,Battery.ShopCursorIndex);
         TestTrue(TEXT("Exchange publishes team module"), JTSB3Progression::Has(World, Module));
     }
-    TestEqual(TEXT("Three exchange entries cost three cakes"), Inventory->GetItemCount(Amber.ItemId), 0);
+    TestEqual(TEXT("All three modules cost 38 kg from common pool"), Battery.PoolKg(), 0.f);
+    TestEqual(TEXT("Shop leaves inventory cakes untouched"), Inventory->GetItemCount(Amber.ItemId), 3);
     Put(FVector(0, 1900, 185));
     Player->RequestB3Condenser(Pool, 0);
     TestTrue(TEXT("Tablet entry rejects requests without focused first-person communicator"),
@@ -312,7 +317,13 @@ bool FJTSMarsB3AuthorityTest::RunTest(const FString&)
     TestTrue(TEXT("Well climber advances up the ladder before reaching the deck"),
         Move->CustomMovementMode == UJTSCharacterMovementComponent::PoolExitMode
         && Player->GetActorLocation().Z > Well.Z + 10.f && Player->GetActorLocation().Z < 90.f);
-    Advance(5.f);
+    // From the underwater hang the player must keep climbing toward the deck.
+    for (int I = 0; I < 200 && Move->CustomMovementMode == UJTSCharacterMovementComponent::PoolExitMode; ++I)
+    {
+        Player->AddMovementInput(-Move->GetGravityDirection(), 1.f, true);
+        Advance(.025f);
+    }
+    Advance(.25f);
     TestTrue(TEXT("Well climber finishes standing on the deck"), Move->IsMovingOnGround()
         && Player->GetActorLocation().Y > 2170.f && Player->GetActorLocation().Z > 90.f);
     return true;

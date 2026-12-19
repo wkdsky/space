@@ -23,7 +23,10 @@
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
 #include "space/World/Facility/JTSControlTerminal.h"
 #include "space/Planets/Mars/JTSBMControlIsland.h"
+#include "space/Planets/Mars/JTSB2StorageRack.h"
+#include "space/Planets/Mars/JTSB3Heating.h"
 #include "space/Planets/Mars/JTSBMRecycler.h"
+#include "space/Planets/Mars/JTSBMIntakeHopper.h"
 #include "space/Planets/Mars/JTSWormInfestation.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
@@ -123,6 +126,7 @@ bool UInteractionComponent::TryInteract()
         }
 		const auto* Button = Cast<AJTSBMPanelButton>(Target);
 		if (Button && Button->ChoiceIndex >= 0) ServerTryBMUpgrade(Target, Button->GetOfferLevel());
+		else if (const auto* Shop = Cast<AJTSB3ModuleButton>(Target)) ServerTryBMUpgrade(Target, Shop->SeenProduct());
 		else ServerTryInteract(Target);
 	}
 	return true;
@@ -162,7 +166,7 @@ void UInteractionComponent::ServerUseCredentialSocket_Implementation(AActor* Tar
 void UInteractionComponent::ServerTryInteract_Implementation(AActor* Target)
 {
 	APawn* const InteractingPawn = Cast<APawn>(GetOwner());
-    if (Cast<AJTSPortableCredentialDock>(Target)) return;
+    if (Cast<AJTSPortableCredentialDock>(Target) || Cast<AJTSB3ModuleButton>(Target)) return;
 	if (const auto* Button = Cast<AJTSBMPanelButton>(Target); Button && Button->ChoiceIndex >= 0) return;
 	if (CanServerInteractWith(InteractingPawn, Target)
 		&& IInteractable::Execute_GetInteractionHoldDuration(Target, InteractingPawn) <= 0)
@@ -176,6 +180,8 @@ void UInteractionComponent::ServerTryBMUpgrade_Implementation(AActor* Target, in
 	APawn* const Pawn = Cast<APawn>(GetOwner());
 	if (auto* Button = Cast<AJTSBMPanelButton>(Target); Button && Button->ChoiceIndex >= 0 && CanServerInteractWith(Pawn, Button))
 		Button->Press(Pawn, SeenOfferLevel);
+	else if (auto* Shop = Cast<AJTSB3ModuleButton>(Target); Shop && CanServerInteractWith(Pawn, Shop))
+		Shop->Press(Pawn, SeenOfferLevel);
 }
 
 void UInteractionComponent::TryConsumeSupply()
@@ -223,6 +229,19 @@ void UInteractionComponent::ClearServerInteractionHold()
 }
 
 void UInteractionComponent::ServerCancelInteractionHold_Implementation() { ClearServerInteractionHold(); }
+
+void UInteractionComponent::InterruptAuthoritativeHold()
+{
+	if (!GetOwner()->HasAuthority() || !ServerHeldTarget.IsValid()) return;
+	ClearServerInteractionHold();
+	ClientInterruptHold();
+}
+
+void UInteractionComponent::ClientInterruptHold_Implementation()
+{
+	HeldTarget.Reset();
+	HoldStartTime = 0;
+}
 
 void UInteractionComponent::ServerBeginInteractionHold_Implementation(AActor* Target)
 {
@@ -616,6 +635,7 @@ bool UInteractionComponent::CanServerInteractWith(APawn* InteractingPawn, AActor
 
 FVector UInteractionComponent::GetInteractionTargetWorldLocation(const AActor* Candidate, const FVector& ReferenceLocation) const
 {
+	if (const auto* Hopper = Cast<AJTSBMIntakeHopper>(Candidate)) return Hopper->GetInteractionPromptAnchor_Implementation();
 	if (const auto* Recycler = Cast<AJTSBMRecycler>(Candidate)) return Recycler->GetInteractionPromptAnchor_Implementation();
 	if (const auto* Clinger = Cast<AJTSWormInfestation>(Candidate)) return Clinger->GetInteractionPromptAnchor_Implementation();
 	if (const AJTSShipDockActor* Dock = Cast<AJTSShipDockActor>(Candidate)) return Dock->GetInteractionWorldLocation(ReferenceLocation);
@@ -627,6 +647,7 @@ FVector UInteractionComponent::GetInteractionTargetWorldLocation(const AActor* C
 		return Ladder->GetInteractionWorldLocation(ReferenceLocation, Cast<AJTSCharacter>(GetOwner()));
 	if (const auto* Valve = Cast<AJTSB3HeatingValve>(Candidate)) return Valve->GetInteractionPromptAnchor_Implementation();
 	if (const auto* Bridge = Cast<AJTSB3Bridge>(Candidate)) return Bridge->GetInteractionWorldLocation(ReferenceLocation);
+	if (const auto* Rack = Cast<AJTSB2StorageRack>(Candidate)) return Rack->GetHandleLocation(ReferenceLocation);
 	if (const auto* Turner = Cast<AJTSWindrowTurner>(Candidate)) return Turner->GetHandleAnchor(Cast<APawn>(GetOwner()));
 	if (const auto* FuelCell = Cast<AJTSBioFuelCell>(Candidate)) return IInteractable::Execute_GetInteractionPromptAnchor(FuelCell);
 	if (!IsValid(Candidate))

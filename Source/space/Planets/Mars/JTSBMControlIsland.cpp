@@ -52,6 +52,9 @@ void AJTSBMControlIsland::BeginPlay()
         if (!IsValid(Screen)) return;
         JTSWorldScreen::Apply(*Screen);
         Screen->InitWidget();
+        // World widgets in Automatic mode may sleep indefinitely after leaving the view.
+        Screen->SetManuallyRedraw(true);
+        Screen->SetRedrawTime(0.f);
         if (auto* Widget = Cast<UJTSBMPanelWidget>(Screen->GetUserWidgetObject())) Widget->SetPanel(Panel);
     };
     for (UWidgetComponent* Screen : MainScreens) Setup(Screen, EJTSBMPanel::Main);
@@ -98,10 +101,15 @@ void AJTSBMControlIsland::RefreshPanels()
     auto Refresh = [&](UWidgetComponent* Screen)
     {
         if (IsValid(Screen))
-            if (auto* Widget = Cast<UJTSBMPanelWidget>(Screen->GetUserWidgetObject())) Widget->Refresh(Battery, bSolar, bFlash);
+            if (auto* Widget = Cast<UJTSBMPanelWidget>(Screen->GetUserWidgetObject()))
+            {
+                Widget->Refresh(Battery, bSolar, bFlash);
+                Screen->RequestRenderUpdate();
+            }
     };
     for (UWidgetComponent* Screen : MainScreens) Refresh(Screen);
     Refresh(UpgradeScreen);
+    Refresh(StandbyScreen);
     if (CoreGlow)
     {
         const float Pulse = .5f + .5f * FMath::Sin(GetWorld()->GetTimeSeconds() * (Battery.bPowered ? 4.f : 1.8f));
@@ -137,7 +145,7 @@ bool AJTSBMPanelButton::CanExecuteInteraction_Implementation(APawn* Pawn) const
 {
     if (!IsValid(Island) || !Island->HasSolarPower() || !CanInteract_Implementation(Pawn)) return false;
     const auto Battery = Island->GetBattery();
-    return ChoiceIndex == INDEX_NONE ? Battery.CanIgnite()
+    return ChoiceIndex == INDEX_NONE ? (Battery.bPowered || Battery.CanIgnite())
         : Battery.GetOfferedUpgrade(ChoiceIndex) != EJTSBMUpgrade::Count;
 }
 
@@ -148,7 +156,8 @@ void AJTSBMPanelButton::Press(APawn* Pawn, int32 SeenOfferLevel)
     if (!HasAuthority() || !CanExecuteInteraction_Implementation(Pawn)) return;
     auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
     if (!Expedition) return;
-    if (ChoiceIndex == INDEX_NONE) Expedition->TryIgniteMarsBMBattery();
+    if (ChoiceIndex == INDEX_NONE && Island->GetBattery().bPowered) Expedition->StopMarsBMBattery();
+    else if (ChoiceIndex == INDEX_NONE) Expedition->TryIgniteMarsBMBattery();
     else Expedition->TrySelectMarsBMUpgrade(SeenOfferLevel, ChoiceIndex);
 }
 
@@ -169,8 +178,8 @@ FText AJTSBMPanelButton::GetInteractionPrompt_Implementation(APawn* Pawn) const
         return FText::Format(NSLOCTEXT("BM", "SelectCard", "[E] 选择：{0}"),
             FJTSBMBatteryState::UpgradeName(Upgrade));
     }
-    if (Battery.bPowered) return NSLOCTEXT("BM", "PowerRunning", "地下供电运行中");
+    if (Battery.bPowered) return NSLOCTEXT("BM", "PowerRunning", "[E] 关闭地下供电");
     if (Battery.CanIgnite()) return NSLOCTEXT("BM", "Ignite", "[E] 启动地下供电");
-    return FText::Format(NSLOCTEXT("BM", "NeedIgnitionCharge", "待机 · 电量达到 {0}% 后可启动"),
+    return FText::Format(NSLOCTEXT("BM", "NeedIgnitionCharge", "待机 · 投料达到 {0}% 自动供电"),
         FMath::RoundToInt(FJTSBMBatteryState::IgnitionRatio * 100.f));
 }

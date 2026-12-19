@@ -141,7 +141,7 @@ public:
 	bool TryTakeShipLockerItem(int32 SlotIndex, FGuid ExpectedToken, class UJTSInventoryComponent* Inventory,
 		const class UJTSStellarLootTable* LootTable);
 	void RestoreShipLockerSlots(const TArray<FJTSShipLockerSlot>& SavedSlots);
-	bool RecordLockerItemCredential(EJTSItemId ItemId, FName CredentialId);
+	bool RecordLockerItemCredential(EJTSItemId ItemId, FName CredentialId, bool bGrant = true);
 
 	/** Core kinds this player has ever rolled (design U). Persisted per player; trades never add to it. */
 	const TArray<FName>& GetDiscoveredStellarCoreIds() const { return DiscoveredStellarCoreIds; }

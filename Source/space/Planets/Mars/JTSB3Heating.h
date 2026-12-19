@@ -38,6 +38,7 @@ public:
     UFUNCTION(BlueprintPure, Category="Ratchet") int32 GetGear() const { return Gear; }
     FVector GetMeshLocation() const;
     void RefreshBridgeClearance();
+    void ApplyGrantedHeating();
 
     virtual bool CanInteract_Implementation(APawn* Pawn) const override;
     virtual bool CanExecuteInteraction_Implementation(APawn* Pawn) const override;
@@ -101,6 +102,8 @@ class SPACE_API AJTSB3ModuleButton : public AJTSMarsInteractableDevice
     GENERATED_BODY()
 
 public:
+    int32 SeenProduct() const;
+    void Press(APawn* Pawn, int32 Seen);
     UPROPERTY(EditAnywhere, Category="Exchange") EJTSB3Module Module = EJTSB3Module::Biology;
     UPROPERTY(EditAnywhere, Category="Exchange", meta=(ClampMin="1")) int32 VermicakeCost = 1;
     UPROPERTY(EditAnywhere, Category="Exchange") FName BiologySpecimen;

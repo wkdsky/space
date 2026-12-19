@@ -160,10 +160,12 @@ void UJTSHandScannerComponent::ServerRequestScan_Implementation(FVector_NetQuant
 	Scan = {};
 	Scan.StartedAt = Now;
 	Scan.FinishesAt = Now + ScanSeconds;
-	Scan.Aim = Direction;
+	FSweepFrame Initial;
+	const bool bHasEmitter = BuildSweepFrame(Initial);
+	Scan.Aim = bHasEmitter ? Initial.Beam.GetUnitAxis(EAxis::X) : FVector(Direction);
 	LastSampleAt = Now;
-	LastSampleDirection = Direction;
-	LastSampleOrigin = Character->GetPawnViewLocation();
+	LastSampleDirection = Scan.Aim;
+	LastSampleOrigin = bHasEmitter ? Initial.Beam.GetLocation() : Character->GetPawnViewLocation();
 	OnRep_Scan();
 	GetOwner()->ForceNetUpdate();
 }

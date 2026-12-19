@@ -27,6 +27,8 @@ struct FJTSBossHitZone
 	UPROPERTY(EditAnywhere) FVector HalfExtent = FVector(50);
 	UPROPERTY(EditAnywhere) float DamageMultiplier = 1;
 	UPROPERTY(EditAnywhere) bool bBlocksMovement = false;
+	/** Keep weapon traces active without pushing pawns ahead of a moving strike. */
+	UPROPERTY(EditAnywhere, meta=(EditCondition="bBlocksMovement")) TArray<EJTSBossAction> NonBlockingActions;
 };
 
 /** Asset-independent surface boss presentation and damage receiver. */
@@ -36,7 +38,8 @@ class SPACE_API AJTSPlanetBoss : public AActor, public IJTSMeleeTarget, public I
 	GENERATED_BODY()
 public:
 	AJTSPlanetBoss();
-	void InitializeOnPlanet(AJTSPlanetAnchor* Planet, AJTSInteriorZone* ArenaZone = nullptr);
+	void InitializeOnPlanet(AJTSPlanetAnchor* Planet, AJTSInteriorZone* ArenaZone = nullptr, bool bStartDormant = false);
+	void RefreshPartyHealth();
 	void ResetEncounter();
 	bool ShouldShowHealthBar(const APawn* LocalPawn) const;
 	void RefreshAction();
@@ -78,5 +81,6 @@ private:
 	UFUNCTION() void OnDamaged(float Current, float Maximum, float Damage, AActor* Causer);
 	UPROPERTY() TArray<TObjectPtr<UBoxComponent>> DamageBodies;
 	UPROPERTY() TArray<TObjectPtr<UJTSBossHealthWidget>> HudWidgets;
+	float BaseHealth = 0;
 	FJTSReplicatedMotionBuffer MotionBuffer;
 };

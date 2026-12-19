@@ -1,9 +1,25 @@
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
 #include "Misc/AutomationTest.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Slate/SceneViewport.h"
+#include "NiagaraComponent.h"
+#include "GameFramework/HUD.h"
+#include "NiagaraSystem.h"
 #include "Algo/Count.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "StaticMeshResources.h"
+#include "Rendering/SkeletalMeshRenderData.h"
+#include "space/Components/JTSBossStasisPresentationComponent.h"
+#include "space/Components/JTSBossStasisCombatComponent.h"
+#include "space/Tests/JTSMarsBreachTestUtils.h"
+#include "space/Player/JTSCharacterMovementComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -22,6 +38,8 @@
 #include "Engine/TextRenderActor.h"
 #include "Engine/TriggerBox.h"
 #include "Engine/World.h"
+#include "Engine/GameViewportClient.h"
+#include "ImageUtils.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -32,6 +50,7 @@
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSBossCombatComponent.h"
 #include "space/Components/JTSBossPhaseComponent.h"
+#include "space/Components/JTSPlanetSurfaceSteeringComponent.h"
 #include "space/Components/JTSCharacterVitalsComponent.h"
 #include "space/Components/JTSCreatureTacticsComponent.h"
 #include "space/Components/JTSDiscoveryComponent.h"
@@ -119,13 +138,14 @@ struct FMarsSettlementView : AJTSPlanetEnemySettlement
     }
 };
 
-enum class EMarsMVPScenario { Full, Replication, SeedVaultReveal, TuantuanRetreat };
+enum class EMarsMVPScenario { Full, Replication, SeedVaultReveal, TuantuanRetreat, StasisP1, StasisP2, StasisDeath, StasisMelee, StasisFullLoop };
 
 class FMarsMVPFlow : public IAutomationLatentCommand
 {
 public:
     explicit FMarsMVPFlow(FAutomationTestBase& InTest, EMarsMVPScenario Scenario)
-        : Test(InTest), SavePrefix(TEXT("MarsMVP_") + FGuid::NewGuid().ToString(EGuidFormats::Digits))
+        : Test(InTest), SavePrefix(TEXT("MarsMVP_") + FGuid::NewGuid().ToString(EGuidFormats::Digits)),
+          bFullLoop(Scenario == EMarsMVPScenario::StasisFullLoop)
     {
         // SpaceWorld normally receives an already-admitted party through seamless travel.
         // Temporarily admit the local PIE peer when starting directly on the destination map.
@@ -181,9 +201,23 @@ public:
             QueueSeedVaultRevealReplication();
             return;
         }
-        if (Scenario == EMarsMVPScenario::TuantuanRetreat)
+        if (Scenario == EMarsMVPScenario::TuantuanRetreat || Scenario == EMarsMVPScenario::StasisP1
+            || Scenario == EMarsMVPScenario::StasisP2 || Scenario == EMarsMVPScenario::StasisDeath
+            || Scenario == EMarsMVPScenario::StasisMelee || bFullLoop)
         {
-            QueueTuantuanRetreat();
+            bCaptureBR = FParse::Param(FCommandLine::Get(), bFullLoop ? TEXT("BRFullLoopAudit")
+                : Scenario == EMarsMVPScenario::StasisMelee ? TEXT("BRMeleeAudit")
+                : Scenario == EMarsMVPScenario::StasisDeath ? TEXT("BRDeathAudit")
+                : Scenario == EMarsMVPScenario::StasisP2 ? TEXT("BRP2Audit")
+                : Scenario == EMarsMVPScenario::StasisP1 ? TEXT("BRP1Audit") : TEXT("BRBossAudit"));
+            bSkillAudit = (Scenario == EMarsMVPScenario::StasisP1 || Scenario == EMarsMVPScenario::StasisP2)
+                && FParse::Param(FCommandLine::Get(), TEXT("BRSkillAudit"));
+            bPresenceAudit = FParse::Param(FCommandLine::Get(), TEXT("BRPresenceAudit"))
+                && (Scenario == EMarsMVPScenario::StasisP1 || Scenario == EMarsMVPScenario::StasisP2);
+            bCaptureBR |= bPresenceAudit;
+            bCaptureBR |= (bSkillAudit || FParse::Param(FCommandLine::Get(), TEXT("BRMoltAudit")))
+                && (Scenario == EMarsMVPScenario::StasisP1 || Scenario == EMarsMVPScenario::StasisP2);
+            QueueTuantuanRetreat(Scenario);
             return;
         }
         QueueMapAndBypasses();
@@ -203,6 +237,7 @@ public:
     ~FMarsMVPFlow() override
     {
         FWorldDelegates::OnWorldTickStart.Remove(Admission);
+        FWorldDelegates::OnWorldTickEnd.Remove(CollarAudit);
         UGameplayStatics::DeleteGameInSlot(SavePrefix + TEXT("_04"), 0);
     }
 
@@ -215,7 +250,17 @@ public:
             PlaySettings->SetPlayNumberOfClients(2);
             PlaySettings->SetRunUnderOneProcess(true);
             PlaySettings->bLaunchSeparateServer = false;
-            PlaySettings->EnableGameSound = false;
+            PlaySettings->EnableGameSound = FParse::Param(FCommandLine::Get(), TEXT("BRAudioAudit"));
+            if (bCaptureBR)
+            {
+                const FIntPoint Size = FParse::Param(FCommandLine::Get(), TEXT("BRMoltAudit"))
+                    ? FIntPoint(1920, 1080) : FParse::Param(FCommandLine::Get(), TEXT("BRV2Audit"))
+                    || FParse::Param(FCommandLine::Get(), TEXT("BRMeleeAudit"))
+                    ? FIntPoint(1792, 1008) : FIntPoint(1440, 810);
+                PlaySettings->NewWindowWidth = Size.X;
+                PlaySettings->NewWindowHeight = Size.Y;
+                PlaySettings->SetClientWindowSize(Size);
+            }
             FRequestPlaySessionParams Request;
             Request.EditorPlaySettings = PlaySettings.Get();
             Request.GlobalMapOverride = MarsMap;
@@ -225,6 +270,9 @@ public:
         }
         if (bFinished || !Steps.IsValidIndex(StepIndex))
         {
+            for (auto& SaveFrame : PendingFrames) Test.TestTrue(TEXT("Save BR skill frame"), SaveFrame());
+            PendingFrames.Reset();
+            FWorldDelegates::OnWorldTickEnd.Remove(CollarAudit);
             if (GEditor->PlayWorld)
             {
                 GEditor->RequestEndPlayMap();
@@ -391,7 +439,19 @@ private:
     void QueueFinale();
     void QueueReplication();
     void QueueSeedVaultRevealReplication();
-    void QueueTuantuanRetreat();
+    void QueueTuantuanRetreat(EMarsMVPScenario Scenario);
+    void QueueStasisMelee();
+    void QueueStasisP1();
+    void QueueStasisP2();
+    void QueueStasisCounter();
+    void QueueStasisDeath();
+    TArray<uint8> UncollectedSave;
+    void QueueBRTransform();
+    void BossCamera(FTransform Frame, FVector LocalEye, FVector LocalAim, float Fov);
+    void CheckBRFloor();
+    void CheckBRClips();
+    void CaptureBoss(const TCHAR* File);
+    void CaptureBossHUD(const TCHAR* File);
     void QueueTerminal(int32 Wing);
     void QueueB1Table();
     void CheckSupplies(const TCHAR* FoodLabel, const TCHAR* WaterLabel);
@@ -400,6 +460,8 @@ private:
 
     FAutomationTestBase& Test;
     const FString SavePrefix;
+    const bool bFullLoop;
+    FDelegateHandle CollarAudit;
     FDelegateHandle Admission;
     TStrongObjectPtr<ULevelEditorPlaySettings> PlaySettings;
     TArray<FStep> Steps;
@@ -433,9 +495,14 @@ private:
     AJTSNestBossEncounter* Encounter = nullptr;
     AJTSPlanetBoss* ClientBoss = nullptr;
     FTransform BossHome;
+    FTransform AttackFrame;
     FVector VaultInside = FVector::ZeroVector;
     FVector VaultOutside = FVector::ZeroVector;
-    TArray<TWeakObjectPtr<AActor>> BossSummons;
+    TArray<TFunction<bool()>> PendingFrames;
+    bool bCaptureBR = false;
+    bool bSkillAudit = false;
+    bool bPresenceAudit = false;
+    FVector CleansedPoint = FVector::ZeroVector;
     TWeakObjectPtr<AJTSWorldPickupActor> Dropped;
     AJTSBioFuelCell* FuelCell = nullptr;
     TWeakObjectPtr<AJTSPlanetSurfaceCreature> B2Moth;
@@ -1587,90 +1654,26 @@ void FMarsMVPFlow::QueueFinale()
         Near(Encounter->ActivationVolume.Get(), FVector(0, -130, -90));
         Near(Encounter->ActivationVolume.Get(), FVector(0, 130, -90), Guest);
     });
-    Wait(TEXT("Tuantuan spawns with the retreat route open"), [this]
-    {
-        return !Encounter->bLockArenaOnEnter && !Encounter->bArenaClosed && IsValid(Encounter->ActiveBoss);
-    });
-    Act(TEXT("Check the authored Tuantuan phases, charge stagger and cooperative flip"), [this]
+    Wait(TEXT("The BR boss wakes with the retreat route open and the P1 health bar visible"), [this]
     {
         const auto* Boss = Encounter->ActiveBoss.Get();
         const auto* Phase = IsValid(Boss) ? Boss->FindComponentByClass<UJTSBossPhaseComponent>() : nullptr;
-        if (!Test.TestTrue(TEXT("Tuantuan Blueprint preserves its phases and flip configuration"),
-            Phase && Phase->Phases.Num() == 4 && Phase->bCooperativeFlip && Boss->Combat->bStaggerOnChargeObstacle))
-            bFinished = true;
+        return !Encounter->bLockArenaOnEnter && !Encounter->bArenaClosed && Phase && Phase->PhaseIndex == 0
+            && Boss->Combat->IsEncounterActive() && Boss->ShouldShowHealthBar(Host) && Boss->Health->GetMaxHealth() == 1500.f;
     });
-    Wait(TEXT("The configured boss enters the opening phase"), [this]
-    {
-        const auto* Boss = Encounter->ActiveBoss.Get();
-        const auto* Phase = IsValid(Boss) ? Boss->FindComponentByClass<UJTSBossPhaseComponent>() : nullptr;
-        return Phase && Phase->PhaseIndex == 0 && Boss->ShouldShowHealthBar(Host);
-    });
-    Act(TEXT("Find clear interaction approaches for both players during the real Tuantuan stagger"), [this]
-    {
-        auto* Boss = Encounter->ActiveBoss.Get();
-        Boss->Combat->HoldStagger(6.f);
-        const auto* Phase = Boss->FindComponentByClass<UJTSBossPhaseComponent>();
-        const FBox Bounds = Boss->GetComponentsBoundingBox(true);
-        const FVector Target = Bounds.IsValid ? Bounds.GetCenter() : Boss->GetActorLocation();
-        for (auto* Player : {Host, Guest})
-        {
-            const auto* Other = Player == Host ? Guest : Host;
-            bool bClear = false;
-            for (const FVector& Offset : {FVector(-255, 0, 20), FVector(255, 0, 20), FVector(0, 255, 20), FVector(0, -255, 20),
-                FVector(175, 175, 20), FVector(-175, 175, 20), FVector(175, -175, 20), FVector(-175, -175, 20)})
-            {
-                FJTSPlanetSurfaceHit Ground;
-                const FVector Point = Boss->GetTransform().TransformPositionNoScale(Offset);
-                if (!AJTSInteriorZone::ProjectFloor(Mars, Point, Ground)) continue;
-                const FVector Up = Mars->GetRadialUpVector(Ground.ImpactPoint);
-                const FVector Stand = Ground.ImpactPoint + Up * (Player->GetSimpleCollisionHalfHeight() + 4);
-                if (!Encounter->TriggerRoom->Contains(Stand) || Other->GetActorLocation().Equals(Stand, 115)
-                    || FVector::DistSquared(Stand, Target) > FMath::Square(400.)) continue;
-                Place(Player, Stand, Target);
-                FHitResult Hit;
-                FCollisionQueryParams Query(SCENE_QUERY_STAT(MarsTestFlip), false, Player);
-                if (!Phase->CanFlip(Player) || (Server->LineTraceSingleByChannel(Hit, Player->GetPawnViewLocation(), Target, ECC_Visibility, Query)
-                    && Hit.GetActor() != Boss && !Hit.ImpactPoint.Equals(Target, 18))) continue;
-                bClear = true;
-                break;
-            }
-            if (!Test.TestTrue(TEXT("Each player can reach Tuantuan through real arena collision"), bClear))
-            { bFinished = true; return; }
-        }
-    });
-    Wait(TEXT("The connected player sees the actual Tuantuan stagger and a reachable flip interaction"), [this]
-    {
-        for (TActorIterator<AJTSPlanetBoss> It(Client); It; ++It)
-            if (It->GetClass() == Encounter->ActiveBoss->GetClass() && !It->HasAuthority() && It->CanInteract_Implementation(Peer))
-            {
-                ClientBoss = *It;
-                return true;
-            }
-        return false;
-    }, 5);
-    Act(TEXT("Hold to flip Tuantuan on the host and send the guest hold over its owner RPC"), [this]
-    {
-        Mark = Server->GetTimeSeconds();
-        Hold(Encounter->ActiveBoss.Get());
-        Hold(ClientBoss, Peer);
-    });
-    Wait(TEXT("Both holds produce the eight-second cooperative flip on the server and client"), [this]
-    {
-        const auto* Phase = Encounter->ActiveBoss->FindComponentByClass<UJTSBossPhaseComponent>();
-        const auto* RemotePhase = ClientBoss->FindComponentByClass<UJTSBossPhaseComponent>();
-        return Phase->FlippedUntil > Server->GetTimeSeconds()
-            && FMath::IsNearlyEqual(Phase->FlippedUntil - Mark, 8., .95)
-            && FMath::IsNearlyEqual(Phase->FlippedUntil, RemotePhase->FlippedUntil);
-    }, 4);
-    Act(TEXT("Defeat the flipped Tuantuan through its normal damage entry point"), [this]
+    QueueBRTransform();
+    Act(TEXT("Defeat the awakened BR boss through the normal damage entry point"), [this]
     {
         Encounter->ActiveBoss->TakeDamage(100000.f, FDamageEvent(), Host->GetController(), Host);
+        Test.TestTrue(TEXT("BR defeat opens the BM breach before pickup"), Flag(TEXT("Mars_BM_Breach_Open")));
+        Test.TestTrue(TEXT("The sole collar remains attached"), IsMarsCollarOnNeck(Encounter->ActiveBoss));
     });
     Wait(TEXT("Defeating Tuantuan spawns the actual encounter-owned collar pickup"), [this]
     {
         for (TActorIterator<AJTSExpeditionKeyPickup> It(Server); It; ++It)
-            if (It->GetOwner() == Encounter && It->ImportantItemId == TEXT("Mars_TrackingCollar"))
+            if (It->IsOwnedBy(Encounter) && It->ImportantItemId == TEXT("Mars_TrackingCollar"))
             {
+                Test.TestTrue(TEXT("BR collar handoff"), IsMarsCollarLanded(Encounter->ActiveBoss, *It));
                 Near(*It);
                 Use(*It);
                 return true;
@@ -1898,15 +1901,32 @@ void FMarsMVPFlow::QueueReplication()
     });
 }
 
-void FMarsMVPFlow::QueueTuantuanRetreat()
+void FMarsMVPFlow::QueueBRTransform()
 {
-    const auto HealthBarIs = [](AJTSCharacter* Player, bool bVisible)
+    Act(TEXT("A lethal P1 burst starts the transformation instead of skipping it"), [this]
+    {
+        auto* Boss = Encounter->ActiveBoss.Get();
+        Boss->TakeDamage(100000, FDamageEvent(), Host->GetController(), Host);
+        Test.TestEqual(TEXT("BR burst gate"), Boss->Combat->GetAction(), EJTSBossAction::Phase2Transform);
+    });
+    Wait(TEXT("Finish the BR transformation before applying the killing blow"), [this]
+    {
+        auto* Boss = Encounter->ActiveBoss.Get();
+        return Boss->FindComponentByClass<UJTSBossPhaseComponent>()->PhaseIndex == 1
+            && Boss->Combat->GetAction() != EJTSBossAction::Phase2Transform;
+    });
+}
+
+void FMarsMVPFlow::QueueTuantuanRetreat(EMarsMVPScenario Scenario)
+{
+    const auto HealthBarIs = [this](AJTSCharacter* Player, bool bVisible)
     {
         TArray<UUserWidget*> Widgets;
         UWidgetBlueprintLibrary::GetAllWidgetsOfClass(Player, Widgets, UJTSBossHealthWidget::StaticClass(), true);
         return Widgets.ContainsByPredicate([&](const UUserWidget* Widget)
         {
             return Widget->GetOwningPlayer() == Player->GetController()
+                && CastChecked<UJTSBossHealthWidget>(Widget)->IsForBoss(Player == Host ? Encounter->ActiveBoss.Get() : ClientBoss)
                 && CastChecked<UJTSBossHealthWidget>(Widget)->IsHealthBarVisible() == bVisible;
         });
     };
@@ -1917,13 +1937,21 @@ void FMarsMVPFlow::QueueTuantuanRetreat()
         Mars = Encounter ? Encounter->Planet.Get() : nullptr;
         if (!Mars || !Vault || !Encounter->TriggerRoom || !Encounter->ActivationVolume
             || Encounter->TriggerRoom->CircularRadius <= 0.f || Encounter->bLockArenaOnEnter) return false;
-        for (int32 Index = 1; Index <= 5; ++Index)
-            if (!Find<AStaticMeshActor>(*FString::Printf(TEXT("MC_Tuantuan_ChargePillar_%02d"), Index))) return false;
-        return true;
+        int32 PillarCount = 0;
+        for (TActorIterator<AStaticMeshActor> It(Server); It; ++It)
+        {
+            if (!It->ActorHasTag(TEXT("BR_ReinforcedPillar"))) continue;
+            const auto* Mesh = It->GetStaticMeshComponent();
+            if (!Encounter->TriggerRoom->Contains(It->GetActorLocation()) || !Mesh->IsQueryCollisionEnabled()
+                || Mesh->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block) return false;
+            ++PillarCount;
+        }
+        return PillarCount == 3;
     });
-    Act(TEXT("Unlock the actual vault and place one player on each side of the threshold"), [this]
+    Act(TEXT("Unlock the actual vault with both players outside"), [this]
     {
         Expedition()->BeginNewExpeditionInSlot(4, TEXT("Tuantuan retreat automation"));
+        State()->SetGameplayPhase(EJTSGameplayPhase::MoonExploration);
         Expedition()->RecordImportantItem(TEXT("MarsEcologyAccess"));
         Expedition()->SetFacilityFlag(TEXT("Mars_Power"));
         Expedition()->SetFacilityFlag(TEXT("Mars_BR_Authorized"));
@@ -1934,132 +1962,252 @@ void FMarsMVPFlow::QueueTuantuanRetreat()
             Manager->SetTravelState(EJTSSpaceTravelState::Surface);
             Manager->SetSurfaceGameplayReady(true);
         }
-        Host->GetHealthComponent()->SetInvulnerable(true);
-        Guest->GetHealthComponent()->SetInvulnerable(true);
+        for (auto* P : {Host, Guest})
+        {
+            P->GetHealthComponent()->SetInvulnerable(!bFullLoop);
+            if (bFullLoop) P->GetHealthComponent()->SetMaxHealth(100.f, true);
+        }
         const auto& Frame = Vault->GetActorTransform();
         VaultInside = Frame.TransformPositionNoScale(FVector(-240, 0, 105));
         VaultOutside = Frame.TransformPositionNoScale(FVector(240, 0, 105));
         if (!Encounter->TriggerRoom->Contains(VaultInside)) Swap(VaultInside, VaultOutside);
         Test.TestTrue(TEXT("The two test positions straddle the authored room boundary"),
             Encounter->TriggerRoom->Contains(VaultInside) && !Encounter->TriggerRoom->Contains(VaultOutside));
-        Place(Host, VaultInside, VaultOutside);
+        Place(Host, VaultOutside + Vault->GetActorRightVector() * 110, VaultInside);
         Place(Guest, VaultOutside, VaultInside);
     });
-    Act(TEXT("Walk into the rear activation area while the guest stays outside"), [this]
+    const auto Asleep = [](AJTSPlanetBoss* Boss)
     {
-        Near(Encounter->ActivationVolume.Get(), FVector(0, 100, -90));
-    });
-    Wait(TEXT("The boss emerges inside the vault and the server leaves the arena open"), [this, HealthBarIs]
+        if (!IsValid(Boss) || !Boss->Combat->IsDormant() || Boss->Combat->IsEncounterActive()
+            || !Boss->Mesh->IsVisible() || Boss->IsHidden() || Boss->Health->GetHealth() != 1500.f
+            || Boss->Health->GetMaxHealth() != 1500.f) return false;
+        const auto* Collar = Boss->FindComponentByClass<UJTSBossStasisPresentationComponent>();
+        auto* Animation = Boss->Mesh->GetSingleNodeInstance();
+        const auto* Phase = Boss->FindComponentByClass<UJTSBossPhaseComponent>();
+        return Phase && Phase->PhaseIndex == 0 && Boss->Mesh->GetSkeletalMeshAsset()
+            && Boss->Mesh->GetSkeletalMeshAsset()->GetFName() == TEXT("SK_BR_StasisIsopod")
+            && Collar && Collar->IsVisible() && Collar->GetAttachParent() == Boss->Mesh
+            && Collar->GetAttachSocketName() == TEXT("Socket_NeckCollar") && Collar->GetStaticMesh()
+            && Collar->GetStaticMesh()->GetFName() == TEXT("SM_BR_TrackingCollar")
+            && Animation && Animation->GetCurrentAsset() && Animation->GetCurrentAsset()->GetFName() == TEXT("A_BR_IdleDormant")
+            && Animation->IsLooping() && Animation->IsPlaying();
+    };
+    Wait(TEXT("Both peers see the same sleeping boss before either player enters BR"), [this, HealthBarIs, Asleep]
     {
         auto* Boss = Encounter->ActiveBoss.Get();
-        if (!Boss || Boss->Combat->GetAction() != EJTSBossAction::Emerge || !Vault->bOpen || !HealthBarIs(Host, false)) return false;
-        BossHome = Boss->GetActorTransform();
-        return !Encounter->bArenaClosed && Boss->Combat->IsInsideMovementBounds(BossHome.GetLocation());
-    });
-    Wait(TEXT("Only the player in the room sees the on-screen health bar after emergence"), [this, HealthBarIs]
-    {
-        const auto* Boss = Encounter->ActiveBoss.Get();
+        if (!Asleep(Boss) || !Vault->bOpen) return false;
         for (TActorIterator<AJTSPlanetBoss> It(Client); It; ++It)
             if (It->GetClass() == Boss->GetClass()) { ClientBoss = *It; break; }
-        return ClientBoss && ClientBoss->Combat->GetArenaZone() == Replica(Encounter->TriggerRoom.Get())
-            && !ClientBoss->ShouldShowHealthBar(Peer) && HealthBarIs(Host, true) && HealthBarIs(Peer, false);
+        if (!Asleep(ClientBoss) || ClientBoss->Combat->GetArenaZone() != Replica(Encounter->TriggerRoom.Get())) return false;
+        BossHome = Boss->GetActorTransform();
+        return Encounter->TriggerRoom->GetActorTransform().InverseTransformPosition(BossHome.GetLocation()).Size2D() < 2
+            && HealthBarIs(Host, false) && HealthBarIs(Peer, false);
     });
-    Act(TEXT("Verify the retreat doorway is traversable during combat and drive the boss into P2"), [this]
+    if (Scenario == EMarsMVPScenario::StasisMelee)
+    {
+        QueueStasisMelee();
+        return;
+    }
+    if (Scenario == EMarsMVPScenario::StasisDeath)
+    {
+        QueueStasisDeath();
+        Wait(TEXT("Both boss widgets stay collapsed"), [this, HealthBarIs]
+        {
+            return HealthBarIs(Host, false) && HealthBarIs(Peer, false);
+        });
+        return;
+    }
+    if (Scenario == EMarsMVPScenario::StasisP2)
+    {
+        QueueStasisP2();
+        return;
+    }
+    if (Scenario == EMarsMVPScenario::StasisP1)
+    {
+        if (FParse::Param(FCommandLine::Get(), TEXT("BRPoseAudit")))
+            Act(TEXT("Sample every authored clip against the deck and roof"), [this] { CheckBRClips(); });
+        Act(TEXT("Frame both resting chains"), [this]
+        {
+            if (bPresenceAudit)
+            {
+                Place(Guest, BossHome.TransformPosition(FVector(540, 217, 103)), BossHome.GetLocation());
+                BossCamera(BossHome, FVector(1370, -845, 268), FVector(-14, -40, 183), 62);
+            }
+            else BossCamera(BossHome, FVector(984, -350, 384), FVector(-40, 0, 99), 52);
+            Mark = Server->GetTimeSeconds();
+        });
+        Wait(TEXT("Both peers carry two grounded 27-link chains"), [this]
+        {
+            if (Server->GetTimeSeconds() - Mark < (bCaptureBR ? 2.5 : .3)) return false;
+            for (auto* Boss : {Encounter->ActiveBoss.Get(), ClientBoss})
+                for (const TCHAR* Side : {TEXT("L"), TEXT("R")})
+                {
+                    const FName Tip(*FString::Printf(TEXT("Socket_ChainTip_%s"), Side));
+                    FVector Point = Boss->Mesh->GetSocketLocation(Tip);
+                    const double Height = (Point - Boss->GetActorLocation()) | Boss->GetActorUpVector();
+                    Test.TestTrue(TEXT("Resting tip at floor"), Height >= 0 && Height < 25.5);
+                    double Length = 0;
+                    for (int32 I = 27; I > 0; --I)
+                    {
+                        const FName Link(*FString::Printf(TEXT("Link%02d_%s"), I, Side));
+                        const FVector Next = Boss->Mesh->GetSocketLocation(Link);
+                        Length += FVector::Dist(Point, Next);
+                        Point = Next;
+                    }
+                    Test.TestTrue(TEXT("Chain length 8.1 to 8.7 m"), Length >= 810 && Length <= 870);
+                }
+            CheckBRFloor();
+            CaptureBoss(TEXT("v2_p1_chain_length_idle.png"));
+            CaptureBoss(TEXT("v3_scale_1p5x_presence.png"));
+            return true;
+        });
+        QueueStasisP1();
+        return;
+    }
+    Act(TEXT("An attack from outside fails, then the host moves into the front of the room"), [this]
+    {
+        auto* Boss = Encounter->ActiveBoss.Get();
+        Test.TestEqual(TEXT("No doorway sniping"), Boss->TakeDamage(50, FDamageEvent(), Guest->GetController(), Guest), 0.f);
+        const FVector Aim = BossHome.TransformPosition(FVector(35, 0, 143));
+        Place(Host, BossHome.TransformPosition(FVector(960, -850, 103)), Aim);
+        if (bCaptureBR)
+        {
+            const FVector Eye = BossHome.TransformPosition(FVector(854, -733, 363));
+            auto* Camera = Server->SpawnActor<ACameraActor>(Eye, FRotationMatrix::MakeFromXZ(Aim - Eye, Boss->GetActorUpVector()).Rotator());
+            Camera->GetCameraComponent()->SetFieldOfView(60);
+            CastChecked<APlayerController>(Host->GetController())->SetViewTarget(Camera);
+        }
+        Mark = Server->GetTimeSeconds();
+    });
+    Wait(TEXT("The dormant loop stays visible without a bar inside the room"), [this, Asleep, HealthBarIs]
+    {
+        if (Server->GetTimeSeconds() < Mark + (bCaptureBR ? 5. : 1.) || !Asleep(Encounter->ActiveBoss)
+            || !Encounter->TriggerRoom->Contains(Host->GetActorLocation()) || !HealthBarIs(Host, false)) return false;
+        if (bFullLoop && (!Asleep(ClientBoss) || !HealthBarIs(Peer, false))) return false;
+        CaptureBossHUD(bFullLoop ? TEXT("final_01_dormant.png") : TEXT("step2_dormant_idle.png"));
+        return true;
+    }, 35);
+    Act(TEXT("The remote player enters the activation volume"), [this]
+    {
+        Near(Encounter->ActivationVolume.Get(), FVector(-275, 300, -90), Guest);
+    });
+    Wait(TEXT("Both HUDs light up during the synchronized emergence"), [this, HealthBarIs]
+    {
+        auto* Boss = Encounter->ActiveBoss.Get();
+        if (Boss->Combat->GetAction() != EJTSBossAction::Emerge || ClientBoss->Combat->GetAction() != EJTSBossAction::Emerge
+            || !HealthBarIs(Host, true) || !HealthBarIs(Peer, true) || Boss->Combat->GetActionElapsed() < 1.15f) return false;
+        for (auto* B : {Boss, ClientBoss})
+        {
+            auto* Animation = B->Mesh->GetSingleNodeInstance();
+            if (!Animation || !Animation->GetCurrentAsset() || Animation->GetCurrentAsset()->GetFName() != TEXT("A_BR_Emerge")
+                || Animation->IsLooping()) return false;
+        }
+        CaptureBossHUD(bFullLoop ? TEXT("final_02_wake.png") : TEXT("step2_encounter_wake_hud.png"));
+        return !Encounter->bArenaClosed && Boss->Combat->IsInsideMovementBounds(BossHome.GetLocation());
+    });
+    Wait(TEXT("Emergence finishes in phase one"), [this]
+    {
+        const auto* Boss = Encounter->ActiveBoss.Get();
+        return Boss->Combat->IsEncounterActive() && Boss->Combat->GetAction() != EJTSBossAction::Emerge
+            && Boss->FindComponentByClass<UJTSBossPhaseComponent>()->PhaseIndex == 0;
+    });
+    if (bFullLoop)
+    {
+        QueueStasisP1();
+        QueueStasisCounter();
+        QueueStasisDeath();
+        Wait(TEXT("Both boss widgets stay collapsed after collection"), [this, HealthBarIs]
+        {
+            return HealthBarIs(Host, false) && HealthBarIs(Peer, false);
+        });
+        return;
+    }
+    Act(TEXT("Approach the exit from inside to trigger the automatic door"), [this]
+    {
+        Place(Host, VaultInside, VaultOutside);
+        Mark = Server->GetTimeSeconds();
+    });
+    Wait(TEXT("The vault opens for retreat during combat"), [this]
+    {
+        return Vault->bOpen && Server->GetTimeSeconds() > Mark + Vault->SlideSeconds + .5;
+    });
+    Act(TEXT("Damage the boss and retreat through the open vault while the guest stays"), [this]
     {
         FCollisionQueryParams Query(SCENE_QUERY_STAT(TuantuanRetreatPassage), false, Host);
         Query.AddIgnoredActor(Guest);
         FHitResult Hit;
         Test.TestFalse(TEXT("A player capsule can move out through the door during combat"),
             Server->SweepSingleByChannel(Hit, VaultInside, VaultOutside, Vault->GetActorQuat(), ECC_Pawn, Host->GetCapsuleComponent()->GetCollisionShape(), Query));
-        auto* Boss = Encounter->ActiveBoss.Get();
-        const float FullHealth = Boss->Health->GetMaxHealth();
-        Test.TestEqual(TEXT("The additional player scales the encounter health pool"), FullHealth, 1310.f);
-        Test.TestEqual(TEXT("Players outside the room cannot damage the boss"),
-            Boss->TakeDamage(50.f, FDamageEvent(), Guest->GetController(), Guest), 0.f);
-        Boss->Combat->HoldStagger(60.f);
-        Boss->Health->ApplyDamage(FullHealth * .4f, Host->GetController(), Host, true);
-    });
-    Wait(TEXT("The P2 brood wave is owned by the boss in the room"), [this]
-    {
-        const auto* Boss = Encounter->ActiveBoss.Get();
-        const auto* Phase = Boss->FindComponentByClass<UJTSBossPhaseComponent>();
-        if (Phase->PhaseIndex != 1) return false;
-        BossSummons.Reset();
-        for (TActorIterator<AActor> It(Server); It; ++It)
-            if (It->GetOwner() == Boss && It->IsA(Phase->Phases[1].SummonClass)) BossSummons.Add(*It);
-        return BossSummons.Num() == 3;
-    });
-    Act(TEXT("Push the boss through both molts and bring the remote player into the room"), [this]
-    {
-        auto* Boss = Encounter->ActiveBoss.Get();
-        Boss->Health->ApplyDamage(Boss->Health->GetMaxHealth() * .33f, Host->GetController(), Host, true);
-        Place(Guest, VaultInside - Vault->GetActorRightVector() * 110, BossHome.GetLocation());
-    });
-    Wait(TEXT("The first molt and the remote player's local health bar are visible"), [this, HealthBarIs]
-    {
-        const auto* Boss = Encounter->ActiveBoss.Get();
-        const auto* Phase = Boss->FindComponentByClass<UJTSBossPhaseComponent>();
-        return Phase->PhaseIndex == 2 && Boss->Mesh->GetSkeletalMeshAsset() == Phase->Phases[2].Form
-            && HealthBarIs(Peer, true);
-    });
-    Act(TEXT("Reach the last soft-shell form and have the host retreat first"), [this]
-    {
-        auto* Boss = Encounter->ActiveBoss.Get();
-        Boss->Health->ApplyDamage(Boss->Health->GetMaxHealth() * .16f, Host->GetController(), Host, true);
+        Encounter->ActiveBoss->TakeDamage(40.f, FDamageEvent(), Host->GetController(), Host);
         Place(Host, VaultOutside, VaultInside);
     });
-    Wait(TEXT("The retreating host loses the bar while the remote player continues fighting P3"), [this, HealthBarIs]
+    Wait(TEXT("Only the guest retains the bar and the boss pursues them"), [this, HealthBarIs]
     {
         const auto* Boss = Encounter->ActiveBoss.Get();
-        const auto* Phase = Boss->FindComponentByClass<UJTSBossPhaseComponent>();
-        return Phase->PhaseIndex == 3 && Boss->Mesh->GetSkeletalMeshAsset() == Phase->Phases[3].Form
-            && Boss->Combat->IsEncounterActive() && HealthBarIs(Host, false) && HealthBarIs(Peer, true);
+        return Boss->Combat->IsEncounterActive() && Boss->Health->GetHealth() < 1500
+            && ClientBoss->Health->GetHealth() == Boss->Health->GetHealth()
+            && FVector::DistSquared(Boss->GetActorLocation(), BossHome.GetLocation()) > 2500
+            && HealthBarIs(Host, false) && HealthBarIs(Peer, true);
     });
     Act(TEXT("Retreat the last living player through the open doorway"), [this]
     {
         Place(Guest, VaultOutside - Vault->GetActorRightVector() * 110, VaultInside);
     });
-    Wait(TEXT("Both screens hide the bar and the boss returns home with full health and the P1 shell"), [this, HealthBarIs]
+    Wait(TEXT("Both peers see the original boss asleep at home with full health and no bar"), [this, Asleep, HealthBarIs]
     {
         const auto* Boss = Encounter->ActiveBoss.Get();
-        const auto* Phase = Boss->FindComponentByClass<UJTSBossPhaseComponent>();
-        const auto* RemotePhase = ClientBoss->FindComponentByClass<UJTSBossPhaseComponent>();
-        return !Boss->Combat->IsEncounterActive() && !ClientBoss->Combat->IsEncounterActive()
-            && !Encounter->bArenaClosed && Boss->GetActorTransform().Equals(BossHome, .2)
-            && Boss->Health->GetHealthNormalized() == 1.f && ClientBoss->Health->GetHealthNormalized() == 1.f
-            && Phase->PhaseIndex == 0 && RemotePhase->PhaseIndex == 0 && Phase->FlippedUntil == 0
-            && Boss->Mesh->GetSkeletalMeshAsset() == Phase->Phases[0].Form
-            && ClientBoss->Mesh->GetSkeletalMeshAsset() == RemotePhase->Phases[0].Form
-            && FMath::IsNearlyEqual(Phase->GetDamageMultiplier(), .62f)
-            && Boss->Combat->WalkSpeed == Phase->Phases[0].WalkSpeed && Boss->Combat->ChargeSpeed == Phase->Phases[0].ChargeSpeed
-            && Boss->Combat->Attacks.Num() == 3 && Boss->Combat->Attacks.Contains(EJTSBossAction::Charge)
-            && !BossSummons.ContainsByPredicate([](const auto& Summon) { return Summon.IsValid(); })
+        return Asleep(Encounter->ActiveBoss) && Asleep(ClientBoss) && !Encounter->bArenaClosed
+            && Boss->GetActorTransform().Equals(BossHome, .2)
+            && ClientBoss->GetActorLocation().Equals(BossHome.GetLocation(), 1.) // Whole-centimetre network positions.
+            && ClientBoss->GetActorQuat().AngularDistance(BossHome.GetRotation()) < FMath::DegreesToRadians(2.)
             && HealthBarIs(Host, false) && HealthBarIs(Peer, false);
     });
-    Act(TEXT("Return to the rear of the room to wake the reset boss"), [this]
+    Act(TEXT("Shoot the dormant shell, waist and brood pouches from inside BR"), [this]
     {
-        Near(Encounter->ActivationVolume.Get(), FVector(0, 100, -90));
+        auto* Boss = Encounter->ActiveBoss.Get();
+        Place(Host, VaultInside, BossHome.GetLocation());
+        const auto Shoot = [&](FName Bone, float Expected)
+        {
+            TInlineComponentArray<UBoxComponent*> Boxes(Boss);
+            for (auto* Box : Boxes)
+            {
+                if (Box->GetAttachSocketName() != Bone) continue;
+                FHitResult Hit;
+                const FVector End = Box->GetComponentLocation();
+                const FVector Start = End + Boss->GetActorRightVector() * 350;
+                if (!Test.TestTrue(TEXT("Moving zone blocks the visibility trace"),
+                    Server->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility) && Hit.GetComponent() == Box)) return;
+                const float Before = Boss->Health->GetHealth();
+                UGameplayStatics::ApplyPointDamage(Boss, 20.f, (End - Start).GetSafeNormal(), Hit, Host->GetController(), Host, nullptr);
+                Test.TestEqual(*Bone.ToString(), Before - Boss->Health->GetHealth(), Expected);
+                return;
+            }
+            Test.AddError(TEXT("Missing BR hit zone ") + Bone.ToString());
+        };
+        Shoot(TEXT("Fore"), 16.f);
+        Test.TestTrue(TEXT("The opening hit wakes immediately"), Boss->Combat->GetAction() == EJTSBossAction::Emerge);
+        Shoot(TEXT("Ring"), 25.f);
+        Shoot(TEXT("Brood05"), 26.f);
     });
-    Wait(TEXT("The reset encounter emerges again at full health"), [this, HealthBarIs]
+    Wait(TEXT("First strike and all three multipliers replicate, only the host sees the bar"), [this, HealthBarIs]
     {
-        const auto* Boss = Encounter->ActiveBoss.Get();
-        return Boss->Combat->GetAction() == EJTSBossAction::Emerge && Boss->Health->GetHealthNormalized() == 1.f
-            && HealthBarIs(Host, false);
+        return ClientBoss->Combat->IsEncounterActive() && ClientBoss->Health->GetHealth() == 1433.f
+            && HealthBarIs(Host, true) && HealthBarIs(Peer, false);
     });
-    Wait(TEXT("The boss is fightable again after re-entry"), [this, HealthBarIs]
-    {
-        return Encounter->ActiveBoss->Combat->IsDamageable() && HealthBarIs(Host, true);
-    });
+    QueueBRTransform();
     Act(TEXT("Defeat the reawakened boss through the normal damage path"), [this]
     {
         Encounter->ActiveBoss->TakeDamage(100000, FDamageEvent(), Host->GetController(), Host);
+        Test.TestTrue(TEXT("BR death immediately opens the BM breach"), Flag(TEXT("Mars_BM_Breach_Open")));
+        Test.TestTrue(TEXT("Defeat leaves the tracking collar on the neck"), IsMarsCollarOnNeck(Encounter->ActiveBoss));
     });
     Wait(TEXT("Both bars disappear on death and the actual tracking collar can be picked up"), [this, HealthBarIs]
     {
         if (!HealthBarIs(Host, false) || !HealthBarIs(Peer, false)) return false;
         for (TActorIterator<AJTSExpeditionKeyPickup> It(Server); It; ++It)
-            if (It->GetOwner() == Encounter && It->ImportantItemId == TEXT("Mars_TrackingCollar"))
+            if (It->IsOwnedBy(Encounter) && It->ImportantItemId == TEXT("Mars_TrackingCollar"))
             {
+                Test.TestTrue(TEXT("Restarted BR collar handoff"), IsMarsCollarLanded(Encounter->ActiveBoss, *It));
                 Near(*It);
                 Use(*It);
                 return true;
@@ -2070,6 +2218,1668 @@ void FMarsMVPFlow::QueueTuantuanRetreat()
     {
         return State()->HasImportantItem(TEXT("Mars_TrackingCollar")) && ClientState()->HasImportantItem(TEXT("Mars_TrackingCollar"));
     });
+}
+
+
+void FMarsMVPFlow::BossCamera(FTransform Frame, FVector LocalEye, FVector LocalAim, float Fov)
+{
+    if (!bCaptureBR) return;
+    if (bSkillAudit)
+    {
+        auto* PC = CastChecked<APlayerController>(Host->GetController());
+        if (PC->GetHUD()) PC->GetHUD()->bShowHUD = false;
+        PC->HiddenActors.AddUnique(Host);
+        PC->HiddenActors.AddUnique(Guest);
+    }
+    if (bPresenceAudit || bSkillAudit || FParse::Param(FCommandLine::Get(), TEXT("BRMoltAudit")))
+    {
+        auto* Viewport = Server->GetGameViewport()->GetGameViewport();
+        if (Viewport && Viewport->GetSizeXY() != FIntPoint(2560, 1440))
+            Viewport->SetFixedViewportSize(2560, 1440);
+    }
+    const FVector Eye = Frame.TransformPosition(LocalEye);
+    const auto Rotation = FRotationMatrix::MakeFromXZ(Frame.TransformPosition(LocalAim) - Eye, Frame.GetUnitAxis(EAxis::Z));
+    auto* View = Server->SpawnActor<ACameraActor>(Eye, Rotation.Rotator());
+    View->GetCameraComponent()->SetFieldOfView(Fov);
+    CastChecked<APlayerController>(Host->GetController())->SetViewTarget(View);
+}
+
+void FMarsMVPFlow::CaptureBossHUD(const TCHAR* File)
+{
+    if (!bCaptureBR) return;
+    const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("BRBossAudit") / File);
+    const FString Command = FString::Printf(TEXT("JTS.Mars.Step4.AuditScreenshotWithHUD %s"), *Path);
+    GEngine->Exec(Server, *Command);
+    Test.TestTrue(TEXT("PIE viewport with HUD was saved"), FPaths::FileExists(Path));
+}
+
+void FMarsMVPFlow::CheckBRClips()
+{
+    // Evaluate a separate instance so the networked pose, collision and action clock stay intact.
+    auto* Boss = Encounter->ActiveBoss.Get();
+    auto* View = Boss->FindComponentByClass<UJTSBossStasisPresentationComponent>();
+    FJTSPlanetSurfaceHit Deck;
+    if (!Test.TestTrue(TEXT("Physical deck available"), View && AJTSInteriorZone::ProjectFloor(Mars, Boss->GetActorLocation(), Deck))) return;
+    // Each outward path opposite one pillar bisects the gap between the other two.
+    const auto* Arena = Boss->Combat->GetArenaZone();
+    const FVector Center = Boss->GetActorLocation(), Up = Boss->GetActorUpVector();
+    const float Inset = Boss->Combat->GetArenaInset();
+    const float Radius = Boss->Steering->BodyRadius;
+    const FVector Body = Center + Up * (Radius + Boss->Steering->BodyGroundClearance);
+    const auto& Charge = Boss->Combat->Attacks.FindChecked(EJTSBossAction::Charge);
+    const float Size = Boss->Mesh->GetComponentScale().X;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(BRAisles), false, Boss);
+    Query.AddIgnoredActor(Mars->GetGameplaySurfaceActor());
+    int32 Aisles = 0;
+    for (TActorIterator<AStaticMeshActor> It(Server); It; ++It)
+    {
+        if (!It->ActorHasTag(TEXT("BR_ReinforcedPillar"))) continue;
+        const FVector Dir = FVector::VectorPlaneProject(Center - It->GetActorLocation(), Up).GetSafeNormal();
+        const FVector Travel = Arena->ClampToBounds(Center + Dir * (2 * Arena->CircularRadius), Inset + 2) - Center;
+        const FVector Nose = Center + (Dir * 210 + Up * 155) * Size;
+        const auto Clear = [&](FVector Start, float R)
+        {
+            return !Server->SweepTestByObjectType(Start, Start + Travel, FQuat::Identity,
+                FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(R), Query);
+        };
+        Test.TestTrue(TEXT("Body and leading cap pass between pillars"), Clear(Body, Radius) && Clear(Nose, Charge.Radius));
+        Test.TestTrue(TEXT("Inset protects the head at the rim"), Inset >= 210 * Size + Charge.Radius
+            && Boss->Combat->IsInsideMovementBounds(Center + Travel) && !Boss->Combat->IsInsideMovementBounds(Center + Travel + Dir * 5));
+        ++Aisles;
+    }
+    Test.TestEqual(TEXT("All three aisles"), Aisles, 3);
+    auto* Mesh = NewObject<USkeletalMeshComponent>(Boss);
+    Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Mesh->SetVisibility(false);
+    Mesh->SetSkeletalMeshAsset(Boss->Mesh->GetSkeletalMeshAsset());
+    Mesh->SetWorldTransform(Boss->Mesh->GetComponentTransform());
+    Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+    Mesh->RegisterComponent();
+    Mesh->HideBoneByName(Mesh->GetSocketBoneName(View->CollarSocket), PBO_None);
+    TArray<UAnimSequence*> Clips;
+    for (const auto& Pair : Boss->Animations) Clips.AddUnique(Pair.Value.Get());
+    Clips.AddUnique(View->LeftClawSwipe.Get());
+    Test.TestEqual(TEXT("20 actions plus the mirrored claw"), Clips.Num(), 21);
+    const double Scale = Mesh->GetComponentScale().Z;
+    const double Base = (Mesh->GetComponentLocation() - Deck.ImpactPoint) | Boss->GetActorUpVector();
+    const auto& LOD = Mesh->GetSkeletalMeshRenderData()->LODRenderData[0];
+    const auto& Skin = *Mesh->GetSkinWeightBuffer(0);
+    TArray<FMatrix44f> Matrices;
+    TArray<FVector3f> Vertices;
+    for (auto* Clip : Clips)
+    {
+        if (!Test.TestNotNull(TEXT("Bound clip"), Clip)) continue;
+        Mesh->PlayAnimation(Clip, false);
+        const int32 LastSample = FMath::RoundToInt(Clip->GetPlayLength() * 60);
+        float Low = MAX_flt, High = -MAX_flt;
+        int32 Bottom = 0, Top = 0;
+        double MaxDrift = 0;
+        TArray<FVector> Rest;
+        for (int32 I = 0; I <= LastSample; ++I)
+        {
+            Mesh->SetPosition(I / 60.f, false);
+            Mesh->TickAnimation(0, false);
+            Mesh->RefreshBoneTransforms();
+            Mesh->GetCurrentRefToLocalMatrices(Matrices, 0);
+            USkinnedMeshComponent::ComputeSkinnedPositions(Mesh, Vertices, Matrices, LOD, Skin);
+            for (const auto& P : Vertices)
+            {
+                if (P.Z < Low) { Low = P.Z; Bottom = I; }
+                if (P.Z > High) { High = P.Z; Top = I; }
+            }
+            if (Clip == Boss->Animations.FindRef(EJTSBossAction::Stagger) && I >= 48 && I <= 234)
+            {
+                int32 Index = 0;
+                for (FName Joint : {View->HeadBone, View->ChainTips[0], View->ChainTips[1]})
+                {
+                    const FVector Location = Mesh->GetSocketLocation(Joint);
+                    if (I == 48) Rest.Add(Location);
+                    MaxDrift = FMath::Max(MaxDrift, FVector::Dist(Rest[Index++], Location));
+                }
+            }
+        }
+        Test.AddInfo(FString::Printf(TEXT("BR skin %s %d poses %d verts Z %.3f..%.3f cm at %d,%d drift %.4f"),
+            *Clip->GetName(), LastSample + 1, Vertices.Num(), Base + Low * Scale, Base + High * Scale, Bottom, Top, MaxDrift));
+        Test.TestTrue(*Clip->GetName(), Vertices.Num() > 0 && Base + Low * Scale >= 0 && Base + High * Scale < 1050);
+        Test.TestTrue(TEXT("Slumped head and tips remain planted"), MaxDrift < .1);
+    }
+    Mesh->DestroyComponent();
+}
+
+void FMarsMVPFlow::CheckBRFloor()
+{
+    for (auto* Boss : {Encounter->ActiveBoss.Get(), ClientBoss})
+    {
+        auto* Mesh = Boss->Mesh.Get();
+        const auto* RenderData = Mesh->GetSkeletalMeshRenderData();
+        const auto* Skin = Mesh->GetSkinWeightBuffer(0);
+        FJTSPlanetSurfaceHit Floor;
+        if (!Test.TestTrue(TEXT("BR floor and render data available"), RenderData && Skin && !RenderData->LODRenderData.IsEmpty()
+            && AJTSInteriorZone::ProjectFloor(Boss->Combat->GetPlanet(), Boss->GetActorLocation(), Floor))) continue;
+        TArray<FMatrix44f> Matrices;
+        TArray<FVector3f> Vertices;
+        Mesh->GetCurrentRefToLocalMatrices(Matrices, 0);
+        USkinnedMeshComponent::ComputeSkinnedPositions(Mesh, Vertices, Matrices, RenderData->LODRenderData[0], *Skin);
+        double Lowest = TNumericLimits<double>::Max(), Highest = -Lowest;
+        for (const FVector3f& V : Vertices)
+        {
+            const double Height = (Mesh->GetComponentTransform().TransformPosition(FVector(V)) - Floor.ImpactPoint) | Boss->GetActorUpVector();
+            Lowest = FMath::Min(Lowest, Height);
+            Highest = FMath::Max(Highest, Height);
+        }
+        Test.TestTrue(TEXT("Whole skinned mesh clears BR roof"), Highest < 1050);
+        Test.AddInfo(FString::Printf(TEXT("BR %s %d skinned vertices, minimum clearance %.3f cm"),
+            Boss->HasAuthority() ? TEXT("server") : TEXT("client"), Vertices.Num(), Lowest));
+        Test.TestTrue(TEXT("Whole skinned mesh clears BR floor"), !Vertices.IsEmpty() && Lowest >= 0.);
+    }
+}
+
+void FMarsMVPFlow::CaptureBoss(const TCHAR* File)
+{
+    if (!bCaptureBR) return;
+    if (FString(File).StartsWith(TEXT("v3_")) != bPresenceAudit) return;
+    if (bSkillAudit && !FPaths::GetCleanFilename(File).StartsWith(TEXT("v2_p3_"))) return;
+    if (FParse::Param(FCommandLine::Get(), TEXT("BRMoltAudit")) && !FString(File).StartsWith(TEXT("v2_p2_"))) return;
+    auto* Viewport = Server->GetGameViewport()->Viewport;
+    const FIntPoint Size = Viewport->GetSizeXY();
+    Viewport->Draw(false);
+    TArray<FColor> Pixels;
+    if (!Test.TestTrue(TEXT("Read the rendered PIE viewport"), GetViewportScreenShot(Viewport, Pixels)
+        && Pixels.Num() == Size.X * Size.Y && !Pixels.IsEmpty())) return;
+    for (auto& Pixel : Pixels) Pixel.A = 255;
+    const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("BRBossAudit") / File);
+    // PNG encoding can stall the listen server across a short damage or jump window.
+    if (bPresenceAudit || bSkillAudit)
+    {
+        Test.TestEqual(TEXT("Native skill capture"), Size, FIntPoint(2560, 1440));
+        PendingFrames.Add([Path, Size, Buffer = MoveTemp(Pixels)]() mutable
+        {
+            IFileManager::Get().MakeDirectory(*FPaths::GetPath(Path), true);
+            return FImageUtils::SaveImageByExtension(*Path, FImageView(Buffer.GetData(), Size.X, Size.Y));
+        });
+        return;
+    }
+    Test.TestTrue(TEXT("Save the PIE frame"), FImageUtils::SaveImageByExtension(*Path, FImageView(Pixels.GetData(), Size.X, Size.Y)));
+}
+
+// Continue directly from the P1 pillar impact. Only the players move into position,
+// leaving the same boss, its action clock and its attack selection running throughout.
+void FMarsMVPFlow::QueueStasisCounter()
+{
+    using A = EJTSBossAction;
+    using R = UJTSBossStasisCombatComponent;
+    const auto Both = [this](A Action)
+    {
+        return Encounter->ActiveBoss->Combat->GetAction() == Action && ClientBoss->Combat->GetAction() == Action;
+    };
+    Wait(TEXT("Both peers retain the P1 hit history and the sealed BM wall"), [this, Both]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        auto* Wall = Encounter->DefeatFacility.Get();
+        if (!Both(A::Stagger) || !Wall || !Replica(Wall) || ClientBoss->Health->GetHealth() != B->Health->GetHealth()) return false;
+        Test.TestEqual(TEXT("1500 minus shell, pouch and overload hits"), B->Health->GetHealth(), 1368.f);
+        Test.TestTrue(TEXT("Breach closed before defeat"), !Flag(TEXT("Mars_BM_Breach_Open"))
+            && Wall->Mesh->IsCollisionEnabled() && Replica(Wall)->Mesh->IsCollisionEnabled());
+        AttackFrame = B->GetActorTransform();
+        Place(Host, AttackFrame.TransformPosition(FVector(-790, -95, 103)), AttackFrame.GetLocation());
+        Place(Guest, AttackFrame.TransformPosition(FVector(-815, 305, 103)), AttackFrame.GetLocation());
+        BossCamera(AttackFrame, FVector(-245, -1090, 607), FVector(-15, 0, 213), 58);
+        B->TakeDamage(375, FDamageEvent(), Guest->GetController(), Guest);
+        Test.TestEqual(TEXT("Still in P1 above half health"), B->Health->GetHealth(), 768.f);
+        Test.TestEqual(TEXT("No premature transition"), B->Combat->GetAction(), A::Stagger);
+        return true;
+    });
+    Wait(TEXT("The hit reaching exactly 50 percent immediately starts pressure release"), [this, Both]
+    {
+        if (!Both(A::Stagger) || ClientBoss->Health->GetHealth() != 768.f) return false;
+        auto* B = Encounter->ActiveBoss.Get();
+        B->TakeDamage(11.25f, FDamageEvent(), Host->GetController(), Host);
+        Test.TestEqual(TEXT("Half health"), B->Health->GetHealth(), 750.f);
+        Test.TestEqual(TEXT("Same-frame phase change"), B->Combat->GetAction(), A::Phase2Transform);
+        Mark = B->Combat->GetActionStart();
+        return true;
+    });
+    Wait(TEXT("Both peers play the 3.5 s molt at 750/1500"), [this, Both]
+    {
+        if (!Both(A::Phase2Transform) || ClientBoss->Health->GetHealth() != 750.f
+            || Encounter->ActiveBoss->Combat->GetActionElapsed() < 2.14f) return false;
+        for (auto* B : {Encounter->ActiveBoss.Get(), ClientBoss})
+        {
+            auto* Mat = Cast<UMaterialInstanceDynamic>(B->Mesh->GetMaterial(0));
+            auto* Anim = B->Mesh->GetSingleNodeInstance();
+            if (!Mat || Mat->K2_GetScalarParameterValue(TEXT("Phase2")) != 1.f || !Anim
+                || Anim->GetCurrentAsset() != B->Animations.FindRef(A::Phase2Transform).Get()) return false;
+            Test.TestEqual(TEXT("Molt duration"), B->Combat->GetActionDuration(), 3.5f);
+        }
+        // Return after being thrown clear so the next attack tests the vortex.
+        Place(Host, AttackFrame.TransformPosition(FVector(-850, -95, 103)), AttackFrame.GetLocation());
+        Place(Guest, AttackFrame.TransformPosition(FVector(-895, 305, 103)), AttackFrame.GetLocation());
+        CaptureBossHUD(TEXT("final_04_transform.png"));
+        return true;
+    });
+    Wait(TEXT("Full transform finishes before P2 pursuit"), [this]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        if (B->Combat->GetAction() == A::Phase2Transform) return false;
+        const double Duration = Server->GetTimeSeconds() - Mark;
+        Test.TestTrue(TEXT("No skipped or prolonged transformation"), Duration >= 3.5 && Duration < 4.);
+        Test.AddInfo(FString::Printf(TEXT("First post-transform sample at %.3f s"), Duration));
+        BossCamera(AttackFrame, FVector(-680, 1170, 800), FVector(-420, 0, 85), 74);
+        return true;
+    });
+    Wait(TEXT("Measure player health during the synchronized vortex windup"), [this, Both]
+    {
+        if (!Both(A::ChainVortex) || Encounter->ActiveBoss->Combat->GetActionElapsed() < .7f) return false;
+        B1Health = Host->GetHealthComponent()->GetHealth();
+        return true;
+    });
+    Wait(TEXT("Both peers see a planted double sweep damage a player"), [this, Both]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        if (!Both(A::ChainVortex) || B->Combat->GetActionElapsed() < 2.85f) return false;
+        Test.TestTrue(TEXT("P2 holds position and hits"), B->FindComponentByClass<R>()->IsPhaseTwo()
+            && ClientBoss->FindComponentByClass<R>()->IsPhaseTwo() && Host->GetHealthComponent()->GetHealth() < B1Health
+            && FVector::Dist(AttackFrame.GetLocation(), B->GetActorLocation()) < 2);
+        CaptureBoss(TEXT("final_05_vortex.png"));
+        return true;
+    });
+    Wait(TEXT("Move beyond the jaws at the end of the vortex"), [this, Both]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        if (!Both(A::ChainVortex) || B->Combat->GetActionElapsed() < 3.85f) return false;
+        const auto Frame = B->GetActorTransform();
+        Place(Host, Frame.TransformPosition(FVector(800, 0, 103)), Frame.GetLocation());
+        Place(Guest, Frame.TransformPosition(FVector(855, 340, 103)), Frame.GetLocation());
+        return true;
+    });
+    Wait(TEXT("Cross combo pins the chains"), [this, Both]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        if (!Both(A::CrossCombo) || !B->Combat->IsVulnerable()) return false;
+        const auto Frame = B->GetActorTransform();
+        Place(Host, Frame.TransformPosition(FVector(835, -210, 103)), Frame.GetLocation());
+        Place(Guest, Frame.TransformPosition(FVector(920, 390, 103)), Frame.GetLocation());
+        return true;
+    });
+    Wait(TEXT("Five crystal trajectories replicate to the peer"), [this, Both]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        if (!Both(A::CrystalRain) || B->FindComponentByClass<R>()->GetCrystals().Num() != 5
+            || ClientBoss->FindComponentByClass<R>()->GetCrystals().Num() != 5) return false;
+        const auto Frame = B->GetActorTransform();
+        Place(Host, Frame.TransformPosition(FVector(1160, 0, 103)), Frame.GetLocation());
+        Place(Guest, Frame.TransformPosition(FVector(1310, 255, 103)), Frame.GetLocation());
+        return true;
+    });
+    Wait(TEXT("Break the tether by hitting the waist through the two-player threshold"), [this, Both]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        if (!Both(A::AnchorSlingshot) || B->Combat->GetActionElapsed() < .4f) return false;
+        Test.TestTrue(TEXT("Shared anchor"), !B->Combat->GetSecondAim().IsZero()
+            && B->Combat->GetSecondAim().Equals(ClientBoss->Combat->GetSecondAim(), 1.));
+        TInlineComponentArray<UBoxComponent*> Bodies(B);
+        for (auto* Body : Bodies)
+        {
+            if (Body->GetAttachSocketName() != TEXT("Ring")) continue;
+            const FVector End = Body->GetComponentLocation();
+            const FVector Side = B->GetActorRightVector();
+            FHitResult Hit;
+            if (!Server->LineTraceSingleByChannel(Hit, End + Side * 350, End, ECC_Visibility) || Hit.GetComponent() != Body) continue;
+            UGameplayStatics::ApplyPointDamage(B, 120, -Side, Hit, Host->GetController(), Host, nullptr);
+            Test.TestEqual(TEXT("138 damage leaves tether intact"), B->Combat->GetAction(), A::AnchorSlingshot);
+            UGameplayStatics::ApplyPointDamage(B, 4, -Side, Hit, Guest->GetController(), Guest, nullptr);
+            Test.TestEqual(TEXT("142.6 damage interrupts slingshot"), B->Combat->GetAction(), A::Stagger);
+            Test.TestEqual(TEXT("P2 waist hit scaling"), B->Health->GetHealth(), 607.4f, .005f);
+            return true;
+        }
+        return false;
+    }, 20);
+}
+
+void FMarsMVPFlow::QueueStasisDeath()
+{
+    using A = EJTSBossAction;
+    using R = UJTSBossStasisCombatComponent;
+    const auto Rules = [](AJTSPlanetBoss* Boss) { return Boss->FindComponentByClass<R>(); };
+    const auto View = [](AJTSPlanetBoss* Boss) { return Boss->FindComponentByClass<UJTSBossStasisPresentationComponent>(); };
+    const auto Drop = [this](UWorld* World)
+    {
+        AJTSExpeditionKeyPickup* Found = nullptr;
+        for (TActorIterator<AJTSExpeditionKeyPickup> It(World); It; ++It)
+            if (It->ImportantItemId == TEXT("Mars_TrackingCollar"))
+            {
+                Test.TestNull(TEXT("At most one collar pickup per world"), Found);
+                Found = *It;
+            }
+        return Found;
+    };
+    const auto Mites = [](AJTSPlanetBoss* Boss)
+    {
+        for (TActorIterator<AJTSPlanetSurfaceCreature> It(Boss->GetWorld()); It; ++It)
+            if (It->GetOwner() == Boss && It->IsAlive()) return true;
+        return false;
+    };
+    const auto Gap = [this](UStaticMeshComponent* Part)
+    {
+        FJTSPlanetSurfaceHit Floor;
+        if (!AJTSInteriorZone::ProjectFloor(Mars, Part->GetComponentLocation(), Floor)) return -10000.;
+        const auto& Points = Part->GetStaticMesh()->GetRenderData()->LODResources[0].VertexBuffers.PositionVertexBuffer;
+        double Lowest = 1.e6;
+        for (uint32 I = 0; I < Points.GetNumVertices(); ++I)
+        {
+            const FVector P = Part->GetComponentTransform().TransformPosition(FVector(Points.VertexPosition(I)));
+            Lowest = FMath::Min(Lowest, (P - Floor.ImpactPoint) | Floor.ImpactNormal);
+        }
+        return Lowest;
+    };
+    if (!bFullLoop)
+    {
+        Act(TEXT("Wake BR at long range"), [this]
+        {
+            Place(Host, BossHome.TransformPosition(FVector(1350, 0, 103)), BossHome.GetLocation());
+            Place(Guest, BossHome.TransformPosition(FVector(1550, 415, 103)), BossHome.GetLocation());
+        });
+        QueueBRTransform();
+        Wait(TEXT("Enter brood range as the five shards fall"), [this, Rules]
+        {
+            if (Rules(ClientBoss)->GetCrystals().Num() != 5) return false;
+            Place(Host, BossHome.TransformPosition(FVector(825, 0, 103)), BossHome.GetLocation());
+            Place(Guest, BossHome.TransformPosition(FVector(850, 385, 103)), BossHome.GetLocation());
+            return true;
+        });
+        Wait(TEXT("Draw the tether while the newly spawned mites are still alive"), [this, Mites]
+        {
+            auto* Boss = Encounter->ActiveBoss.Get();
+            if (!Mites(ClientBoss) || !Mites(Boss) || Boss->Combat->GetAction() != A::BroodSpawn) return false;
+            // Interrupt after the first hatch so the subsequent tether overlaps the live five-second fog.
+            TInlineComponentArray<UBoxComponent*> Bodies(Boss);
+            for (auto* Body : Bodies)
+                if (Body->GetAttachSocketName() == TEXT("Brood05"))
+                {
+                    FHitResult Hit(Boss, Body, Body->GetComponentLocation(), Boss->GetActorRightVector());
+                    UGameplayStatics::ApplyPointDamage(Boss, 40, -Boss->GetActorRightVector(), Hit, Host->GetController(), Host, nullptr);
+                    break;
+                }
+            Test.TestEqual(TEXT("Stop remaining hatches"), Boss->Combat->GetAction(), A::Idle);
+            Place(Host, BossHome.TransformPosition(FVector(1160, 0, 103)), BossHome.GetLocation());
+            Place(Guest, BossHome.TransformPosition(FVector(1310, 415, 103)), BossHome.GetLocation());
+            return true;
+        });
+    }
+    Wait(bFullLoop ? TEXT("Defeat during the replicated five-second counter window")
+        : TEXT("Kill during tether windup with active poison and mites on both peers"), [this, Rules, View, Mites, Drop]
+    {
+        auto* Boss = Encounter->ActiveBoss.Get();
+        const A Window = bFullLoop ? A::Stagger : A::AnchorSlingshot;
+        if (Boss->Combat->GetAction() != Window || ClientBoss->Combat->GetAction() != Window
+            || Boss->Combat->GetActionElapsed() < .32f) return false;
+        for (auto* B : {Boss, ClientBoss})
+        {
+            if (bFullLoop) Test.TestEqual(TEXT("Counter window"), B->Combat->GetActionDuration(), 5.f);
+            else Test.TestTrue(TEXT("Live hazards before defeat"), Mites(B) && !Rules(B)->GetCrystals().IsEmpty());
+            Test.TestTrue(TEXT("Clasp and impact cues configured"), View(B)->UnlatchCue && View(B)->LandingCue);
+        }
+        AttackFrame = Boss->GetActorTransform();
+        BossCamera(AttackFrame, FVector(685, -925, 414), FVector(12, 0, 134), 50);
+        Boss->TakeDamage(bFullLoop ? 380.f : 100000.f, FDamageEvent(), Host->GetController(), Host);
+        Test.TestTrue(TEXT("Immediate breach, no drop or damage sources"), Boss->Health->IsDead()
+            && Flag(TEXT("Mars_BM_Breach_Open")) && !Boss->ShouldShowHealthBar(Host) && !Drop(Server)
+            && IsMarsCollarOnNeck(Boss) && !Mites(Boss) && Rules(Boss)->GetCrystals().IsEmpty() && Rules(Boss)->GetHazards().IsEmpty());
+        Test.TestEqual(TEXT("Clip release marker"), Rules(Boss)->CollarReleaseTime(), 2.6f);
+        if (bFullLoop)
+        {
+            auto* Wall = Encounter->DefeatFacility.Get();
+            Test.TestTrue(TEXT("BM wall opens on the killing blow"), Wall->bActive && !Wall->Mesh->IsVisible()
+                && !Wall->Mesh->IsCollisionEnabled());
+            // Latent commands can skip rendered frames. Check every PIE world tick up to collection.
+            CollarAudit = FWorldDelegates::OnWorldTickEnd.AddLambda(
+                [this, View, Rules, Drop, bReleased = false](UWorld* World, ELevelTick, float Dt) mutable
+            {
+                if (World != Server && World != Client) return;
+                auto* B = World == Server ? Encounter->ActiveBoss.Get() : ClientBoss;
+                auto* Pickup = Drop(World);
+                Test.TestTrue(TEXT("Skinned collar stays hidden"), B->Mesh->IsBoneHiddenByName(
+                    B->Mesh->GetSocketBoneName(View(B)->CollarSocket)));
+                Test.TestEqual(TEXT("Exactly one visible collar through the swap"),
+                    int32(View(B)->IsVisible()) + int32(Pickup && Pickup->Mesh->IsVisible()), 1);
+                if (World == Server && !bReleased && Rules(B)->IsCollarDetached())
+                {
+                    bReleased = true;
+                    const float Age = B->Combat->GetActionElapsed();
+                    Test.TestTrue(TEXT("Detached on the 2.6 s marker tick"), Age >= 2.6f && Age <= 2.6f + Dt + .001f);
+                    Test.AddInfo(FString::Printf(TEXT("Collar detached at %.3f s (dt %.3f)"), Age, Dt));
+                }
+            });
+        }
+        return true;
+    }, 35);
+    Wait(TEXT("Death animation and partial power loss on both peers"), [this, Rules, Mites, Drop]
+    {
+        if (Encounter->ActiveBoss->Combat->GetActionElapsed() < 1.05f || ClientBoss->Combat->GetAction() != A::Death) return false;
+        for (auto* B : {Encounter->ActiveBoss.Get(), ClientBoss})
+        {
+            auto* Mat = Cast<UMaterialInstanceDynamic>(B->Mesh->GetMaterial(0));
+            const float Fade = Mat ? Mat->K2_GetScalarParameterValue(TEXT("DeathFade")) : 0;
+            auto* Anim = B->Mesh->GetSingleNodeInstance();
+            Test.TestTrue(TEXT("A_BR_Death is playing at original length"), Anim && Anim->IsPlaying()
+                && Anim->GetCurrentAsset() && Anim->GetCurrentAsset()->GetFName() == TEXT("A_BR_Death")
+                && B->Combat->GetActionDuration() == 4.f && Fade > 0 && Fade < 1);
+            Test.TestTrue(TEXT("Empty arena and sole collar"), !Mites(B) && Rules(B)->GetCrystals().IsEmpty()
+                && Rules(B)->GetHazards().IsEmpty() && IsMarsCollarOnNeck(B) && !Drop(B->GetWorld()));
+        }
+        return !ClientBoss->ShouldShowHealthBar(Peer);
+    });
+    Wait(TEXT("Power down with the orange collar still on the neck"), [this]
+    {
+        if (Encounter->ActiveBoss->Combat->GetActionElapsed() < 2.34f) return false;
+        Test.TestTrue(TEXT("No premature detachment"), IsMarsCollarOnNeck(Encounter->ActiveBoss) && IsMarsCollarOnNeck(ClientBoss));
+        CaptureBoss(bFullLoop ? TEXT("final_powerdown.png") : TEXT("step5_boss_death_powerdown.png"));
+        return true;
+    });
+    Wait(TEXT("2.600 s server release followed by replicated free motion"), [this, View, Rules, Drop, Gap]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        const float Age = B->Combat->GetActionElapsed();
+        if (!Rules(B)->IsCollarDetached() || !Rules(ClientBoss)->IsCollarDetached())
+        {
+            Test.TestTrue(TEXT("Release within replication latency"), Age < 2.95f);
+            return false;
+        }
+        Test.TestTrue(TEXT("No early pickup"), Age >= 2.6f && !Drop(Server) && !Drop(Client));
+        Test.TestTrue(TEXT("Moving collar above the deck"), Gap(View(B)) >= -.5);
+        if (Age < 3.12f) return false;
+        for (auto* Boss : {B, ClientBoss})
+            Test.TestTrue(TEXT("Detached single visible mesh moves ahead"), !View(Boss)->GetAttachParent() && View(Boss)->IsVisible()
+                && ((View(Boss)->GetComponentLocation() - Rules(Boss)->GetCollarOrigin().GetLocation()) | Boss->GetActorForwardVector()) > 40);
+        if (bFullLoop) BossCamera(AttackFrame, FVector(730, -830, 393), FVector(125, 0, 82), 54);
+        else BossCamera(AttackFrame, FVector(754, -420, 389), FVector(310, -10, 85), 51);
+        return true;
+    });
+    Wait(TEXT("Both peers see one grounded beacon and the intact motionless corpse"), [this, Rules, View, Drop, Gap]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        auto* Key = Drop(Server);
+        if (!Key && View(B)->IsVisible()) Test.TestTrue(TEXT("No penetration while rolling"), Gap(View(B)) >= -.5);
+        auto* ClientKey = Drop(Client);
+        if (Key) Test.TestTrue(TEXT("Authority switches to the pickup only after settling"),
+            !View(B)->IsVisible() && Key->Mesh->IsVisible()
+            && B->Combat->GetActionElapsed() >= Rules(B)->CollarReleaseTime() + R::SettleSeconds);
+        if (ClientKey)
+        {
+            Test.TestTrue(TEXT("Replicated pickup belongs to the dying boss"), ClientKey->GetOwner() == ClientBoss);
+            Test.TestFalse(TEXT("Client hides the rolling mesh in the pickup's first frame"), View(ClientBoss)->IsVisible());
+            Test.TestTrue(TEXT("Client immediately sees the stationary mesh"), ClientKey->Mesh->IsVisible());
+        }
+        if (!Key || !ClientKey || B->Combat->GetActionElapsed() < 4.35f) return false;
+        for (auto* Boss : {B, ClientBoss})
+        {
+            auto* Pickup = Drop(Boss->GetWorld());
+            auto* Anim = Boss->Mesh->GetSingleNodeInstance();
+            Test.TestTrue(TEXT("Last pose, slack chains, no duplicate collar"),
+                IsMarsCollarLanded(Boss, Pickup) && Anim && !Anim->IsPlaying() && Anim->GetCurrentTime() >= 3.99f);
+            for (const auto Tip : View(Boss)->ChainTips)
+                Test.TestTrue(TEXT("Tip at rest"), AttackFrame.InverseTransformPosition(Boss->Mesh->GetSocketLocation(Tip)).Z < 37.5);
+            for (int32 I = 0; I < Boss->Mesh->GetNumMaterials(); ++I)
+            {
+                auto* Mat = Cast<UMaterialInstanceDynamic>(Boss->Mesh->GetMaterial(I));
+                Test.TestTrue(TEXT("All luminous materials extinguished"), Mat && Mat->K2_GetScalarParameterValue(TEXT("DeathFade")) == 1.f);
+            }
+            Test.TestTrue(TEXT("Silent contact pickup with strong visual beacon"), Pickup->bCollectOnContact && !Pickup->BeaconSound
+                && Pickup->BeaconIntensity > 1000 && Pickup->PickupNotice.IsEmpty() && Pickup->FindComponentByClass<UPointLightComponent>());
+        }
+        Test.TestTrue(TEXT("Ahead of the head, mesh rests within 1 cm of real floor"),
+            AttackFrame.InverseTransformPosition(Key->GetActorLocation()).X > 550 && Key->Mesh->GetComponentScale().Equals(FVector(1.5)) && FMath::Abs(Gap(Key->Mesh)) < 1.);
+        if (bFullLoop)
+        {
+            const auto* Wall = Replica(Encounter->DefeatFacility.Get());
+            Test.TestTrue(TEXT("Client sees the open BM breach before collection"), Wall && Wall->bActive
+                && !Wall->Mesh->IsVisible() && !Wall->Mesh->IsCollisionEnabled()
+                && ClientState()->FacilityFlagIds.Contains(TEXT("Mars_BM_Breach_Open")));
+            for (auto* S : {State(), ClientState()})
+                Test.TestTrue(TEXT("Contact required for both rewards"), !S->HasImportantItem(TEXT("Mars_TrackingCollar"))
+                    && !S->LoadedCoordinateIds.Contains(TEXT("Mars_Noctis")));
+            Test.AddInfo(FString::Printf(TEXT("Ground gap %.3f cm, forward %.1f cm"), Gap(Key->Mesh),
+                AttackFrame.InverseTransformPosition(Key->GetActorLocation()).X));
+        }
+        CaptureBoss(bFullLoop ? TEXT("final_06_landed.png") : TEXT("step5_collar_detached_ground.png"));
+        return true;
+    });
+    Act(TEXT("Bring the guest capsule into contact with the grounded collar"), [this, Drop]
+    {
+        FWorldDelegates::OnWorldTickEnd.Remove(CollarAudit);
+        if (!bFullLoop) Test.TestTrue(TEXT("Store isolated uncollected snapshot"), Expedition()->SaveNow()
+            && UGameplayStatics::LoadDataFromSlot(UncollectedSave, SavePrefix + TEXT("_04"), 0));
+        auto* Key = Drop(Server);
+        const FVector Point = Key->GetActorLocation();
+        Place(Guest, Point + Key->GetActorUpVector() * 80, AttackFrame.GetLocation());
+        Guest->GetCapsuleComponent()->UpdateOverlaps();
+        BossCamera(AttackFrame, FVector(786, -687, 348), FVector(181, 0, 97), 54);
+        Mark = Server->GetTimeSeconds();
+    });
+    Wait(TEXT("Shared Mars_TrackingCollar and Mars_Noctis, no remaining collar"), [this, View, Drop]
+    {
+        if (Server->GetTimeSeconds() - Mark < .7 || Drop(Server) || Drop(Client)) return false;
+        for (auto* S : {State(), ClientState()})
+            if (!S->HasImportantItem(TEXT("Mars_TrackingCollar")) || !S->LoadedCoordinateIds.Contains(TEXT("Mars_Noctis"))) return false;
+        for (auto* B : {Encounter->ActiveBoss.Get(), ClientBoss})
+            Test.TestTrue(TEXT("Only the unlit corpse remains"), !View(B)->IsVisible() && B->Mesh->IsVisible());
+        CaptureBoss(bFullLoop ? TEXT("final_collected.png") : TEXT("step5_collar_pickup_complete.png"));
+        return true;
+    });
+    if (bFullLoop) return;
+    Act(TEXT("Reload pre-collection slot and recreate the defeated room encounter"), [this]
+    {
+        Place(Guest, VaultOutside, VaultInside);
+        Test.TestTrue(TEXT("Reload disk snapshot"), UGameplayStatics::SaveDataToSlot(UncollectedSave, SavePrefix + TEXT("_04"), 0)
+            && Expedition()->LoadExpeditionSlot(4) && Expedition()->GetSnapshot().DefeatedEncounterIds.Contains(Encounter->EncounterId)
+            && !Expedition()->GetSnapshot().ImportantItemIds.Contains(TEXT("Mars_TrackingCollar")));
+        Expedition()->SyncProgression();
+        const auto Transform = Encounter->GetActorTransform();
+        auto* Room = Server->SpawnActorDeferred<AJTSNestBossEncounter>(AJTSNestBossEncounter::StaticClass(), Transform);
+        Room->Planet = Mars;
+        Room->EncounterId = Encounter->EncounterId;
+        Room->RewardClass = Encounter->RewardClass;
+        Room->RewardForwardOffset = Encounter->RewardForwardOffset;
+        Room->TriggerRoom = Encounter->TriggerRoom;
+        Room->bRoomTrigger = true;
+        Room->BossClass = Encounter->BossClass;
+        Room->DefeatFacility = Encounter->DefeatFacility;
+        Room->FinishSpawning(Transform);
+    });
+    Wait(TEXT("Restored pickup replicates once and still supports explicit interaction"), [this, Drop, Gap]
+    {
+        auto* Key = Drop(Server);
+        if (!Key || !Drop(Client)) return false;
+        Test.TestTrue(TEXT("Restored on deck without respawning a boss"), FMath::Abs(Gap(Key->Mesh)) < 1.
+            && !CastChecked<AJTSNestBossEncounter>(Key->GetOwner())->ActiveBoss && Flag(TEXT("Mars_BM_Breach_Open")));
+        Near(Key);
+        Use(Key);
+        return true;
+    });
+    Wait(TEXT("Restored key unlocks the coordinate again"), [this, Drop]
+    {
+        return !Drop(Server) && !Drop(Client) && State()->HasImportantItem(TEXT("Mars_TrackingCollar"))
+            && ClientState()->LoadedCoordinateIds.Contains(TEXT("Mars_Noctis"));
+    });
+}
+
+void FMarsMVPFlow::QueueStasisMelee()
+{
+    using A = EJTSBossAction;
+    using R = UJTSBossStasisCombatComponent;
+    const auto Position = [this](AJTSCharacter* Player, double X, double Y)
+    {
+        Place(Player, BossHome.TransformPosition(FVector(X, Y, 103)), BossHome.GetLocation());
+    };
+    Act(TEXT("Wake from a real hit with the remote player in front"), [this, Position]
+    {
+        for (auto* P : {Host, Guest})
+        {
+            P->GetHealthComponent()->SetInvulnerable(false);
+            P->GetHealthComponent()->SetMaxHealth(100, true);
+        }
+        Position(Host, 820, -580);
+        Position(Guest, 660, 0);
+        auto* B = Encounter->ActiveBoss.Get();
+        const auto& Bite = B->Combat->Attacks.FindChecked(A::Bite);
+        const auto& Claw = B->Combat->Attacks.FindChecked(A::ClawSwipe);
+        Test.TestTrue(TEXT("Bite 390 by 720, no backward or edge leakage"),
+            R::InMeleeShape(A::Bite, Bite, 720, -195) && !R::InMeleeShape(A::Bite, Bite, 721, 0)
+            && !R::InMeleeShape(A::Bite, Bite, 310, 196) && !R::InMeleeShape(A::Bite, Bite, -1, 0));
+        Test.TestTrue(TEXT("Swipe covers only the locked 120 degree sector out to 810"),
+            R::InMeleeShape(A::ClawSwipe, Claw, 0, 810) && R::InMeleeShape(A::ClawSwipe, Claw, -245, 435)
+            && !R::InMeleeShape(A::ClawSwipe, Claw, -260, 430) && !R::InMeleeShape(A::ClawSwipe, Claw, 0, 811)
+            && !R::InMeleeShape(A::ClawSwipe, Claw, 300, -10));
+        BossCamera(BossHome, FVector(1000, -810, 345), FVector(238, 0, 145), 52);
+        B->TakeDamage(10, FDamageEvent(), Guest->GetController(), Guest);
+    });
+    for (int32 Round = 0; Round < 4; ++Round)
+    {
+        const bool bSecond = Round >= 2;
+        const bool bBite = Round == 0 || Round == 3;
+        const float Rate = bSecond ? 1.2f : 1.f;
+        const float Sign = bSecond ? -1.f : 1.f;
+        const float Windup = (bBite ? .65f : .55f) / Rate;
+        const A Expected = bBite ? A::Bite : A::ClawSwipe;
+        const FName Clip = bBite ? TEXT("A_BR_Bite") : bSecond ? TEXT("A_BR_ClawSwipe_L") : TEXT("A_BR_ClawSwipe");
+        if (Round > 0)
+        {
+            Act(TEXT("Reposition only the players during recovery"), [this, Position, Round, Sign, bBite]
+            {
+                Position(Host, 814, -Sign * 590);
+                Position(Guest, bBite ? 660 : 108, bBite ? 0 : Sign * 543);
+                if (Round == 1) BossCamera(BossHome, FVector(1005, 620, 525), FVector(100, 95, 116), 54);
+                if (Round == 2) Encounter->ActiveBoss->TakeDamage(1500, FDamageEvent(), Guest->GetController(), Guest);
+            });
+            if (Round == 2) Wait(TEXT("Return to the flank after the shockwave"), [this, Position, Sign]
+            {
+                if (Encounter->ActiveBoss->Combat->GetActionElapsed() < 3.2f) return false;
+                Position(Host, 814, -Sign * 590);
+                Position(Guest, 108, Sign * 543);
+                Host->GetHealthComponent()->Heal(100);
+                return true;
+            });
+        }
+        Wait(TEXT("AI commits to the correct side, clip, speed and attack window on both peers"),
+            [this, Expected, Windup, Clip, Rate, Sign, bBite, Position]
+        {
+            auto* B = Encounter->ActiveBoss.Get();
+            if (B->Combat->GetAction() != Expected || ClientBoss->Combat->GetAction() != Expected) return false;
+            for (auto* Actor : {B, ClientBoss})
+            {
+                auto* Node = Actor->Mesh->GetSingleNodeInstance();
+                if (!Node || !Node->GetCurrentAsset() || Node->GetCurrentAsset()->GetFName() != Clip) return false;
+                const auto& Move = Actor->Combat->Attacks.FindChecked(Expected);
+                Test.TestEqual(TEXT("Windup"), Move.Windup, Windup, .001f);
+                Test.TestEqual(TEXT("Cooldown"), Move.Cooldown, (bBite ? 4.f : 3.5f) / Rate, .001f);
+                Test.TestEqual(TEXT("Skeletal play rate"), Actor->Mesh->GetPlayRate(), Rate, .001f);
+                if (!bBite) Test.TestTrue(TEXT("Committed flank"), (Actor->Combat->GetSecondAim() | Actor->GetActorRightVector()) * Sign > .99);
+            }
+            Test.TestTrue(TEXT("Network start time"), B->Combat->GetActionStart() == ClientBoss->Combat->GetActionStart());
+            Test.TestTrue(TEXT("Still winding up"), B->Combat->GetActionElapsed() < Windup);
+            B1Health = Guest->GetHealthComponent()->GetHealth();
+            Test.AddInfo(FString::Printf(TEXT("AI selected %s at %.2fx, HP %.2f"), *Clip.ToString(), Rate, B1Health));
+            Position(Host, bBite ? 172 : 120, bBite ? 367 : -Sign * 513);
+            return true;
+        }, 15);
+        Wait(TEXT("No damage during anticipation"), [this, Windup, bBite]
+        {
+            if (Encounter->ActiveBoss->Combat->GetActionElapsed() < Windup - .09f) return false;
+            if (bBite) Test.TestEqual(TEXT("The windup does not displace its target"),
+                BossHome.InverseTransformPosition(Guest->GetActorLocation()).X, 660., 4.);
+            Test.TestEqual(TEXT("No early contact"), Guest->GetHealthComponent()->GetHealth(), B1Health);
+            return true;
+        });
+        Wait(TEXT("Single authority hit and directional impulse"), [this, Expected, Round, Windup, bBite, Sign]
+        {
+            auto* C = Encounter->ActiveBoss->Combat.Get();
+            if (C->GetAction() != Expected || C->GetActionElapsed() < Windup + .046f) return false;
+            const FVector V = BossHome.InverseTransformVectorNoScale(Guest->GetVelocity());
+            // CharacterMovement consumes AddImpulse on its next movement update, after damage.
+            if (V.IsNearlyZero() && C->GetActionElapsed() < Windup + .20f) return false;
+            if (Round == 1) CaptureBoss(TEXT("step7_claw_swipe.png"));
+            Test.AddInfo(FString::Printf(TEXT("At %.3fs server velocity %s, local position %s, HP %.2f"),
+                C->GetActionElapsed(), *V.ToString(), *BossHome.InverseTransformPosition(Guest->GetActorLocation()).ToString(),
+                Guest->GetHealthComponent()->GetHealth()));
+            Test.TestEqual(TEXT("One hit"), Guest->GetHealthComponent()->GetHealth(), B1Health - C->Attacks.FindChecked(Expected).Damage, .01f);
+            Test.TestTrue(TEXT("Forward bite or tangential swat"), bBite ? V.X > 300 : V.X < -180 && Sign * V.Y > 100);
+            Test.TestEqual(TEXT("Other side spared"), Host->GetHealthComponent()->GetHealth(), 100.f);
+            return true;
+        });
+        if (Round == 0) Wait(TEXT("Jaw rebound and the start of the knockback"), [this, Windup]
+        {
+            if (Encounter->ActiveBoss->Combat->GetActionElapsed() < Windup + .134f) return false;
+            CaptureBoss(TEXT("step7_bite_attack.png"));
+            return true;
+        });
+        Wait(TEXT("Remote pawn and server agree on displacement and damage before recovery ends"),
+            [this, Expected, Windup, Sign, bBite]
+        {
+            auto* C = Encounter->ActiveBoss->Combat.Get();
+            if (C->GetAction() != Expected || C->GetActionElapsed() < Windup + .32f) return false;
+            const FVector Remote = BossHome.InverseTransformPosition(Peer->GetActorLocation());
+            const double Error = FVector::Dist(Guest->GetActorLocation(), Peer->GetActorLocation());
+            if (Error > 45 || Peer->GetHealthComponent()->GetHealth() != Guest->GetHealthComponent()->GetHealth()) return false;
+            Test.TestTrue(TEXT("Client moved with knockback"), bBite ? Remote.X > 760 : Remote.X < -25 && Sign * Remote.Y > 591);
+            Test.TestEqual(TEXT("Never double-hit"), Peer->GetHealthComponent()->GetHealth(), B1Health - C->Attacks.FindChecked(Expected).Damage, .01f);
+            Test.AddInfo(FString::Printf(TEXT("Client %s, separation %.1f cm, HP %.2f"), *Remote.ToString(), Error, Peer->GetHealthComponent()->GetHealth()));
+            return true;
+        });
+    }
+    Act(TEXT("A distant shooter draws attention while the other player stays close"), [this, Position]
+    {
+        Position(Guest, 435, 0);
+        Position(Host, 1410, -420);
+        Encounter->ActiveBoss->TakeDamage(90, FDamageEvent(), Host->GetController(), Host);
+    });
+    Wait(TEXT("Both peers lock the ranged attacker for rain"), [this]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        if (B->Combat->GetAction() != A::CrystalRain || ClientBoss->Combat->GetAction() != A::CrystalRain) return false;
+        Test.TestTrue(TEXT("The distant attacker became the primary target"),
+            FVector::Dist(Host->GetActorLocation(), B->Combat->GetAttackAim()) < 30
+            && B->Combat->GetAttackAim().Equals(ClientBoss->Combat->GetAttackAim(), 1.));
+        return true;
+    });
+}
+
+void FMarsMVPFlow::QueueStasisP1()
+{
+    using A = EJTSBossAction;
+    const auto Rules = [](AJTSPlanetBoss* B) { return B->FindComponentByClass<UJTSBossStasisCombatComponent>(); };
+    const auto Scale = [](AJTSCharacter* P)
+    {
+        return CastChecked<UJTSCharacterMovementComponent>(P->GetCharacterMovement())->GetEncounterSpeedScale();
+    };
+    const auto Mites = [](UWorld* World)
+    {
+        TArray<AJTSPlanetSurfaceCreature*> Result;
+        for (TActorIterator<AJTSPlanetSurfaceCreature> It(World); It; ++It)
+            if (It->IsAlive() && It->FindComponentByClass<UJTSCreatureTacticsComponent>()->Tactic == EJTSCreatureTactic::GlowMite)
+                Result.Add(*It);
+        return Result;
+    };
+    const auto Synced = [this](A Action)
+    {
+        for (auto* Boss : {Encounter->ActiveBoss.Get(), ClientBoss})
+        {
+            auto* Anim = Boss->Mesh->GetSingleNodeInstance();
+            if (Boss->Combat->GetAction() != Action || !Anim || !Anim->GetCurrentAsset()
+                || Anim->GetCurrentAsset() != Boss->Animations.FindRef(Action).Get()) return false;
+        }
+        return true;
+    };
+    const auto Position = [this](AJTSCharacter* P, double X, double Y)
+    {
+        Place(P, BossHome.TransformPosition(FVector(X, Y, 103)), BossHome.GetLocation());
+    };
+    const auto Shoot = [this](FName Bone, float Expected)
+    {
+        auto* Boss = Encounter->ActiveBoss.Get();
+        TInlineComponentArray<UBoxComponent*> Bodies(Boss);
+        for (auto* Body : Bodies)
+        {
+            if (Body->GetAttachSocketName() != Bone) continue;
+            const FVector End = Body->GetComponentLocation();
+            const FVector Start = End + Boss->GetActorRightVector() * 350;
+            FHitResult Hit;
+            if (!Test.TestTrue(*Bone.ToString(), Server->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility)
+                && Hit.GetComponent() == Body)) return;
+            const float HP = Boss->Health->GetHealth();
+            UGameplayStatics::ApplyPointDamage(Boss, 20.f, (End - Start).GetSafeNormal(), Hit, Host->GetController(), Host, nullptr);
+            Test.TestEqual(*Bone.ToString(), HP - Boss->Health->GetHealth(), Expected);
+            return;
+        }
+        Test.AddError(TEXT("Missing moving hit zone ") + Bone.ToString());
+    };
+    Wait(TEXT("Seven configured P1 attacks and replicated BR components"), [this, Rules]
+    {
+        for (auto* B : {Encounter->ActiveBoss.Get(), ClientBoss})
+        {
+            if (!B) return false;
+            const auto* V = B->FindComponentByClass<UJTSBossStasisPresentationComponent>();
+            if (!V || !V->ChainWhipRibbon || !V->ChainScrapeSparks || !V->PillarDeflectSparks || !V->WhipCharge
+                || !V->WhipImpact || !V->ElectricCrack || !V->CryoBlastBurst || !V->CryoGroundSurge || !V->CrossLightningWave
+                || !V->CrystalTrail || !V->CrystalImpact || !V->ToxicSporeFog || !V->MiteCleansePulse || !V->BroodHatchPop
+                || !V->AnchorBeam || !V->FrostFront || !V->PlasmaRift
+                || !V->ImpactBasin || !V->WaveScorch || !V->CleanseFront || !V->CrystalMesh) return false;
+            Test.TestTrue(TEXT("No artificial floor projections bound"), !V->SweepScan && !V->IonPath && !V->LandingReticle);
+            Test.TestTrue(TEXT("Mesh and replacement collar at 150 percent"), B->Mesh->GetComponentScale().Equals(FVector(1.5))
+                && V->GetComponentScale().Equals(FVector(1.5)));
+            TInlineComponentArray<UBoxComponent*> Boxes(B);
+            Test.TestEqual(TEXT("All hit zones present"), Boxes.Num(), B->HitZones.Num());
+            for (const auto* Box : Boxes)
+            {
+                const auto* Zone = B->HitZones.FindByPredicate([Box](const auto& Z) { return Z.Bone == Box->GetAttachSocketName(); });
+                // The ten pouches pulsate independently. Include the live bone scale in their world extent.
+                const FVector BoneScale = B->Mesh->GetSocketTransform(Box->GetAttachSocketName(), RTS_Component).GetScale3D();
+                Test.TestTrue(*FString::Printf(TEXT("Scaled collider %s"), *Box->GetAttachSocketName().ToString()),
+                    Zone && Box->GetScaledBoxExtent().Equals(Zone->HalfExtent * BoneScale * 1.5, .1));
+            }
+            Test.TestTrue(TEXT("BR contact sounds on both peers"), V->Cues.Num() == 14 && V->ChainLiftCue && V->ChainDropCue
+                && V->RightSweepCue && V->DeflectCue && V->CrossLeftCue && V->CrossRightCue && V->SlingLandCue
+                && V->SlingBreakCue && V->StrainCue && V->AlternateStepCue && V->CleanseCue && V->ExplosionCue);
+        }
+        return Rules(Encounter->ActiveBoss) && Rules(ClientBoss) && Rules(ClientBoss)->GetIsReplicated()
+            && Encounter->ActiveBoss->Combat->Attacks.Num() == 7 && ClientBoss->Combat->ChargeSpeed == 1250;
+    });
+    Act(bFullLoop ? TEXT("Engage the awakened boss in melee") : TEXT("Wake from a shell hit with two participants"), [this, Position]
+    {
+        if (!bFullLoop)
+            for (auto* P : {Host, Guest})
+            {
+                P->GetHealthComponent()->SetInvulnerable(false);
+                P->GetHealthComponent()->SetMaxHealth(100.f, true);
+            }
+        Position(Host, 735, 0);
+        Position(Guest, 885, 540);
+        if (bSkillAudit) BossCamera(BossHome, FVector(1320,-786,745), FVector(205,12,55), 65);
+        else BossCamera(BossHome, FVector(1080, -960, 775), FVector(190, 20, 76), 60);
+        if (!bFullLoop) Encounter->ActiveBoss->TakeDamage(10, FDamageEvent(), Host->GetController(), Host);
+    });
+    Wait(TEXT("Both peers play ScissorSweep before damage"), [this, Synced, Position]
+    {
+        if (!Synced(A::ScissorSweep)) return false;
+        Test.TestTrue(TEXT("No early sweep damage"), Host->GetHealthComponent()->GetHealth() == 100.f);
+        Position(Guest, 112, 292);
+        return true;
+    }, 35);
+    if (bSkillAudit)
+        Wait(TEXT("Record scissor pull"), [this]
+        {
+            if (Encounter->ActiveBoss->Combat->GetActionElapsed() < .86f) return false;
+            CaptureBoss(TEXT("v2_p3_scissor_whip_vfx.png"));
+            BossCamera(BossHome, FVector(895,-1060,574), FVector(248,35,112), 61);
+            return true;
+        });
+    Wait(TEXT("Sweep hits in front and spares the chain root"), [this, Position]
+    {
+        auto* C = Encounter->ActiveBoss->Combat.Get();
+        if (C->GetAction() != A::ScissorSweep || C->GetActionElapsed() < 1.42f) return false;
+        Test.TestEqual(TEXT("Sweep damage"), Host->GetHealthComponent()->GetHealth(), 98.f);
+        Test.TestEqual(TEXT("Root blind spot"), Guest->GetHealthComponent()->GetHealth(), 100.f);
+        Position(Host, 825, 0);
+        Position(Guest, 695, 510);
+        return true;
+    });
+    Wait(TEXT("First whip lands before the second, crack slows and damages host"), [this, Synced, Scale, Rules]
+    {
+        auto* Boss = Encounter->ActiveBoss.Get();
+        if (!Synced(A::LightningWhip) || Rules(Boss)->GetHazards().Num() != 1 || Scale(Host) != .75f) return false;
+        Test.TestTrue(TEXT("Separate locks"), FVector::Dist(Boss->Combat->GetAttackAim(), Boss->Combat->GetSecondAim()) > 300);
+        Test.TestEqual(TEXT("Second player has not been struck yet"), Guest->GetHealthComponent()->GetHealth(), 100.f);
+        Mark = Server->GetTimeSeconds();
+        return true;
+    });
+    Wait(TEXT("Second whip and both electric footprints reach the client"), [this, Scale, Rules]
+    {
+        if (Rules(ClientBoss)->GetHazards().Num() != 2 || Scale(Peer) != .75f || Scale(Guest) != .75f) return false;
+        const auto& H = Rules(Encounter->ActiveBoss)->GetHazards();
+        Test.TestTrue(TEXT("Two impacts 0.8s apart"), H.Num() == 2 && FMath::IsNearlyEqual(H[1].Expires - H[0].Expires, .8, .16));
+        Test.TestTrue(TEXT("Continuing damage and second strike"), Host->GetHealthComponent()->GetHealth() < 95.8f
+            && Guest->GetHealthComponent()->GetHealth() <= 98.f && Server->GetTimeSeconds() > Mark + .45);
+        return true;
+    });
+    if (bSkillAudit)
+        Wait(TEXT("Record second whip impact"), [this]
+        {
+            if (Encounter->ActiveBoss->Combat->GetActionElapsed() < 1.99f) return false;
+            CaptureBoss(TEXT("v2p3/v2_p3_whip.png"));
+            BossCamera(BossHome, FVector(1000,-1110,710), FVector(-17,0,78), 61);
+            return true;
+        });
+    Wait(TEXT("Cryo ring overlaps active lightning, applies frost to both"), [this, Scale, Rules, Synced]
+    {
+        auto* Boss = Encounter->ActiveBoss.Get();
+        if (!Synced(A::CryoBlast) || Boss->Combat->GetActionElapsed() < 1.38f || !FMath::IsNearlyEqual(Scale(Peer), .6f)) return false;
+        Test.TestTrue(TEXT("Frost dominates shock"), FMath::IsNearlyEqual(Scale(Host), .6f) && !Rules(Boss)->GetHazards().IsEmpty());
+        if (bSkillAudit)
+        {
+            if (Boss->Combat->GetActionElapsed() < 1.56f) return false;
+            CaptureBoss(TEXT("v2_p3_cryo_frost_vfx.png"));
+        }
+        if (!bFullLoop) CaptureBoss(TEXT("step3_p1_whip_cryo.png"));
+        Mark = Server->GetTimeSeconds();
+        return true;
+    });
+    Wait(TEXT("Frost expires and the whip traces disappear on both machines"), [this, Rules, Scale]
+    {
+        return Server->GetTimeSeconds() >= Mark + 1.4 && Scale(Peer) == 1 && Scale(Host) == 1
+            && Rules(ClientBoss)->GetHazards().IsEmpty() && Rules(Encounter->ActiveBoss)->GetHazards().IsEmpty();
+    });
+    Wait(TEXT("Only pouch hits accumulate during BroodSpawn windup"), [this, Synced, Shoot]
+    {
+        if (!Synced(A::BroodSpawn) || Encounter->ActiveBoss->Combat->GetActionElapsed() < .34f) return false;
+        Shoot(TEXT("Fore"), 16.f);
+        Shoot(TEXT("Brood05"), 26.f);
+        Test.TestTrue(TEXT("One pouch hit cannot interrupt"), Encounter->ActiveBoss->Combat->GetAction() == A::BroodSpawn);
+        Shoot(TEXT("Brood05"), 26.f);
+        Test.TestEqual(TEXT("Second pouch hit cancels"), Encounter->ActiveBoss->Combat->GetAction(), A::Idle);
+        Mark = Server->GetTimeSeconds();
+        return true;
+    });
+    Act(TEXT("Line up the players behind a real tagged pillar"), [this]
+    {
+        for (TActorIterator<AStaticMeshActor> It(Server); It; ++It)
+        {
+            if (!It->ActorHasTag(TEXT("BR_ReinforcedPillar"))) continue;
+            const FVector Up = BossHome.GetUnitAxis(EAxis::Z);
+            const FVector Axis = FVector::VectorPlaneProject(It->GetActorLocation() - BossHome.GetLocation(), Up).GetSafeNormal();
+            Place(Host, BossHome.GetLocation() + Axis * 1670 + Up * 103, BossHome.GetLocation());
+            Place(Guest, BossHome.GetLocation() + Axis * 1780 + Up * 103 + (Up ^ Axis) * 185, BossHome.GetLocation());
+            return;
+        }
+    });
+    Wait(TEXT("Both peers see charge, interrupted wave never spawns"), [this, Synced, Mites]
+    {
+        if (!Synced(A::Charge)) return false;
+        Test.TestTrue(TEXT("Interrupted wave"), Server->GetTimeSeconds() > Mark + 1.2 && Mites(Server).IsEmpty() && Mites(Client).IsEmpty());
+        const auto Frame = Encounter->ActiveBoss->GetActorTransform();
+        Place(Guest, Frame.TransformPosition(FVector(650, 0, 102)), Frame.GetLocation());
+        B1Health = Guest->GetHealthComponent()->GetHealth();
+        return true;
+    }, 24);
+    Wait(TEXT("Charge lifts the guest along room up"), [this]
+    {
+        return (Guest->GetVelocity() | BossHome.GetUnitAxis(EAxis::Z)) > 80
+            && Guest->GetHealthComponent()->GetHealth() < B1Health;
+    });
+    Wait(TEXT("Charge launches the guest and a tagged pillar starts overload"), [this, Synced]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        if (!Synced(A::Stagger)) return false;
+        Test.TestTrue(TEXT("Charge impact"), Guest->GetHealthComponent()->GetHealth() < B1Health);
+        Test.TestEqual(TEXT("Stagger duration"), ClientBoss->Combat->GetActionDuration(), 4.5f);
+        if (bPresenceAudit) BossCamera(B->GetActorTransform(), FVector(476, 1250, 438), FVector(114, 0, 199), 54);
+        else BossCamera(B->GetActorTransform(), FVector(306, -1245, 451), FVector(5, -54, 163), 51);
+        return true;
+    });
+    Wait(TEXT("Measure the settled head and both chains before firing"), [this]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        if (B->Combat->GetActionElapsed() < .94f) return false;
+        AttackFrame = B->Mesh->GetSocketTransform(TEXT("Head"));
+        return true;
+    });
+    Wait(TEXT("A_BR_Stagger and whole-body 1.6x on shell and ring"), [this, Shoot, Synced]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        if (!Synced(A::Stagger) || B->Combat->GetActionElapsed() < 1.32f) return false;
+        for (auto* Peer : { B, ClientBoss })
+        {
+            auto* Mat = CastChecked<UMaterialInstanceDynamic>(Peer->Mesh->GetMaterial(0));
+            Test.TestFalse(TEXT("Pillar contact replicated"), Peer->Combat->GetSecondAim().IsZero());
+            Test.TestEqual(TEXT("Dorsal and chain blackout"), Mat->K2_GetScalarParameterValue(TEXT("StasisPower")), .075f, .003f);
+            Test.TestEqual(TEXT("Eye blackout"), Mat->K2_GetScalarParameterValue(TEXT("EyePower")), .06f, .003f);
+            const auto* FX = Peer->FindComponentByClass<UJTSBossStasisPresentationComponent>();
+            Test.TestTrue(TEXT("Pillar and head systems assigned"), FX->PillarImpact && FX->HeadDizzyStars);
+        }
+        if (!bFullLoop && FParse::Param(FCommandLine::Get(), TEXT("BRMoltAudit")))
+            CaptureBoss(TEXT("v2_p2_pillar_stun_dim_stars.png"));
+        CaptureBoss(bFullLoop ? TEXT("final_03_overload.png") : TEXT("step3_p1_pillar_stagger.png"));
+        Test.TestTrue(TEXT("Slumped head stays put"), B->Mesh->GetSocketTransform(TEXT("Head")).Equals(AttackFrame, .1));
+        Shoot(TEXT("Fore"), 32.f);
+        Shoot(TEXT("Ring"), 32.f);
+        Mark = B->Combat->GetActionStart();
+        return true;
+    });
+    if (bFullLoop) return;
+    Wait(TEXT("A single local response survives rapid fire on both peers"), [this]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        if (B->Combat->GetActionElapsed() < 1.38f) return false;
+        for (auto* Owner : {B, ClientBoss})
+        {
+            auto* Mat = CastChecked<UMaterialInstanceDynamic>(Owner->Mesh->GetMaterial(0));
+            const FLinearColor Push = Mat->K2_GetVectorParameterValue(TEXT("ShellPush"));
+            const FLinearColor Contact = Mat->K2_GetVectorParameterValue(TEXT("ShellHit"));
+            const FVector Delta(Push.R, Push.G, Push.B);
+            const FVector Offset(Contact.R, Contact.G, Contact.B);
+            if (Delta.IsNearlyZero()) return false;
+            Test.TestTrue(TEXT("At most 3 cm along incoming fire"), Delta.Size() <= 3.01 && (Delta | Owner->GetActorRightVector()) < 0);
+            Test.TestTrue(TEXT("Second simultaneous shot did not move contact to ring"), (Offset | Owner->GetActorForwardVector()) > 70);
+            Test.AddInfo(FString::Printf(TEXT("BR shell %s %0.2f cm"), Owner->HasAuthority() ? TEXT("server") : TEXT("client"), Delta.Size()));
+        }
+        CaptureBoss(TEXT("v3_stun_still_and_hit_flinch.png"));
+        return true;
+    }, 1.);
+    Wait(TEXT("Shell settles without driving the root or head"), [this]
+    {
+        if (Encounter->ActiveBoss->Combat->GetActionElapsed() < 1.64f) return false;
+        for (auto* Owner : {Encounter->ActiveBoss.Get(), ClientBoss})
+        {
+            const FLinearColor Push = CastChecked<UMaterialInstanceDynamic>(Owner->Mesh->GetMaterial(0))->K2_GetVectorParameterValue(TEXT("ShellPush"));
+            Test.TestTrue(TEXT("Local compression fully cleared"), FVector(Push.R, Push.G, Push.B).IsNearlyZero());
+        }
+        Test.TestTrue(TEXT("Head still planted after recoil"), Encounter->ActiveBoss->Mesh->GetSocketTransform(TEXT("Head")).Equals(AttackFrame, .1));
+        return true;
+    });
+    Wait(TEXT("Eyes lead the 0.6 s restart on both peers"), [this, Synced]
+    {
+        if (!Synced(A::Stagger) || Encounter->ActiveBoss->Combat->GetActionElapsed() < 4.12f) return false;
+        for (auto* Peer : {Encounter->ActiveBoss.Get(), ClientBoss})
+        {
+            auto* Mat = CastChecked<UMaterialInstanceDynamic>(Peer->Mesh->GetMaterial(0));
+            Test.TestTrue(TEXT("Eyes recover first"), Mat->K2_GetScalarParameterValue(TEXT("EyePower"))
+                > Mat->K2_GetScalarParameterValue(TEXT("StasisPower")));
+        }
+        return true;
+    });
+    Wait(TEXT("No extension from damage, both peers recover after 4.5 seconds"), [this, Synced]
+    {
+        return Server->GetTimeSeconds() >= Mark + 4.5 && !Synced(A::Stagger)
+            && ClientBoss->Combat->GetAction() != A::Stagger && Encounter->ActiveBoss->Combat->GetAction() != A::Stagger
+            && ClientBoss->Health->GetHealth() == Encounter->ActiveBoss->Health->GetHealth();
+    });
+    const auto Leave = [this]
+    {
+        Place(Host, VaultOutside, VaultInside);
+        Place(Guest, VaultOutside - Vault->GetActorRightVector() * 155, VaultInside);
+    };
+    Act(TEXT("Withdraw and reset encounter"), Leave);
+    Wait(TEXT("Both peers dormant again"), [Synced] { return Synced(A::IdleDormant); });
+    Act(TEXT("Reenter beyond sweep range, rear player baits a whip under the pouches"), [this, Position]
+    {
+        Position(Host, 990, 0);
+        Position(Guest, -998, 0);
+        BossCamera(BossHome, FVector(889, 627, 185), FVector(-65, 0, 255), 61);
+        Encounter->ActiveBoss->TakeDamage(10, FDamageEvent(), Host->GetController(), Host);
+    });
+    Wait(TEXT("Second wave starts with a live rear crack"), [this, Rules, Synced]
+    {
+        return Synced(A::BroodSpawn) && Rules(ClientBoss)->GetHazards().Num() == 2;
+    }, 35);
+    for (int32 I = 0; I < 3; ++I)
+    {
+        Wait(TEXT("Each pouch opens on its own beat on both peers"), [this, I, Mites]
+        {
+            const auto Wave = Mites(Server);
+            if (Wave.Num() < I + 1 || Mites(Client).Num() < I + 1) return false;
+            Test.TestEqual(TEXT("No batch spawn"), Wave.Num(), I + 1);
+            Test.AddInfo(FString::Printf(TEXT("Hatch %d replicated at %.3fs"), I + 1, Encounter->ActiveBoss->Combat->GetActionElapsed()));
+            auto* Combat = Encounter->ActiveBoss->Combat.Get();
+            Test.TestEqual(TEXT("Brood duration"), Combat->GetActionDuration(), 3.8f, .001f);
+            Test.TestEqual(TEXT("Socket release time including replication"), Combat->GetActionElapsed(), 1.f + I * .38f, .23f);
+            Test.TestTrue(TEXT("Visible airborne hatch"), Wave.ContainsByPredicate([this](AJTSPlanetSurfaceCreature* M)
+            {
+                return BossHome.InverseTransformPosition(M->GetActorLocation()).Z > 25
+                    && M->FindComponentByClass<UJTSCreatureTacticsComponent>()->Posture == EJTSCreaturePosture::Hatching;
+            }));
+            return true;
+        });
+    }
+    Wait(TEXT("Three 35 HP mites drop and replicate from the brood sockets"), [this, Mites]
+    {
+        const auto Wave = Mites(Server);
+        if (Wave.Num() != 3 || Mites(Client).Num() != 3 || Encounter->ActiveBoss->Combat->GetActionElapsed() < 1.64f) return false;
+        for (auto* Mite : Wave) Test.TestEqual(TEXT("Mite health"), Mite->FindComponentByClass<UJTSHealthComponent>()->GetHealth(), 35.f);
+        Test.TestTrue(TEXT("First mite rebounds before running"), Wave.ContainsByPredicate([](AJTSPlanetSurfaceCreature* M)
+        {
+            auto* T = M->FindComponentByClass<UJTSCreatureTacticsComponent>();
+            return T->Posture == EJTSCreaturePosture::Landed && FMath::IsNearlyEqual(T->LandingDelay, .55f);
+        }));
+        CheckBRFloor();
+        CaptureBoss(TEXT("v2_p1_brood_hatch_rhythm.png"));
+        return true;
+    });
+    Wait(TEXT("Kill a landed mite inside an electrified lane"), [this, Rules, Mites]
+    {
+        auto* R = Rules(Encounter->ActiveBoss);
+        for (auto* Mite : Mites(Server))
+        {
+            const FVector Local = BossHome.InverseTransformPosition(Mite->GetActorLocation());
+            if (Local.Z > 4 || FMath::Abs(Local.Y) > 220) continue;
+            // Probe the lane nearest the actual landing rather than an old pouch coordinate.
+            const FVector Ground = BossHome.TransformPosition(FVector(Local.X, Local.Y, 0));
+            const auto* Lane = R->GetHazards().FindByPredicate([&](const auto& H)
+            {
+                CleansedPoint = FMath::ClosestPointOnSegment(Ground, H.Start, H.End);
+                return H.Covers(CleansedPoint) && FVector::Dist(Ground, CleansedPoint) < 330;
+            });
+            if (!Lane) continue;
+            const auto Covered = [&](const auto& H) { return H.Covers(CleansedPoint); };
+            const float HP = Guest->GetHealthComponent()->GetHealth();
+            UGameplayStatics::ApplyDamage(Mite, 35, Host->GetController(), Host, nullptr);
+            Test.TestTrue(TEXT("Harmless local pulse cuts a live fissure"), !R->GetHazards().ContainsByPredicate(Covered)
+                && !R->GetHazards().IsEmpty() && Guest->GetHealthComponent()->GetHealth() == HP);
+            return true;
+        }
+        return false;
+    });
+    Wait(TEXT("Remote sees the cleared gap and two survivors"), [this, Mites, Rules]
+    {
+        if (Mites(Client).Num() != 2) return false;
+        const auto& H = Rules(ClientBoss)->GetHazards();
+        return !H.IsEmpty() && !H.ContainsByPredicate([this](const auto& C) { return C.Covers(CleansedPoint); });
+    });
+    Wait(TEXT("Survivors pursue and arm in proximity"), [this, Mites]
+    {
+        for (auto* M : Mites(Server))
+            if (M->FindComponentByClass<UJTSCreatureTacticsComponent>()->Posture == EJTSCreaturePosture::Warning)
+            {
+                B1Health = Guest->GetHealthComponent()->GetHealth();
+                Mark = Server->GetTimeSeconds();
+                return true;
+            }
+        return false;
+    });
+    Wait(TEXT("Fuse expires and explosion damages the nearby player"), [this, Mites]
+    {
+        return Mites(Server).Num() < 2 && Guest->GetHealthComponent()->GetHealth() < B1Health
+            && Server->GetTimeSeconds() >= Mark + .4;
+    });
+    Act(TEXT("Exit the room together"), Leave);
+    Wait(TEXT("No remaining summons, fields or movement penalties on either side"), [this, Synced, Mites, Rules, Scale]
+    {
+        return Synced(A::IdleDormant) && Mites(Server).IsEmpty() && Mites(Client).IsEmpty()
+            && Rules(ClientBoss)->GetHazards().IsEmpty() && Rules(Encounter->ActiveBoss)->GetHazards().IsEmpty()
+            && Scale(Peer) == 1 && Scale(Host) == 1;
+    });
+    Act(TEXT("Reenter alone while the other connected player stays outside BR"), [this, Position]
+    {
+        Position(Host, 990, 0);
+        Encounter->ActiveBoss->TakeDamage(10, FDamageEvent(), Host->GetController(), Host);
+    });
+    Wait(TEXT("One participant gets exactly one whip even with two connected clients"), [this, Synced, Rules]
+    {
+        if (!Synced(A::LightningWhip) || Rules(ClientBoss)->GetHazards().Num() != 1) return false;
+        Test.TestTrue(TEXT("No second lock"), ClientBoss->Combat->GetSecondAim().IsZero());
+        return true;
+    }, 24);
+    Wait(TEXT("Single-player brood count with a live electric trace"), [this, Mites, Rules]
+    {
+        return Mites(Server).Num() == 2 && Mites(Client).Num() == 2 && Rules(ClientBoss)->GetHazards().Num() == 1
+            && Rules(Encounter->ActiveBoss)->GetHazards().Num() == 1;
+    });
+    Act(TEXT("Withdraw before the electric trace or summons expire"), Leave);
+    Wait(TEXT("Reset actively removes the trace and living mites on both peers"), [this, Mites, Synced, Rules, Scale]
+    {
+        return Synced(A::IdleDormant) && Mites(Server).IsEmpty() && Mites(Client).IsEmpty()
+            && Rules(Encounter->ActiveBoss)->GetHazards().IsEmpty() && Rules(ClientBoss)->GetHazards().IsEmpty()
+            && Scale(Host) == 1 && Scale(Peer) == 1;
+    });
+}
+
+void FMarsMVPFlow::QueueStasisP2()
+{
+    using A = EJTSBossAction;
+    using R = UJTSBossStasisCombatComponent;
+    const auto Rules = [](AJTSPlanetBoss* B) { return B->FindComponentByClass<R>(); };
+    const auto Lit = [](AJTSPlanetBoss* B, float Value)
+    {
+        auto* Mat = Cast<UMaterialInstanceDynamic>(B->Mesh->GetMaterial(0));
+        return Mat && Mat->K2_GetScalarParameterValue(TEXT("Phase2")) == Value;
+    };
+    const auto Synced = [this](A Action)
+    {
+        for (auto* B : {Encounter->ActiveBoss.Get(), ClientBoss})
+        {
+            auto* Anim = B->Mesh->GetSingleNodeInstance();
+            if (B->Combat->GetAction() != Action || !Anim || !Anim->GetCurrentAsset()
+                || Anim->GetCurrentAsset() != B->Animations.FindRef(Action).Get()) return false;
+        }
+        return true;
+    };
+    const auto Mites = [](UWorld* World)
+    {
+        TArray<AJTSPlanetSurfaceCreature*> Result;
+        for (TActorIterator<AJTSPlanetSurfaceCreature> It(World); It; ++It)
+            if (It->IsAlive() && It->FindComponentByClass<UJTSCreatureTacticsComponent>()->Tactic == EJTSCreatureTactic::GlowMite)
+                Result.Add(*It);
+        return Result;
+    };
+    const auto Shoot = [this](FName Part, float Amount, float Expected)
+    {
+        auto* Boss = Encounter->ActiveBoss.Get();
+        TInlineComponentArray<UBoxComponent*> Bodies(Boss);
+        for (auto* Body : Bodies)
+        {
+            if (Body->GetAttachSocketName() != Part) continue;
+            FHitResult Hit(Boss, Body, Body->GetComponentLocation(), Boss->GetActorRightVector());
+            const float Before = Boss->Health->GetHealth();
+            UGameplayStatics::ApplyPointDamage(Boss, Amount, -Boss->GetActorRightVector(), Hit, Host->GetController(), Host, nullptr);
+            Test.TestEqual(*Part.ToString(), Before - Boss->Health->GetHealth(), Expected, .005f);
+            return;
+        }
+        Test.AddError(TEXT("Missing moving zone ") + Part.ToString());
+    };
+    const auto Position = [this](AJTSCharacter* P, double X, double Y)
+    {
+        Place(P, AttackFrame.TransformPosition(FVector(X, Y, 103)), AttackFrame.GetLocation());
+    };
+    const auto Leave = [this]
+    {
+        Place(Host, VaultOutside, VaultInside);
+        Place(Guest, VaultOutside - Vault->GetActorRightVector() * 150, VaultInside);
+    };
+    const auto Reset = [this, Rules, Mites, Synced, Lit]
+    {
+        if (!Synced(A::IdleDormant) || !Mites(Server).IsEmpty() || !Mites(Client).IsEmpty()
+            || ClientBoss->Health->GetHealth() != 1500.f || Rules(ClientBoss)->IsPhaseTwo()) return false;
+        for (auto* B : {Encounter->ActiveBoss.Get(), ClientBoss})
+        {
+            Test.TestTrue(TEXT("P1 appearance and phase"), Lit(B, 0) && !Rules(B)->IsPhaseTwo());
+            Test.TestTrue(TEXT("All fields removed"), Rules(B)->GetCrystals().IsEmpty() && Rules(B)->GetHazards().IsEmpty());
+            Test.TestEqual(TEXT("Health restored"), B->Health->GetHealth(), 1500.f);
+            Test.TestEqual(TEXT("P1 speed"), B->Combat->WalkSpeed, 190.f);
+            Test.TestTrue(TEXT("P1 attacks restored"), !B->Combat->Attacks.Contains(A::ChainVortex) && B->Combat->Attacks.Contains(A::ScissorSweep));
+            Test.TestTrue(TEXT("Return to spawn"), B->GetActorLocation().Equals(BossHome.GetLocation(), 1.));
+            Test.TestTrue(TEXT("Collar attached"), B->FindComponentByClass<UJTSBossStasisPresentationComponent>()->GetAttachParent() == B->Mesh);
+        }
+        return true;
+    };
+    Act(TEXT("Threshold hit during wake, followed by two same-frame hits at 0.2x"), [this, Position, Shoot]
+    {
+        AttackFrame = BossHome;
+        for (auto* Player : {Host, Guest})
+        {
+            Player->GetHealthComponent()->SetInvulnerable(false);
+            Player->GetHealthComponent()->SetMaxHealth(100, true);
+        }
+        for (TActorIterator<AStaticMeshActor> It(Server); It; ++It)
+        {
+            if (!It->ActorHasTag(TEXT("BR_ReinforcedPillar"))) continue;
+            const FVector Up = BossHome.GetUnitAxis(EAxis::Z);
+            const FVector Axis = FVector::VectorPlaneProject(It->GetActorLocation() - BossHome.GetLocation(), Up).GetSafeNormal();
+            Place(Host, BossHome.GetLocation() + Axis * 1510 + Up * 103, BossHome.GetLocation());
+            break;
+        }
+        Position(Guest, 715, -285);
+        if (bPresenceAudit) BossCamera(BossHome, FVector(1375, -1140, 570), FVector(145, -45, 244), 63);
+        else BossCamera(BossHome, FVector(655, -1100, 467), FVector(-4, 0, 150), 53);
+        auto* B = Encounter->ActiveBoss.Get();
+        Shoot(TEXT("Fore"), 937.5f, 750);
+        Test.TestEqual(TEXT("Immediately interrupted wake"), B->Combat->GetAction(), A::Phase2Transform);
+        Mark = B->Combat->GetActionStart();
+        Shoot(TEXT("Ring"), 20, 4);
+        Shoot(TEXT("Fore"), 100, 20);
+        Test.TestEqual(TEXT("No second phase restart"), B->Combat->GetActionStart(), Mark);
+        for (int32 I = 1; I <= 4; ++I)
+            Test.TestEqual(TEXT("Ring threshold by participants"), R::AnchorThreshold(I), 30.f + I * 55);
+    });
+    Wait(TEXT("Pressure builds at the waist before rupture"), [this, Synced]
+    {
+        if (!Synced(A::Phase2Transform) || Encounter->ActiveBoss->Combat->GetActionElapsed() < .81f) return false;
+        for (auto* Peer : {Encounter->ActiveBoss.Get(), ClientBoss})
+        {
+            auto* Mat = CastChecked<UMaterialInstanceDynamic>(Peer->Mesh->GetMaterial(0));
+            const auto* FX = Peer->FindComponentByClass<UJTSBossStasisPresentationComponent>();
+            Test.TestTrue(TEXT("Molt systems assigned"), FX->PressureLeaks && FX->Inflow && FX->ShatterBurst
+                && FX->RimeFront && FX->RimeAfterglow && FX->ChainEnergizedArc);
+            Test.TestTrue(TEXT("Seam pressure rising"), Mat->K2_GetScalarParameterValue(TEXT("SeamPressure")) > .2f);
+        }
+        return true;
+    }, 25);
+    Wait(TEXT("Rupture hits the exposed guest once at 1.1 s and spares the covered host"), [this, Rules]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        const float T = B->Combat->GetActionElapsed();
+        const float HP = Guest->GetHealthComponent()->GetHealth();
+        if (T < R::RuptureSeconds) Test.TestEqual(TEXT("No premature burst"), HP, 100.f);
+        if (HP == 100) return false;
+        Test.TestTrue(TEXT("First combat update at rupture"), T >= R::RuptureSeconds && T < 1.23f);
+        Test.TestEqual(TEXT("Burst damage"), HP, 97.25f, .01f);
+        Test.TestTrue(TEXT("Pillar inside wave blocked damage"), Host->GetHealthComponent()->GetHealth() == 100
+            && FVector::Dist(Host->GetActorLocation(), B->GetActorLocation()) < Rules(B)->RuptureRadius());
+        Test.AddInfo(FString::Printf(TEXT("BR rupture %.3fs HP %.2f covered %.2f"), T, HP, Host->GetHealthComponent()->GetHealth()));
+        return true;
+    });
+    Wait(TEXT("Replicated radial launch and 40 percent frost"), [this]
+    {
+        const auto Speed = [](AJTSCharacter* P) { return CastChecked<UJTSCharacterMovementComponent>(P->GetCharacterMovement())->GetEncounterSpeedScale(); };
+        if (Peer->GetHealthComponent()->GetHealth() > 97.26f || !FMath::IsNearlyEqual(Speed(Peer), .6f)) return false;
+        const FVector V = BossHome.InverseTransformVectorNoScale(Guest->GetVelocity());
+        if (V.X <= 100) return false;
+        Test.TestTrue(TEXT("Server pushes outward, cover blocks slow"), V.Y < 0 && Speed(Host) == 1 && FMath::IsNearlyEqual(Speed(Guest), .6f));
+        Test.AddInfo(FString::Printf(TEXT("BR launch %s, remote speed %.2f"), *V.ToString(), Speed(Peer)));
+        return true;
+    });
+    Wait(TEXT("Both peers propagate the pulse from waist to shell"), [this, Synced]
+    {
+        if (!Synced(A::Phase2Transform) || Encounter->ActiveBoss->Combat->GetActionElapsed() < 1.435f) return false;
+        for (auto* Peer : {Encounter->ActiveBoss.Get(), ClientBoss})
+        {
+            const float Phase = CastChecked<UMaterialInstanceDynamic>(Peer->Mesh->GetMaterial(0))->K2_GetScalarParameterValue(TEXT("Phase2"));
+            Test.TestTrue(TEXT("Pulse in flight"), Phase > .01f && Phase < 1);
+        }
+        CaptureBoss(TEXT("v3_p2_burst_damage.png"));
+        if (FParse::Param(FCommandLine::Get(), TEXT("BRMoltAudit")))
+        {
+            CaptureBoss(TEXT("v2_p2_transform_burst.png"));
+            BossCamera(BossHome, FVector(1030, -682, 358), FVector(-18, -78, 148), 55.5f);
+        }
+        return true;
+    });
+    Wait(TEXT("Synchronized 3.5 s transform with cracked shell and energized chains"), [this, Synced, Lit]
+    {
+        if (!Synced(A::Phase2Transform) || !Lit(ClientBoss, 1) || !Lit(Encounter->ActiveBoss, 1)
+            || Encounter->ActiveBoss->Combat->GetActionElapsed() < 2.14f || ClientBoss->Health->GetHealth() != 726) return false;
+        Test.TestEqual(TEXT("Transform duration"), ClientBoss->Combat->GetActionDuration(), 3.5f);
+        if (Encounter->ActiveBoss->Combat->GetActionElapsed() < 2.78f) return false;
+        for (auto* Peer : {Encounter->ActiveBoss.Get(), ClientBoss})
+        {
+            const auto* FX = Peer->FindComponentByClass<UJTSBossStasisPresentationComponent>();
+            Test.TestEqual(TEXT("Full chain power"), CastChecked<UMaterialInstanceDynamic>(Peer->Mesh->GetMaterial(0))
+                ->K2_GetScalarParameterValue(TEXT("ChainCharge")), 1.f);
+            if (FApp::CanEverRender() && !FParse::Param(FCommandLine::Get(), TEXT("nullrhi")))
+            {
+                TInlineComponentArray<UNiagaraComponent*> Active(Peer);
+                for (auto Bone : FX->ArcBones)
+                    Test.TestTrue(TEXT("Energized fork follows live chain bone"), Active.ContainsByPredicate([Bone, FX](const auto* C)
+                    { return C->GetAsset() == FX->ChainEnergizedArc && C->GetAttachSocketName() == Bone && C->IsActive(); }));
+            }
+        }
+        if (FParse::Param(FCommandLine::Get(), TEXT("BRMoltAudit"))) CaptureBoss(TEXT("v2_p2_metamorphosis_settled.png"));
+        CaptureBoss(TEXT("step4_p2_transition.png"));
+        return true;
+    }, 25);
+    Wait(TEXT("Two seconds of frost then full speed without a second hit"), [this]
+    {
+        const float T = Encounter->ActiveBoss->Combat->GetActionElapsed();
+        const auto Speed = [](AJTSCharacter* P) { return CastChecked<UJTSCharacterMovementComponent>(P->GetCharacterMovement())->GetEncounterSpeedScale(); };
+        if (T < 3.09f) Test.TestEqual(TEXT("Still frosted"), Speed(Guest), .6f, .001f);
+        if (Speed(Peer) < 1 || Speed(Guest) < 1) return false;
+        Test.TestTrue(TEXT("Two-second frost"), T > 3.09f && T < 3.38f);
+        Test.TestEqual(TEXT("Exactly one burst"), Guest->GetHealthComponent()->GetHealth(), 97.25f, .01f);
+        Guest->GetHealthComponent()->Heal(100);
+        return true;
+    });
+    Act(TEXT("Approach the pillar from the open side before taking cover"), [this, Position]
+    {
+        for (TActorIterator<AStaticMeshActor> It(Server); It; ++It)
+        {
+            if (!It->ActorHasTag(TEXT("BR_ReinforcedPillar"))) continue;
+            const FVector Up = BossHome.GetUnitAxis(EAxis::Z);
+            const FVector Forward = FVector::VectorPlaneProject(It->GetActorLocation() - BossHome.GetLocation(), Up).GetSafeNormal();
+            AttackFrame = FTransform(FRotationMatrix::MakeFromXZ(Forward, Up).ToQuat(), BossHome.GetLocation() + Forward * 665);
+            Encounter->ActiveBoss->SetActorTransform(AttackFrame);
+            // Keep the enlarged sling sweep clear of the pillar until vortex commits.
+            Position(Host, 565, -585);
+            Position(Guest, 300, 865);
+            BossCamera(AttackFrame, FVector(718, -981, 628), FVector(90, -95, 93), 64);
+            return;
+        }
+        Test.AddError(TEXT("Missing physical pillar"));
+    });
+    Wait(TEXT("Vortex starts after the full transition on both peers"), [this, Synced, Rules, Shoot, Position]
+    {
+        if (!Synced(A::ChainVortex)) return false;
+        auto* B = Encounter->ActiveBoss.Get();
+        Test.TestTrue(TEXT("No early P2"), B->Combat->GetActionStart() >= Mark + 3.5);
+        for (auto* PeerBoss : {B, ClientBoss})
+        {
+            Test.TestTrue(TEXT("Phase switch"), Rules(PeerBoss)->IsPhaseTwo());
+            Test.TestEqual(TEXT("Walk speed +20%"), PeerBoss->Combat->WalkSpeed, 228.f);
+            Test.TestEqual(TEXT("Seven phase attacks"), PeerBoss->Combat->Attacks.Num(), 7);
+        }
+        Test.TestTrue(TEXT("Vortex starts before a sling"), FVector::Dist(B->GetActorLocation(), AttackFrame.GetLocation()) < 2);
+        Position(Host, 875, 0);
+        const FVector Exposed = B->GetActorTransform().TransformPosition(FVector(640, -178, 103));
+        Place(Guest, Exposed, B->GetActorLocation());
+        if (bSkillAudit) BossCamera(AttackFrame, FVector(265,-1220,506), FVector(163,0,126), 55);
+        else BossCamera(B->GetActorTransform(), FVector(1250, -85, 512), FVector(15, -81, 96), 58);
+        Test.TestEqual(TEXT("Followup rate +20%"), Rules(B)->GetPause(), 1.4f / 1.2f);
+        Shoot(TEXT("Fore"), 20, 23);
+        Shoot(TEXT("Ring"), 20, 23);
+        return true;
+    });
+    for (int32 Side = 0; Side < 2; ++Side)
+    {
+        Wait(TEXT("Low alternating sweep, opposite chain dragging"), [this, Synced, Side]
+        {
+            auto* B = Encounter->ActiveBoss.Get();
+            if (!Synced(A::ChainVortex) || B->Combat->GetActionElapsed() < 1.64f + Side * R::RightSweepDelay) return false;
+            for (auto* PeerBoss : {B, ClientBoss})
+            {
+                if (FApp::CanEverRender())
+                {
+                    const auto* View = PeerBoss->FindComponentByClass<UJTSBossStasisPresentationComponent>();
+                    TInlineComponentArray<UNiagaraComponent*> FX(PeerBoss);
+                    Test.TestTrue(TEXT("Ribbon follows the driven chain tip"), View && View->ChainTips.IsValidIndex(Side)
+                        && FX.ContainsByPredicate([View, Side](const UNiagaraComponent* Part)
+                        {
+                            return Part->GetAsset() == View->ChainWhipRibbon && Part->IsActive()
+                                && Part->GetAttachSocketName() == View->ChainTips[Side];
+                        }));
+                }
+                const auto Height = [PeerBoss](FName Tip)
+                {
+                    return (PeerBoss->Mesh->GetSocketLocation(Tip) - PeerBoss->GetActorLocation()) | PeerBoss->GetActorUpVector();
+                };
+                Test.TestTrue(TEXT("Idle chain at floor"), Height(Side ? TEXT("Socket_ChainTip_L") : TEXT("Socket_ChainTip_R")) < 36);
+                Test.TestTrue(TEXT("Driven chain lifts"), Height(Side ? TEXT("Socket_ChainTip_R") : TEXT("Socket_ChainTip_L")) > 42);
+            }
+            CheckBRFloor();
+            if (!Side) CaptureBoss(TEXT("v2_p1_whip_sweep_physics.png"));
+            if (bSkillAudit && !Side) CaptureBoss(TEXT("v2p3/v2_p3_sweep.png"));
+            return true;
+        });
+        if (bSkillAudit && !Side)
+            Wait(TEXT("Capture pillar contact during the first sweep"), [this]
+            {
+                if (Encounter->ActiveBoss->Combat->GetActionElapsed() < 1.99f) return false;
+                CaptureBoss(TEXT("v2_p3_chain_sweep_pillar_spark.png"));
+                return true;
+            });
+        Wait(TEXT("Each sweep hits once in the open and stops at a reinforced pillar"), [this, Side, Synced]
+        {
+            auto* B = Encounter->ActiveBoss.Get();
+            if (!Synced(A::ChainVortex) || B->Combat->GetActionElapsed() < 2.12f + Side * R::RightSweepDelay) return false;
+            const auto& Attack = B->Combat->Attacks.FindChecked(A::ChainVortex);
+            Test.TestEqual(TEXT("Covered host"), Host->GetHealthComponent()->GetHealth(), 100.f);
+            Test.TestEqual(TEXT("One contact per chain"), Guest->GetHealthComponent()->GetHealth(), 100.f - (Side + 1) * Attack.Damage, .01f);
+            Test.TestTrue(TEXT("Planted feet"), FVector::Dist(B->GetActorLocation(), AttackFrame.GetLocation()) < 2);
+            return true;
+        });
+    }
+    Wait(TEXT("Line up two diagonal cuts between the physical pillars"), [this, Position]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        if (B->Combat->GetAction() != A::ChainVortex || B->Combat->GetActionElapsed() < 3.85f) return false;
+        CheckBRFloor();
+        Test.TestEqual(TEXT("Still protected"), Host->GetHealthComponent()->GetHealth(), 100.f);
+        const FVector Up = BossHome.GetUnitAxis(EAxis::Z);
+        const FVector Axis = AttackFrame.GetUnitAxis(EAxis::X).RotateAngleAxis(60., Up);
+        AttackFrame = FTransform(FRotationMatrix::MakeFromXZ(Axis, Up).ToQuat(), BossHome.GetLocation());
+        B->SetActorTransform(AttackFrame);
+        Position(Host, 738, 0);
+        Position(Guest, 1005, 930);
+        if (bPresenceAudit) BossCamera(AttackFrame, FVector(1510,-930,805), FVector(405,0,106), 67);
+        else if (bSkillAudit) BossCamera(AttackFrame, FVector(1410,-835,660), FVector(365,0,82), 55);
+        return true;
+    });
+    Wait(TEXT("Left and right cuts land separately before cross impact"), [this, Synced]
+    {
+        if (!Synced(A::CrossCombo) || Encounter->ActiveBoss->Combat->GetActionElapsed() < 1.74f) return false;
+        Test.TestEqual(TEXT("Two slashes"), Host->GetHealthComponent()->GetHealth(), 97.1f, .01f);
+        return true;
+    });
+    Wait(TEXT("Third hit pins both chains and sends three waves on both peers"), [this, Position, Synced]
+    {
+        auto* Boss = Encounter->ActiveBoss.Get();
+        if (!Synced(A::CrossCombo) || Boss->Combat->GetActionElapsed() < 2.43f) return false;
+        for (auto* B : {Boss, ClientBoss})
+        {
+            const auto* View = B->FindComponentByClass<UJTSBossStasisPresentationComponent>();
+            if (!View || !View->CrossLightningWave) return false;
+            TInlineComponentArray<UNiagaraComponent*> Parts(B);
+            const int32 Waves = Algo::CountIf(Parts, [View](const UNiagaraComponent* FX)
+            {
+                return FX->GetAsset() == View->CrossLightningWave && FX->IsActive();
+            });
+            if (FApp::CanEverRender() && Waves != 3) return false;
+        }
+        Test.TestEqual(TEXT("Third hit"), Host->GetHealthComponent()->GetHealth(), 94.925f, .01f);
+        Test.TestTrue(TEXT("Vulnerable during 2.2 s pin"), Boss->Combat->IsVulnerable()
+            && FMath::IsNearlyEqual(Boss->Combat->GetActionDuration(), 4.42f));
+        Position(Host, 990, 0);
+        Position(Guest, 866, 480);
+        // Remove passive regeneration from the jump comparison.
+        Guest->GetHealthComponent()->Heal(100);
+        B1Health = Guest->GetHealthComponent()->GetHealth();
+        return true;
+    });
+    Wait(TEXT("Jump the right wave while the host stays on the ground"), [this]
+    {
+        if (Encounter->ActiveBoss->Combat->GetActionElapsed() < 3.05f) return false;
+        CaptureBoss(TEXT("v3_clean_floor_skills.png"));
+        if (bSkillAudit) CaptureBoss(TEXT("v2_p3_cross_waves_rain_vfx.png"));
+        Test.TestEqual(TEXT("No early shock"), Host->GetHealthComponent()->GetHealth(), 94.925f, .01f);
+        Guest->GetCharacterMovement()->AddImpulse(AttackFrame.GetUnitAxis(EAxis::Z) * 505, true);
+        return true;
+    });
+    Wait(TEXT("A grounded hit, a clean jump, and the stable recovery window"), [this, Synced, Position]
+    {
+        if (!Synced(A::CrossCombo) || Encounter->ActiveBoss->Combat->GetActionElapsed() < 4.19f) return false;
+        Test.TestEqual(TEXT("Central wave hit once"), Host->GetHealthComponent()->GetHealth(), 93.475f, .01f);
+        Test.TestEqual(TEXT("Jump avoids adjacent wave"), Guest->GetHealthComponent()->GetHealth(), B1Health);
+        Position(Host, 755, 0);
+        Position(Guest, 820, -340);
+        return true;
+    });
+    Wait(TEXT("Both peers play rain windup before targets are marked"), [this, Synced, Position]
+    {
+        if (!Synced(A::CrystalRain)) return false;
+        if (bSkillAudit) BossCamera(AttackFrame, FVector(1310,-826,944), FVector(274,-85,186), 68);
+        Position(Host, -165, 267);
+        B1Health = Host->GetHealthComponent()->GetHealth();
+        return true;
+    });
+    Wait(TEXT("Five projectile paths and the one-second landing warning replicate"), [this, Rules]
+    {
+        const auto& C = Rules(Encounter->ActiveBoss)->GetCrystals();
+        const auto& Remote = Rules(ClientBoss)->GetCrystals();
+        if (C.Num() != 5 || Remote.Num() != 5) return false;
+        Test.TestTrue(TEXT("Landing time shared"), C[0].ImpactTime > Server->GetTimeSeconds() + .55
+            && C[0].ImpactTime == Remote[0].ImpactTime && C[0].Ground.Equals(Remote[0].Ground, 1));
+        Test.TestEqual(TEXT("No early poison"), Host->GetHealthComponent()->GetHealth(), B1Health);
+        Test.TestEqual(TEXT("Fog radius"), Remote[0].Radius, 220.f);
+        Mark = C[0].ImpactTime;
+        return true;
+    });
+    if (bSkillAudit)
+        Wait(TEXT("Record live salvo"), [this]
+        {
+            if (Server->GetTimeSeconds() < Mark - .29) return false;
+            CaptureBoss(TEXT("v2p3/v2_p3_rain.png"));
+            return true;
+        });
+    Wait(TEXT("Persistent poison damages after impact"), [this, Position]
+    {
+        if (Server->GetTimeSeconds() <= Mark || Host->GetHealthComponent()->GetHealth() >= B1Health) return false;
+        Position(Host, 735, 0);
+        Position(Guest, 810, -425);
+        return true;
+    });
+    Wait(TEXT("P2 brood keeps the two-player wave and the one-second cue"), [this, Synced, Mites]
+    {
+        if (!Synced(A::BroodSpawn) || Mites(Server).Num() != 3 || Mites(Client).Num() != 3) return false;
+        Test.TestEqual(TEXT("P2 brood windup"), ClientBoss->Combat->Attacks.FindChecked(A::BroodSpawn).Windup, 1.f);
+        return true;
+    });
+    Wait(TEXT("Killing a landed mite clears only nearby live fog"), [this, Rules, Mites, Position]
+    {
+        const auto& C = Rules(Encounter->ActiveBoss)->GetCrystals();
+        if (C.Num() != 5) return false;
+        for (auto* M : Mites(Server))
+        {
+            const FVector Point = M->GetActorLocation();
+            if (AttackFrame.InverseTransformPosition(Point).Z > 6 || !C.ContainsByPredicate([&](const auto& H)
+                { return FVector::Dist(Point, H.Ground) < 345; })) continue;
+            UGameplayStatics::ApplyDamage(M, 35, Host->GetController(), Host, nullptr);
+            Test.TestTrue(TEXT("Pulse radius 350 cm"), !C.IsEmpty() && C.Num() < 5
+                && !C.ContainsByPredicate([&](const auto& H) { return FVector::Dist(Point, H.Ground) < 345; }));
+            Position(Host, 1060, 0);
+            Position(Guest, 1280, -420);
+            BossCamera(AttackFrame, FVector(370, -1350, 710), FVector(110, 0, 100), 73);
+            return true;
+        }
+        return false;
+    });
+    Wait(TEXT("The cleared patch replicates while other clouds persist"), [this, Rules]
+    {
+        const auto& Fog = Rules(ClientBoss)->GetCrystals();
+        if (FApp::CanEverRender())
+            for (auto* B : {Encounter->ActiveBoss.Get(), ClientBoss})
+            {
+                const auto* V = B->FindComponentByClass<UJTSBossStasisPresentationComponent>();
+                TInlineComponentArray<UNiagaraComponent*> Parts(B);
+                if (!V || Algo::CountIf(Parts, [V](const UNiagaraComponent* FX)
+                    { return FX->GetAsset() == V->ToxicSporeFog && FX->IsActive(); }) != Rules(B)->GetCrystals().Num()) return false;
+            }
+        return Fog.Num() > 0 && Fog.Num() < 5 && Fog.Num() == Rules(Encounter->ActiveBoss)->GetCrystals().Num();
+    });
+    Wait(TEXT("Fog expires independently of the new brood recovery"), [this, Rules]
+    {
+        if (!Rules(ClientBoss)->GetCrystals().IsEmpty()) return false;
+        Test.TestEqual(TEXT("Fog lifetime"), Server->GetTimeSeconds() - Mark, 5., .35);
+        return true;
+    });
+    Wait(TEXT("Observation holds both peers in idle after the body slam"), [this, Synced]
+    {
+        auto* C = Encounter->ActiveBoss->Combat.Get();
+        if (!Synced(A::Idle) || C->GetActionElapsed() < 1.24f) return false;
+        Test.TestTrue(TEXT("No movement during brood observation"), Encounter->ActiveBoss->GetActorLocation().Equals(AttackFrame.GetLocation(), 2));
+        return true;
+    });
+    Wait(TEXT("Client sees a taut tether to an actual pillar"), [this, Rules, Synced, Shoot]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        auto* C = B->Combat.Get();
+        if (!Synced(A::AnchorSlingshot) || C->GetActionElapsed() < .61f) return false;
+        const auto& Fog = Rules(ClientBoss)->GetCrystals();
+        Test.TestTrue(TEXT("No lingering poison"), Fog.IsEmpty() && Rules(B)->GetCrystals().IsEmpty());
+        FHitResult Hit;
+        const FVector Start = B->Mesh->GetSocketLocation(Rules(B)->WaistSocket);
+        const FVector End = C->GetSecondAim();
+        Test.TestTrue(TEXT("Same pillar on both peers"), !End.IsZero() && End.Equals(ClientBoss->Combat->GetSecondAim(), 1.)
+            && Server->LineTraceSingleByObjectType(Hit, Start, End + (End - Start).GetSafeNormal() * 25,
+                FCollisionObjectQueryParams(ECC_WorldStatic)) && Hit.GetActor() && Hit.GetActor()->ActorHasTag(Rules(B)->PillarTag));
+        if (FApp::CanEverRender())
+            for (auto* Owner : {B, ClientBoss})
+            {
+                const auto* V = Owner->FindComponentByClass<UJTSBossStasisPresentationComponent>();
+                TInlineComponentArray<UNiagaraComponent*> Parts(Owner);
+                Test.TestTrue(TEXT("Live anchor beam on both peers"), V && Parts.ContainsByPredicate([V](const UNiagaraComponent* FX)
+                    { return FX->GetAsset() == V->AnchorBeam && FX->IsActive(); }));
+            }
+        CaptureBoss(TEXT("step4_p2_rain_slingshot.png"));
+        Shoot(TEXT("Fore"), 70, 80.5f);
+        Shoot(TEXT("Ring"), 120, 138);
+        Test.TestEqual(TEXT("Only waist damage counts, 138 < 140"), C->GetAction(), A::AnchorSlingshot);
+        Shoot(TEXT("Ring"), 4, 4.6f);
+        Test.TestEqual(TEXT("142.6 interrupts"), C->GetAction(), A::Stagger);
+        return true;
+    });
+    Wait(TEXT("Both peers enter synchronized 5 s overload"), [this, Synced, Shoot, Rules]
+    {
+        if (!Synced(A::Stagger) || !Rules(ClientBoss)->GetCrystals().IsEmpty()) return false;
+        Test.TestEqual(TEXT("Overload duration"), ClientBoss->Combat->GetActionDuration(), 5.f);
+        Shoot(TEXT("Fore"), 20, 32);
+        Shoot(TEXT("Ring"), 20, 32);
+        Mark = Encounter->ActiveBoss->Combat->GetActionStart();
+        return true;
+    });
+    Wait(TEXT("Both peers recover after five seconds, neither lunges"), [this, Synced]
+    {
+        if (!Synced(A::Idle)) return false;
+        Test.TestEqual(TEXT("Stagger elapsed"), Server->GetTimeSeconds() - Mark, 5., .35);
+        Test.TestTrue(TEXT("Interrupt cancels movement"), Encounter->ActiveBoss->GetActorLocation().Equals(AttackFrame.GetLocation(), 2));
+        return true;
+    });
+    Act(TEXT("All players withdraw from P2"), Leave);
+    Wait(TEXT("Full P1 appearance, health, collar, movement, cooldown and field reset on both peers"), Reset);
+    Act(TEXT("Restart at long range and try to burst through transition"), [this, Position, Shoot]
+    {
+        Encounter->ActiveBoss->SetActorTransform(AttackFrame);
+        Position(Host, 1350, 0);
+        Position(Guest, 1550, 415);
+        Shoot(TEXT("Fore"), 2000, 750);
+    });
+    Wait(TEXT("Close to mid range after the long-range rain is committed"), [this, Synced, Position, Rules]
+    {
+        if (!Synced(A::CrystalRain) || Rules(ClientBoss)->GetCrystals().Num() != 5) return false;
+        Position(Host, 740, 0);
+        Position(Guest, 815, -415);
+        return true;
+    });
+    Wait(TEXT("The exposed P2 pouches remain interruptible"), [this, Shoot, Synced, Position]
+    {
+        if (!Synced(A::BroodSpawn) || Encounter->ActiveBoss->Combat->GetActionElapsed() < .15f) return false;
+        Shoot(TEXT("Brood05"), 40, 52);
+        Test.TestEqual(TEXT("Pouch interrupt"), Encounter->ActiveBoss->Combat->GetAction(), A::Idle);
+        Position(Host, 1350, 0);
+        Position(Guest, 1550, 415);
+        return true;
+    }, 24);
+    Wait(TEXT("Record the locked origin after pursuit and before launch"), [this, Synced]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        if (!Synced(A::AnchorSlingshot)) return false;
+        Test.TestTrue(TEXT("Pursuit closes the gap before locking"),
+            AttackFrame.InverseTransformPosition(B->GetActorLocation()).X > 100 && B->Combat->GetActionElapsed() < 1.2f);
+        AttackFrame = B->GetActorTransform();
+        return true;
+    });
+    Wait(TEXT("Uninterrupted sling accelerates to 15.5 m/s on the locked path"), [this, Mites, Synced]
+    {
+        auto* B = Encounter->ActiveBoss.Get();
+        const float T = B->Combat->GetActionElapsed() - 1.2f;
+        if (!Synced(A::AnchorSlingshot) || T < .29f) return false;
+        Test.TestTrue(TEXT("No interrupted brood"), Mites(Server).IsEmpty() && Mites(Client).IsEmpty());
+        Test.TestEqual(TEXT("Travel during sling"), AttackFrame.InverseTransformPosition(B->GetActorLocation()).X, double(T * 1550), 115.);
+        B1Health = Guest->GetHealthComponent()->GetHealth();
+        return true;
+    });
+    Wait(TEXT("The other whip hits a guest outside the dash lane, with live fog remaining"), [this, Rules, Synced]
+    {
+        if (!Synced(A::AnchorSlingshot) || Encounter->ActiveBoss->Combat->GetActionElapsed() < 2.18f) return false;
+        Test.TestTrue(TEXT("Finishing sweep"), Guest->GetHealthComponent()->GetHealth() < B1Health - 1.5f);
+        Test.TestTrue(TEXT("Live fog before retreat"), !Rules(ClientBoss)->GetCrystals().IsEmpty());
+        return true;
+    });
+    Act(TEXT("Both players leave during live poison"), Leave);
+    Wait(TEXT("Retreat clears active P2 fields and restores dormant P1"), Reset);
 }
 
 void FMarsMVPFlow::QueueSeedVaultRevealReplication()
@@ -2170,6 +3980,45 @@ bool FJTSMarsBaseMVPReplicationTest::RunTest(const FString&)
 bool FJTSMarsSeedVaultRevealReplicationTest::RunTest(const FString&)
 {
     return StartMarsMVPFlow(*this, EMarsMVPScenario::SeedVaultReveal);
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsStasisMeleeTest, "JTS.Mars.BossEncounter.StasisMelee",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FJTSMarsStasisMeleeTest::RunTest(const FString&)
+{
+    return StartMarsMVPFlow(*this, EMarsMVPScenario::StasisMelee);
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsStasisFullLoopTest, "JTS.Mars.BossEncounter.StasisFullLoop",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+
+bool FJTSMarsStasisFullLoopTest::RunTest(const FString&)
+{
+    return StartMarsMVPFlow(*this, EMarsMVPScenario::StasisFullLoop);
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsStasisP1Test, "JTS.Mars.BossEncounter.StasisP1",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+
+bool FJTSMarsStasisP1Test::RunTest(const FString&)
+{
+    return StartMarsMVPFlow(*this, EMarsMVPScenario::StasisP1);
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsStasisDeathTest, "JTS.Mars.BossEncounter.StasisDeath",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+
+bool FJTSMarsStasisDeathTest::RunTest(const FString&)
+{
+    return StartMarsMVPFlow(*this, EMarsMVPScenario::StasisDeath);
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsStasisP2Test, "JTS.Mars.BossEncounter.StasisP2",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+
+bool FJTSMarsStasisP2Test::RunTest(const FString&)
+{
+    return StartMarsMVPFlow(*this, EMarsMVPScenario::StasisP2);
 }
 
 bool FJTSMarsTuantuanRetreatTest::RunTest(const FString&)

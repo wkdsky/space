@@ -43,6 +43,7 @@ void UJTSCharacterMovementComponent::GetLifetimeReplicatedProps(TArray<FLifetime
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(UJTSCharacterMovementComponent, PoolExitPath);
+    DOREPLIFETIME(UJTSCharacterMovementComponent, EncounterSpeedScale);
 }
 
 bool UJTSCharacterMovementComponent::IsPoolDiving() const

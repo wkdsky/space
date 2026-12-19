@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>火星 B3 · 鱼菜共生池 | Jump to Space</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <button id="menu" aria-label="打开模型目录" data-icon="menu"></button>
+  <div class="brand">
+    <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="13.8" fill="#f39b70"/><path d="M6 20L29 9M10 31l23-11M4 27l32-15" stroke="#141921" stroke-width="2.3"/><ellipse cx="20" cy="20" rx="20" ry="6.3" transform="rotate(-26 20 20)" stroke="#f8bb90" stroke-width="1.5"/></svg>
+    <div><div class="eyebrow">JUMP TO SPACE</div><h1>火星 B3 <span>/</span> 鱼菜共生池</h1></div>
+  </div>
+  <nav class="modes group"><button id="roomTab" class="active" data-icon="scene">房间装配</button><button id="oneTab" data-icon="cube">单件模型</button></nav>
+  <div class="tools">
+    <button id="wire" data-icon="wire" aria-pressed="false" title="切换线框 (W)">线框</button>
+    <button id="reset" data-icon="reset" title="重置视角 (R)" aria-label="重置视角"></button>
+    <button id="full" data-icon="full" title="切换全屏 (F)" aria-label="切换全屏"></button>
+  </div>
+</header>
+<aside>
+  <div class="rail-title">模型目录 <span id="count"></span><button id="close" data-icon="close" aria-label="关闭目录"></button></div>
+  <div id="list"></div>
+</aside>
+<main>
+  <div id="view">
+    <div id="viewport"></div>
+    <button id="valveLens" aria-label="转动当前手轮" hidden><span></span></button>
+    <div class="topFloat"><nav class="group" id="cams" aria-label="视角"></nav></div>
+    <div id="progress"><i></i></div>
+    <div id="notice" role="status" hidden></div>
+    <nav id="bridgeViews" class="group" aria-label="桥接特写" hidden></nav>
+    <div id="valvePanel" class="group" role="group" aria-label="转动阀门" hidden>
+      <div id="valveSwitches"></div>
+      <button id="clearValves">复位</button>
+    </div>
+    <div id="motion" hidden>
+      <div class="group" id="transport">
+        <button id="play" aria-label="播放或暂停">播放</button>
+        <span id="phase"></span>
+        <input type="range" id="scrub" aria-label="桥接动画进度" min="0" max="4000" step="1" value="0">
+        <output id="seconds" for="scrub">0.00 s</output>
+        <button id="reverse">收回</button>
+        <a id="animatedGlb" download="B3_BridgeDeploy.glb" title="下载完整桥接动画 GLB">动画 GLB</a>
+      </div>
+    </div>
+    <div class="bottomFloat">
+      <div id="info"><div id="current"></div><div id="stats"></div></div>
+      <div class="actions" id="layers">
+        <button id="bridge" data-icon="bridge" aria-pressed="false" disabled><span>激活终端</span></button>
+        <button id="ice" data-icon="ice" aria-pressed="true">冰层</button>
+        <button id="walls" data-icon="cut" aria-pressed="true">剖切</button>
+      </div>
+      <div class="actions" id="assetTools" hidden>
+        <button id="locate" data-icon="target">房间定位</button>
+        <button id="compare" data-icon="pic" aria-pressed="false">参考图</button>
+        <a id="download" data-icon="save" title="下载当前 GLB" aria-label="下载当前 GLB">GLB</a>
+      </div>
+    </div>
+  </div>
+  <section id="reference" hidden>
+    <div class="rail-title">原始参考图<button id="hideRef" data-icon="close" aria-label="关闭参考图"></button></div>
+    <button id="enlarge" title="放大参考图"><img id="refImage" alt="模型原始参考图"></button>
+    <nav id="angles" aria-label="原始多视图"></nav>
+    <p id="note"></p>
+  </section>
+  <footer><span id="hint">拖动旋转　·　滚轮缩放　·　右键平移</span><span id="source"></span></footer>
+</main>
+<dialog id="zoom"><img alt="放大的多视图原图"><button data-icon="close" aria-label="关闭大图"></button></dialog>
+<script type="module" src="./viewer.js"></script>
+</body></html>

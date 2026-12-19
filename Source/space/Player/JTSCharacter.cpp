@@ -241,7 +241,8 @@ void AJTSCharacter::RefreshClimbEquipmentPresentation()
 		|| (Movement && (Movement->IsPoolSwimming() || Movement->IsPoolClimbing()));
 	const UJTSAnimInstance* const Pose = IsValid(GetMesh())
 		? Cast<UJTSAnimInstance>(GetMesh()->GetAnimInstance()) : nullptr;
-	const bool bStowForPose = bClimbing || (IsValid(Pose) && (Pose->IsClimbPoseActive() || Pose->IsWaterPoseActive()));
+	const bool bStowForPose = bClimbing || (IsValid(ActiveWindrowTurner) && ActiveWindrowTurner->bRideable)
+		|| (IsValid(Pose) && (Pose->IsClimbPoseActive() || Pose->IsWaterPoseActive()));
 	if (bClimbing)
 	{
 		TurnShuffleAlpha = 0.0f;
@@ -901,7 +902,8 @@ void AJTSCharacter::Tick(float DeltaSeconds)
 		|| (WaterMovement && (WaterMovement->IsPoolSwimming() || WaterMovement->IsPoolClimbing()));
 	const UJTSAnimInstance* const ClimbPose = IsValid(GetMesh())
 		? Cast<UJTSAnimInstance>(GetMesh()->GetAnimInstance()) : nullptr;
-	const bool bStowForPose = bClimbingNow || (IsValid(ClimbPose) && (ClimbPose->IsClimbPoseActive() || ClimbPose->IsWaterPoseActive()));
+	const bool bStowForPose = bClimbingNow || (IsValid(ActiveWindrowTurner) && ActiveWindrowTurner->bRideable)
+		|| (IsValid(ClimbPose) && (ClimbPose->IsClimbPoseActive() || ClimbPose->IsWaterPoseActive()));
 	if (bWasClimbingForVisual != bClimbingNow || bWasClimbPoseStowed != bStowForPose)
 	{
 		bWasClimbingForVisual = bClimbingNow;
@@ -1435,7 +1437,8 @@ void AJTSCharacter::MoveForward(const FInputActionValue& Value)
 	if (TryMovePoolLadder(*this, MovementValue, bInputBlocked)) return;
 	if (const auto* Turner = GetActiveWindrowTurner())
 	{
-		if (!Turner->bBidirectional) AddMovementInput(GetWindrowPushDirection(), FMath::Max(0.f, MovementValue));
+		if (Turner->bRideable && !bInputBlocked) AddMovementInput(GetActorForwardVector(), MovementValue);
+		else if (!Turner->bBidirectional) AddMovementInput(GetWindrowPushDirection(), FMath::Max(0.f, MovementValue));
 		return;
 	}
 	if (!FMath::IsNearlyZero(MovementValue) && IsValid(WallClimbComponent) && WallClimbComponent->IsClimbing())
@@ -1676,7 +1679,7 @@ void AJTSCharacter::HandleInteractStarted(const FInputActionValue& Value)
 		}
 	}
 
-	if (IsGameplayInputBlocked())
+	if (IsGameplayInputBlocked(IsFirstPersonView()))
 	{
 		return;
 	}
@@ -1803,6 +1806,11 @@ void AJTSCharacter::HandleAttackStarted(const FInputActionValue& Value)
 		return;
 	}
 
+	if (ActiveWindrowTurner && ActiveWindrowTurner->bRideable)
+	{
+		ServerEndWindrowPush();
+		return;
+	}
 	if (ActiveWindrowTurner || bWindrowPushPress) return;
 	InteractionComponent->RefreshInteractable();
 	auto* Turner = Cast<AJTSWindrowTurner>(InteractionComponent->GetCurrentInteractable());
@@ -1814,7 +1822,7 @@ void AJTSCharacter::HandleAttackStarted(const FInputActionValue& Value)
 	}
 	if (Turner && Turner->bWalkBehind)
 	{
-		bWindrowPushPress = true;
+		bWindrowPushPress = !Turner->bRideable;
 		ServerBeginWindrowPush(Turner);
 		return;
 	}
@@ -2053,7 +2061,7 @@ void AJTSCharacter::UpdateFacingPresentation(float DeltaSeconds)
 
 void AJTSCharacter::HandleAttackReleased(const FInputActionValue& Value)
 {
-	if (bWindrowPushPress || ActiveWindrowTurner)
+	if (bWindrowPushPress || (ActiveWindrowTurner && !ActiveWindrowTurner->bRideable))
 	{
 		bWindrowPushPress = false;
 		ServerEndWindrowPush();
@@ -2172,7 +2180,7 @@ void AJTSCharacter::HandleToggleCameraStarted(const FInputActionValue& Value)
 
 void AJTSCharacter::HandleCameraZoom(const FInputActionValue& Value)
 {
-	if (!CanUseNormalGameplayInput())
+	if (bFirstPersonView || !CanUseNormalGameplayInput(false))
 	{
 		return;
 	}
@@ -2824,7 +2832,7 @@ void AJTSCharacter::UpdateFirstPersonPresentation()
 	// Show pushing hands while the player is looking down the track.
 	const FVector ViewForward = CameraBoom->GetTargetRotation().Vector();
 	const FVector PlanarView = FVector::VectorPlaneProject(ViewForward, GetActorUpVector()).GetSafeNormal();
-	const bool bShowPushGrip = bPushView && FVector::DotProduct(PlanarView, GetActorForwardVector()) > .45;
+	const bool bShowPushGrip = bPushView && (GetActiveWindrowTurner()->bRideable || FVector::DotProduct(PlanarView, GetActorForwardVector()) > .45);
 	const bool bShowCommunicatorGrip = bFirstPersonView && IsLocallyControlled() && HasCommunicatorInHand();
 	const auto* Movement = Cast<UJTSCharacterMovementComponent>(GetCharacterMovement());
 	const bool bShowWaterArms = bFirstPersonView && IsLocallyControlled() && Movement

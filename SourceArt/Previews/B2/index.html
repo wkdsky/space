@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10151c">
+<title>火星 B2 · 光培舱模型验收</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <button id="menu" class="icon" aria-label="模型目录" title="模型目录" data-icon="menu"></button>
+  <div class="brand">
+    <svg viewBox="0 0 44 44" fill="none" aria-hidden="true">
+      <defs><clipPath id="disk"><circle cx="22" cy="22" r="17"/></clipPath></defs>
+      <g clip-path="url(#disk)" fill="#ff7944"><circle cx="22" cy="22" r="17"/>
+        <path d="M-2 27L49 8M-2 34L49 15M-2 41L49 22M-2 48L49 29" stroke="#11161c" stroke-width="3"/></g>
+      <path d="M4 30L40 16" stroke="#ff7944" stroke-width="2.6"/>
+    </svg>
+    <div><strong>火星基地 <i>/</i> B2</strong><span>基因种质与无菌垂直光培舱</span></div>
+  </div>
+  <nav><button id="room" data-icon="room" aria-pressed="true">全舱布置</button><button id="solo" data-icon="cube" aria-pressed="false">单件比对</button></nav>
+  <div class="tools">
+    <button class="icon" id="wire" title="线框" aria-label="线框" aria-pressed="false" data-icon="mesh"></button>
+    <button class="icon" id="reset" title="复位视角" aria-label="复位视角" data-icon="reset"></button>
+    <button class="icon" id="full" title="全屏" aria-label="全屏" data-icon="full"></button>
+  </div>
+</header>
+<main>
+  <aside>
+    <div class="directory"><strong>模型目录</strong><span id="count"></span></div>
+    <label class="search" data-icon="search"><input id="search" type="search" placeholder="名称、编号或点位" aria-label="查找模型"></label>
+    <div id="list"></div>
+  </aside>
+  <button id="scrim" hidden aria-label="关闭目录"></button>
+  <section id="stage">
+    <div id="viewport">
+      <canvas id="canvas" aria-label="三维模型视窗" tabindex="0"></canvas>
+      <div id="heading"><span id="tag"></span><h1></h1><p id="metrics"></p></div>
+      <div id="location" hidden><button id="cycle"></button><span></span></div>
+      <div id="compass"><span>北</span><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="17"/><path fill="#ff8657" d="M18 4L24 23L18 20L12 23Z"/><path fill="#ced8df" d="M18 31L23 24L18 22L13 24Z"/></svg></div>
+      <div id="load" role="status"><span>正在载入场景</span><div><i></i></div></div>
+      <div id="views"></div>
+      <div id="hint">拖动旋转 · 滚轮缩放 · 右键平移</div>
+    </div>
+    <div id="ref" hidden>
+      <div class="reftop"><strong>多视图原稿</strong><button id="zoom" data-icon="full" aria-label="放大原稿" title="放大原稿" class="icon"></button></div>
+      <button id="paper"><img alt="当前参考图"></button>
+      <div id="tabs"></div>
+      <div class="refmeta"><span id="refnote"></span><span>1024 × 1024</span></div>
+    </div>
+  </section>
+</main>
+<dialog id="zoomed"><button class="icon" data-icon="close" aria-label="关闭"></button><img alt="放大的参考图"></dialog>
+<script type="module" src="./viewer.js"></script>
+</body>
+</html>

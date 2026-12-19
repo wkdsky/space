@@ -26,7 +26,7 @@ public:
     UFUNCTION(BlueprintPure) FVector GetInteractionTargetWorldLocation() const;
     bool IntersectsAim(const FVector& Start, const FVector& End, double EdgeTolerance) const;
     const FJTSItemInstance& GetDockedItem() const { return DockedItem; }
-    void RecordDockedItemCredential(EJTSItemId ItemId, FName CredentialId);
+    void RecordDockedItemCredential(EJTSItemId ItemId, FName CredentialId, bool bGrant = true);
     void InitializeRackSlot(int32 Index);
     int32 GetRackSlot() const { return RackSlot; }
     bool RecoverInventoryDevice(class UJTSInventoryComponent* Inventory,int32 Slot);

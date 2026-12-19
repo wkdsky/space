@@ -1,0 +1,24 @@
+anchor_id,ue_x_cm,ue_y_cm,ue_z_cm,description
+BM_CENTER,-33800,0,0,BM Central Machine & Exchange Screen
+BM_EAST_BREACH,-32200,0,0,Breached east wall entering Segment A
+SHAFT_1_ELEVATOR,-30800,-1140,0,Escape Shaft #1 inside enclosed room (-Y of Seg A)
+SHAFT_1_BLACK_HOLE,-29900,-1170,180,Black broken hole on east wall of Shaft #1 Room
+WORM_KING_BOSS,-26800,-1900,0,Worm King Boss spawn in organic rounded cavern
+LEVER_SOCKET,-30600,260,0,Minecart Lever insertion socket on Seg A +Y wall
+START_PAD_CENTER,-29200,995,0,Start waiting clearing (capacity 4)
+ANTI_WORM_CURTAIN,-25600,-285,0,Anti-worm air curtain on B-segment walkway
+END_PAD_CENTER,-22000,995,0,"End waiting clearing (east half collapsed, no 2nd minecart)"
+DEAD_END_CAVEIN,-20500,150,0,Old straight human mine tunnel completely collapsed
+BYPASS_P0_NOTCH,-21600,-280,0,Side-excavated bypass start notch
+BYPASS_P2_AI_BAY,-19200,-2350,-120,Widened AI Adaptive Passing Bay
+BYPASS_P4_FLANK,-14600,-3150,-380,Winding lava-tube skirting Reclamation -Y flank
+D1_PUNCHED_HOLE,-11850,-3600,-500,Bypass exit hole punched into Maze D1 platform
+D1_ROCK_LIP_COVER,-11650,-3460,-500,1.2m protective rock lip blind spot for worm sniff-brake
+D1_PLATFORM_CENTER,-11000,-3600,-500,Maze D1 left platform center (matches Astra Noctis D1)
+D1_GUARD_BOT,-10700,-3650,-500,Dual-weapon rogue robot guarding D1 platform
+STAIR_BOTTOM,-11000,-2800,-500,Bottom of 12-step staircase turning RIGHT (+Y) from D1
+STAIR_TOP_CURTAIN,-11500,-1380,0,Top of stairs / Green safety curtain entering Reclamation
+RECLAMATION_FIELD,-13100,0,0,Mars Reclamation Soil Field (T1->T2->T3)
+STADIUM_OVERLOOK,-10150,0,450,Stadium-style Glass Overlook & 4 Robot Command Terminals
+ESCAPE_SHAFT_2,-12600,2100,0,Escape Shaft #2 south of Reclamation Field
+NOCTIS_MAZE_H,-10000,0,0,Docking anchor H matching Astra Noctis_Final_Kit

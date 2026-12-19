@@ -1,0 +1,9 @@
+[Tripo 3D Multi-View Prompt - English]
+Sleek near-future aerospace sci-fi fixed HEPA air-filtration and cleanroom power distribution cabinet (SKU: FIXED_HEPA_CABINET, Mars B2 Germplasm Vault). Proportions: 1.8m wide x 1.6m deep x 2.4m tall. Sculpted chamfered matte titanium-white (#E8ECF0) armored casing, recessed deep slate-gray (#2E3642) geometric intake louver grilles, and cold aerospace blue-gray (#4B6278) structural framing, bolted solidly to a heavy floor base (NO wheels, NO orange handles, non-movable). Features flush titanium access hatches and an unlit pure-black recessed display panel. Zero glow, zero dangling cables.
+
+[UE5 工程与装配规范]
+- 对应场景实例（中北段厚型固定设备柜，共 5 处点位 / 10 台模块）：
+  * 单台部署：G_west_shoulder (1.6×1.7), north_left_cabinet (1.8×1.6), right_cap (2.0×1.6)
+  * 多台串联：main_cap（8.4×1.6m，5×并排适配）、upper_cab（2.0×3.4m，旋转90°后 2×串联）
+- 目标米制尺寸：X宽 1.80m × Y深 1.60m × Z高 2.40m（固定不可动、不可翻越）
+- 轴心（Pivot）：底部几何中心 (0, 0, 0)

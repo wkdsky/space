@@ -1,0 +1,11 @@
+# Asset 17 (V5 Unified 20m Glass Room + Integrated Push-Button Door): B2 North Enclosed All-Glass Computer Room (20.0m x 8.0m x 4.5m)
+
+[Tripo Multi-View Prompt]
+Empty wide futuristic Mars sci-fi armored all-glass computer control room pavilion (20m wide x 8m deep x 4.5m tall, 5:2:1.125 proportion with 5 equal 4m modular bays across width and 2 equal 4m bays across depth, completely empty interior with zero desks, consoles, or servers). Sleek Star Citizen / clean NASA aerospace hard-surface design in matte titanium white (#E8ECF0), deep slate gray (#2E3642), and cold blue-gray (#4B6278). All four walls are enclosed vertical neutral colorless armored glass viewports with chamfered octagonal corner cutouts held by heavy beveled aerospace exoskeleton ribs and bolted corner pylons, keeping lower interior walls strictly vertical. Layered 5x2 cleanroom roof deck with recessed deep-slate HVAC filtration louvers. Integrated directly into the centered 3rd bay on the South wall is a closed handleless interlocking Z-seam double-leaf sci-fi sliding door with a tall narrow central clear glass vision window (strictly NO handles), flanked on the right door-frame pillar by a compact wall-mounted electronic push-button access panel with a tactile activation button and unlit pure-black power-status bar. Strictly zero glowing lights or emissives.
+
+[UE 5.8 Assembly & Gameplay Logic]
+- World Footprint: X in [-10.0, +10.0] (20.0m W, flush with widened central floor corridor — zero side filler walls), Y in [56.0, 64.0] (8.0m L), Z in [0.0, 4.5] (4.5m H)
+- Integrated Door (South Center, X in [-0.8, +0.8], Y = 56.0m): Handleless sci-fi sliding double-leaf door with side push-button panel.
+- Gameplay Interaction: Unpowered = door locked (push-button status bar dark/red, pressing button does not open); Powered = player presses the wall-mounted button beside the door to trigger the sliding leaves open along ±X (separate door leaf meshes in Blender/UE5 if animating slide).
+- Interior Reuse: Place existing B3 assets (02A Main Console, 02B/02C Mid Consoles, 02D/02E Servers) inside.
+- Pivot: Bottom-center at (0, 6000, 0) cm.

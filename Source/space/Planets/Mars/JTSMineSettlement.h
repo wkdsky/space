@@ -1,0 +1,185 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "space/Core/JTSMineProgress.h"
+#include "space/Interaction/IInteractable.h"
+#include "space/World/JTSPlanetEnemySettlement.h"
+#include "JTSMineSettlement.generated.h"
+
+class AJTSMineSettlement;
+class AJTSPlanetSurfaceCreature;
+class AJTSCharacter;
+class UJTSExpeditionSubsystem;
+class UJTSMarsRobotProfile;
+
+UENUM()
+enum class EJTSMineAction : uint8
+{
+    Key, Reader, Lever, Scent, Socket, Exchange, Worm, Harvest, Plow,
+    Manufacture, Research, Assign, Select, Split, Relay, Indicator, Visual
+};
+
+UCLASS()
+class SPACE_API AJTSMineStation : public AActor, public IInteractable
+{
+    GENERATED_BODY()
+public:
+    AJTSMineStation();
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Mesh;
+    UPROPERTY(EditInstanceOnly) TObjectPtr<AJTSMineSettlement> Mine;
+    UPROPERTY(EditInstanceOnly) EJTSMineAction Action=EJTSMineAction::Visual;
+    UPROPERTY(EditInstanceOnly) int32 Slot=0;
+    UPROPERTY(EditInstanceOnly) FText Title;
+    UPROPERTY(EditInstanceOnly) TObjectPtr<UMaterialInterface> ActiveMaterial;
+    UPROPERTY(EditInstanceOnly) TObjectPtr<UStaticMesh> ActiveGeometry;
+    UPROPERTY(ReplicatedUsing=Refresh) bool Lit=false;
+    UPROPERTY(ReplicatedUsing=Refresh) bool Shown=true;
+    UPROPERTY(Replicated) FString Status;
+    UPROPERTY(Replicated) bool Enabled=false;
+    void Display(bool Visible,bool Active,bool Usable,const FString& Info);
+    virtual bool CanInteract_Implementation(APawn* Pawn) const override;
+    virtual bool CanExecuteInteraction_Implementation(APawn* Pawn) const override;
+    virtual FText GetInteractionLabel_Implementation() const override;
+    virtual FText GetInteractionPrompt_Implementation(APawn* Pawn) const override;
+    virtual void Interact_Implementation(APawn* Pawn) override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+protected:
+    virtual void BeginPlay() override;
+private:
+    UPROPERTY() TObjectPtr<UMaterialInterface> IdleMaterial;
+    UPROPERTY() TObjectPtr<UStaticMesh> IdleGeometry;
+    UFUNCTION() void Refresh();
+};
+
+USTRUCT()
+struct FJTSMineRoute
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere) TArray<FVector> Points;
+    UPROPERTY(EditAnywhere) int32 Source=-1;
+    UPROPERTY(EditAnywhere) int32 Destination=-1;
+    TArray<float> Lengths;
+    void Measure();
+    float Length() const {return Lengths.IsEmpty()?0.f:Lengths.Last();}
+    FVector At(float Distance) const;
+};
+USTRUCT()
+struct FJTSMineGuard
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere) FVector Point=FVector::ZeroVector;
+    UPROPERTY(EditAnywhere) int32 District=0;
+    UPROPERTY(EditAnywhere) int32 Stage=0;
+    UPROPERTY(EditAnywhere) int32 Model=0;
+    UPROPERTY(EditAnywhere) float HP=0;
+    UPROPERTY(EditAnywhere) float Along=0;
+    UPROPERTY(EditAnywhere) int32 Post=-1;
+};
+USTRUCT()
+struct FJTSMineModel
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere) FIntVector Price=FIntVector::ZeroValue;
+    UPROPERTY(EditAnywhere) FVector2D Speed=FVector2D::ZeroVector;
+    UPROPERTY(EditAnywhere) FVector2D Power=FVector2D::ZeroVector;
+    UPROPERTY(EditAnywhere) FVector2D Hull=FVector2D::ZeroVector;
+    UPROPERTY(EditAnywhere) FVector2D Load=FVector2D::ZeroVector;
+    UPROPERTY(EditAnywhere) TSubclassOf<AJTSPlanetSurfaceCreature> GuardClass;
+};
+
+struct FJTSMineSentry
+{
+    TWeakObjectPtr<AJTSPlanetSurfaceCreature> Actor;
+};
+
+struct FJTSMineCargo
+{
+    enum EMode { Angry, Calm, Follow, Queue, Riding, Delivered, Guide, Shelter, Climb, Rest };
+    EMode Mode=Angry;
+    TWeakObjectPtr<AJTSCharacter> Handler;
+    int32 Seat=-1;
+    float Distance=0;
+    float Delay=0;
+};
+
+/** A single mine clock owns the authored settlement, factory routes and freight queues. */
+UCLASS()
+class SPACE_API AJTSMineSettlement : public AJTSPlanetEnemySettlement
+{
+    GENERATED_BODY()
+public:
+    UPROPERTY(EditInstanceOnly) TObjectPtr<AJTSPlanetAnchor> Planet;
+    UPROPERTY(EditInstanceOnly) TArray<FJTSMineGuard> Guards;
+    UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Mine|Combat") TObjectPtr<UJTSMarsRobotProfile> RobotProfile;
+    UPROPERTY(EditInstanceOnly) TArray<TObjectPtr<class AJTSInteriorZone>> Platforms;
+    UPROPERTY(EditInstanceOnly) float FallDepth=0.f;
+    UPROPERTY(EditInstanceOnly) FVector FallReturn=FVector::ZeroVector;
+    UPROPERTY(EditInstanceOnly) TArray<FJTSMineModel> Models;
+    UPROPERTY(EditInstanceOnly) TArray<FJTSMineRoute> Roads;
+    UPROPERTY(EditInstanceOnly) TArray<FJTSMineRoute> Posts;
+    UPROPERTY(EditInstanceOnly) TArray<FJTSMineRoute> Responses;
+    UPROPERTY(EditInstanceOnly) TArray<FJTSMineRoute> Patrols;
+    UPROPERTY(EditInstanceOnly) TArray<FJTSMineRoute> Freight;
+    UPROPERTY(EditInstanceOnly) FJTSMineRoute Track;
+    UPROPERTY(EditInstanceOnly) FJTSMineRoute Guide;
+    UPROPERTY(EditInstanceOnly) FJTSMineRoute Stairs;
+    UPROPERTY(EditInstanceOnly) FJTSMineRoute Intake;
+    UPROPERTY(EditInstanceOnly) TArray<TObjectPtr<AJTSMineStation>> Stations;
+    UPROPERTY(EditInstanceOnly) TArray<TObjectPtr<AActor>> Carts;
+    UPROPERTY(EditInstanceOnly) TArray<FVector> Waiting;
+    UPROPERTY(EditInstanceOnly) TArray<FVector> Receiving;
+    UPROPERTY(EditInstanceOnly) TArray<FVector> Berths;
+    UPROPERTY(EditInstanceOnly) FName Breach;
+    UPROPERTY(EditInstanceOnly) FName King;
+    UPROPERTY(EditInstanceOnly) FName FinalBoss;
+    UPROPERTY(EditInstanceOnly) FName KeyFlag;
+    UPROPERTY(EditInstanceOnly) TArray<FName> ReaderFlags;
+    UPROPERTY(EditInstanceOnly) FName AccessFlag;
+    UPROPERTY(EditInstanceOnly) FName LeverFlag;
+    UPROPERTY(EditInstanceOnly) FName RailFlag;
+    UPROPERTY(EditInstanceOnly) FName PrintFlag;
+    UPROPERTY(EditInstanceOnly) TObjectPtr<UStaticMesh> Block;
+    UPROPERTY(EditInstanceOnly) TObjectPtr<UMaterialInterface> Warning;
+    UPROPERTY(EditInstanceOnly) TObjectPtr<UMaterialInterface> Burning;
+    void Use(AJTSMineStation& Station,AJTSCharacter& Player);
+    static void Produce(FJTSMineProgress& S);
+    static void Initialize(FJTSMineProgress& S);
+    bool Cleared(int32 District,int32 Stage) const;
+    virtual void BeginPlay() override;
+    virtual void EndPlay(EEndPlayReason::Type Reason) override;
+private:
+    friend class FJTSMineFlowTest;
+    friend class FJTSMarsRobotDeckTest;
+    TWeakObjectPtr<UJTSExpeditionSubsystem> Expedition;
+    FJTSMineProgress& State() const;
+    TArray<FJTSMineSentry> Sentries,Mobile;
+    TArray<TWeakObjectPtr<AJTSPlanetSurfaceCreature>> Units;
+    TArray<TWeakObjectPtr<class AStaticMeshActor>> Loads;
+    TArray<FJTSMineCargo> Cargo;
+    TArray<FVector> Homes;
+    TWeakObjectPtr<AJTSCharacter> Carrier;
+    TArray<AJTSCharacter*> Players;
+    int32 Selected=-1;
+    float RotationTime=0, LastStep=0, NextSave=0;
+    FTimerHandle Timer;
+    void Advance();
+    void UpdateStations();
+    void MoveCargo(float Dt);
+    void StepFactory(float Dt);
+    void StepFleet(float Dt);
+    void StepWaves(float Dt);
+    AJTSPlanetSurfaceCreature* SpawnRobot(int32 Model,const FVector& Point,const FQuat& Facing,bool bFleet);
+    void MoveFleetUnit(int32 Index,int32 Model,const FVector& Point);
+    bool Defend(FJTSMineSentry& Unit,FVector Point,float& HP,int32 Model);
+    void BeamContact(const FVector& Start,const FVector& End);
+    void KillGuard(int32 Index);
+    void ResetPlant(int32 Index);
+    void Dispatch(int32 Index,bool Sealed);
+    FVector FleetPoint(const FJTSMineUnit& Unit) const;
+    FVector WavePoint(const FJTSMineWave& Wave) const;
+    bool Pay(FIntVector Price,bool Commit);
+    AStaticMeshActor* Visual(TWeakObjectPtr<AStaticMeshActor>& Ref,UStaticMesh* Mesh);
+    AJTSCharacter* Nearest(FVector Point,float Radius) const;
+    bool Flag(FName Id) const;
+    bool Defeated(FName Id) const;
+};
+

@@ -23,6 +23,15 @@ struct FHitResult;
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnJTSWorldPickupCollected, AJTSWorldPickupActor*);
 
 USTRUCT()
+struct FJTSBMRoute
+{
+    GENERATED_BODY()
+    UPROPERTY() FVector_NetQuantize10 Origin;
+    UPROPERTY() double Start = 0;
+    UPROPERTY() float Rate = -1;
+};
+
+USTRUCT()
 struct FJTSShipCollectionEffect
 {
 	GENERATED_BODY()
@@ -39,6 +48,8 @@ class SPACE_API AJTSWorldPickupActor : public AActor, public IInteractable
 
 public:
 	AJTSWorldPickupActor();
+    UPROPERTY(Replicated) FJTSBMRoute FeedRoute;
+    bool IsGroundFeedstock() const { return ItemInstance.ItemId == EJTSItemId::Vermicake && IsAvailableForAnalysis(); }
 
 	/** Places an initial world-generation pickup directly on an already-resolved ground location. */
 	static AJTSWorldPickupActor* SpawnInitialGroundedPickup(
@@ -111,7 +122,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category="Pickup|Recovery", meta=(ClampMin="0")) float CommunicatorRecoverySeconds = 0.f;
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Pickup|Recovery") void MarkCommunicatorUnreachable();
 	/** Server-only credential write preserves drop motion and consumption state. */
-	bool RecordItemCredential(EJTSItemId ItemId, FName CredentialId);
+	bool RecordItemCredential(EJTSItemId ItemId, FName CredentialId, bool bGrant = true);
 
 	/** World-space visual extent used by ground-placement helpers. */
 	virtual FVector GetVisualBoundsExtent() const;

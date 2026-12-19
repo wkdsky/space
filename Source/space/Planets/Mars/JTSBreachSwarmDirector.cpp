@@ -4,7 +4,8 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
-#include "space/Components/JTSCreatureTacticsComponent.h"
+#include "space/Components/JTSMarsRobotCombatComponent.h"
+#include "space/Components/JTSMarsRobotMotionComponent.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/World/Facility/JTSFacilityController.h"
@@ -104,16 +105,16 @@ bool AJTSBreachSwarmDirector::SpawnDrone(int32 Slot)
     Params.OverrideLevel = GetLevel();
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     const FQuat Rotation = FRotationMatrix::MakeFromZX(Floor.ImpactNormal, Heading).ToQuat();
-    auto* Drone = GetWorld()->SpawnActor<AJTSPlanetSurfaceCreature>(DroneClass, FTransform(Rotation, Floor.ImpactPoint), Params);
+    const auto Recipe = Slot == Routes.Num()-1 && MediumDroneClass ? MediumDroneClass : DroneClass;
+    auto* Drone = GetWorld()->SpawnActor<AJTSPlanetSurfaceCreature>(Recipe, FTransform(Rotation, Floor.ImpactPoint), Params);
     if (!Drone) return false;
-    auto* Tactics = Drone->FindComponentByClass<UJTSCreatureTacticsComponent>();
-    if (!Tactics || Tactics->Tactic != EJTSCreatureTactic::GridBUG
-        || !Drone->InitializeForSettlement_Implementation(Planet, WorldRoute.Last(), Floor.ImpactPoint))
+    if (!Drone->InitializeForSettlement_Implementation(Planet, WorldRoute.Last(), Floor.ImpactPoint)
+        || !Drone->GetMarsRobot() || !Drone->GetMarsRobot()->Combat)
     {
         Drone->Destroy();
         return false;
     }
-    Tactics->SetGridBUGRoute(MoveTemp(WorldRoute), StationFacing, bRestoring);
+    Drone->GetMarsRobot()->Combat->SetRoute(MoveTemp(WorldRoute), StationFacing, bRestoring);
     Drones[Slot] = Drone;
     Drone->FindComponentByClass<UJTSHealthComponent>()->OnDeath.AddDynamic(this, &ThisClass::OnDroneDeath);
     return true;

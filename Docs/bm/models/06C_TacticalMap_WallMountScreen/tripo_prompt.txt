@@ -1,0 +1,6 @@
+Asset: 06C_TacticalMap_WallMountScreen (Standalone Tall Wall-Mounted Curved Command Display)
+Target Engine: UE5.8 (Jump to Space — Mars Chapter 2 BM Room)
+Recommended Scale in UE5: ~16m–20m (W) x 8m–9m (H), mounted high on the rear curved hub wall above the central hub / legible from the entrance ~90m away.
+
+Tripo3D Prompt:
+Standalone tall wall-mounted curved sci-fi Mars aerospace command display screen. ZERO floor legs, ZERO stanchions, ZERO pedestal, ZERO console desk underneath—pure suspended wall-mount unit with horizontal mounting rails on the back armor plate. Taller vertical panoramic proportions (~2.2:1 to 2.4:1). Matte titanium white and deep slate gray rear shell with thin safety-orange (#FF6B1A) technical accent stripes. Entire front curved screen glass is completely unlit pure flat black (#000000) for runtime UE5 UI/render target projection. Clean powered aerospace finish, no rust, no text.

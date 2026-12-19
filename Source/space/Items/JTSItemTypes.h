@@ -56,7 +56,8 @@ enum class EJTSItemId : uint8
 	PortableCommunicator UMETA(DisplayName = "Portable Communicator"),
 	CombinerCoreModule UMETA(DisplayName = "Combiner Core Module"),
 	Vermicake UMETA(DisplayName = "Vermicake"),
-	ClimbingRope UMETA(DisplayName = "Climbing Rope")
+	ClimbingRope UMETA(DisplayName = "Climbing Rope"),
+	WormKingPheromone UMETA(DisplayName = "蠕王信息素")
 };
 
 /** Item behavior is composed from these capability bits instead of mutually exclusive item classes. */
@@ -161,6 +162,31 @@ struct SPACE_API FJTSItemInstance
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item", meta = (ClampMin = "0"))
 	int32 StackCount = 0;
 
+    // Exact block weights survive stacking, splitting, storage and travel.
+    UPROPERTY() TArray<int32> BlockGrams;
+    UPROPERTY() bool bAmberBlock = false;
+    void AppendBlocks(const FJTSItemInstance& Source, int32 First, int32 Count)
+    {
+        if (ItemId != EJTSItemId::Vermicake) return;
+        while (BlockGrams.Num() < StackCount) BlockGrams.Add(1000);
+        for (int32 I = First; I < First + Count; ++I)
+            BlockGrams.Add(Source.BlockGrams.IsValidIndex(I) ? Source.BlockGrams[I] : 1000);
+        bAmberBlock = BlockGrams.ContainsByPredicate([](int32 G){ return G >= 2500; });
+    }
+    void RetainBlocks(int32 First, int32 Count)
+    {
+        if (ItemId != EJTSItemId::Vermicake) return;
+        if (First > 0) BlockGrams.RemoveAt(0, FMath::Min(First, BlockGrams.Num()));
+        BlockGrams.SetNum(FMath::Min(Count, BlockGrams.Num()));
+        bAmberBlock = BlockGrams.ContainsByPredicate([](int32 G){ return G >= 2500; });
+    }
+    int32 FeedstockGrams() const
+    {
+        int32 Sum = 0;
+        for (int32 I = 0; I < StackCount; ++I) Sum += BlockGrams.IsValidIndex(I) ? BlockGrams[I] : 1000;
+        return Sum;
+    }
+
 	/** Negative means this item currently has no durability system enabled. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item")
 	float Durability = -1.0f;
@@ -245,6 +271,8 @@ struct SPACE_API FJTSItemInstance
 	{
 		ItemId = EJTSItemId::None;
 		StackCount = 0;
+		BlockGrams.Reset();
+		bAmberBlock = false;
 		Durability = -1.0f;
 		InstanceId.Invalidate();
 		StellarItemId = NAME_None;

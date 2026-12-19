@@ -35,6 +35,8 @@ public:
 	void TryConsumeSupply();
 	UFUNCTION(BlueprintCallable, Category = "Interaction")
 	void CancelInteraction();
+	void InterruptAuthoritativeHold();
+	UFUNCTION(Client, Reliable) void ClientInterruptHold();
 	UFUNCTION(BlueprintPure, Category = "Interaction")
 	float GetInteractionHoldProgress() const;
 

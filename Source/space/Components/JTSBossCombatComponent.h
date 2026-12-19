@@ -11,7 +11,12 @@ class APawn;
 class UAnimSequence;
 
 UENUM(BlueprintType)
-enum class EJTSBossAction : uint8 { Emerge, Idle, Walk, Slam, Sweep, Charge, Leap, Stagger, Death, TurnLeft, TurnRight };
+enum class EJTSBossAction : uint8
+{
+	Emerge, Idle, Walk, Slam, Sweep, Charge, Leap, Stagger, Death, TurnLeft, TurnRight, IdleDormant,
+	ScissorSweep, LightningWhip, CryoBlast, BroodSpawn, Phase2Transform, ChainVortex, CrossCombo, CrystalRain, AnchorSlingshot,
+	Bite, ClawSwipe
+};
 
 USTRUCT(BlueprintType)
 struct FJTSBossAttack
@@ -35,11 +40,13 @@ class SPACE_API UJTSBossCombatComponent : public UActorComponent
 	GENERATED_BODY()
 public:
 	UJTSBossCombatComponent();
-	void Initialize(AJTSPlanetAnchor* InPlanet, AJTSInteriorZone* InArenaZone);
+	void Initialize(AJTSPlanetAnchor* InPlanet, AJTSInteriorZone* InArenaZone, bool bStartDormant = false);
 	void Wake();
 	void ResetCombat();
 	void OnPhaseChanged();
 	bool IsEncounterActive() const { return bEncounterActive; }
+	bool IsDormant() const { return Action == EJTSBossAction::IdleDormant; }
+	bool UsesDormantIdle() const { return bDormantIdle; }
 	bool IsInEncounterArea(const FVector& Point, float FallbackRadius) const;
 	bool IsInsideMovementBounds(const FVector& Point) const;
 	static bool IsLivingParticipant(const APawn* Pawn);
@@ -59,6 +66,10 @@ public:
 	UFUNCTION(BlueprintPure) EJTSBossAction GetAction() const { return Action; }
 	UFUNCTION(BlueprintPure) float GetActionElapsed() const;
 	float GetActionDuration() const;
+	double GetActionStart() const { return ActionStart; }
+	const FVector& GetAttackAim() const { return AttackAim; }
+	const FVector& GetSecondAim() const { return SecondAim; }
+	void InterruptBrood();
 	bool IsVulnerable() const;
 	bool IsDamageable() const;
 	AJTSPlanetAnchor* GetPlanet() const { return Planet; }
@@ -92,10 +103,13 @@ private:
 	UPROPERTY(ReplicatedUsing=OnRep_Action) EJTSBossAction Action = EJTSBossAction::Emerge;
 	UPROPERTY(ReplicatedUsing=OnRep_Action) double ActionStart = 0;
 	UPROPERTY(Replicated) FVector AttackAim = FVector::ZeroVector;
+	UPROPERTY(ReplicatedUsing=OnRep_Action) FVector SecondAim = FVector::ZeroVector;
+	UPROPERTY(Transient) TObjectPtr<class UJTSBossStasisCombatComponent> Stasis;
 	UPROPERTY(Replicated) TObjectPtr<AJTSPlanetAnchor> Planet;
 	UPROPERTY(Replicated) TObjectPtr<AJTSInteriorZone> ArenaZone;
 	UPROPERTY(ReplicatedUsing=OnRep_Action) bool bEncounterActive = false;
 	UPROPERTY(Replicated) bool bArenaBound = false;
+	UPROPERTY(Replicated) bool bDormantIdle = false;
 	UPROPERTY(ReplicatedUsing=OnRep_Action) float ActiveStaggerSeconds = 0;
 	TWeakObjectPtr<AJTSPlanetBoss> Boss;
 	TWeakObjectPtr<AActor> Lure;
@@ -110,6 +124,7 @@ private:
 	EJTSBossAction LastAttack = EJTSBossAction::Slam;
 	double LastUpdate = 0;
 	double NextDecision = 0;
+	bool bObservingBrood = false;
 	double NextStagger = 0;
 	float StaggerDamage = 0;
 	float TurnVelocity = 0;

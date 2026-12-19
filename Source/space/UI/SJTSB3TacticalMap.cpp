@@ -1,6 +1,8 @@
 #include "space/UI/SJTSB3TacticalMap.h"
 
 #include "EngineUtils.h"
+#include "space/UI/JTSRoomSurvey.h"
+#include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "InputCoreTypes.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
@@ -85,67 +87,82 @@ int32 SJTSB3TacticalMap::OnPaint(const FPaintArgs&, const FGeometry& Geometry, c
             nullptr, 0, 0);
     };
 
-    Rect(Map.Point({-1800,-1800}), FVector2D(3600,3600)*Map.Scale, FLinearColor(.014f,.075f,.109f));
-    Rect(Map.Point({-600,-600}), FVector2D(1200,1200)*Map.Scale, FLinearColor(.008f,.023f,.043f));
-    Rect(Map.Point({-1800,1800}), FVector2D(3600,800)*Map.Scale, FLinearColor(.046f,.097f,.108f));
-    Rect(Map.Point({-360,-360}), FVector2D(720,720)*Map.Scale, FLinearColor(.18f,.36f,.42f));
-    for (double U : {-1800., -600., 600., 1800.})
+    const bool bTerrain = JTSB3Progression::Has(Pool->GetWorld(), EJTSB3Module::Terrain);
+    if (bTerrain)
     {
-        const FLinearColor Tint = FMath::Abs(U) == 1800. ? Edge : Edge*.60f;
-        Line({Map.Point({U,-1800}), Map.Point({U,1800})}, Tint, 1.5f);
-        Line({Map.Point({-1800,U}), Map.Point({1800,U})}, Tint, 1.5f);
-    }
-    Line({Map.Point({-1800,1800}),Map.Point({-1800,2600}),Map.Point({1800,2600}),Map.Point({1800,1800})}, Edge);
-    if (HasCondenserAccess())
-    {
-        for (int32 Zone = 0; Zone < FJTSB3VoronoiIce::ZoneCount; ++Zone)
+        Rect(Map.Point({-1800,-1800}), FVector2D(3600,3600)*Map.Scale, FLinearColor(.014f,.075f,.109f));
+        Rect(Map.Point({-600,-600}), FVector2D(1200,1200)*Map.Scale, FLinearColor(.008f,.023f,.043f));
+        Rect(Map.Point({-1800,1800}), FVector2D(3600,800)*Map.Scale, FLinearColor(.046f,.097f,.108f));
+        Rect(Map.Point({-360,-360}), FVector2D(720,720)*Map.Scale, FLinearColor(.18f,.36f,.42f));
+        for (double U : {-1800., -600., 600., 1800.})
         {
-            if (Zone == FJTSB3VoronoiIce::OpenWaterZone) continue;
-            const FVector2D Point = Map.Point(FJTSB3VoronoiIce::ZoneCenter(Zone));
-            const double Age = Pool->GetCondenserAge(Zone);
-            const double Remaining = FMath::Max(0., FJTSB3VoronoiIce::CooldownSeconds - Age);
-            const FLinearColor Tint = Remaining > 0. ? Cooling : Zone == Hovered ? FLinearColor::White : Cyan;
-            Ring(Point, 17, 38, 1, Remaining > 0. ? FLinearColor(.29f,.22f,.13f) : Tint, 3.5f);
-            if (Remaining > 0.)
-            {
-                Ring(Point, 17, 38, FMath::Clamp(Remaining / FJTSB3VoronoiIce::CooldownSeconds, .02, 1.), Tint, 4.f);
-                Text(Point+FVector2D(23,6), FText::Format(NSLOCTEXT("MarsB3", "CooldownSeconds", "{0}s"),
-                    FMath::CeilToInt(Remaining)), Cooling, 17);
-            }
-            for (int32 Blade = 0; Blade < 3; ++Blade)
-            {
-                const double Angle = PI*Blade/3.;
-                const FVector2D Ray(FMath::Cos(Angle)*8., FMath::Sin(Angle)*8.);
-                Line({Point - Ray, Point + Ray}, Tint, 1.8f);
-            }
-            Text(Point+FVector2D(23,-18), FText::FromString(FString::Printf(TEXT("C%d"),Zone+1)), Tint, 17);
+            const FLinearColor Tint = FMath::Abs(U) == 1800. ? Edge : Edge*.60f;
+            Line({Map.Point({U,-1800}), Map.Point({U,1800})}, Tint, 1.5f);
+            Line({Map.Point({-1800,U}), Map.Point({1800,U})}, Tint, 1.5f);
         }
-    }
-    for (TActorIterator<AJTSB3HeatingValve> It(Pool->GetWorld()); It; ++It)
-    {
-        const FVector Local = Pool->GetActorTransform().InverseTransformPosition(It->GetMeshLocation());
-        if (FMath::Abs(Local.X) > 1820. || Local.Y < -1820. || Local.Y > 1900. || FMath::Abs(Local.Z) > 500.) continue;
-        const FLinearColor Color = It->GetGear() == AJTSB3HeatingValve::FinalGear ? Ladder : FLinearColor(1.f,.23f,.20f);
-        const FVector2D Point = Map.Point(FVector2D(Local));
-        TArray<FVector2D> Hexagon;
-        for (int32 Side = 0; Side < 6; ++Side)
+        Line({Map.Point({-1800,1800}),Map.Point({-1800,2600}),Map.Point({1800,2600}),Map.Point({1800,1800})}, Edge);
+        if (HasCondenserAccess())
         {
-            const double Angle = Side*PI/3. - PI*.5;
-            Hexagon.Add(Point + FVector2D(FMath::Cos(Angle),FMath::Sin(Angle))*12.);
+            for (int32 Zone = 0; Zone < FJTSB3VoronoiIce::ZoneCount; ++Zone)
+            {
+                if (Zone == FJTSB3VoronoiIce::OpenWaterZone) continue;
+                const FVector2D Point = Map.Point(FJTSB3VoronoiIce::ZoneCenter(Zone));
+                const double Age = Pool->GetCondenserAge(Zone);
+                const double Remaining = FMath::Max(0., FJTSB3VoronoiIce::CooldownSeconds - Age);
+                const FLinearColor Tint = Remaining > 0. ? Cooling : Zone == Hovered ? FLinearColor::White : Cyan;
+                Ring(Point, 17, 38, 1, Remaining > 0. ? FLinearColor(.29f,.22f,.13f) : Tint, 3.5f);
+                if (Remaining > 0.)
+                {
+                    Ring(Point, 17, 38, FMath::Clamp(Remaining / FJTSB3VoronoiIce::CooldownSeconds, .02, 1.), Tint, 4.f);
+                    Text(Point+FVector2D(23,6), FText::Format(NSLOCTEXT("MarsB3", "CooldownSeconds", "{0}s"),
+                        FMath::CeilToInt(Remaining)), Cooling, 17);
+                }
+                for (int32 Blade = 0; Blade < 3; ++Blade)
+                {
+                    const double Angle = PI*Blade/3.;
+                    const FVector2D Ray(FMath::Cos(Angle)*8., FMath::Sin(Angle)*8.);
+                    Line({Point - Ray, Point + Ray}, Tint, 1.8f);
+                }
+                Text(Point+FVector2D(23,-18), FText::FromString(FString::Printf(TEXT("C%d"),Zone+1)), Tint, 17);
+            }
         }
-        Fill(Hexagon, Color);
+        for (TActorIterator<AJTSB3HeatingValve> It(Pool->GetWorld()); It; ++It)
+        {
+            const FVector Local = Pool->GetActorTransform().InverseTransformPosition(It->GetMeshLocation());
+            if (FMath::Abs(Local.X) > 1820. || Local.Y < -1820. || Local.Y > 1900. || FMath::Abs(Local.Z) > 500.) continue;
+            const FLinearColor Color = It->GetGear() == AJTSB3HeatingValve::FinalGear ? Ladder : Cooling;
+            const FVector2D Point = Map.Point(FVector2D(Local));
+            TArray<FVector2D> Hexagon;
+            for (int32 Side = 0; Side < 6; ++Side)
+            {
+                const double Angle = Side*PI/3. - PI*.5;
+                Hexagon.Add(Point + FVector2D(FMath::Cos(Angle),FMath::Sin(Angle))*12.);
+            }
+            Fill(Hexagon, Color);
+        }
+        const auto DrawLadder = [&](FVector2D Position)
+        {
+            const FVector2D P = Map.Point(Position);
+            for (double X : {-6.,6.}) Line({P+FVector2D(X,-9),P+FVector2D(X,9)}, Ladder, 2.8f);
+            for (double Y : {-6.,0.,6.}) Line({P+FVector2D(-6,Y),P+FVector2D(6,Y)}, Ladder, 2.8f);
+        };
+        for (TActorIterator<AJTSPoolLadder> It(Pool->GetWorld()); It; ++It)
+            if (It->Pool == Pool.Get() && It->bUseFixedLanding)
+                DrawLadder(FVector2D(Pool->GetActorTransform().InverseTransformPosition(It->GetActorLocation())));
     }
-    const auto DrawLadder = [&](FVector2D Position)
-    {
-        const FVector2D P = Map.Point(Position);
-        for (double X : {-6.,6.}) Line({P+FVector2D(X,-9),P+FVector2D(X,9)}, Ladder, 2.8f);
-        for (double Y : {-6.,0.,6.}) Line({P+FVector2D(-6,Y),P+FVector2D(6,Y)}, Ladder, 2.8f);
-    };
-    for (TActorIterator<AJTSPoolLadder> It(Pool->GetWorld()); It; ++It)
-        if (It->Pool == Pool.Get() && It->bUseFixedLanding)
-            DrawLadder(FVector2D(Pool->GetActorTransform().InverseTransformPosition(It->GetActorLocation())));
+    if (Viewer.IsValid() && JTSB3Progression::Has(Pool->GetWorld(), EJTSB3Module::Biology))
+        for (TActorIterator<AJTSPlanetSurfaceCreature> It(Pool->GetWorld()); It; ++It)
+        {
+            const FVector Position = It->GetActorLocation();
+            if (It->IsAlive() && JTSRoomSurvey::InRange(Viewer->GetActorLocation(), Position)
+                && Pool->ContainsTacticalLocation(Position))
+            {
+                const auto Point = Map.Point(FVector2D(Pool->GetActorTransform().InverseTransformPosition(Position)));
+                JTSRoomSurvey::Dot(Elements, Layer+2, Geometry, Point, 13.f, FLinearColor::Red);
+            }
+        }
     for (TActorIterator<AJTSCharacter> It(Pool->GetWorld()); It; ++It)
-        if (Pool->ContainsTacticalLocation(It->GetActorLocation()))
+        if (*It == Viewer.Get() || (bTerrain && Pool->ContainsTacticalLocation(It->GetActorLocation())))
         {
             const FVector Local = Pool->GetActorTransform().InverseTransformPosition(It->GetActorLocation());
             const FVector2D Direction = FVector2D(Pool->GetActorTransform().InverseTransformVectorNoScale(

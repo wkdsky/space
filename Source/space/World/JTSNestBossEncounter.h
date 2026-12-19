@@ -29,8 +29,12 @@ class SPACE_API AJTSNestBossEncounter : public AActor
 	GENERATED_BODY()
 public:
 	AJTSNestBossEncounter();
+	void GrantDebugDefeat();
+	bool TryWakeFromHit(AJTSPlanetBoss* Boss, const APawn* Attacker);
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UJTSFacilityConditionComponent> Conditions;
 	UPROPERTY(EditAnywhere) bool bRoomTrigger=false;
+	/** The room contains a visible, targetable boss before combat begins. */
+	UPROPERTY(EditInstanceOnly, Category="Encounter", meta=(EditCondition="bRoomTrigger")) bool bPreSpawnDormant = false;
 	UPROPERTY(EditInstanceOnly) TObjectPtr<AJTSInteriorZone> TriggerRoom;
 	/** Optional deeper activation volume. The full room remains the combat and reset boundary. */
 	UPROPERTY(EditInstanceOnly, Category="Encounter") TObjectPtr<class ATriggerBox> ActivationVolume;
@@ -68,11 +72,15 @@ private:
 	UFUNCTION() void OnRep_ArenaClosed();
 	bool HasLivingParticipant(bool bCheckActivation = false) const;
 	void CheckNests();
+	void TriggerEncounter();
+	bool SpawnBoss(bool bDormant);
 	void RearmRoom();
 	void WakeBoss();
 	UFUNCTION() void OnBossDefeated(AController* InstigatorController, AActor* Causer);
 	void OpenDefeatFacility();
+	bool FindRewardPose(FTransform& Pose) const;
 	void SpawnReward();
+	TOptional<FTransform> PendingRewardPose;
 	UPROPERTY() TObjectPtr<AJTSExpeditionKeyPickup> ActiveReward;
 	FVector RewardOrigin = FVector::ZeroVector;
 	bool bTriggered = false;

@@ -17,6 +17,9 @@ class UJTSDiscoveryComponent;
 class UJTSHealthComponent;
 class UJTSStaminaComponent;
 class UBorder;
+class UNativeWidgetHost;
+class AJTSInteriorZone;
+class SJTSHallRadar;
 class UButton;
 class UCanvasPanel;
 class UCanvasPanelSlot;
@@ -261,6 +264,14 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UBorder> RightSidebarPanel;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNativeWidgetHost> RoomRadar;
+	TWeakObjectPtr<AJTSInteriorZone> RadarRoom;
+	TWeakObjectPtr<AJTSCharacter> RadarViewer;
+	TSharedPtr<SJTSHallRadar> HallRadar;
+	float RadarSampleDelay = 0.f;
+	void RefreshRoomRadar(AJTSCharacter* Viewer, float DeltaSeconds);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UBorder> ShipResourcesPanel;

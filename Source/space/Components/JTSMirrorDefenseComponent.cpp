@@ -7,6 +7,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSMarsRobotMotionComponent.h"
 #include "space/Components/JTSRangedWeaponComponent.h"
 #include "space/Components/JTSPlanetSurfaceSteeringComponent.h"
 #include "space/Systems/JTSMirrorGlareSubsystem.h"
@@ -330,7 +331,9 @@ void UJTSMirrorDefenseComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProp
 
 void UJTSReflectorSkeletalMeshComponent::FinalizeBoneTransform()
 {
-	if (AActor* Actor = GetOwner())
+	if (auto* Creature = Cast<AJTSPlanetSurfaceCreature>(GetOwner()); Creature && Creature->GetMarsRobot())
+		Creature->GetMarsRobot()->ApplyPose(*this);
+	else if (AActor* Actor = GetOwner())
 		if (auto* Mirror = Actor->FindComponentByClass<UJTSMirrorDefenseComponent>()) Mirror->ApplyPose(this);
 	Super::FinalizeBoneTransform();
 }

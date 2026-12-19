@@ -8,7 +8,7 @@ UENUM(BlueprintType)
 enum class EJTSBMUpgrade : uint8
 {
     ExtraDropChance, TurnerSpeed, CritChance, BatchDepositBonus, DrainRate, Capacity, TurnerShockStun UMETA(Hidden), AverageBlockWeight,
-    TripleDropChance, QuintupleDropChance, ExcavationFrequency,
+    TripleDropChance, QuintupleDropChance, ExcavationFrequency, BlowerChain, StormSweep,
     Count UMETA(Hidden)
 };
 
@@ -35,6 +35,7 @@ struct SPACE_API FJTSBMIntakeCue
     UPROPERTY(BlueprintReadOnly) float GrantedSeconds = 0.f;
     UPROPERTY(BlueprintReadOnly) int32 WeightGrams = 0;
     UPROPERTY(BlueprintReadOnly) bool bSurge = false;
+    UPROPERTY(BlueprintReadOnly) bool bBatchPulse = false;
 };
 
 USTRUCT(BlueprintType)
@@ -61,6 +62,26 @@ struct SPACE_API FJTSBMBatteryState
     UPROPERTY() int32 CrewSize = 0;
     UPROPERTY() EJTSBMCapacityStage CapacityStage = EJTSBMCapacityStage::Starting;
 
+    UPROPERTY(BlueprintReadOnly) int32 PurchasedShopFlags = 0;
+    UPROPERTY(BlueprintReadOnly) int32 ShopCursorIndex = 0;
+    UPROPERTY(BlueprintReadOnly) bool bWormKingDefeated = false;
+    UPROPERTY() int32 PendingGrams = 0;
+    UPROPERTY() int32 PendingBlocks = 0;
+
+    float PoolKg() const { return ReserveSeconds / 15.f; }
+    float OverflowRuntime() const { return FMath::Max(0.f, ReserveSeconds - CapacitySeconds()) / DrainPerSecond(); }
+    int32 ShopCount() const { return bWormKingDefeated ? 10 : 9; }
+    bool Owns(int32 Index) const { return Index >= 0 && Index < 10 && (PurchasedShopFlags & (1 << Index)); }
+    static int32 Price(int32 Index);
+    static FName ModuleFlag(int32 Index);
+    static FText Product(int32 Index);
+    FText PurchaseError(int32 Index, bool bHasScent) const;
+    bool Purchase(int32 Index, bool bHasScent);
+    int32 ChainTier() const { return GetStacks(EJTSBMUpgrade::BlowerChain); }
+    float ChainMultiplier() const;
+    float SurgeChance(int32 Count) const;
+    int32 RollGrams(FRandomStream& Random, bool& bAmber) const;
+    FJTSBMIntakeCue DepositMass(int32 Count, int32 Grams, FRandomStream& Random);
     int32 GetStacks(EJTSBMUpgrade Upgrade) const;
     int32 NextLevelXP() const;
     int32 WeightToNextUpgrade() const;
@@ -104,6 +125,7 @@ struct SPACE_API FJTSBMBatteryState
     static FText FormatWeight(int32 Grams);
     static FText FormatIntake(const FJTSBMIntakeCue& Cue);
 private:
+    void FillOffer(FJTSBMUpgradeOffer& Offer, FRandomStream& Random) const;
     EJTSBMUpgrade GetAvailableYieldUpgrade() const;
     int32 GetOfferWeight(EJTSBMUpgrade Upgrade, int32 OfferLevel) const;
     EJTSBMUpgrade DrawUpgrade(FRandomStream& Random, int32 OfferLevel, TConstArrayView<EJTSBMUpgrade> Excluded) const;

@@ -27,11 +27,16 @@ class UJTSDebugProgressionButton : public UButton
 	GENERATED_BODY()
 public:
 	void Configure(class AJTSPlayerController* Controller, FName InId, bool bStageShortcut = false);
+	void ConfigureVermicake(class AJTSPlayerController* Controller, int32 Delta);
+	void MakeSwitch(UWidgetTree* Tree, UTextBlock* Label);
+	void UpdateSwitch(bool bOn);
 private:
 	UFUNCTION() void Activate();
 	TWeakObjectPtr<class AJTSPlayerController> Player;
 	FName Id;
 	bool bApplyStageShortcut = false;
+	int32 VermicakeDelta = 0;
+	UPROPERTY(Transient) TObjectPtr<UBorder> SwitchTrack;
 };
 
 /** Developer panel; destination configuration belongs to the level actor. */
@@ -40,6 +45,10 @@ class SPACE_API UJTSSpaceDebugWidget : public UUserWidget
 {
 	GENERATED_BODY()
 public:
+	static constexpr float SidebarWidth = 500.f;
+	static constexpr float TabWidth = 52.f;
+	static constexpr float PanelWidth = SidebarWidth + TabWidth;
+	void Refresh();
 	bool IsPointerOverPanel(const FVector2D& ScreenPosition) const;
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
@@ -47,13 +56,14 @@ protected:
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 private:
 	void BuildPanel(const AJTSSpaceDebugTravelManager& Debug);
-	void Refresh();
 	UFUNCTION() void ToggleDarkVisibility();
 	UFUNCTION() void ToggleInvulnerability();
 	UFUNCTION() void ToggleOneHitKill();
 	UFUNCTION() void MaxAbilities();
 	UFUNCTION() void GrantMarsBMUpgradePoint();
 	UPROPERTY(Transient) TObjectPtr<UButton> MarsBMUpgradeButton;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> VermicakeCount;
+	UPROPERTY(Transient) TArray<TObjectPtr<UJTSDebugProgressionButton>> VermicakeButtons;
 	UFUNCTION() void ReturnToShip();
 	UFUNCTION() void ToggleSidebar();
 	UPROPERTY(Transient) TObjectPtr<UBorder> Sidebar;

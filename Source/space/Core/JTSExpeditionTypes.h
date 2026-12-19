@@ -14,6 +14,7 @@
 #include "space/Items/JTSDiscoveryTypes.h"
 #include "space/Core/JTSBMBatteryState.h"
 #include "space/Core/JTSBMRecyclerState.h"
+#include "space/Core/JTSMineProgress.h"
 #include "JTSExpeditionTypes.generated.h"
 
 class AJTSPlayerState;
@@ -320,6 +321,7 @@ struct SPACE_API FJTSExpeditionSnapshot
 	TSet<FName> DefeatedEncounterIds;
 	/** A released wave's retired slots, keyed by the director's stable ID. */
 	UPROPERTY() TMap<FName, int32> BreachSwarmDefeatedSlots;
+	UPROPERTY() FJTSMineProgress Mine;
 	UPROPERTY() TSet<FName> LoadedCoordinateIds;
 	UPROPERTY() TSet<FName> FacilityFlagIds;
 	UPROPERTY() FJTSBMBatteryState MarsBMBattery;

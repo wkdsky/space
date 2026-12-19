@@ -36,6 +36,9 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Planet|Traversal", meta = (ClampMin = "0", ClampMax = "85"))
 	float MaxSlopeDegrees = 35.0f;
+	/** Optional discrete tread allowance in cm. Zero retains continuous surface limits. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Planet|Traversal", meta=(ClampMin="0"))
+	float MaxStepHeight = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Planet|Traversal", meta = (ClampMin = "1"))
 	float ProbeDistance = 65.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Planet|Traversal", meta = (ClampMin = "1"))

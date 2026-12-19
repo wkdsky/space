@@ -667,7 +667,9 @@ AJTSWorldPickupActor* AJTSWorldPickupActor::SpawnDispensedPickup(
 	Pickup->InitializeItemInstance(Item);
 	Pickup->FinishSpawning(Outlet);
 	const FVector Origin = Outlet.GetLocation();
-	Pickup->StartDropMotion(FVector::ZeroVector, Gravity, Origin, &Dispenser, nullptr);
+	// Clear the outlet lip, then settle on the tray under the local gravity.
+	const FVector ExitVelocity = Outlet.GetRotation().GetForwardVector() * 165.f + Pickup->SurfaceUp * 60.f;
+	Pickup->StartDropMotion(ExitVelocity, Gravity, Origin, &Dispenser, nullptr);
 	FHitResult Ground;
 	if (!Pickup->TraceDropGround(Origin, Origin - Pickup->SurfaceUp * 250.f, Ground))
 	{
@@ -820,11 +822,14 @@ void AJTSWorldPickupActor::InitializeItemInstance(const FJTSItemInstance& NewIte
 	if (HasActorBegunPlay()) StartCommunicatorRecoveryWatch();
 }
 
-bool AJTSWorldPickupActor::RecordItemCredential(EJTSItemId ItemId, FName CredentialId)
+bool AJTSWorldPickupActor::RecordItemCredential(EJTSItemId ItemId, FName CredentialId, bool bGrant)
 {
 	if (!HasAuthority() || bPickupConsumed || ItemInstance.IsEmpty() || ItemInstance.ItemId!=ItemId
-		|| CredentialId.IsNone() || ItemInstance.CredentialIds.Contains(CredentialId)) return false;
-	ItemInstance.CredentialIds.Add(CredentialId);ForceNetUpdate();return true;
+		|| CredentialId.IsNone() || ItemInstance.CredentialIds.Contains(CredentialId) == bGrant) return false;
+	if (bGrant) ItemInstance.CredentialIds.Add(CredentialId);
+	else ItemInstance.CredentialIds.Remove(CredentialId);
+	ForceNetUpdate();
+	return true;
 }
 
 void AJTSWorldPickupActor::MarkCommunicatorUnreachable()
@@ -1334,6 +1339,7 @@ void AJTSWorldPickupActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 
 	DOREPLIFETIME(AJTSWorldPickupActor, ItemType);
 	DOREPLIFETIME(AJTSWorldPickupActor, ItemInstance);
+	DOREPLIFETIME(AJTSWorldPickupActor, FeedRoute);
 	DOREPLIFETIME(AJTSWorldPickupActor, SurfaceUp);
 	DOREPLIFETIME(AJTSWorldPickupActor, SurfaceVisualVariant);
 	DOREPLIFETIME(AJTSWorldPickupActor, bIsDropping);
@@ -1626,7 +1632,7 @@ void AJTSWorldPickupActor::ConfigureAppearance()
 		// A firearm using its held model has a fixed authored length on every drop.
 		const bool bUseSampleSpan = ItemInstance.SampleSpanCm > 0.f
 			&& !(Definition->IsRangedWeapon() && Mesh == Definition->HeldPresentation.Mesh.Get());
-		const float Width = bUseSampleSpan ? ItemInstance.SampleSpanCm : Definition->WorldPickupWidth;
+		const float Width = ItemInstance.bAmberBlock ? Definition->WorldPickupWidth * 1.65f : bUseSampleSpan ? ItemInstance.SampleSpanCm : Definition->WorldPickupWidth;
 		const float Scale = FMath::Max(1.0f, Width) / FMath::Max(1.0f, Bounds.GetSize().GetAbs().GetMax());
 		PickupMesh->SetRelativeScale3D(FVector(Scale));
 		PickupMesh->SetRelativeLocation(-Bounds.GetCenter() * Scale);

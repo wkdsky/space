@@ -70,13 +70,13 @@ void UJTSAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	{
 		Turner->GetGripTransforms(LeftHandIKTarget, RightHandIKTarget);
 		const double Speed = FVector::DotProduct(Character->GetVelocity(), Turner->GetPushDirection());
-		PushSpeedRatio = FMath::Clamp(Speed / FMath::Max(1.f, Turner->GetEffectiveTravelSpeed()), 0., 1.);
+		PushSpeedRatio = FMath::Clamp(FMath::Abs(Speed) / FMath::Max(1.f, Turner->GetEffectiveTravelSpeed()), 0., 1.);
 	}
 	else PushSpeedRatio = 0.f;
 	HandIKAlpha = FMath::FInterpConstantTo(HandIKAlpha, bIsPushingWindrowTurner ? 1.f : 0.f, DeltaSeconds,
 		bIsPushingWindrowTurner ? 8.f : 1.f / .22f);
 	PushForwardLeanAngle = FMath::FInterpConstantTo(PushForwardLeanAngle,
-		bIsPushingWindrowTurner ? FMath::Lerp(10.f, 19.f, PushSpeedRatio) : 0.f, DeltaSeconds, 19.f / .22f);
+		bIsPushingWindrowTurner ? (Turner->bRideable ? 5.f : FMath::Lerp(10.f, 19.f, PushSpeedRatio)) : 0.f, DeltaSeconds, 19.f / .22f);
 
 	AimYaw = 0.0f;
 	TurnShuffleAlpha = 0.0f;
@@ -164,7 +164,7 @@ void UJTSAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		const bool bGroundDead = IsValid(GroundState)
 			&& GroundState->GetExpeditionStatus() == EJTSPlayerExpeditionStatus::Dead;
 		const bool bGroundEligible = !bAirborne && !bGroundClimbing && ClimbBlendAlpha <= 0.02f
-			&& !Character->IsBoarded() && !bGroundDead;
+			&& !Character->IsBoarded() && !bGroundDead && !(bIsPushingWindrowTurner && Turner->bRideable);
 		const FVector GroundPlanar = FVector::VectorPlaneProject(GroundVelocity, GroundUp);
 		const float GroundSpeed = GroundPlanar.Size();
 		const FVector CurrentFacing = FVector::VectorPlaneProject(
@@ -525,9 +525,59 @@ void UJTSAnimInstance::ApplyFacingPose()
 		const FQuat Ankle = Pose[F].GetRotation();
 		RotateBranch(Foot, Pose[F].GetLocation(), FQuat::Slerp(FQuat::Identity, Sole * Ankle.Inverse(), Weight));
 	};
+	const auto* Driver = Cast<AJTSCharacter>(Mesh->GetOwner());
+	const auto* Vehicle = Driver ? Driver->GetActiveWindrowTurner() : nullptr;
+	const bool bDriving = Vehicle && Vehicle->bRideable;
+	const auto SeatDriver = [&]()
+	{
+		// The walk-behind clip drops the hips and bends the torso over the bar. Anchor the
+		// pelvis to the driver capsule and straighten the trunk before solving the four limbs.
+		const FName PelvisName = bPalmRig ? TEXT("pelvis") : TEXT("Hips");
+		const int32 Hips = Mesh->GetBoneIndex(PelvisName);
+		const int32 Head = Mesh->GetBoneIndex(TEXT("Head"));
+		if (Pose.IsValidIndex(Hips) && Pose.IsValidIndex(Head))
+		{
+			const FVector HipOrigin = Pose[Hips].GetLocation();
+			const FVector Spine = (Pose[Head].GetLocation() - HipOrigin).GetSafeNormal();
+			if (!Spine.IsNearlyZero())
+				RotateBranch(PelvisName, HipOrigin, FQuat::FindBetweenNormals(Spine, ActorUp));
+			const FVector Offset = Mesh->GetComponentTransform().InverseTransformPosition(Driver->GetActorLocation()) - HipOrigin;
+			for (int32 Bone = Hips; Bone < Pose.Num(); ++Bone)
+				if (IsUnder(Bone, Hips)) Pose[Bone].AddToTranslation(Offset);
+			// Level the helmet independently of the tilt inherited from the old pushing clip.
+			if (bPalmRig)
+			{
+				FQuat Neutral = FQuat::Identity;
+				for (int32 Bone = Head; Bone != INDEX_NONE; Bone = Skeleton->GetParentIndex(Bone))
+					Neutral = Skeleton->GetRefBonePose()[Bone].GetRotation() * Neutral;
+				RotateBranch(TEXT("Head"), Pose[Head].GetLocation(), Neutral * Pose[Head].GetRotation().Inverse());
+			}
+		}
+		for (bool Left : {true, false})
+		{
+			const FName Hip = bPalmRig ? (Left ? TEXT("thigh_l") : TEXT("thigh_r")) : (Left ? TEXT("UpperLeg_L") : TEXT("UpperLeg_R"));
+			const FName Knee = bPalmRig ? (Left ? TEXT("calf_l") : TEXT("calf_r")) : (Left ? TEXT("LowerLeg_L") : TEXT("LowerLeg_R"));
+			const FName Foot = bPalmRig ? (Left ? TEXT("foot_l") : TEXT("foot_r")) : (Left ? TEXT("LowerLeg_L_end") : TEXT("LowerLeg_R_end"));
+			const int32 H = Mesh->GetBoneIndex(Hip), K = Mesh->GetBoneIndex(Knee), F = Mesh->GetBoneIndex(Foot);
+			if (!Pose.IsValidIndex(H) || !Pose.IsValidIndex(K) || !Pose.IsValidIndex(F)) continue;
+			const FVector Start = Pose[F].GetLocation();
+			const FQuat Sole = Pose[F].GetRotation();
+			const double Leg = FVector::Dist(Pose[H].GetLocation(), Pose[K].GetLocation()) + FVector::Dist(Pose[K].GetLocation(), Start);
+			const FVector Pedal = Pose[H].GetLocation() + Leg * (.56 * ActorForward - .49 * ActorUp + (Left ? -.06 : .06) * ActorRight);
+			PlaceLimb(Hip, Knee, Foot, Pedal, ActorForward + ActorUp, .9999999);
+			RotateBranch(Foot, Pose[F].GetLocation(), Sole * Pose[F].GetRotation().Inverse());
+			if (!bPalmRig)
+			{
+				const int32 Shoe = Mesh->GetBoneIndex(Left ? TEXT("Foot_L") : TEXT("Foot_R"));
+				for (int32 I = Shoe; I >= 0 && I < Pose.Num(); ++I)
+					if (IsUnder(I, Shoe) && !IsUnder(I, F)) Pose[I].AddToTranslation(Pose[F].GetLocation() - Start);
+			}
+		}
+	};
 	if (bPalmRig && !bWallPose)
 	{
-		if (AirPoseAlpha > .01f)
+		if (bDriving) SeatDriver();
+		else if (AirPoseAlpha > .01f)
 		{
 			TuckFoot(TEXT("thigh_l"), TEXT("calf_l"), TEXT("foot_l"), TEXT("thigh_r"), -1.f);
 			TuckFoot(TEXT("thigh_r"), TEXT("calf_r"), TEXT("foot_r"), TEXT("thigh_l"), 1.f);
@@ -1360,6 +1410,7 @@ void UJTSAnimInstance::ApplyFacingPose()
 	BlendArmTransitions(Pose, *Skeleton, *Mesh, bWallPose);
 	if (!bWallPose && HandIKAlpha > UE_KINDA_SMALL_NUMBER)
 	{
+		if (bDriving) SeatDriver();
 		const int32 Abdomen = Mesh->GetBoneIndex(TEXT("Abdomen"));
 		if (Pose.IsValidIndex(Abdomen))
 		{

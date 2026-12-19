@@ -50,6 +50,8 @@ public:
         int32 RungCount = 0, const FVector* WaterLevel = nullptr, bool bDescending = false);
     const FJTSPoolExitPath& GetPoolExitPath() const { return PoolExitPath; }
     virtual float GetMaxSpeed() const override;
+    void SetEncounterSpeedScale(float Scale);
+    float GetEncounterSpeedScale() const { return EncounterSpeedScale; }
     // The same standing jump for every loadout. All distances are along local gravity.
     static constexpr float JumpHeightCm = 115.f;
     static constexpr float JumpRiseSeconds = .30f;
@@ -76,6 +78,7 @@ private:
     UFUNCTION(Server, Reliable) void ServerMountPoolLadder(AJTSPoolLadder* Ladder);
     UFUNCTION(Server, Reliable) void ServerReleasePoolLadder();
 
+    UPROPERTY(Replicated) float EncounterSpeedScale = 1.f;
     UPROPERTY(Replicated) FJTSPoolExitPath PoolExitPath;
     bool bCompletingPoolExit = false;
     double NextPoolMountRequestTime = 0.;

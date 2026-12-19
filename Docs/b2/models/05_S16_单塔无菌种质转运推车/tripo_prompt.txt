@@ -1,0 +1,13 @@
+[Tripo 3D Multi-View Prompt - English]
+Sleek near-future aerospace sci-fi single-tower sterile germplasm transport pod cart (SKU: S16, Mars B2 Germplasm Vault, square footprint 1.6m x 1.6m x 2.4m tall). Sculpted beveled matte titanium-white (#E8ECF0) armored lower pod and top canopy, recessed deep slate-gray (#2E3642) ribs, and cold aerospace blue-gray (#4B6278) accents. Pristine wireless design, zero dangling wires. Open hollow see-through eye-level glass/polycarbonate specimen bay with angled corner stanchions. FIXED UNIDIRECTIONAL inline wheels inside sculpted rigid non-swivel armored wheel housings aligned strictly front-to-back (±Y, NO swivel casters, NO rails). Crucial directional cue: prominent cantilevered push-pull handlebars wrapped in VIVID SAFETY-ORANGE (#FF6B1A) ribbed rubber grips projecting outward ONLY from the Front (-Y) and Back (+Y) faces, unmistakably visible in all 4 views; Left and Right side faces are smooth handle-less panels. All recessed displays are strictly unlit pure black with zero glow.
+
+[UE5 工程与装配规范]
+- 对应场景实例（共复用 6 次）：
+  * RACK_K（0° 放置，南北向 ±Y）：X=[-4.2, -2.6], Y=[48.8, 50.4]
+  * RACK_D（Z轴旋转 90°，东西向 ±X）：X=[-4.8, -3.2], Y=[11.5, 13.1]
+  * RACK_Z（Z轴旋转 90°，东西向 ±X）：X=[-4.8, -3.2], Y=[13.7, 15.3]
+  * RACK_N（Z轴旋转 90°，东西向 ±X）：X=[-3.2, -1.6], Y=[27.5, 29.1]
+  * RACK_M（Z轴旋转 90°，东西向 ±X）：X=[-1.3, 0.3], Y=[36.1, 37.7]
+  * RACK_J（Z轴旋转 90°，东西向 ±X）：X=[-2.6, -1.0], Y=[50.4, 52.0]
+- 目标米制尺寸：X宽 1.60m × Y长 1.60m × Z高 2.40m（不可翻越）
+- 轴心（Pivot）：底部几何中心 (0, 0, 0)，定向轮方向与两端鲜橙色把手共同给出极强单轴推拉指引

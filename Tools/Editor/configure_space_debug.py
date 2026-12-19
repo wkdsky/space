@@ -23,24 +23,41 @@ def configure_access_permits(debug):
 
 
 def configure_stage_shortcuts(debug):
-    power = ['Mars_EcologyGate_Opened', 'Mars_PowerDiagnosis_Read']
-    power += [f'Mars_Sector_{sector}_Repaired' for sector in 'ABC']
-    power.append('Mars_Power')
-    stage_ids = range(1, 5)
-    specs = [
-        ('MarsRepairCombiner', '修好汇流器', power, [], unreal.JTSItemId.NONE, 'Mars_Power'),
-        ('MarsGrantBAccess', '四区B权限', [f'Mars_B{i}_Restarted' for i in stage_ids],
-         [f'Mars_Badge_B{i}' for i in stage_ids], unreal.JTSItemId.PORTABLE_COMMUNICATOR, 'None'),
-    ]
-    entries = list(debug.get_editor_property('stage_shortcuts'))
-    for shortcut_id, name, flags, items, device, active_flag in specs:
+    gate = ['Mars_EcologyGate_Opened']
+    power = gate + ['Mars_PowerDiagnosis_Read', *[f'Mars_Sector_{s}_Repaired' for s in 'ABC'], 'Mars_Power']
+    access = ['MarsEcologyAccess']
+    authorized = 'Mars_BR_Authorized'
+    specs = []
+
+    def stage(key, label, flags, items, **extra):
+        specs.append(dict(id=key, section_title=unreal.Text('火星进度'), display_name=unreal.Text(label),
+                          facility_flags=flags, important_items=items,
+                          device_item_id=unreal.JTSItemId.PORTABLE_COMMUNICATOR, **extra))
+
+    stage('MarsOpenGate', '生态球门禁', gate, access)
+    stage('MarsRepairCombiner', '激活三座汇流箱', power, access, bm_upgrade_prerequisite=True)
+    all_flags = power + ['Mars_BM_Powered']
+    all_items = access.copy()
+    for i in range(1, 4):
+        badge = f'Mars_Badge_B{i}'
+        online = f'Mars_B{i}_Restarted'
+        flags = [f'Mars_B{i}_LabAccess_Opened', online]
+        if i == 3:
+            flags.append('Mars_B3_Heating_Complete')
+            flags.extend(f'Mars_B3_Valve{v}_Gear5' for v in range(4))
+        stage(f'MarsGrantB{i}Access', f'B{i}权限', power + ['Mars_BM_Powered'] + flags, access + [badge],
+              active_flag=online, toggle_credential=badge, lock_flag=authorized)
+        all_flags.extend(flags)
+        all_items.append(badge)
+    stage('MarsClearBR', '通关 BR Boss', all_flags + [authorized, 'Mars_SeedVault_Open', 'Mars_BM_Breach_Open'],
+          all_items + [authorized], encounter_id='MarsSeedVaultMatriarch')
+
+    replaced = {spec['id'] for spec in specs} | {'MarsGrantBAccess'}
+    entries = [e for e in debug.get_editor_property('stage_shortcuts') if str(e.id) not in replaced]
+    for spec in specs:
         entry = unreal.JTSDebugStageShortcut()
-        for prop, value in dict(id=shortcut_id, section_title=unreal.Text('火星跳关'),
-                                display_name=unreal.Text(name), facility_flags=flags,
-                                important_items=items, device_item_id=device, active_flag=active_flag).items():
-            entry.set_editor_property(prop, value)
-        index = next((i for i, existing in enumerate(entries) if str(existing.id) == shortcut_id), len(entries))
-        entries[index:index + 1] = [entry]
+        entry.set_editor_properties(spec)
+        entries.append(entry)
     debug.modify()
     debug.set_editor_property('stage_shortcuts', entries)
     return [str(entry.display_name) for entry in entries]

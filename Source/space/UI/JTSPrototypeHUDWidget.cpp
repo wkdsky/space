@@ -1,5 +1,12 @@
 #include "space/UI/JTSPrototypeHUDWidget.h"
 #include "space/UI/JTSExpeditionOverlay.h"
+#include "Components/NativeWidgetHost.h"
+#include "space/UI/SJTSHallRadar.h"
+#include "space/UI/SJTSGreenhouseRadar.h"
+#include "space/UI/SJTSB3TacticalMap.h"
+#include "space/Planets/Mars/JTSMarsB3Devices.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/Layout/SBorder.h"
 #include "space/UI/JTSVitalsRowWidget.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
@@ -520,6 +527,51 @@ void UJTSPrototypeHUDWidget::NativeDestruct()
 	Super::NativeDestruct();
 }
 
+void UJTSPrototypeHUDWidget::RefreshRoomRadar(AJTSCharacter* Viewer, float DeltaSeconds)
+{
+	if (!RoomRadar) return;
+	const bool bHeld = Viewer && Viewer->HasCommunicatorInHand();
+	RadarSampleDelay -= DeltaSeconds;
+	if (bHeld && Viewer == RadarViewer.Get() && RadarSampleDelay > 0.f) return;
+	if (!bHeld && !RadarViewer.IsValid() && RoomRadar->GetVisibility() == ESlateVisibility::Collapsed) return;
+	RadarSampleDelay = .2f;
+	auto* Room = bHeld ? AJTSInteriorZone::FindAt(GetWorld(), Viewer->GetActorLocation()) : nullptr;
+	const FName Id = Room ? Room->ZoneId : NAME_None;
+	const int32 Product = Id == TEXT("B1") ? 0 : Id == TEXT("B2") ? 3 : Id == TEXT("B3") ? 6 : INDEX_NONE;
+	const auto Battery = BoundGameState.IsValid() ? BoundGameState->GetMarsBMBattery() : FJTSBMBatteryState();
+	if (Product == INDEX_NONE || !(Battery.Owns(Product) || Battery.Owns(Product+1) || Battery.Owns(Product+2))) Room = nullptr;
+	if (RadarRoom.Get() != Room || RadarViewer.Get() != Viewer || (!Room && RoomRadar->GetVisibility() != ESlateVisibility::Collapsed))
+	{
+		HallRadar.Reset();
+		RadarViewer = bHeld ? Viewer : nullptr;
+		RadarRoom = Room;
+		TSharedPtr<SWidget> Map;
+		if (Room && Product == 0)
+		{
+			HallRadar = SNew(SJTSHallRadar).Zone(Room);
+			Map = HallRadar;
+		}
+		else if (Room && Product == 3) Map = SNew(SJTSGreenhouseRadar).Zone(Room).Viewer(Viewer);
+		else if (Room && Product == 6)
+		{
+			for (TActorIterator<AJTSIcePoolGrid> It(GetWorld()); It; ++It)
+				if (Room->Contains(It->GetActorLocation()))
+				{
+					Map = SNew(SJTSB3TacticalMap).Pool(*It).Viewer(Viewer);
+					break;
+				}
+		}
+		if (Map)
+			RoomRadar->SetContent(SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+				.BorderBackgroundColor(FLinearColor(.008f,.029f,.049f,.88f)).Padding(6)
+				[ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[ Map.ToSharedRef() ] ]);
+		else RoomRadar->SetContent(SNullWidget::NullWidget);
+		RoomRadar->SetVisibility(Map ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+		ApplyLayerVisibility(RightSidebarPanel, !Map && Viewer != nullptr);
+	}
+	if (HallRadar && bHeld) HallRadar->Sample(Viewer->GetActorLocation());
+}
+
 void UJTSPrototypeHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
@@ -546,7 +598,9 @@ void UJTSPrototypeHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDel
 	const bool bSpaceFlightActive = BoundGameState.IsValid() && BoundGameState->IsSpaceFlight();
 	const AJTSSpaceWorldManager* const SpaceWorldManager = AJTSSpaceWorldManager::FindSpaceWorldManager(this);
 	const bool bSpaceWorldSurfaceActive = IsValid(SpaceWorldManager) && SpaceWorldManager->IsSurfaceGameplayReady();
-	if (bEarthCollectionActive || bMoonExplorationActive || bSpaceWorldSurfaceActive)
+	const bool bSurface = bEarthCollectionActive || bMoonExplorationActive || bSpaceWorldSurfaceActive;
+	RefreshRoomRadar(bSurface && !bGameMenuOpen ? CurrentCharacter : nullptr, InDeltaTime);
+	if (bSurface)
 	{
 		ApplyLayerVisibility(GameplayLayer, !CurrentCharacter || !CurrentCharacter->IsFirstPersonView() || !CurrentCharacter->IsCommunicatorFocused());
 		RefreshGameplayHud();
@@ -1039,7 +1093,8 @@ void UJTSPrototypeHUDWidget::BuildWidgetTree()
 		if (auto* DebugSlot = GameplayLayer->AddChildToCanvas(SpaceDebugWidget))
 		{
 			DebugSlot->SetAnchors(FAnchors(1,0,1,1));
-			DebugSlot->SetOffsets(FMargin(-396,24,396,24));
+			constexpr float Width = UJTSSpaceDebugWidget::PanelWidth;
+			DebugSlot->SetOffsets(FMargin(-Width, 24, Width, 24));
 			DebugSlot->SetZOrder(50);
 		}
 		EquipmentHintText = MakeTextBlock(WidgetTree, TEXT("EquipmentHintText"), TEXT(""), 16.0f, FLinearColor(0.95f, 0.98f, 1.0f, 1.0f), ETextJustify::Center);
@@ -1100,6 +1155,9 @@ void UJTSPrototypeHUDWidget::BuildWidgetTree()
 			AddCanvasChild(SpacecraftEdgeIndicator, SpacecraftEdgeDistanceText, FAnchors(0.5f, 0.0f), FVector2D(0.0f, 30.0f), FVector2D(90.0f, 25.0f), FVector2D(0.5f, 0.0f));
 		}
 
+		RoomRadar = WidgetTree->ConstructWidget<UNativeWidgetHost>(UNativeWidgetHost::StaticClass(), TEXT("RoomRadar"));
+		RoomRadar->SetVisibility(ESlateVisibility::Collapsed);
+		AddCanvasChild(RootCanvas, RoomRadar, FAnchors(1.f,0.f), FVector2D(-28.,70.), FVector2D(310.,305.), FVector2D(1.,0.));
 		RightSidebarPanel = MakeBorder(WidgetTree, TEXT("RightSidebarPanel"), FLinearColor(0.02f, 0.03f, 0.07f, 0.88f), 6.0f);
 		AddCanvasChild(
 			GameplayLayer,
@@ -1704,7 +1762,7 @@ void UJTSPrototypeHUDWidget::RefreshPhaseView(EJTSGameplayPhase NewGameplayPhase
 	RefreshPlayerVitalsRow();
 	ApplyLayerVisibility(InventoryPanel, bGameplaySurface);
 	ApplyLayerVisibility(StellarRow, bGameplaySurface);
-	ApplyLayerVisibility(RightSidebarPanel, bGameplaySurface);
+	ApplyLayerVisibility(RightSidebarPanel, bGameplaySurface && (!RoomRadar || RoomRadar->GetVisibility() == ESlateVisibility::Collapsed));
 	if (RightSidebarPanel != nullptr)
 	{
 		if (UCanvasPanelSlot* const SidebarSlot = Cast<UCanvasPanelSlot>(RightSidebarPanel->Slot))
@@ -2548,7 +2606,7 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 				bUseCenteredPrompt = true;
 				bUseCompactPrompt = true;
 			}
-			else if (!PlayerCharacter->IsBoarded() && !PlayerCharacter->IsCommunicatorFocused())
+			else if (!PlayerCharacter->IsBoarded() && !PlayerCharacter->IsCommunicatorFocusedInFirstPerson())
 			{
 				{
 					if (InteractionComponent != nullptr)

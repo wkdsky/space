@@ -9,6 +9,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Editor.h"
+#include "Engine/DamageEvents.h"
 #include "Engine/GameInstance.h"
 #include "Engine/TriggerBox.h"
 #include "Engine/Light.h"
@@ -49,6 +50,8 @@
 #include "space/World/Facility/JTSControlTerminal.h"
 #include "space/World/Facility/JTSFacilityController.h"
 #include "space/World/Facility/JTSInteriorZone.h"
+#include "space/Planets/Mars/JTSB3Heating.h"
+#include "space/Planets/Mars/JTSMarsB3Devices.h"
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
 #include "space/Planets/Mars/JTSMarsUndergroundVisuals.h"
 #include "space/World/JTSNestBossEncounter.h"
@@ -84,7 +87,7 @@ int32 LivingDrones(UWorld* World, UWorld* Server)
 {
     int32 Count = 0;
     for (TActorIterator<AJTSPlanetSurfaceCreature> It(World); It; ++It)
-        if (It->GetSpecimenId() == TEXT("Mars_GridBUG") && It->IsAlive() && IsMarsBreachWaveDrone(**It, *Server)) ++Count;
+        if (It->GetMarsRobot() && It->IsAlive() && IsMarsBreachWaveDrone(**It, *Server)) ++Count;
     return Count;
 }
 
@@ -178,6 +181,7 @@ private:
 
     void Start()
     {
+        Loadout = UseMarsExpeditionLoadout();
         auto* Defaults = GetMutableDefault<UJTSExpeditionSubsystem>();
         OldPrefix = Defaults->SaveSlotPrefix;
         OldName = Defaults->SaveSlotName;
@@ -345,8 +349,8 @@ private:
         if (!bSawFlicker) return;
         Test.TestTrue(TEXT("Solar alone leaves the main circuit dark and the emergency circuit active"),
             HasLighting(Server, false) && ClientsReady([](UWorld* World) { return HasLighting(World, false); }));
-        Test.TestTrue(TEXT("Solar alone shows the floor plan without a credential overlay"),
-            !Terminal->HasAggregationOverlay() && Terminal->ScreenContent->IsVisible()
+        Test.TestTrue(TEXT("Undocked console shows battery status"),
+            !Terminal->HasAggregationOverlay() && !Terminal->ScreenContent->IsVisible() && Island->MainScreens[0]->IsVisible()
             && Terminal->ScreenContent->GetSlateWidget().IsValid()
             && !Terminal->LeftScreenContent->IsVisible() && !Terminal->RightScreenContent->IsVisible());
         Test.TestTrue(TEXT("BR starts red with the seal intact and no breach wave"),
@@ -399,7 +403,8 @@ private:
             return;
         }
         Place(*Host, *Hopper, Hopper->IntakeOffset + FVector(199, 0, 0));
-        Advance(&FChapter::CheckIntake, TEXT("proximity intake"));
+        Interaction().ServerTryInteract(Hopper);
+        Advance(&FChapter::CheckIntake, TEXT("manual intake"));
     }
 
     void CheckIntake()
@@ -422,6 +427,7 @@ private:
         Stacks.SetNumZeroed(int32(EJTSBMUpgrade::Count));
         Stacks[int32(EJTSBMUpgrade::CritChance)] = 4;
         Inventory().TryAddItemById(EJTSItemId::Vermicake, 1);
+        Interaction().ServerTryInteract(Hopper);
         Advance(&FChapter::CheckEfficientIntake, TEXT("generation efficiency intake"));
     }
 
@@ -431,19 +437,19 @@ private:
         bool bEfficientCue = false;
         const FJTSBMBatteryState Battery = Island->GetBattery();
         const float Added = Battery.ReserveSeconds - ReserveBeforeEfficientIntake;
-        const float Headroom = Battery.UnlockedCapacitySeconds() - ReserveBeforeEfficientIntake;
+        // Capacity limits lighting output. The hopper credits all the fuel, including surplus.
         for (TActorIterator<AJTSFloatingDamageActor> It(Server); It; ++It)
         {
             const auto Cue = It->IntakeCue;
             bEfficientCue |= Cue.WeightGrams >= 750 && Cue.WeightGrams <= 1250
-                && FMath::IsNearlyEqual(Cue.GrantedSeconds,
-                    FMath::Min(Headroom, Cue.WeightGrams * (Cue.bSurge ? .045f : .030f)), .001f)
+                && FMath::IsNearlyEqual(Cue.GrantedSeconds, Cue.WeightGrams * (Cue.bSurge ? .045f : .030f), .001f)
                 && FMath::IsNearlyEqual(Added, Cue.GrantedSeconds, .001f);
         }
         Test.TestTrue(TEXT("Four generation upgrades add 15 power units per kilogram"), bEfficientCue && Hopper->IntakeLED->IsVisible());
         Expedition->GetMutableSnapshot().MarsBMBattery.UpgradeStacks.Reset();
         if (!Test.TestTrue(TEXT("Carry more cakes for yellow reserve and a team upgrade"),
             Inventory().TryAddItemById(EJTSItemId::Vermicake, 4))) { Finish(); return; }
+        Interaction().ServerTryInteract(Hopper);
         Advance(&FChapter::Charge, TEXT("charging to yellow"));
     }
 
@@ -462,14 +468,9 @@ private:
     {
         if (Inventory().GetItemCount(EJTSItemId::Vermicake) != 0) return;
         const auto Battery = Island->GetBattery();
-        if (!Test.TestTrue(TEXT("Intake unlocks ignition and offers an upgrade"), Battery.CanIgnite() && Battery.GetOfferLevel() > 0)) { Finish(); return; }
-        AimAtButton(*Power);
-        Advance(&FChapter::Ignite, TEXT("aiming at the power button"), .15);
-    }
-
-    void Ignite()
-    {
-        if (Press(*Power, EKeys::E)) Advance(&FChapter::CheckPowered, TEXT("physical ignition and client lighting"), .25);
+        if (Battery.GetOfferLevel() == 0) return;
+        if (!Test.TestTrue(TEXT("Intake starts the circuit"), Battery.bPowered)) { Finish(); return; }
+        Advance(&FChapter::CheckPowered, TEXT("automatic ignition and client lighting"), .25);
     }
 
     void CheckPowered()
@@ -530,7 +531,32 @@ private:
             return;
         }
         if (!Test.TestTrue(TEXT("Carry the next feedstock batch for a medium-power charge"),
-            Inventory().TryAddItemById(EJTSItemId::Vermicake, 8))) Finish();
+            Inventory().TryAddItemById(EJTSItemId::Vermicake, 8))) { Finish(); return; }
+        Interaction().ServerTryInteract(Hopper);
+    }
+
+    void HeatB3()
+    {
+        if (!Bridge)
+        {
+            Bridge = Find<AJTSB3Bridge>(Server, TEXT("MC_B3MVP_Bridge"));
+            if (!Test.TestTrue(TEXT("Four authored B3 heating valves"), Bridge && Bridge->HeatingValves.Num() == 4))
+            { Finish(); return; }
+        }
+        if (ValveIndex && Bridge->HeatingValves[ValveIndex - 1]->GetGear() != AJTSB3HeatingValve::FinalGear) return;
+        if (Bridge->HeatingValves.IsValidIndex(ValveIndex))
+        {
+            auto* Valve = Bridge->HeatingValves[ValveIndex++].Get();
+            if (!Test.TestNotNull(TEXT("Connected B3 valve"), Valve)) { Finish(); return; }
+            Place(*Host, *Valve, FVector(0, 137, 90));
+            if (!Test.TestTrue(TEXT("Host can operate B3 heating valve"), Valve->CanExecuteInteraction_Implementation(Host)))
+            { Finish(); return; }
+            Valve->SetInteractionHeld_Implementation(Host, true);
+            return;
+        }
+        Test.TestTrue(TEXT("Heating unlocks B3 before bridge deployment"),
+            Expedition->GetSnapshot().FacilityFlagIds.Contains(AJTSB3Bridge::HeatingCompleteFlag) && !Bridge->IsDeployed());
+        StartBadge();
     }
 
     void StartBadge()
@@ -541,8 +567,10 @@ private:
         // Accelerate the timer while retaining the real cradle and credential grant.
         Badge->ReadSeconds = .8f;
         Badge->SetExternalSpeedMultiplier(1.f);
-        Place(*Host, *Badge, FVector(0, -230, 105));
+        Place(*Host, *Badge, BadgeIndex == 2 ? FVector(125, 0, 98) : FVector(0, -230, 105));
         Interaction().ServerTryInteract(Badge);
+        if (!Test.TestTrue(*FString::Printf(TEXT("B%d accepted the physical communicator"), BadgeIndex + 1),
+            Badge->IsActivating())) { Finish(); return; }
         Advance(&FChapter::ReadBadge, TEXT("reading credential at source terminal"));
     }
 
@@ -565,7 +593,8 @@ private:
         SelectCommunicator(Inventory());
         if (!Test.TestTrue(TEXT("The same physical communicator carries the earned badge"),
             Inventory().GetActiveItem().CredentialIds.Contains(Badge->CredentialId))) { Finish(); return; }
-        if (++BadgeIndex < 3) { StartBadge(); return; }
+        if (++BadgeIndex == 2) { Advance(&FChapter::HeatB3, TEXT("turning the four B3 heating valves")); return; }
+        if (BadgeIndex < 3) { StartBadge(); return; }
         Expedition->GetMutableSnapshot().MarsBMBattery.ReserveSeconds = .6f;
         Expedition->SyncProgression();
         Advance(&FChapter::CheckDepleted, TEXT("natural battery depletion"));
@@ -644,29 +673,38 @@ private:
 
     void TriggerBoss()
     {
-        Test.TestNull(TEXT("Approaching the front of the arena does not wake Tuantuan"), Encounter->ActiveBoss);
+        const auto* Boss = Encounter->ActiveBoss.Get();
+        Test.TestTrue(TEXT("The BR boss is present but asleep at the front of the arena"),
+            IsValid(Boss) && Boss->Combat->IsDormant() && !Boss->Combat->IsEncounterActive()
+            && !Boss->ShouldShowHealthBar(Host));
         Place(*Host, *Encounter->ActivationVolume, FVector(0, 100, -90));
         Advance(&FChapter::DefeatBoss, TEXT("Tuantuan wake and defeat"));
     }
 
     void DefeatBoss()
     {
-        if (!IsValid(Encounter->ActiveBoss)) return;
+        if (!IsValid(Encounter->ActiveBoss) || !Encounter->ActiveBoss->Combat->IsEncounterActive()) return;
         auto* Health = Encounter->ActiveBoss->Health.Get();
-        Health->SetInvulnerable(false);
-        Health->ApplyDamage(100000, PC, Host, true);
+        Test.TestEqual(TEXT("BR health scales with the expedition crew"), Health->GetMaxHealth(), 1100.f + 400.f * (Players - 1));
+        if (Encounter->ActiveBoss->Combat->GetAction() == EJTSBossAction::Phase2Transform) return;
+        Encounter->ActiveBoss->TakeDamage(100000, FDamageEvent(), PC, Host);
+        if (Encounter->ActiveBoss->Combat->GetAction() == EJTSBossAction::Phase2Transform) return;
         const auto& Snapshot = Expedition->GetSnapshot();
         auto* Wall = Director->BreachWall.Get();
         Test.TestTrue(TEXT("Tuantuan death immediately opens the breach before collar collection"),
             Health->IsDead() && !Encounter->bArenaClosed && Snapshot.FacilityFlagIds.Contains(Breach) && Wall->bActive
             && !Wall->Mesh->IsVisible() && !Wall->Mesh->IsCollisionEnabled() && !Snapshot.LoadedCoordinateIds.Contains(Noctis));
-        Advance(&FChapter::CollectCollar, TEXT("crimson collar and contact"));
+        Test.TestTrue(TEXT("The neck collar remains attached on the defeat frame"),
+            !FindCollar(Server) && IsMarsCollarOnNeck(Encounter->ActiveBoss));
+        Advance(&FChapter::CollectCollar, TEXT("collar descent, beacon and contact"));
     }
 
     void CollectCollar()
     {
         auto* Drop = FindCollar(Server);
         if (!Drop) return;
+        Test.TestTrue(TEXT("Contact becomes available after the detached mesh settles"),
+            IsMarsCollarLanded(Encounter->ActiveBoss, Drop));
         Test.TestTrue(TEXT("Collar has a strong crimson beacon and an empty notice"),
             Drop->PickupNotice.IsEmpty() && Drop->bCollectOnContact && Drop->BeaconIntensity > 1000
             && Drop->BeaconColor.R > 5.f * Drop->BeaconColor.G && Drop->FindComponentByClass<UPointLightComponent>());
@@ -688,7 +726,7 @@ private:
             return State->LoadedCoordinateIds.Contains(Noctis) && State->HasImportantItem(Collar);
         })) return;
         Test.TestFalse(TEXT("No local or remote viewport displays a story popup during the unlock"), bSawNotice);
-        Advance(&FChapter::CheckSwarm, TEXT("seven GridBUGs reach their route stations"));
+        Advance(&FChapter::CheckSwarm, TEXT("seven breach robots reach their route stations"));
     }
 
     void CheckSwarm()
@@ -700,33 +738,32 @@ private:
             return LivingDrones(World, Server) == 7 && State->LoadedCoordinateIds.Contains(Noctis)
                 && State->HasImportantItem(Collar) && State->FacilityFlagIds.Contains(Breach);
         })) return;
-        for (auto* Drone : Drones)
-            if (!Drone->FindComponentByClass<UJTSCreatureTacticsComponent>()->IsAtGridBUGStation()) return;
+        if (!MarsWaveAtStations(*Director)) return;
         Test.TestFalse(TEXT("No local or remote viewport displays a story popup"), HasNotice(Server)
             || !ClientsReady([](UWorld* World) { return !HasNotice(World); }));
         for (int32 Index = 0; Index < Drones.Num(); ++Index)
         {
             const FVector Station = Director->GetActorTransform().TransformPositionNoScale(Director->Routes[Index].Waypoints.Last());
-            Test.TestTrue(TEXT("GridBUG reached its authored BM / Hall / Hub / Lift station"),
+            Test.TestTrue(TEXT("Robot reached its authored BM / Hall / Hub / Lift station"),
                 FVector::Dist(Station, Drones[Index]->GetActorLocation()) < 80.);
         }
         Pursuer = Drones.Last();
         EnemyStart = Pursuer->GetActorLocation();
         Place(*Host, *Pursuer, FVector::ZeroVector);
-        Host->SetActorLocation(EnemyStart - Director->BreachWall->GetActorForwardVector() * 310
-            + Pursuer->GetActorUpVector() * 95, false, nullptr, ETeleportType::TeleportPhysics);
+        Host->SetActorLocation(MarsGuardApproach(*Director, *Pursuer), false, nullptr, ETeleportType::TeleportPhysics);
         // The hit must be real, but a base-health pawn would die and drop the expedition tools.
         Host->GetHealthComponent()->SetMaxHealth(100.f);
         Host->GetHealthComponent()->SetInvulnerable(false);
         HealthBefore = Host->GetHealthComponent()->GetHealth();
-        Advance(&FChapter::CheckPursuit, TEXT("GridBUG pursues and attacks"));
+        Advance(&FChapter::CheckPursuit, TEXT("Medium robot pursues and attacks"));
     }
 
     void CheckPursuit()
     {
-        if (Host->GetHealthComponent()->GetHealth() >= HealthBefore) return;
+        if (!CheckMarsGuardHit(*Pursuer, EnemyStart, Host->GetHealthComponent()->GetHealth(), HealthBefore)) return;
         Test.TestTrue(TEXT("A station drone leaves its route, pursues and damages the player"),
-            !Host->GetHealthComponent()->IsDead() && FVector::Dist(Pursuer->GetActorLocation(), EnemyStart) > 75.);
+            !Host->GetHealthComponent()->IsDead() && Pursuer->GetMarsRobot()->GetTier() == EJTSRobotTier::Medium
+            && FVector::Dist(Pursuer->GetActorLocation(), EnemyStart) > 75.);
         Pursuer->FindComponentByClass<UJTSHealthComponent>()->ApplyDamage(10000, PC, Host, true);
         Host->GetHealthComponent()->SetInvulnerable(true);
         ParkCrew();
@@ -742,14 +779,14 @@ private:
         if (!bReloaded)
         {
             if (Inventory().GetItemCount(EJTSItemId::Vermicake) != 0) return;
-            if (!Island->GetBattery().CanIgnite())
+            if (!Island->GetBattery().bPowered)
             {
                 if (!Test.TestTrue(TEXT("Carry the next cake for the final recharge"),
                     Inventory().TryAddItemById(EJTSItemId::Vermicake, 1))) { Finish(); return; }
+                Interaction().ServerTryInteract(Hopper);
                 return;
             }
-            Place(*Host, *Power, FVector(100, 0, -17));
-            Interaction().ServerTryInteract(Power);
+
             if (!Test.TestTrue(TEXT("Recharged battery saves with six living drone slots"),
                 Island->GetBattery().bPowered && LivingDrones(Server, Server) == 6 && Expedition->SaveNow())) { Finish(); return; }
             const auto SavedBattery = Expedition->GetSnapshot().MarsBMBattery;
@@ -863,8 +900,8 @@ private:
     {
         constexpr TCHAR SurfacePackage[] = TEXT("/Game/Space/Planets/MarsSystem/Mars/SM_Mars");
         const FString MeshFile = FPackageName::LongPackageNameToFilename(SurfacePackage, FPackageName::GetAssetPackageExtension());
-        Test.TestEqual(TEXT("Planet vertices and cooked collision match the Mars V2 mesh package"),
-            LexToString(FMD5Hash::HashFile(*MeshFile)).ToLower(), FString(TEXT("618b297343836791f9fd1616a4720c80")));
+        Test.TestEqual(TEXT("Planet vertices and cooked collision match the two-LOD Mars V2 mesh package"),
+            LexToString(FMD5Hash::HashFile(*MeshFile)).ToLower(), FString(TEXT("70f4ca525af4cc3528c2f65ff3796cc5")));
         auto* Package = LoadPackage(nullptr, Map, LOAD_None);
         auto* EditorWorld = Package ? UWorld::FindWorldInPackage(Package) : nullptr;
         const auto* Anchor = EditorWorld ? Find<AJTSPlanetAnchor>(EditorWorld, TEXT("Mars_PlanetAnchor")) : nullptr;
@@ -873,6 +910,8 @@ private:
         if (!Test.TestNotNull(TEXT("Saved Mars surface mesh component"), Mesh)) return;
         Test.TestTrue(TEXT("Mars surface placement, collision and radius match the Mars V2 planet signature"),
             Mesh->GetStaticMesh() && Mesh->GetStaticMesh()->GetOutermost()->GetName() == SurfacePackage
+            && Mesh->GetStaticMesh()->GetNumLODs() == 2 && Mesh->GetStaticMesh()->GetNumTriangles(0) == 68628
+            && Mesh->GetStaticMesh()->GetNumTriangles(1) == 25999
             && Surface->GetFName() == TEXT("StaticMeshActor_4")
             && Surface->GetActorLocation().Equals(FVector(12277952.050, 12377575.337, 12202869.859), .001)
             && Surface->GetActorLocation().Equals(Anchor->GetPlanetCenter(), .001)
@@ -898,6 +937,7 @@ private:
     bool bIntegrity;
     FString Prefix = TEXT("MarsV3Step6_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
     FString OldPrefix, OldName;
+    TSharedPtr<FMarsTestLoadoutGuard> Loadout;
     FDelegateHandle Admission;
     TStrongObjectPtr<ULevelEditorPlaySettings> Settings;
     void (FChapter::*Step)() = &FChapter::Connect;
@@ -913,6 +953,8 @@ private:
     AJTSBMControlIsland* Island = nullptr;
     AJTSBMPanelButton *Power = nullptr, *Button = nullptr;
     AJTSBMIntakeHopper* Hopper = nullptr;
+    AJTSB3Bridge* Bridge = nullptr;
+    int32 ValveIndex = 0;
     AJTSWindrowTurner* Turner = nullptr;
     FVector TurnerLegStart = FVector::ZeroVector;
     AJTSControlTerminal *Terminal = nullptr, *Badge = nullptr;

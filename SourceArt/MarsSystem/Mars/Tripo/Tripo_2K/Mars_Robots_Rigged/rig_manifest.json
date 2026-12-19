@@ -1,0 +1,2006 @@
+{
+  "schema": 1,
+  "units": "mm",
+  "glb_units": "m",
+  "fbx_units": "cm",
+  "blender": "5.2.1 LTS",
+  "coordinates": "Z up, +X forward, -Y blade side (FL/BL). Origin at rail center projected onto floor.",
+  "solver": "Solve Hip / Knee / ik_end. Upper and Lower follow their respective parent. Heavy Ankle drives foot normal. Tip remains the common rest contact marker.",
+  "verification": "Sampled FK on reloaded GLB and FBX round-trip. Triangle BVH for relative motion, excluding designed bearing/socket contacts, sliding fits, chuck and rail channel. Pose parameters describe validation, only the source Ranged_to_melee clips are baked.",
+  "models": {
+    "Light_Cyan": {
+      "source": "Mars_Robots_Corrected/Mars_Robot_Light_Cyan_2K.glb",
+      "source_sha256": "a1c4caa6e196a2d3d70702c59698a9640d299b0271707864163144f929299e3d",
+      "files": {
+        "Mars_Robot_Light_Cyan_2K.glb": "9c4d21341f947a5b641953145d9a0411b5640320276fba2dd250f0e3d663be8f",
+        "Mars_Robot_Light_Cyan_2K.fbx": "832545acc7ce0997fa473b7660c8a3d19d590521577ce03566bdb52a95eb594d"
+      },
+      "source_to_rig_translation_mm": [
+        134.0,
+        0.0,
+        0.0
+      ],
+      "parents": {
+        "J_Root": null,
+        "J_Chassis": "J_Root",
+        "J_HoverCore": "J_Chassis",
+        "J_BellyPod": "J_Chassis",
+        "J_RingRail": "J_Chassis",
+        "J_Leg_FL_Hip": "J_Chassis",
+        "J_Leg_FL_Upper": "J_Leg_FL_Hip",
+        "J_Leg_FL_Knee": "J_Leg_FL_Upper",
+        "J_Leg_FL_Lower": "J_Leg_FL_Knee",
+        "J_Leg_FL_Tip": "J_Leg_FL_Lower",
+        "J_Leg_FR_Hip": "J_Chassis",
+        "J_Leg_FR_Upper": "J_Leg_FR_Hip",
+        "J_Leg_FR_Knee": "J_Leg_FR_Upper",
+        "J_Leg_FR_Lower": "J_Leg_FR_Knee",
+        "J_Leg_FR_Tip": "J_Leg_FR_Lower",
+        "J_Leg_BL_Hip": "J_Chassis",
+        "J_Leg_BL_Upper": "J_Leg_BL_Hip",
+        "J_Leg_BL_Knee": "J_Leg_BL_Upper",
+        "J_Leg_BL_Lower": "J_Leg_BL_Knee",
+        "J_Leg_BL_Tip": "J_Leg_BL_Lower",
+        "J_Leg_BR_Hip": "J_Chassis",
+        "J_Leg_BR_Upper": "J_Leg_BR_Hip",
+        "J_Leg_BR_Knee": "J_Leg_BR_Upper",
+        "J_Leg_BR_Lower": "J_Leg_BR_Knee",
+        "J_Leg_BR_Tip": "J_Leg_BR_Lower",
+        "J_Weapon_FrontGun": "J_Chassis"
+      },
+      "pivots_mm": {
+        "J_Root": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "J_Chassis": [
+          0.0,
+          0.0,
+          490.0
+        ],
+        "J_HoverCore": [
+          0.0,
+          0.0,
+          805.319
+        ],
+        "J_BellyPod": [
+          0.0,
+          0.0,
+          450.0
+        ],
+        "J_RingRail": [
+          0.0,
+          0.0,
+          621.0
+        ],
+        "J_Leg_FL_Hip": [
+          93.024178,
+          -95.254647,
+          490.0
+        ],
+        "J_Leg_FL_Upper": [
+          202.06643,
+          -270.989591,
+          490.0
+        ],
+        "J_Leg_FL_Knee": [
+          311.108681,
+          -446.724534,
+          490.0
+        ],
+        "J_Leg_FL_Lower": [
+          318.749651,
+          -447.326466,
+          245.0
+        ],
+        "J_Leg_FL_Tip": [
+          326.390621,
+          -447.928399,
+          0.0
+        ],
+        "J_Leg_FR_Hip": [
+          86.924526,
+          96.963631,
+          490.0
+        ],
+        "J_Leg_FR_Upper": [
+          199.937767,
+          271.091673,
+          490.0
+        ],
+        "J_Leg_FR_Knee": [
+          312.951008,
+          445.219715,
+          490.0
+        ],
+        "J_Leg_FR_Lower": [
+          319.534976,
+          446.659933,
+          245.0
+        ],
+        "J_Leg_FR_Tip": [
+          326.118943,
+          448.10015,
+          0.0
+        ],
+        "J_Leg_BL_Hip": [
+          -88.006928,
+          -99.405038,
+          490.0
+        ],
+        "J_Leg_BL_Upper": [
+          -200.666789,
+          -269.890907,
+          490.0
+        ],
+        "J_Leg_BL_Knee": [
+          -313.32665,
+          -440.376776,
+          490.0
+        ],
+        "J_Leg_BL_Lower": [
+          -319.675742,
+          -444.258729,
+          245.0
+        ],
+        "J_Leg_BL_Tip": [
+          -326.024834,
+          -448.140681,
+          0.0
+        ],
+        "J_Leg_BR_Hip": [
+          -93.090585,
+          99.201047,
+          490.0
+        ],
+        "J_Leg_BR_Upper": [
+          -202.899831,
+          271.566715,
+          490.0
+        ],
+        "J_Leg_BR_Knee": [
+          -312.709078,
+          443.932383,
+          490.0
+        ],
+        "J_Leg_BR_Lower": [
+          -319.528931,
+          445.935189,
+          245.0
+        ],
+        "J_Leg_BR_Tip": [
+          -326.348785,
+          447.937995,
+          0.0
+        ],
+        "J_Weapon_FrontGun": [
+          46.0,
+          0.0,
+          552.0
+        ]
+      },
+      "pivot_offsets_from_parent_mm": {
+        "J_Chassis": [
+          0.0,
+          0.0,
+          490.0
+        ],
+        "J_HoverCore": [
+          0.0,
+          0.0,
+          315.319
+        ],
+        "J_BellyPod": [
+          0.0,
+          0.0,
+          -40.0
+        ],
+        "J_RingRail": [
+          0.0,
+          0.0,
+          131.0
+        ],
+        "J_Leg_FL_Hip": [
+          93.024178,
+          -95.254647,
+          0.0
+        ],
+        "J_Leg_FL_Upper": [
+          109.042251,
+          -175.734943,
+          0.0
+        ],
+        "J_Leg_FL_Knee": [
+          109.042251,
+          -175.734943,
+          0.0
+        ],
+        "J_Leg_FL_Lower": [
+          7.64097,
+          -0.601932,
+          -245.0
+        ],
+        "J_Leg_FL_Tip": [
+          7.64097,
+          -0.601932,
+          -245.0
+        ],
+        "J_Leg_FR_Hip": [
+          86.924526,
+          96.963631,
+          0.0
+        ],
+        "J_Leg_FR_Upper": [
+          113.013241,
+          174.128042,
+          0.0
+        ],
+        "J_Leg_FR_Knee": [
+          113.013241,
+          174.128042,
+          0.0
+        ],
+        "J_Leg_FR_Lower": [
+          6.583967,
+          1.440217,
+          -245.0
+        ],
+        "J_Leg_FR_Tip": [
+          6.583967,
+          1.440217,
+          -245.0
+        ],
+        "J_Leg_BL_Hip": [
+          -88.006928,
+          -99.405038,
+          0.0
+        ],
+        "J_Leg_BL_Upper": [
+          -112.659861,
+          -170.485869,
+          0.0
+        ],
+        "J_Leg_BL_Knee": [
+          -112.659861,
+          -170.485869,
+          0.0
+        ],
+        "J_Leg_BL_Lower": [
+          -6.349092,
+          -3.881952,
+          -245.0
+        ],
+        "J_Leg_BL_Tip": [
+          -6.349092,
+          -3.881952,
+          -245.0
+        ],
+        "J_Leg_BR_Hip": [
+          -93.090585,
+          99.201047,
+          0.0
+        ],
+        "J_Leg_BR_Upper": [
+          -109.809247,
+          172.365668,
+          0.0
+        ],
+        "J_Leg_BR_Knee": [
+          -109.809247,
+          172.365668,
+          0.0
+        ],
+        "J_Leg_BR_Lower": [
+          -6.819854,
+          2.002806,
+          -245.0
+        ],
+        "J_Leg_BR_Tip": [
+          -6.819854,
+          2.002806,
+          -245.0
+        ],
+        "J_Weapon_FrontGun": [
+          46.0,
+          0.0,
+          62.0
+        ]
+      },
+      "legs": {
+        "FL": {
+          "L1_mm": 413.63260483317566,
+          "L2_mm": 490.23972397619576,
+          "default_foot_mm": [
+            326.390621,
+            -447.928399,
+            0.0
+          ],
+          "ik_end": "J_Leg_FL_Tip",
+          "hip_axis": [
+            -0.849715,
+            -0.527242,
+            0.0
+          ],
+          "knee_axis": [
+            -0.849715,
+            -0.527242,
+            0.0
+          ],
+          "pole_direction": [
+            0.385289,
+            -0.652152,
+            0.652878
+          ]
+        },
+        "FR": {
+          "L1_mm": 415.1749881167632,
+          "L2_mm": 490.18536432372025,
+          "default_foot_mm": [
+            326.118943,
+            448.10015,
+            0.0
+          ],
+          "ik_end": "J_Leg_FR_Tip",
+          "hip_axis": [
+            0.838818,
+            -0.544413,
+            0.0
+          ],
+          "knee_axis": [
+            0.838818,
+            -0.544413,
+            0.0
+          ],
+          "pole_direction": [
+            0.400777,
+            0.640772,
+            0.65482
+          ]
+        },
+        "BL": {
+          "L1_mm": 408.6938999699283,
+          "L2_mm": 490.2259908215076,
+          "default_foot_mm": [
+            -326.024834,
+            -448.140681,
+            0.0
+          ],
+          "ik_end": "J_Leg_BL_Tip",
+          "hip_axis": [
+            -0.834296,
+            0.551317,
+            0.0
+          ],
+          "knee_axis": [
+            -0.834296,
+            0.551317,
+            0.0
+          ],
+          "pole_direction": [
+            -0.410673,
+            -0.636717,
+            0.65264
+          ]
+        },
+        "BR": {
+          "L1_mm": 408.7443903366937,
+          "L2_mm": 490.2061673840439,
+          "default_foot_mm": [
+            -326.348785,
+            447.937995,
+            0.0
+          ],
+          "ik_end": "J_Leg_BR_Tip",
+          "hip_axis": [
+            0.843391,
+            0.5373,
+            -0.0
+          ],
+          "knee_axis": [
+            0.843391,
+            0.5373,
+            -0.0
+          ],
+          "pole_direction": [
+            -0.397742,
+            0.64742,
+            0.650114
+          ]
+        }
+      },
+      "bindings": {
+        "Hover_core": "J_HoverCore",
+        "Scout_ring": "J_RingRail",
+        "J_Chassis_Liner": "J_Chassis",
+        "J_RingRail_Liner": "J_RingRail",
+        "J_Leg_FL_Hip_Liner": "J_Leg_FL_Hip",
+        "Chassis": "J_Chassis",
+        "Chassis_Beam": "J_Chassis",
+        "FL_Beam_Hip": "J_Leg_FL_Hip",
+        "J_Leg_FL_Upper_Liner": "J_Leg_FL_Upper",
+        "J_Leg_FL_Knee_Liner": "J_Leg_FL_Knee",
+        "FL_Beam_Upper": "J_Leg_FL_Upper",
+        "FL_Beam_Knee": "J_Leg_FL_Knee",
+        "FL_Point": "J_Leg_FL_Tip",
+        "FL_Shin": "J_Leg_FL_Lower",
+        "FL_Pin_Hip": "J_Leg_FL_Hip",
+        "FL_Pin_Knee": "J_Leg_FL_Knee",
+        "J_Leg_FR_Hip_Liner": "J_Leg_FR_Hip",
+        "FR_Beam_Hip": "J_Leg_FR_Hip",
+        "J_Leg_FR_Upper_Liner": "J_Leg_FR_Upper",
+        "J_Leg_FR_Knee_Liner": "J_Leg_FR_Knee",
+        "FR_Beam_Upper": "J_Leg_FR_Upper",
+        "FR_Beam_Knee": "J_Leg_FR_Knee",
+        "FR_Point": "J_Leg_FR_Tip",
+        "FR_Shin": "J_Leg_FR_Lower",
+        "FR_Pin_Hip": "J_Leg_FR_Hip",
+        "FR_Pin_Knee": "J_Leg_FR_Knee",
+        "J_Leg_BL_Hip_Liner": "J_Leg_BL_Hip",
+        "BL_Beam_Hip": "J_Leg_BL_Hip",
+        "J_Leg_BL_Upper_Liner": "J_Leg_BL_Upper",
+        "J_Leg_BL_Knee_Liner": "J_Leg_BL_Knee",
+        "BL_Beam_Upper": "J_Leg_BL_Upper",
+        "BL_Beam_Knee": "J_Leg_BL_Knee",
+        "BL_Point": "J_Leg_BL_Tip",
+        "BL_Shin": "J_Leg_BL_Lower",
+        "BL_Pin_Hip": "J_Leg_BL_Hip",
+        "BL_Pin_Knee": "J_Leg_BL_Knee",
+        "J_Leg_BR_Hip_Liner": "J_Leg_BR_Hip",
+        "BR_Beam_Hip": "J_Leg_BR_Hip",
+        "J_Leg_BR_Upper_Liner": "J_Leg_BR_Upper",
+        "J_Leg_BR_Knee_Liner": "J_Leg_BR_Knee",
+        "BR_Beam_Upper": "J_Leg_BR_Upper",
+        "BR_Beam_Knee": "J_Leg_BR_Knee",
+        "BR_Point": "J_Leg_BR_Tip",
+        "BR_Shin": "J_Leg_BR_Lower",
+        "BR_Pin_Hip": "J_Leg_BR_Hip",
+        "BR_Pin_Knee": "J_Leg_BR_Knee",
+        "Hex_cargo_cage": "J_BellyPod",
+        "Long_rifle": "J_Weapon_FrontGun",
+        "Receiver_lights": "J_Chassis"
+      },
+      "validation": {
+        "vertices": 38154,
+        "triangles": 20052,
+        "bones": 26,
+        "normalized_vertices": 38154,
+        "max_weight_error": 0,
+        "mixed_triangles": 0,
+        "cross_leg_vertices": 0,
+        "byte_identical_images": 8,
+        "rigid_parts": 49,
+        "images": {
+          "Mars_Robot_Light_Cyan_Trim_BaseColor": {
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "e4eb7befbf598e7cce809683edf07d954ab0d47f7bd85c1fbea98594c685c796"
+          },
+          "Mars_Robot_Light_Cyan_Trim_Normal": {
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "c350098cbdfdc3e51235f95f3312e18a63a484fea402e9beaa9b0add47eb8a30"
+          },
+          "Mars_Robot_Light_Cyan_Trim_Emissive": {
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "1163b60562c1732aea8fa3d0fbb41f6ba538796fed1709c94489b55d8c3d4a0c"
+          },
+          "Mars_Robot_Light_Cyan_Trim_Metallic-Mars_Robot_Light_Cyan_Trim_Roughness": {
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "b3a61405471dd46360fe152e0f196b6bcb68a8d9cdd42feca61fc96635eda0a8"
+          },
+          "Mars_Robot_Light_Cyan_BaseColor": {
+            "size": [
+              2048,
+              2048
+            ],
+            "sha256": "6d11129ff4786fe680d739ed79b10336b38c52539194053059caf20bef125a6e"
+          },
+          "Mars_Robot_Light_Cyan_Normal": {
+            "size": [
+              2048,
+              2048
+            ],
+            "sha256": "1a2899cf7271fea5157451715a15bd36b30f8254ea3cf5a23a4f214026b84c47"
+          },
+          "Mars_Robot_Light_Cyan_Emissive": {
+            "size": [
+              2048,
+              2048
+            ],
+            "sha256": "3946d288524208f6ffc21b7f856d17011dd81aec68964f7ac9b6d81bbd7c6c5c"
+          },
+          "Mars_Robot_Light_Cyan_Metallic-Mars_Robot_Light_Cyan_Roughness": {
+            "size": [
+              2048,
+              2048
+            ],
+            "sha256": "a7556ae3845ef7109e1c6e73a7aec27f88e8d3edbc6a5b601a4b5d8228158e34"
+          }
+        },
+        "fbx_embedded_maps": 10,
+        "fbx_vertices": 38154,
+        "fbx_max_pivot_error_mm": 0.00013465043876030637,
+        "samples_by_pose": {
+          "bind": 1,
+          "four_leg_stair": 10,
+          "single_step_FL": 1,
+          "single_step_FR": 1,
+          "single_step_BL": 1,
+          "single_step_BR": 1,
+          "FL_poke": 13,
+          "FR_poke": 13,
+          "accessories": 13
+        },
+        "bvh_pair_tests": 1355,
+        "unexpected_contacts": 0,
+        "joint_engagement_tests": 328,
+        "detached_joints": 0,
+        "max_plant_error_mm": 0.0,
+        "max_edge_delta_mm": 3.055333763768431e-13,
+        "pose_parameters": {
+          "step_relative_to_chassis_mm": 150
+        }
+      }
+    },
+    "Medium_Amber": {
+      "source": "Mars_Robots_Flip/Mars_Robot_Medium_Amber_2K.glb",
+      "source_sha256": "cb59fd4d27c61beac8ffc92dfcca1fc0a08cba13e0fe942868e371bf661161f3",
+      "files": {
+        "Mars_Robot_Medium_Amber_2K.glb": "9cee5a505f5687384dc0c075959b83266733177924b3e9a98f1ec551c7326405",
+        "Mars_Robot_Medium_Amber_2K.fbx": "6c57053473539abfdf7604168409a5bfe07bfe97f78541f95da1e039ca47b711"
+      },
+      "source_to_rig_translation_mm": [
+        -61.0,
+        -0.0,
+        -0.0
+      ],
+      "parents": {
+        "J_Root": null,
+        "J_Chassis": "J_Root",
+        "J_HoverCore": "J_Chassis",
+        "J_BellyPod": "J_Chassis",
+        "J_RingRail": "J_Chassis",
+        "J_Leg_FL_Hip": "J_Chassis",
+        "J_Leg_FL_Upper": "J_Leg_FL_Hip",
+        "J_Leg_FL_Knee": "J_Leg_FL_Upper",
+        "J_Leg_FL_Lower": "J_Leg_FL_Knee",
+        "J_Leg_FL_Tip": "J_Leg_FL_Lower",
+        "J_Leg_FR_Hip": "J_Chassis",
+        "J_Leg_FR_Upper": "J_Leg_FR_Hip",
+        "J_Leg_FR_Knee": "J_Leg_FR_Upper",
+        "J_Leg_FR_Lower": "J_Leg_FR_Knee",
+        "J_Leg_FR_Tip": "J_Leg_FR_Lower",
+        "J_Leg_BL_Hip": "J_Chassis",
+        "J_Leg_BL_Upper": "J_Leg_BL_Hip",
+        "J_Leg_BL_Knee": "J_Leg_BL_Upper",
+        "J_Leg_BL_Lower": "J_Leg_BL_Knee",
+        "J_Leg_BL_Tip": "J_Leg_BL_Lower",
+        "J_Leg_BR_Hip": "J_Chassis",
+        "J_Leg_BR_Upper": "J_Leg_BR_Hip",
+        "J_Leg_BR_Knee": "J_Leg_BR_Upper",
+        "J_Leg_BR_Lower": "J_Leg_BR_Knee",
+        "J_Leg_BR_Tip": "J_Leg_BR_Lower",
+        "J_RingCarriage": "J_RingRail",
+        "J_FixedLaser": "J_RingRail",
+        "J_Outer_slide": "J_RingCarriage",
+        "J_Inner_slide": "J_Outer_slide",
+        "J_Axle": "J_Inner_slide",
+        "J_Pitch": "J_Axle"
+      },
+      "pivots_mm": {
+        "J_Root": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "J_Chassis": [
+          0.0,
+          0.0,
+          482.0
+        ],
+        "J_HoverCore": [
+          0.0,
+          0.0,
+          846.256
+        ],
+        "J_BellyPod": [
+          0.0,
+          0.0,
+          431.0
+        ],
+        "J_RingRail": [
+          0.0,
+          0.0,
+          628.0
+        ],
+        "J_Leg_FL_Hip": [
+          127.720703,
+          -126.220703,
+          481.8
+        ],
+        "J_Leg_FL_Upper": [
+          228.59259,
+          -231.247331,
+          481.8
+        ],
+        "J_Leg_FL_Knee": [
+          329.464477,
+          -336.273959,
+          481.8
+        ],
+        "J_Leg_FL_Lower": [
+          330.399231,
+          -337.204362,
+          240.9
+        ],
+        "J_Leg_FL_Tip": [
+          331.333984,
+          -338.134766,
+          0.0
+        ],
+        "J_Leg_FR_Hip": [
+          126.744141,
+          126.464844,
+          481.8
+        ],
+        "J_Leg_FR_Upper": [
+          230.437928,
+          228.679504,
+          481.8
+        ],
+        "J_Leg_FR_Knee": [
+          334.131716,
+          330.894165,
+          481.8
+        ],
+        "J_Leg_FR_Lower": [
+          335.174256,
+          331.706848,
+          240.9
+        ],
+        "J_Leg_FR_Tip": [
+          336.216797,
+          332.519531,
+          0.0
+        ],
+        "J_Leg_BL_Hip": [
+          -129.115233,
+          -126.464844,
+          481.8
+        ],
+        "J_Leg_BL_Upper": [
+          -233.653576,
+          -228.918062,
+          481.8
+        ],
+        "J_Leg_BL_Knee": [
+          -338.19192,
+          -331.37128,
+          481.8
+        ],
+        "J_Leg_BL_Lower": [
+          -339.122327,
+          -332.067476,
+          240.9
+        ],
+        "J_Leg_BL_Tip": [
+          -340.052734,
+          -332.763672,
+          0.0
+        ],
+        "J_Leg_BR_Hip": [
+          -129.359373,
+          126.464844,
+          481.8
+        ],
+        "J_Leg_BR_Upper": [
+          -232.052379,
+          231.373751,
+          481.8
+        ],
+        "J_Leg_BR_Knee": [
+          -334.745385,
+          336.282659,
+          481.8
+        ],
+        "J_Leg_BR_Lower": [
+          -335.445935,
+          337.208712,
+          240.9
+        ],
+        "J_Leg_BR_Tip": [
+          -336.146484,
+          338.134766,
+          0.0
+        ],
+        "J_RingCarriage": [
+          0.0,
+          0.0,
+          652.0
+        ],
+        "J_FixedLaser": [
+          -3.0,
+          280.0,
+          736.0
+        ],
+        "J_Outer_slide": [
+          -2.999998,
+          -240.00001,
+          736.000061
+        ],
+        "J_Inner_slide": [
+          -2.999998,
+          -246.000007,
+          736.000061
+        ],
+        "J_Axle": [
+          -2.999998,
+          -252.000004,
+          736.000061
+        ],
+        "J_Pitch": [
+          -2.999998,
+          -258.000016,
+          736.000061
+        ]
+      },
+      "pivot_offsets_from_parent_mm": {
+        "J_Chassis": [
+          0.0,
+          0.0,
+          482.0
+        ],
+        "J_HoverCore": [
+          0.0,
+          0.0,
+          364.256
+        ],
+        "J_BellyPod": [
+          0.0,
+          0.0,
+          -51.0
+        ],
+        "J_RingRail": [
+          0.0,
+          0.0,
+          146.0
+        ],
+        "J_Leg_FL_Hip": [
+          127.720703,
+          -126.220703,
+          -0.2
+        ],
+        "J_Leg_FL_Upper": [
+          100.871887,
+          -105.026628,
+          0.0
+        ],
+        "J_Leg_FL_Knee": [
+          100.871887,
+          -105.026628,
+          0.0
+        ],
+        "J_Leg_FL_Lower": [
+          0.934754,
+          -0.930403,
+          -240.9
+        ],
+        "J_Leg_FL_Tip": [
+          0.934754,
+          -0.930403,
+          -240.9
+        ],
+        "J_Leg_FR_Hip": [
+          126.744141,
+          126.464844,
+          -0.2
+        ],
+        "J_Leg_FR_Upper": [
+          103.693787,
+          102.214661,
+          0.0
+        ],
+        "J_Leg_FR_Knee": [
+          103.693787,
+          102.214661,
+          0.0
+        ],
+        "J_Leg_FR_Lower": [
+          1.042541,
+          0.812683,
+          -240.9
+        ],
+        "J_Leg_FR_Tip": [
+          1.042541,
+          0.812683,
+          -240.9
+        ],
+        "J_Leg_BL_Hip": [
+          -129.115233,
+          -126.464844,
+          -0.2
+        ],
+        "J_Leg_BL_Upper": [
+          -104.538344,
+          -102.453218,
+          0.0
+        ],
+        "J_Leg_BL_Knee": [
+          -104.538344,
+          -102.453218,
+          0.0
+        ],
+        "J_Leg_BL_Lower": [
+          -0.930407,
+          -0.696196,
+          -240.9
+        ],
+        "J_Leg_BL_Tip": [
+          -0.930407,
+          -0.696196,
+          -240.9
+        ],
+        "J_Leg_BR_Hip": [
+          -129.359373,
+          126.464844,
+          -0.2
+        ],
+        "J_Leg_BR_Upper": [
+          -102.693006,
+          104.908907,
+          0.0
+        ],
+        "J_Leg_BR_Knee": [
+          -102.693006,
+          104.908907,
+          0.0
+        ],
+        "J_Leg_BR_Lower": [
+          -0.70055,
+          0.926053,
+          -240.9
+        ],
+        "J_Leg_BR_Tip": [
+          -0.70055,
+          0.926053,
+          -240.9
+        ],
+        "J_RingCarriage": [
+          0.0,
+          0.0,
+          24.0
+        ],
+        "J_FixedLaser": [
+          -3.0,
+          280.0,
+          108.0
+        ],
+        "J_Outer_slide": [
+          -2.999998,
+          -240.00001,
+          84.000061
+        ],
+        "J_Inner_slide": [
+          0.0,
+          -5.999997,
+          0.0
+        ],
+        "J_Axle": [
+          0.0,
+          -5.999997,
+          0.0
+        ],
+        "J_Pitch": [
+          0.0,
+          -6.000012,
+          0.0
+        ]
+      },
+      "legs": {
+        "FL": {
+          "L1_mm": 291.2437476820695,
+          "L2_mm": 481.80722043095426,
+          "default_foot_mm": [
+            331.333984,
+            -338.134766,
+            0.0
+          ],
+          "ik_end": "J_Leg_FL_Tip",
+          "hip_axis": [
+            -0.721228,
+            -0.692697,
+            0.0
+          ],
+          "knee_axis": [
+            -0.721228,
+            -0.692697,
+            0.0
+          ],
+          "pole_direction": [
+            0.591321,
+            -0.615769,
+            0.520737
+          ]
+        },
+        "FR": {
+          "L1_mm": 291.206032794855,
+          "L2_mm": 481.80725334955275,
+          "default_foot_mm": [
+            336.216797,
+            332.519531,
+            0.0
+          ],
+          "ik_end": "J_Leg_FR_Tip",
+          "hip_axis": [
+            0.702009,
+            -0.712168,
+            0.0
+          ],
+          "knee_axis": [
+            0.702009,
+            -0.712168,
+            0.0
+          ],
+          "pole_direction": [
+            0.607785,
+            0.59958,
+            0.520674
+          ]
+        },
+        "BL": {
+          "L1_mm": 292.74512614975794,
+          "L2_mm": 481.8056053897474,
+          "default_foot_mm": [
+            -340.052734,
+            -332.763672,
+            0.0
+          ],
+          "ik_end": "J_Leg_BL_Tip",
+          "hip_axis": [
+            -0.699948,
+            0.714194,
+            0.0
+          ],
+          "knee_axis": [
+            -0.699948,
+            0.714194,
+            0.0
+          ],
+          "pole_direction": [
+            -0.608828,
+            -0.597152,
+            0.522243
+          ]
+        },
+        "BR": {
+          "L1_mm": 293.61016565400536,
+          "L2_mm": 481.80559708169443,
+          "default_foot_mm": [
+            -336.146484,
+            338.134766,
+            0.0
+          ],
+          "ik_end": "J_Leg_BR_Tip",
+          "hip_axis": [
+            0.714614,
+            0.699519,
+            -0.0
+          ],
+          "knee_axis": [
+            0.714614,
+            0.699519,
+            -0.0
+          ],
+          "pole_direction": [
+            -0.596299,
+            0.608709,
+            0.523355
+          ]
+        }
+      },
+      "bindings": {
+        "Hover_core": "J_HoverCore",
+        "J_Leg_FL_Hip_Liner": "J_Leg_FL_Hip",
+        "J_Chassis_Liner": "J_Chassis",
+        "Chassis": "J_Chassis",
+        "Chassis_Beam": "J_Chassis",
+        "FL_Beam_Hip": "J_Leg_FL_Hip",
+        "J_Leg_FL_Upper_Liner": "J_Leg_FL_Upper",
+        "J_Leg_FL_Knee_Liner": "J_Leg_FL_Knee",
+        "FL_Beam_Upper": "J_Leg_FL_Upper",
+        "FL_Beam_Knee": "J_Leg_FL_Knee",
+        "FL_Point": "J_Leg_FL_Tip",
+        "FL_Shin": "J_Leg_FL_Lower",
+        "FL_Pin_Hip": "J_Leg_FL_Hip",
+        "FL_Pin_Knee": "J_Leg_FL_Knee",
+        "FL_Girders_Hip": "J_Leg_FL_Hip",
+        "FL_Girders_Upper": "J_Leg_FL_Upper",
+        "FL_Girders_Knee": "J_Leg_FL_Knee",
+        "J_Leg_FR_Hip_Liner": "J_Leg_FR_Hip",
+        "FR_Beam_Hip": "J_Leg_FR_Hip",
+        "J_Leg_FR_Upper_Liner": "J_Leg_FR_Upper",
+        "J_Leg_FR_Knee_Liner": "J_Leg_FR_Knee",
+        "FR_Beam_Upper": "J_Leg_FR_Upper",
+        "FR_Beam_Knee": "J_Leg_FR_Knee",
+        "FR_Point": "J_Leg_FR_Tip",
+        "FR_Shin": "J_Leg_FR_Lower",
+        "FR_Pin_Hip": "J_Leg_FR_Hip",
+        "FR_Pin_Knee": "J_Leg_FR_Knee",
+        "FR_Girders_Hip": "J_Leg_FR_Hip",
+        "FR_Girders_Upper": "J_Leg_FR_Upper",
+        "FR_Girders_Knee": "J_Leg_FR_Knee",
+        "J_Leg_BL_Hip_Liner": "J_Leg_BL_Hip",
+        "BL_Beam_Hip": "J_Leg_BL_Hip",
+        "J_Leg_BL_Upper_Liner": "J_Leg_BL_Upper",
+        "J_Leg_BL_Knee_Liner": "J_Leg_BL_Knee",
+        "BL_Beam_Upper": "J_Leg_BL_Upper",
+        "BL_Beam_Knee": "J_Leg_BL_Knee",
+        "BL_Point": "J_Leg_BL_Tip",
+        "BL_Shin": "J_Leg_BL_Lower",
+        "BL_Pin_Hip": "J_Leg_BL_Hip",
+        "BL_Pin_Knee": "J_Leg_BL_Knee",
+        "BL_Girders_Hip": "J_Leg_BL_Hip",
+        "BL_Girders_Upper": "J_Leg_BL_Upper",
+        "BL_Girders_Knee": "J_Leg_BL_Knee",
+        "J_Leg_BR_Hip_Liner": "J_Leg_BR_Hip",
+        "BR_Beam_Hip": "J_Leg_BR_Hip",
+        "J_Leg_BR_Upper_Liner": "J_Leg_BR_Upper",
+        "J_Leg_BR_Knee_Liner": "J_Leg_BR_Knee",
+        "BR_Beam_Upper": "J_Leg_BR_Upper",
+        "BR_Beam_Knee": "J_Leg_BR_Knee",
+        "BR_Point": "J_Leg_BR_Tip",
+        "BR_Shin": "J_Leg_BR_Lower",
+        "BR_Pin_Hip": "J_Leg_BR_Hip",
+        "BR_Pin_Knee": "J_Leg_BR_Knee",
+        "BR_Girders_Hip": "J_Leg_BR_Hip",
+        "BR_Girders_Upper": "J_Leg_BR_Upper",
+        "BR_Girders_Knee": "J_Leg_BR_Knee",
+        "Rail_carriage": "J_RingCarriage",
+        "Axle": "J_Axle",
+        "Gatling": "J_Pitch",
+        "Gatling_cap": "J_Pitch",
+        "Gatling_muzzles": "J_Pitch",
+        "Horizontal_blade": "J_Pitch",
+        "Inner_slide": "J_Inner_slide",
+        "Knife_grip": "J_Pitch",
+        "Outer_slide": "J_Outer_slide",
+        "Pitch_bearing": "J_Pitch",
+        "Bearing_races": "J_RingRail",
+        "Cargo_lattice": "J_BellyPod",
+        "Fixed_laser": "J_FixedLaser",
+        "Laser_cap": "J_FixedLaser",
+        "Patrol_ring": "J_RingRail",
+        "Spindle_housing": "J_RingCarriage"
+      },
+      "validation": {
+        "vertices": 98048,
+        "triangles": 58069,
+        "bones": 31,
+        "normalized_vertices": 98048,
+        "max_weight_error": 0,
+        "mixed_triangles": 0,
+        "cross_leg_vertices": 0,
+        "byte_identical_images": 8,
+        "rigid_parts": 72,
+        "flip_samples": 145,
+        "flip_degrees": 180,
+        "max_channel_error": 2.5629997013609795e-09,
+        "images": {
+          "Mars_Robot_Medium_Amber_Trim_BaseColor": {
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "775c6ba34dd9a2aecc9f1c8fa71c05b8720590ed3f3302b7b7539557b711712f"
+          },
+          "Mars_Robot_Medium_Amber_Trim_Normal": {
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "32704d40ff7bc0b61a8499853789f95cbd34e64251d43851c798a4f450397ff4"
+          },
+          "Mars_Robot_Medium_Amber_Trim_Emissive": {
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "14f107aa3782d87969954e3d1c5f3ade2f489b12866788551ba3fc4853f76b29"
+          },
+          "Mars_Robot_Medium_Amber_Trim_Metallic-Mars_Robot_Medium_Amber_Trim_Roughness": {
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "359829fa12397b53241769d56910243159fe2bb2199876b52c6adcdde02e0a1f"
+          },
+          "Mars_Robot_Medium_Amber_BaseColor": {
+            "size": [
+              2048,
+              2048
+            ],
+            "sha256": "f9dbb437a09fbd2af284ba64a1529103cdb618809247869ff60df437fe3261cf"
+          },
+          "Mars_Robot_Medium_Amber_Normal": {
+            "size": [
+              2048,
+              2048
+            ],
+            "sha256": "d8ee9baf94e9af63a4ff04351be4bc6c9646b8704d152dfcd2b66756394b35cf"
+          },
+          "Mars_Robot_Medium_Amber_Emissive": {
+            "size": [
+              2048,
+              2048
+            ],
+            "sha256": "8b73c4db732d33691d4e1b713410dceb3b614eb10c8d89412355bca14a90c62f"
+          },
+          "Mars_Robot_Medium_Amber_Metallic-Mars_Robot_Medium_Amber_Roughness": {
+            "size": [
+              2048,
+              2048
+            ],
+            "sha256": "7542f9a42d2eb1e511050c9b2e57d82e7eb7a4466e32510fe59598b83be22324"
+          }
+        },
+        "fbx_embedded_maps": 10,
+        "fbx_vertices": 98048,
+        "fbx_max_pivot_error_mm": 0.00017263349150062197,
+        "fbx_max_flip_error_mm": 0.00015917007626281506,
+        "samples_by_pose": {
+          "bind": 1,
+          "four_leg_stair": 10,
+          "single_step_FL": 1,
+          "single_step_FR": 1,
+          "single_step_BL": 1,
+          "single_step_BR": 1,
+          "accessories": 13,
+          "Ranged_to_melee": 145,
+          "sweep_140": 71,
+          "sweep_150": 76,
+          "sweep_160": 81,
+          "sweep_360": 181
+        },
+        "bvh_pair_tests": 6455,
+        "unexpected_contacts": 0,
+        "joint_engagement_tests": 120,
+        "detached_joints": 0,
+        "max_plant_error_mm": 0.0,
+        "max_edge_delta_mm": 2.7000623958883807e-13,
+        "pose_parameters": {
+          "step_relative_to_chassis_mm": 110,
+          "planar_sweep_degrees": [
+            140,
+            150,
+            160
+          ],
+          "carriage_bypass_degrees": [
+            90,
+            110,
+            250,
+            270
+          ],
+          "carriage_lift_mm": 235,
+          "carriage_axis": "+Z",
+          "radial_release_degrees": [
+            80,
+            90,
+            270,
+            280
+          ],
+          "radial_release_mm": 32,
+          "travel_profile": "Rotate Z, translate by rotated -Y release and Z lift. Linear ramps 0/1/1/0."
+        }
+      }
+    },
+    "Heavy_Crimson": {
+      "source": "Mars_Robots_Flip/Mars_Robot_Heavy_Crimson_2K.glb",
+      "source_sha256": "a59077a99ec7411d784441b7f164def964e8eaa4d57abc464fd21b1b03da8afd",
+      "files": {
+        "Mars_Robot_Heavy_Crimson_2K.glb": "d4c5a190aa008fdce1961aa9c9bea7ea2d5abefdb6153845145341508ad6878f",
+        "Mars_Robot_Heavy_Crimson_2K.fbx": "0bd5926589d72bb9cbbe641d80018443cb3111eec7ce33fd816765e9dba28105"
+      },
+      "source_to_rig_translation_mm": [
+        48.038084,
+        0.0,
+        0.0
+      ],
+      "parents": {
+        "J_Root": null,
+        "J_Chassis": "J_Root",
+        "J_HoverCore": "J_Chassis",
+        "J_BellyPod": "J_Chassis",
+        "J_RingRail": "J_Chassis",
+        "J_Leg_FL_Hip": "J_Chassis",
+        "J_Leg_FL_Upper": "J_Leg_FL_Hip",
+        "J_Leg_FL_Knee": "J_Leg_FL_Upper",
+        "J_Leg_FL_Lower": "J_Leg_FL_Knee",
+        "J_Leg_FL_Tip": "J_Leg_FL_Lower",
+        "J_Leg_FL_Ankle": "J_Leg_FL_Lower",
+        "J_Leg_FL_Foot": "J_Leg_FL_Ankle",
+        "J_Leg_FR_Hip": "J_Chassis",
+        "J_Leg_FR_Upper": "J_Leg_FR_Hip",
+        "J_Leg_FR_Knee": "J_Leg_FR_Upper",
+        "J_Leg_FR_Lower": "J_Leg_FR_Knee",
+        "J_Leg_FR_Tip": "J_Leg_FR_Lower",
+        "J_Leg_FR_Ankle": "J_Leg_FR_Lower",
+        "J_Leg_FR_Foot": "J_Leg_FR_Ankle",
+        "J_Leg_BL_Hip": "J_Chassis",
+        "J_Leg_BL_Upper": "J_Leg_BL_Hip",
+        "J_Leg_BL_Knee": "J_Leg_BL_Upper",
+        "J_Leg_BL_Lower": "J_Leg_BL_Knee",
+        "J_Leg_BL_Tip": "J_Leg_BL_Lower",
+        "J_Leg_BL_Ankle": "J_Leg_BL_Lower",
+        "J_Leg_BL_Foot": "J_Leg_BL_Ankle",
+        "J_Leg_BR_Hip": "J_Chassis",
+        "J_Leg_BR_Upper": "J_Leg_BR_Hip",
+        "J_Leg_BR_Knee": "J_Leg_BR_Upper",
+        "J_Leg_BR_Lower": "J_Leg_BR_Knee",
+        "J_Leg_BR_Tip": "J_Leg_BR_Lower",
+        "J_Leg_BR_Ankle": "J_Leg_BR_Lower",
+        "J_Leg_BR_Foot": "J_Leg_BR_Ankle",
+        "J_HeadHalo": "J_HoverCore",
+        "J_BellyDrill": "J_BellyPod",
+        "J_CrystalCannon": "J_RingRail",
+        "J_Outer_slide": "J_RingRail",
+        "J_Inner_slide": "J_Outer_slide",
+        "J_Axle": "J_Inner_slide",
+        "J_Pitch": "J_Axle",
+        "J_HammerSleeve1": "J_Pitch",
+        "J_HammerSleeve2": "J_HammerSleeve1",
+        "J_HammerHead": "J_HammerSleeve2"
+      },
+      "pivots_mm": {
+        "J_Root": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "J_Chassis": [
+          0.0,
+          0.0,
+          474.0
+        ],
+        "J_HoverCore": [
+          0.0,
+          0.0,
+          849.756
+        ],
+        "J_BellyPod": [
+          0.0,
+          0.0,
+          436.0
+        ],
+        "J_RingRail": [
+          0.0,
+          0.0,
+          611.0
+        ],
+        "J_Leg_FL_Hip": [
+          84.46268,
+          -102.188461,
+          474.396986
+        ],
+        "J_Leg_FL_Upper": [
+          158.094546,
+          -192.533668,
+          461.125037
+        ],
+        "J_Leg_FL_Knee": [
+          231.726412,
+          -282.878876,
+          447.853088
+        ],
+        "J_Leg_FL_Lower": [
+          236.277234,
+          -288.030386,
+          259.176544
+        ],
+        "J_Leg_FL_Tip": [
+          242.136713,
+          -296.142578,
+          0.0
+        ],
+        "J_Leg_FR_Hip": [
+          82.628197,
+          104.296875,
+          473.311361
+        ],
+        "J_Leg_FR_Upper": [
+          156.702876,
+          193.216612,
+          460.218486
+        ],
+        "J_Leg_FR_Knee": [
+          230.777556,
+          282.136349,
+          447.125611
+        ],
+        "J_Leg_FR_Lower": [
+          235.558665,
+          287.67462,
+          258.812806
+        ],
+        "J_Leg_FR_Tip": [
+          241.892572,
+          296.142578,
+          0.0
+        ],
+        "J_Leg_BL_Hip": [
+          -78.247724,
+          -105.748393,
+          474.615563
+        ],
+        "J_Leg_BL_Upper": [
+          -153.225813,
+          -191.399957,
+          461.269814
+        ],
+        "J_Leg_BL_Knee": [
+          -228.203903,
+          -277.051521,
+          447.924065
+        ],
+        "J_Leg_BL_Lower": [
+          -233.330562,
+          -280.722177,
+          259.212032
+        ],
+        "J_Leg_BL_Tip": [
+          -241.261724,
+          -286.621094,
+          0.0
+        ],
+        "J_Leg_BR_Hip": [
+          -81.02778,
+          102.070884,
+          473.613618
+        ],
+        "J_Leg_BR_Upper": [
+          -153.186932,
+          189.643375,
+          459.887399
+        ],
+        "J_Leg_BR_Knee": [
+          -225.346084,
+          277.215867,
+          446.161179
+        ],
+        "J_Leg_BR_Lower": [
+          -228.640535,
+          280.925359,
+          258.33059
+        ],
+        "J_Leg_BR_Tip": [
+          -233.693365,
+          287.353516,
+          0.0
+        ],
+        "J_HeadHalo": [
+          0.0,
+          0.0,
+          850.0
+        ],
+        "J_BellyDrill": [
+          0.0,
+          0.0,
+          236.0
+        ],
+        "J_CrystalCannon": [
+          0.0,
+          -260.0,
+          675.0
+        ],
+        "J_Outer_slide": [
+          -0.0,
+          240.00001,
+          715.000033
+        ],
+        "J_Inner_slide": [
+          -0.0,
+          246.000007,
+          715.000033
+        ],
+        "J_Axle": [
+          -0.0,
+          252.000004,
+          715.000033
+        ],
+        "J_Pitch": [
+          -0.0,
+          258.000016,
+          715.000033
+        ],
+        "J_HammerSleeve1": [
+          -186.0,
+          326.0,
+          715.0
+        ],
+        "J_HammerSleeve2": [
+          -191.0,
+          326.0,
+          715.0
+        ],
+        "J_HammerHead": [
+          -196.0,
+          326.0,
+          715.0
+        ],
+        "J_Leg_FL_Ankle": [
+          240.828056,
+          -293.181895,
+          70.5
+        ],
+        "J_Leg_FL_Foot": [
+          241.482385,
+          -294.662237,
+          35.25
+        ],
+        "J_Leg_FR_Ankle": [
+          240.339775,
+          293.212891,
+          70.5
+        ],
+        "J_Leg_FR_Foot": [
+          241.116174,
+          294.677734,
+          35.25
+        ],
+        "J_Leg_BL_Ankle": [
+          -238.457221,
+          -284.392833,
+          70.5
+        ],
+        "J_Leg_BL_Foot": [
+          -239.859473,
+          -285.506963,
+          35.25
+        ],
+        "J_Leg_BR_Ankle": [
+          -231.934986,
+          284.634851,
+          70.5
+        ],
+        "J_Leg_BR_Foot": [
+          -232.814176,
+          285.994183,
+          35.25
+        ]
+      },
+      "pivot_offsets_from_parent_mm": {
+        "J_Chassis": [
+          0.0,
+          0.0,
+          474.0
+        ],
+        "J_HoverCore": [
+          0.0,
+          0.0,
+          375.756
+        ],
+        "J_BellyPod": [
+          0.0,
+          0.0,
+          -38.0
+        ],
+        "J_RingRail": [
+          0.0,
+          0.0,
+          137.0
+        ],
+        "J_Leg_FL_Hip": [
+          84.46268,
+          -102.188461,
+          0.396986
+        ],
+        "J_Leg_FL_Upper": [
+          73.631866,
+          -90.345208,
+          -13.271949
+        ],
+        "J_Leg_FL_Knee": [
+          73.631866,
+          -90.345208,
+          -13.271949
+        ],
+        "J_Leg_FL_Lower": [
+          4.550822,
+          -5.15151,
+          -188.676544
+        ],
+        "J_Leg_FL_Tip": [
+          5.859479,
+          -8.112193,
+          -259.176544
+        ],
+        "J_Leg_FR_Hip": [
+          82.628197,
+          104.296875,
+          -0.688639
+        ],
+        "J_Leg_FR_Upper": [
+          74.07468,
+          88.919737,
+          -13.092875
+        ],
+        "J_Leg_FR_Knee": [
+          74.07468,
+          88.919737,
+          -13.092875
+        ],
+        "J_Leg_FR_Lower": [
+          4.781109,
+          5.538271,
+          -188.312806
+        ],
+        "J_Leg_FR_Tip": [
+          6.333907,
+          8.467959,
+          -258.812806
+        ],
+        "J_Leg_BL_Hip": [
+          -78.247724,
+          -105.748393,
+          0.615563
+        ],
+        "J_Leg_BL_Upper": [
+          -74.97809,
+          -85.651564,
+          -13.345749
+        ],
+        "J_Leg_BL_Knee": [
+          -74.97809,
+          -85.651564,
+          -13.345749
+        ],
+        "J_Leg_BL_Lower": [
+          -5.126659,
+          -3.670656,
+          -188.712032
+        ],
+        "J_Leg_BL_Tip": [
+          -7.931163,
+          -5.898917,
+          -259.212032
+        ],
+        "J_Leg_BR_Hip": [
+          -81.02778,
+          102.070884,
+          -0.386382
+        ],
+        "J_Leg_BR_Upper": [
+          -72.159152,
+          87.572491,
+          -13.726219
+        ],
+        "J_Leg_BR_Knee": [
+          -72.159152,
+          87.572491,
+          -13.726219
+        ],
+        "J_Leg_BR_Lower": [
+          -3.294451,
+          3.709492,
+          -187.83059
+        ],
+        "J_Leg_BR_Tip": [
+          -5.05283,
+          6.428157,
+          -258.33059
+        ],
+        "J_HeadHalo": [
+          0.0,
+          0.0,
+          0.244
+        ],
+        "J_BellyDrill": [
+          0.0,
+          0.0,
+          -200.0
+        ],
+        "J_CrystalCannon": [
+          0.0,
+          -260.0,
+          64.0
+        ],
+        "J_Outer_slide": [
+          -0.0,
+          240.00001,
+          104.000033
+        ],
+        "J_Inner_slide": [
+          0.0,
+          5.999997,
+          0.0
+        ],
+        "J_Axle": [
+          0.0,
+          5.999997,
+          0.0
+        ],
+        "J_Pitch": [
+          0.0,
+          6.000012,
+          0.0
+        ],
+        "J_HammerSleeve1": [
+          -186.0,
+          67.999984,
+          -3.3e-05
+        ],
+        "J_HammerSleeve2": [
+          -5.0,
+          0.0,
+          0.0
+        ],
+        "J_HammerHead": [
+          -5.0,
+          0.0,
+          0.0
+        ],
+        "J_Leg_FL_Ankle": [
+          4.550822,
+          -5.15151,
+          -188.676544
+        ],
+        "J_Leg_FL_Foot": [
+          0.654329,
+          -1.480341,
+          -35.25
+        ],
+        "J_Leg_FR_Ankle": [
+          4.781109,
+          5.538271,
+          -188.312806
+        ],
+        "J_Leg_FR_Foot": [
+          0.776399,
+          1.464844,
+          -35.25
+        ],
+        "J_Leg_BL_Ankle": [
+          -5.126659,
+          -3.670656,
+          -188.712032
+        ],
+        "J_Leg_BL_Foot": [
+          -1.402252,
+          -1.11413,
+          -35.25
+        ],
+        "J_Leg_BR_Ankle": [
+          -3.294451,
+          3.709492,
+          -187.83059
+        ],
+        "J_Leg_BR_Foot": [
+          -0.879189,
+          1.359333,
+          -35.25
+        ]
+      },
+      "legs": {
+        "FL": {
+          "L1_mm": 234.60650288963487,
+          "L2_mm": 377.60342351776836,
+          "default_foot_mm": [
+            242.136713,
+            -296.142578,
+            0.0
+          ],
+          "ik_end": "J_Leg_FL_Ankle",
+          "hip_axis": [
+            -0.848945,
+            -0.528043,
+            0.021492
+          ],
+          "knee_axis": [
+            -0.831605,
+            -0.555368,
+            0.0
+          ],
+          "pole_direction": [
+            0.538368,
+            -0.661992,
+            0.521465
+          ]
+        },
+        "FR": {
+          "L1_mm": 232.9394868606298,
+          "L2_mm": 376.90977287158086,
+          "default_foot_mm": [
+            241.892572,
+            296.142578,
+            0.0
+          ],
+          "ik_end": "J_Leg_FR_Ankle",
+          "hip_axis": [
+            0.847216,
+            -0.53115,
+            0.010229
+          ],
+          "knee_axis": [
+            0.815336,
+            -0.578866,
+            -0.011908
+          ],
+          "pole_direction": [
+            0.545864,
+            0.655921,
+            0.521344
+          ]
+        },
+        "BL": {
+          "L1_mm": 229.2248972570834,
+          "L2_mm": 377.6346781351755,
+          "default_foot_mm": [
+            -241.261724,
+            -286.621094,
+            0.0
+          ],
+          "ik_end": "J_Leg_BL_Ankle",
+          "hip_axis": [
+            -0.853021,
+            0.521837,
+            -0.0064
+          ],
+          "knee_axis": [
+            -0.815582,
+            0.578641,
+            0.00063
+          ],
+          "pole_direction": [
+            -0.562841,
+            -0.650071,
+            0.510507
+          ]
+        },
+        "BR": {
+          "L1_mm": 228.59828080929708,
+          "L2_mm": 375.7921987022238,
+          "default_foot_mm": [
+            -233.693365,
+            287.353516,
+            0.0
+          ],
+          "ik_end": "J_Leg_BR_Ankle",
+          "hip_axis": [
+            0.853273,
+            0.521464,
+            0.000117
+          ],
+          "knee_axis": [
+            0.778012,
+            0.627966,
+            -0.018852
+          ],
+          "pole_direction": [
+            -0.547818,
+            0.665774,
+            0.506597
+          ]
+        }
+      },
+      "bindings": {
+        "Hover_core": "J_HoverCore",
+        "FL_Fork": "J_Leg_FL_Ankle",
+        "FL_Claws": "J_Leg_FL_Foot",
+        "J_Leg_FL_Hip_Liner": "J_Leg_FL_Hip",
+        "J_Chassis_Liner": "J_Chassis",
+        "Chassis": "J_Chassis",
+        "Chassis_Beam": "J_Chassis",
+        "FL_Beam_Hip": "J_Leg_FL_Hip",
+        "J_Leg_FL_Upper_Liner": "J_Leg_FL_Upper",
+        "J_Leg_FL_Knee_Liner": "J_Leg_FL_Knee",
+        "FL_Beam_Upper": "J_Leg_FL_Upper",
+        "FL_Beam_Knee": "J_Leg_FL_Knee",
+        "FL_Shin": "J_Leg_FL_Lower",
+        "FL_Pin_Hip": "J_Leg_FL_Hip",
+        "FL_Pin_Knee": "J_Leg_FL_Knee",
+        "FR_Fork": "J_Leg_FR_Ankle",
+        "FR_Claws": "J_Leg_FR_Foot",
+        "J_Leg_FR_Hip_Liner": "J_Leg_FR_Hip",
+        "FR_Beam_Hip": "J_Leg_FR_Hip",
+        "J_Leg_FR_Upper_Liner": "J_Leg_FR_Upper",
+        "J_Leg_FR_Knee_Liner": "J_Leg_FR_Knee",
+        "FR_Beam_Upper": "J_Leg_FR_Upper",
+        "FR_Beam_Knee": "J_Leg_FR_Knee",
+        "FR_Shin": "J_Leg_FR_Lower",
+        "FR_Pin_Hip": "J_Leg_FR_Hip",
+        "FR_Pin_Knee": "J_Leg_FR_Knee",
+        "BL_Fork": "J_Leg_BL_Ankle",
+        "BL_Claws": "J_Leg_BL_Foot",
+        "J_Leg_BL_Hip_Liner": "J_Leg_BL_Hip",
+        "BL_Beam_Hip": "J_Leg_BL_Hip",
+        "J_Leg_BL_Upper_Liner": "J_Leg_BL_Upper",
+        "J_Leg_BL_Knee_Liner": "J_Leg_BL_Knee",
+        "BL_Beam_Upper": "J_Leg_BL_Upper",
+        "BL_Beam_Knee": "J_Leg_BL_Knee",
+        "BL_Shin": "J_Leg_BL_Lower",
+        "BL_Pin_Hip": "J_Leg_BL_Hip",
+        "BL_Pin_Knee": "J_Leg_BL_Knee",
+        "BR_Fork": "J_Leg_BR_Ankle",
+        "BR_Claws": "J_Leg_BR_Foot",
+        "J_Leg_BR_Hip_Liner": "J_Leg_BR_Hip",
+        "BR_Beam_Hip": "J_Leg_BR_Hip",
+        "J_Leg_BR_Upper_Liner": "J_Leg_BR_Upper",
+        "J_Leg_BR_Knee_Liner": "J_Leg_BR_Knee",
+        "BR_Beam_Upper": "J_Leg_BR_Upper",
+        "BR_Beam_Knee": "J_Leg_BR_Knee",
+        "BR_Shin": "J_Leg_BR_Lower",
+        "BR_Pin_Hip": "J_Leg_BR_Hip",
+        "BR_Pin_Knee": "J_Leg_BR_Knee",
+        "Carrier_J_RingRail": "J_RingRail",
+        "Carrier_J_CrystalCannon": "J_CrystalCannon",
+        "Carrier_J_Chassis": "J_Chassis",
+        "Track_J_RingRail": "J_RingRail",
+        "Track_J_Chassis": "J_Chassis",
+        "Hammer_rotor": "J_Pitch",
+        "J_HammerSleeve1_insert": "J_HammerSleeve1",
+        "J_HammerSleeve2_insert": "J_HammerSleeve2",
+        "J_HammerHead_insert": "J_HammerHead",
+        "Hammer_head": "J_HammerHead",
+        "J_HammerHead_Liner": "J_HammerHead",
+        "J_Pitch_Liner": "J_Pitch",
+        "Axle": "J_Axle",
+        "Field_coils": "J_Pitch",
+        "Inner_slide": "J_Inner_slide",
+        "Outer_slide": "J_Outer_slide",
+        "Pitch_bearing": "J_Pitch",
+        "Twin_rails": "J_Pitch",
+        "Hopper_liner": "J_BellyPod",
+        "Ore_bin_and_grippers": "J_BellyPod",
+        "Prism": "J_CrystalCannon",
+        "Rail_carriage": "J_RingRail",
+        "Segmented_halo": "J_HeadHalo",
+        "Spindle_housing": "J_RingRail",
+        "Spiral_auger": "J_BellyDrill"
+      },
+      "validation": {
+        "vertices": 104851,
+        "triangles": 64911,
+        "bones": 43,
+        "normalized_vertices": 104851,
+        "max_weight_error": 0,
+        "mixed_triangles": 0,
+        "cross_leg_vertices": 0,
+        "byte_identical_images": 8,
+        "rigid_parts": 73,
+        "flip_samples": 145,
+        "flip_degrees": 180,
+        "max_channel_error": 1.4305114870438729e-09,
+        "images": {
+          "Mars_Robot_Heavy_Crimson_BaseColor": {
+            "size": [
+              2048,
+              2048
+            ],
+            "sha256": "1afad2be85b232b299502e29030401568ddb7056dc9ff803fb0a912015786314"
+          },
+          "Mars_Robot_Heavy_Crimson_Normal": {
+            "size": [
+              2048,
+              2048
+            ],
+            "sha256": "c4101724c6bf786a7366f45481f9e3cf490b0b1d3c3030fbfabd0e0824f5f67e"
+          },
+          "Mars_Robot_Heavy_Crimson_Emissive": {
+            "size": [
+              2048,
+              2048
+            ],
+            "sha256": "f774662f8ab8240467bf3d3296764960bbd8e1d5f267f0e7d06a37f3765a6576"
+          },
+          "Mars_Robot_Heavy_Crimson_Metallic-Mars_Robot_Heavy_Crimson_Roughness": {
+            "size": [
+              2048,
+              2048
+            ],
+            "sha256": "990bc5c817970065f62a104ab8ed1bbdeb8e08afa45828e37b0c1a62a5f2f464"
+          },
+          "Mars_Robot_Heavy_Crimson_Trim_BaseColor": {
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "b77b6d34058dce8a725c82e974653892dd16f111c3d07327979cfda0378aad2f"
+          },
+          "Mars_Robot_Heavy_Crimson_Trim_Normal": {
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "516c62d92ac4a7f07eb04aad25363c838d6d9822c88a6587c292c7fc0ed5569f"
+          },
+          "Mars_Robot_Heavy_Crimson_Trim_Emissive": {
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "7a64c30364eb53366f0f765bebf533ce4e559cc81f19c616f8f2d79007f78922"
+          },
+          "Mars_Robot_Heavy_Crimson_Trim_Metallic-Mars_Robot_Heavy_Crimson_Trim_Roughness": {
+            "size": [
+              1024,
+              1024
+            ],
+            "sha256": "c7e5db1f464952b0eab68db4700859d2b1cba76999df1f42fe9e30b763477dc8"
+          }
+        },
+        "fbx_embedded_maps": 10,
+        "fbx_vertices": 104851,
+        "fbx_max_pivot_error_mm": 0.00015113575446745205,
+        "fbx_max_flip_error_mm": 0.00016624187425382054,
+        "samples_by_pose": {
+          "bind": 1,
+          "four_leg_stair": 10,
+          "single_step_FL": 1,
+          "single_step_FR": 1,
+          "single_step_BL": 1,
+          "single_step_BR": 1,
+          "FL_kick": 13,
+          "FR_kick": 13,
+          "accessories": 13,
+          "Ranged_to_melee": 145,
+          "slam_clearance": 10,
+          "slam": 31
+        },
+        "bvh_pair_tests": 4766,
+        "unexpected_contacts": 0,
+        "joint_engagement_tests": 864,
+        "detached_joints": 0,
+        "max_plant_error_mm": 2.065612894960058e-13,
+        "max_edge_delta_mm": 3.872457909892546e-13,
+        "pose_parameters": {
+          "step_relative_to_chassis_mm": 95,
+          "slam_degrees": 257.0,
+          "crouch_mm": 95.0,
+          "hammer_stroke_mm": 259.8979515695029,
+          "slide_clearance_mm": 140,
+          "sleeve_axis": "-X",
+          "sleeve_overlap_mm": 29.367349476832374,
+          "hammer_ground_gap_mm": -1.1368683772161603e-13,
+          "drill_clearance_mm": 43.50000500679016
+        }
+      }
+    }
+  },
+  "shared_bones": [
+    "J_Root",
+    "J_Chassis",
+    "J_HoverCore",
+    "J_BellyPod",
+    "J_RingRail",
+    "J_Leg_FL_Hip",
+    "J_Leg_FL_Upper",
+    "J_Leg_FL_Knee",
+    "J_Leg_FL_Lower",
+    "J_Leg_FL_Tip",
+    "J_Leg_FR_Hip",
+    "J_Leg_FR_Upper",
+    "J_Leg_FR_Knee",
+    "J_Leg_FR_Lower",
+    "J_Leg_FR_Tip",
+    "J_Leg_BL_Hip",
+    "J_Leg_BL_Upper",
+    "J_Leg_BL_Knee",
+    "J_Leg_BL_Lower",
+    "J_Leg_BL_Tip",
+    "J_Leg_BR_Hip",
+    "J_Leg_BR_Upper",
+    "J_Leg_BR_Knee",
+    "J_Leg_BR_Lower",
+    "J_Leg_BR_Tip"
+  ]
+}

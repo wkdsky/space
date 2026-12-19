@@ -183,6 +183,18 @@ bool FJTSMarsCharacterVitals::RunTest(const FString&)
 	Pickup->InitializeItemInstance(UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::Water, 2));
 	TestTrue(TEXT("Direct water consumes one world unit"), Pickup->TryConsumeSupply(Character) && Pickup->GetItemInstance().StackCount == 1);
 	TestEqual(TEXT("Water restores 40 hydration"), Vitals->GetHydration(), 55.0f);
+	Inventory->RestoreItems({UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::PortableCommunicator),
+		UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::Food, 3),
+		UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::Water, 3)}, 0);
+	Advance(.5f);
+	TestTrue(TEXT("Backpack auto-refills both deficits without changing held item"),
+		Vitals->GetSatiety() == 100.f && Vitals->GetHydration() == 100.f
+		&& Inventory->GetActiveItemId() == EJTSItemId::PortableCommunicator
+		&& Inventory->GetItemCount(EJTSItemId::Food) == 1 && Inventory->GetItemCount(EJTSItemId::Water) == 1);
+	Vitals->RestoreVitals(99.f, 59.99f);
+	Advance(.5f);
+	TestTrue(TEXT("Only consume a needed serving"), Inventory->GetItemCount(EJTSItemId::Food) == 1
+		&& Inventory->GetItemCount(EJTSItemId::Water) == 0 && Vitals->GetHydration() == 100.f);
 	auto* Ship = World->SpawnActor<AJTSSpacecraftActor>(Character->GetActorLocation() + FVector(0, 0, 6000),
 		FRotator::ZeroRotator, SupplySpawn);
 	TestTrue(TEXT("Boarding refills both vitals"), Character->EnterBoardedState(Ship)

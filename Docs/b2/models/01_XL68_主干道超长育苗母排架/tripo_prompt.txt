@@ -1,0 +1,8 @@
+[Tripo 3D Multi-View Prompt - English]
+Sleek near-future aerospace sci-fi ultra-long narrow mobile seedling rack (SKU: XL68, Mars B2 Germplasm Vault, clean Star Citizen / futuristic NASA lab aesthetic). Sculpted beveled matte titanium-white (#E8ECF0) monocoque arch ribs, recessed deep slate-gray (#2E3642) armor panels, and cold aerospace blue-gray (#4B6278) accents. Pristine operational condition, zero rust, zero dangling wires. Open hollow see-through middle-upper eye-level zone (1.2m-1.9m height) with angled structural ribs and clear colorless polycarbonate trays for clear sightlines across the maze. FIXED UNIDIRECTIONAL inline wheels inside sculpted rigid non-swivel armored wheel shrouds aligned strictly along the ±Y push-pull axis (NO swivel casters, NO floor rails). Prominent cantilevered push-pull handlebars wrapped in VIVID SAFETY-ORANGE (#FF6B1A) ribbed rubber grips projecting outward ONLY from the Front (-Y) and Back (+Y) end faces, clearly visible across all 4 orthographic views; zero handles along the long sides. All overhead light strips and recessed screens are strictly unlit pure black with zero glow.
+
+[UE5 工程与装配规范]
+- 对应场景实例：RACK_A（1台，初始坐标 X=[-4.6, -3.4], Y=[17.9, 24.7]）
+- 目标米制尺寸：X宽 1.20m × Y长 6.80m × Z高 2.40m（不可翻越）
+- 轴心（Pivot）：底部几何中心 (0, 0, 0)，局部 Y 轴为唯一允许推拉轴向（±Y）
+- 交互与轮组：底部为单向刚性定向轮（外观与物理均锁定 ±Y 轴）；仅两端鲜橙色橡胶把手绑定抓握 Socket

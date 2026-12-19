@@ -1,5 +1,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+#include "space/Systems/JTSExpeditionSubsystem.h"
+#include "space/Planets/Mars/JTSMarsB4Devices.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -23,8 +26,11 @@
 #include "space/Player/JTSPlayerController.h"
 #include "space/Player/JTSPlayerState.h"
 #include "space/World/JTSSpaceDebugTravelManager.h"
+#include "space/World/JTSNestBossEncounter.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/UI/JTSPrototypeHUDWidget.h"
 #include "space/UI/JTSSpaceDebugWidget.h"
+#include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSWorldPickupActor.h"
 #include "space/World/Facility/JTSControlTerminal.h"
 #include "space/World/Facility/JTSFacilityController.h"
@@ -187,6 +193,96 @@ bool FJTSDebugMaxAbilitiesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSDebugVermicakeTest, "JTS.Debug.Vermicake",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FJTSDebugVermicakeTest::RunTest(const FString& Parameters)
+{
+	auto* Game = NewObject<UGameInstance>(GEngine);
+	Game->InitializeStandalone();
+	auto* World = Game->GetWorld();
+	ON_SCOPE_EXIT
+	{
+		Game->Shutdown();
+		World->DestroyWorld(false);
+		GEngine->DestroyWorldContext(World);
+	};
+	const FURL URL(nullptr, TEXT("/Temp/DebugVermicake?game=/Script/Engine.GameModeBase"), TRAVEL_Absolute);
+	World->SetGameMode(URL);
+	World->InitializeActorsForPlay(URL);
+	auto* Shared = World->SpawnActor<AJTSGameState>();
+	World->SetGameState(Shared);
+	auto* Expedition = Game->GetSubsystem<UJTSExpeditionSubsystem>();
+	auto& Battery = Expedition->GetMutableSnapshot().MarsBMBattery;
+	auto* Controller = World->SpawnActor<AJTSPlayerController>();
+	Controller->SetPlayer(NewObject<ULocalPlayer>(GEngine));
+	auto* State = World->SpawnActor<AJTSPlayerState>();
+	FindFProperty<FObjectProperty>(Controller->GetClass(), TEXT("PlayerState"))->SetObjectPropertyValue_InContainer(Controller, State);
+	auto* Character = World->SpawnActor<AJTSCharacter>();
+	Character->DispatchBeginPlay();
+	Controller->Possess(Character);
+	auto* Inventory = Character->GetInventoryComponent();
+	constexpr auto Id = EJTSItemId::Vermicake;
+	TestEqual(TEXT("Item definition"), UJTSItemDefinitionLibrary::GetItemDisplayName(Id).ToString(), FString(TEXT("蠕窝")));
+	auto* Debug = World->SpawnActor<AJTSSpaceDebugTravelManager>();
+	FJTSDebugStageShortcut Solar;
+	Solar.Id = TEXT("TestSolar");
+	Solar.FacilityFlags = {AJTSWindrowTurner::PowerFlag};
+	Solar.bBMUpgradePrerequisite = true;
+	FindFProperty<FArrayProperty>(Debug->GetClass(), TEXT("StageShortcuts"))->ContainerPtrToValuePtr<TArray<FJTSDebugStageShortcut>>(Debug)->Add(Solar);
+	Controller->ServerRequestDebugVermicake(10);
+	TestFalse(TEXT("Non-host cannot enable power or deposit"), Solar.IsActive(*Shared) || Battery.HasFuel());
+	State->SetExpeditionHost(true);
+	Controller->ServerRequestDebugVermicake(1);
+	TestFalse(TEXT("Unsupported delta rejected"), Solar.IsActive(*Shared) || Battery.HasFuel());
+
+	auto* Widget = CreateWidget<UJTSSpaceDebugWidget>(Controller);
+	if (!TestNotNull(TEXT("Debug panel"), Widget)) return false;
+	const auto SlateWidget = Widget->TakeWidget();
+	auto* AddTen = Cast<UButton>(Widget->GetWidgetFromName(TEXT("DebugVermicake+10")));
+	auto* AddHundred = Cast<UButton>(Widget->GetWidgetFromName(TEXT("DebugVermicake+100")));
+	auto* RemoveTen = Cast<UButton>(Widget->GetWidgetFromName(TEXT("DebugVermicake-10")));
+	auto* RemoveHundred = Cast<UButton>(Widget->GetWidgetFromName(TEXT("DebugVermicake-100")));
+	if (!TestTrue(TEXT("All four controls"), AddTen && AddHundred && RemoveTen && RemoveHundred)) return false;
+	TestFalse(TEXT("Empty inventory disables both removals"), RemoveTen->GetIsEnabled() || RemoveHundred->GetIsEnabled());
+	AddTen->OnClicked.Broadcast();
+	TestTrue(TEXT("Cold start brings the terminal online"), Solar.IsActive(*Shared) && Battery.bPowered);
+	TestTrue(TEXT("Ten base blocks earn normal upgrade choices"), Battery.Level >= 1 && Battery.Level <= 2
+		&& Battery.PendingOffers.Num() == Battery.Level);
+	TestEqual(TEXT("No item granted"), Inventory->GetItemCount(Id), 0);
+	TestEqual(TEXT("Shared terminal updated"), Shared->GetMarsBMBattery().ReserveSeconds, Battery.ReserveSeconds);
+
+	const int32 Capacity = Inventory->GetInventoryCapacity() * Inventory->GetEffectiveStackLimit(Id);
+	TestTrue(TEXT("Fill the backpack"), Inventory->TryAddItemById(Id, Capacity));
+	Widget->Refresh();
+	TestTrue(TEXT("Full backpack allows both deposits"), AddTen->GetIsEnabled() && AddHundred->GetIsEnabled());
+	Battery.Level = 19;
+	Battery.XP = Battery.XPFraction = 0;
+	Battery.PendingOffers.Reset();
+	Battery.UpgradeStacks.SetNumZeroed(int32(EJTSBMUpgrade::Count));
+	Battery.UpgradeStacks[int32(EJTSBMUpgrade::AverageBlockWeight)] = 4;
+	Battery.UpgradeStacks[int32(EJTSBMUpgrade::BatchDepositBonus)] = 1;
+	const int32 Before = Battery.WeightToNextUpgrade();
+	const float Reserve = Battery.ReserveSeconds;
+	AddHundred->OnClicked.Broadcast();
+	const int32 Grams = Before - Battery.WeightToNextUpgrade();
+	TestTrue(TEXT("100 upgraded blocks use 1.75-2.25kg each including possible 3x amber"), Grams >= 175000 && Grams <= 675000);
+	TestTrue(TEXT("Batch charge applies"), Battery.ReserveSeconds - Reserve >=
+		Grams / 1000.f * (Battery.ChargePerKilogram() + Battery.BatchChargeBonusPerKilogram()) - .01f);
+	TestEqual(TEXT("Existing stock untouched"), Inventory->GetItemCount(Id), Capacity);
+	TestEqual(TEXT("Upgraded deposit published"), Shared->GetMarsBMBattery().WeightToNextUpgrade(), Battery.WeightToNextUpgrade());
+	const float After = Battery.ReserveSeconds;
+	Controller->ServerRequestDebugVermicake(MIN_int32);
+	TestEqual(TEXT("Invalid negative request leaves contents intact"), Inventory->GetItemCount(Id), Capacity);
+	RemoveTen->OnClicked.Broadcast();
+	TestEqual(TEXT("Remove ten across stacks"), Inventory->GetItemCount(Id), Capacity - 10);
+	RemoveHundred->OnClicked.Broadcast();
+	TestEqual(TEXT("Removal stops at zero"), Inventory->GetItemCount(Id), 0);
+	FindFProperty<FBoolProperty>(Debug->GetClass(), TEXT("bEnabled"))->SetPropertyValue_InContainer(Debug, false);
+	Controller->ServerRequestDebugVermicake(10);
+	TestEqual(TEXT("Bag removals and disabled debug leave the terminal intact"), Battery.ReserveSeconds, After);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSDebugStageShortcutTest, "JTS.Debug.StageShortcut",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FJTSDebugStageShortcutTest::RunTest(const FString& Parameters)
@@ -233,6 +329,39 @@ bool FJTSDebugStageShortcutTest::RunTest(const FString& Parameters)
 		&& Pickup->GetItemInstance().CredentialIds == Entry.ImportantItems
 		&& Player->GetShipLockerSlot(0).StandardItem.CredentialIds == Entry.ImportantItems
 		&& Terminal->GetDockedItem().CredentialIds == Entry.ImportantItems);
+
+	FJTSDebugStageShortcut Switch = Entry;
+	Switch.Id = TEXT("TestToggle");
+	Switch.ActiveFlag = Terminal->RestartedFlag;
+	Switch.ToggleCredential = Entry.ImportantItems.Last();
+	Switch.LockFlag = TEXT("TestAuthorized");
+	Switch.FacilityFlags.Add(UJTSMarsPerceptionSubsystem::UndergroundPowerFlag);
+	Entries->Add(Switch);
+	Controller->ServerRequestDebugStageShortcut(Switch.Id);
+	const TArray<FName> Remaining{Entry.ImportantItems[0]};
+	TestTrue(TEXT("Revocation preserves prerequisites and removes only the badge everywhere"),
+		!Switch.IsActive(*State) && !State->HasImportantItem(Switch.ToggleCredential) && !Terminal->IsOnline() && !Terminal->IsSlotLocked()
+		&& State->FacilityFlagIds.Contains(Facility->CompletedFlag) && State->HasImportantItem(Remaining[0])
+		&& Inventory->GetItemAtSlot(0).CredentialIds == Remaining && Pickup->GetItemInstance().CredentialIds == Remaining
+		&& Player->GetShipLockerSlot(0).StandardItem.CredentialIds == Remaining && Terminal->GetDockedItem().CredentialIds == Remaining);
+	Controller->ServerRequestDebugStageShortcut(Switch.Id);
+	TestTrue(TEXT("Reactivation restores terminal, credential and real battery power"),
+		Switch.IsActive(*State) && Terminal->IsOnline() && State->GetMarsBMLightingTier() >= EJTSBMLightingTier::Medium);
+	auto* Encounter = World->SpawnActor<AJTSNestBossEncounter>();
+	Encounter->EncounterId = TEXT("TestEncounter");
+	FJTSDebugStageShortcut Boss = Entry;
+	Boss.Id = TEXT("TestBoss");
+	Boss.EncounterId = Encounter->EncounterId;
+	Boss.FacilityFlags.Add(Switch.LockFlag);
+	Entries->Add(Boss);
+	Controller->ServerRequestDebugStageShortcut(Boss.Id);
+	Controller->ServerRequestDebugStageShortcut(Boss.Id);
+	Controller->ServerRequestDebugStageShortcut(Switch.Id);
+	TestTrue(TEXT("The defeat is final and its credential cannot be revoked"),
+		Boss.IsActive(*State) && Boss.IsLocked(*State) && Switch.IsLocked(*State) && Switch.IsActive(*State));
+	const int32 Level = State->GetMarsBMBattery().Level;
+	Controller->ServerRequestDebugMarsBMUpgradePoint();
+	TestEqual(TEXT("BM adds exactly one level"), State->GetMarsBMBattery().Level, Level + 1);
 	Game->Shutdown();
 	World->DestroyWorld(false);
 	GEngine->DestroyWorldContext(World);

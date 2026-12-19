@@ -92,7 +92,14 @@ public:
 	void SyncProgression();
 	void AdvanceMarsBMBattery();
 	bool TryIgniteMarsBMBattery();
+    void StopMarsBMBattery();
+    void RevealWormKey();
+    bool UseBMShop(AJTSCharacter* Character, int32 Action, int32 Seen);
+    void QueueBM(int32 Count, int32 Grams);
+    FJTSBMIntakeCue FlushBM(double Now);
+    FJTSBMIntakeCue DepositBM(int32 Count, int32 Grams);
 	void GrantDebugMarsBMUpgradePoint();
+	void EnsureDebugMarsBMPower();
 	bool TrySelectMarsBMUpgrade(int32 OfferLevel, int32 ChoiceIndex);
 	FJTSBMIntakeCue ConsumeMarsBMFeedstock(AJTSCharacter* Character);
 	void NormalizeCoordinates();
@@ -122,7 +129,8 @@ public:
 
 private:
 	TWeakObjectPtr<UWorld> MarsBMClockWorld;
-	double MarsBMLastUpdate = 0.;
+	double SettleAt = 0.;
+    double MarsBMLastUpdate = 0.;
 	FRandomStream MarsBMRandom;
 	UPROPERTY(Transient)
 	FName DebugDefaultPlanetId;

@@ -30,6 +30,7 @@
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/UI/JTSExpeditionNoticeWidget.h"
 #include "space/Tests/JTSMarsBreachTestUtils.h"
+#include "space/Planets/Mars/JTSMineSettlement.h"
 #include "space/World/Facility/JTSFacilityController.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSNestBossEncounter.h"
@@ -56,12 +57,12 @@ AJTSExpeditionKeyPickup* FindCollar(UWorld* World)
     return nullptr;
 }
 
-int32 CountDrones(UWorld* World, UWorld* Server, UClass* WaveClass, bool bAliveOnly = false)
+int32 CountDrones(UWorld* World, UWorld* Server, bool bAliveOnly = false)
 {
     int32 Count = 0;
     for (TActorIterator<AJTSPlanetSurfaceCreature> It(World); It; ++It)
     {
-        if (It->GetClass() != WaveClass || (bAliveOnly && !It->IsAlive())) continue;
+        if ((bAliveOnly && !It->IsAlive())) continue;
         if (!IsMarsBreachWaveDrone(**It, *Server)) continue;
         ++Count;
     }
@@ -136,6 +137,7 @@ public:
         if (Stage == EStage::Done) return GEditor->PlayWorld == nullptr;
         if (!bStarted)
         {
+            Loadout = UseMarsExpeditionLoadout();
             auto* Defaults = GetMutableDefault<UJTSExpeditionSubsystem>();
             OldPrefix = Defaults->SaveSlotPrefix;
             OldName = Defaults->SaveSlotName;
@@ -231,8 +233,8 @@ private:
         Test.TestTrue(TEXT("Player collision sweep cannot enter sealed transfer"), bBlocked && Hit.GetActor() == Wall);
         UGameplayStatics::ApplyDamage(Wall, 10000, nullptr, Host, nullptr);
         Test.TestTrue(TEXT("Damage leaves the seal intact"), Wall->Mesh->IsCollisionEnabled() && !Wall->bActive);
-        Test.TestEqual(TEXT("No breach drones before defeat"), CountDrones(Server, Server, Director->DroneClass), 0);
-        Test.TestEqual(TEXT("No breach drones on client before defeat"), CountDrones(Client, Server, Director->DroneClass), 0);
+        Test.TestEqual(TEXT("No breach drones before defeat"), CountDrones(Server, Server), 0);
+        Test.TestEqual(TEXT("No breach drones on client before defeat"), CountDrones(Client, Server), 0);
 
         for (auto* Player : {Host, Remote})
         {
@@ -257,25 +259,17 @@ private:
 
     void DefeatBoss()
     {
-        if (!IsValid(Encounter->ActiveBoss)) return;
+        if (!IsValid(Encounter->ActiveBoss) || !Encounter->ActiveBoss->Combat->IsEncounterActive()) return;
         auto* Health = Encounter->ActiveBoss->Health.Get();
-        Health->SetInvulnerable(false);
-        Health->ApplyDamage(100000, Host->GetController(), Host, true);
+        if (Encounter->ActiveBoss->Combat->GetAction() == EJTSBossAction::Phase2Transform) return;
+        UGameplayStatics::ApplyDamage(Encounter->ActiveBoss, 100000, Host->GetController(), Host, nullptr);
+        if (Encounter->ActiveBoss->Combat->GetAction() == EJTSBossAction::Phase2Transform) return;
         Test.TestTrue(TEXT("Actual boss death opens the wall in the same update"), Health->IsDead()
             && Expedition->GetSnapshot().FacilityFlagIds.Contains(Breach) && Wall->bActive
             && !Wall->Mesh->IsVisible() && !Wall->Mesh->IsCollisionEnabled());
         Test.TestFalse(TEXT("Breach does not require collecting the collar"), Expedition->GetSnapshot().ImportantItemIds.Contains(Collar));
-        auto* Drop = FindCollar(Server);
-        if (!Drop)
-        {
-            Test.AddError(TEXT("Collar did not drop in the boss death update"));
-            Finish();
-            return;
-        }
-        Test.TestTrue(TEXT("Collar has a bright red light and a beep, with no story notice"),
-            Drop->PickupNotice.IsEmpty() && Drop->bCollectOnContact && Drop->BeaconIntensity > 1000
-            && Drop->BeaconSound && Drop->BeaconColor.R > 5.f * Drop->BeaconColor.G
-            && Drop->FindComponentByClass<UPointLightComponent>());
+        Test.TestTrue(TEXT("The latch is closed when the breach opens"),
+            !FindCollar(Server) && IsMarsCollarOnNeck(Encounter->ActiveBoss));
         for (const float X : {-152.f, -80.f, 0.f, 80.f})
             for (const float Y : {-230.f, 0.f, 230.f})
             {
@@ -306,6 +300,11 @@ private:
         Test.TestFalse(TEXT("Client sees an open and nonblocking wall"), ClientWall->Mesh->IsCollisionEnabled());
         if (auto* Drop = FindCollar(Server))
         {
+            Test.TestTrue(TEXT("Only the landed tracking collar is visible"), IsMarsCollarLanded(Encounter->ActiveBoss, Drop));
+            Test.TestTrue(TEXT("Collar has a bright red light with silent contact pickup and no story notice"),
+                Drop->PickupNotice.IsEmpty() && Drop->bCollectOnContact && Drop->BeaconIntensity > 1000
+                && !Drop->BeaconSound && Drop->BeaconColor.R > 5.f * Drop->BeaconColor.G
+                && Drop->FindComponentByClass<UPointLightComponent>());
             // Teleport an actual pawn capsule into the contact volume, exercising the overlap delegate.
             Place(*Host, Drop->GetActorLocation() + Drop->GetActorUpVector() * 62);
             Host->GetCapsuleComponent()->UpdateOverlaps();
@@ -329,43 +328,83 @@ private:
     void TestStations()
     {
         auto* State = Client->GetGameState<AJTSGameState>();
+        if (Server->GetTimeSeconds() >= NextReport)
+        {
+            NextReport = Server->GetTimeSeconds()+12.;
+            const auto Wave = Director->GetWaveDrones();
+            FString Points;
+            for (const auto* Drone : Wave)
+            {
+                const auto* Robot = Drone->GetMarsRobot();
+                const auto Local = Director->GetActorTransform().InverseTransformPositionNoScale(Drone->GetActorLocation());
+                Points += FString::Printf(TEXT(" (%.0f,%.0f,%.0f%s)"), Local.X, Local.Y, Local.Z,
+                    Robot && Robot->Combat && Robot->Combat->IsEngaged() ? TEXT("*") : TEXT(""));
+            }
+            UE_LOG(LogTemp, Display, TEXT("Breach stations server=%d client=%d collar=%d coordinate=%d%s"),
+                Wave.Num(), CountDrones(Client, Server), State && State->HasImportantItem(Collar),
+                State && State->LoadedCoordinateIds.Contains(Noctis), *Points);
+        }
         if (!State || !State->HasImportantItem(Collar) || !State->LoadedCoordinateIds.Contains(Noctis)) return;
         const auto Drones = Director->GetWaveDrones();
-        if (Drones.Num() != 7 || CountDrones(Client, Server, Director->DroneClass) != 7) return;
-        if (Drones.ContainsByPredicate([](AJTSPlanetSurfaceCreature* Drone)
-            { return !Drone->FindComponentByClass<UJTSCreatureTacticsComponent>()->IsAtGridBUGStation(); })) return;
+        if (Drones.Num() != 7 || CountDrones(Client, Server) != 7) return;
+        if (!MarsWaveAtStations(*Director)) return;
         Test.TestFalse(TEXT("No story notice appeared on server or client"), HasNotice(Server) || HasNotice(Client));
         for (int32 Index = 0; Index < Drones.Num(); ++Index)
         {
             const FVector Point = Director->GetActorTransform().TransformPositionNoScale(Director->Routes[Index].Waypoints.Last());
+            Test.TestEqual(TEXT("Six light drones and one medium escort"), Drones[Index]->GetMarsRobot()->GetTier(),
+                Index == Drones.Num()-1 ? EJTSRobotTier::Medium : EJTSRobotTier::Light);
             Test.TestTrue(TEXT("Each drone holds its authored route station"),
                 FVector::Dist(Drones[Index]->GetActorLocation(), Point) < 80.f);
         }
+        int32 Medium = 0;
         for (TActorIterator<AJTSPlanetSurfaceCreature> It(Client); It; ++It)
-            if (It->GetClass() == Director->DroneClass && IsMarsBreachWaveDrone(**It, *Server))
+            if (IsMarsBreachWaveDrone(**It, *Server))
             {
-                if (!It->FindComponentByClass<UJTSCreatureTacticsComponent>()->IsAtGridBUGStation()) return;
+                const auto* Motion = It->GetMarsRobot();
+                if (!Motion) return;
+                if (Motion->GetTier() == EJTSRobotTier::Medium) ++Medium;
                 const auto* Mesh = It->FindComponentByClass<USkeletalMeshComponent>();
-                Test.TestTrue(TEXT("Client GridBUG retains its visible mesh and full-scale animated pose"),
+                Test.TestTrue(TEXT("Client displays the replicated articulated rig"),
                     Mesh && Mesh->IsVisible() && Mesh->GetSkeletalMeshAsset()
-                    && FVector::Dist(Mesh->GetSocketLocation(TEXT("Root")), Mesh->GetSocketLocation(TEXT("beveled_cuboid"))) > 50.);
+                    && Mesh->GetBoneIndex(TEXT("J_Leg_FL_Tip")) != INDEX_NONE
+                    && Mesh->GetBoneIndex(TEXT("J_Chassis")) != INDEX_NONE);
             }
+        Test.TestEqual(TEXT("One medium escort on the client"), Medium, 1);
+        int32 LightGuards = 0, MediumGuards = 0;
+        for (TActorIterator<AJTSPlanetSurfaceCreature> It(Server); It; ++It)
+        {
+            const auto* Robot = It->GetMarsRobot();
+            if (!Robot || !Robot->Combat || !Robot->Combat->HasRoute() || It->GetOwner()) continue;
+            if (Robot->GetTier() == EJTSRobotTier::Light) ++LightGuards;
+            if (Robot->GetTier() == EJTSRobotTier::Medium) ++MediumGuards;
+        }
+        Test.TestEqual(TEXT("Tunnel light blockers"), LightGuards, 3);
+        Test.TestEqual(TEXT("Tunnel medium blockers"), MediumGuards, 2);
         Target = Drones.Last();
-        const FVector Pos = Target->GetActorLocation() - Wall->GetActorForwardVector() * 310 + Target->GetActorUpVector() * 95;
-        Host->GetHealthComponent()->RestoreAuthoritativeHealth(100);
+        const FVector Pos = MarsGuardApproach(*Director, *Target);
+        Host->GetHealthComponent()->SetMaxHealth(100.f);
         Host->GetHealthComponent()->SetInvulnerable(false);
         HealthBefore = Host->GetHealthComponent()->GetHealth();
         EnemyPosition = Target->GetActorLocation();
         Place(*Host, Pos);
+        NextReport = Server->GetTimeSeconds()+2.;
         Stage = EStage::Attack;
     }
 
     void TestAttack()
     {
-        const auto* Tactics = Target->FindComponentByClass<UJTSCreatureTacticsComponent>();
-        if (Host->GetHealthComponent()->GetHealth() >= HealthBefore) return;
-        Test.TestTrue(TEXT("GridBUG left its station, pursued, and damaged the player"),
-            !Tactics->IsAtGridBUGStation() && FVector::Dist(Target->GetActorLocation(), EnemyPosition) > 75.f);
+        const float Health = Host->GetHealthComponent()->GetHealth();
+        if (Server->GetTimeSeconds() >= NextReport)
+        {
+            NextReport += 5.;
+            UE_LOG(LogTemp, Display, TEXT("Medium guard engaged=%d travel=%.1f range=%.1f health=%.1f"),
+                Target->GetMarsRobot()->Combat->IsEngaged(), FVector::Dist(Target->GetActorLocation(), EnemyPosition),
+                Target->GetDistanceTo(Host), Health);
+        }
+        if (!CheckMarsGuardHit(*Target, EnemyPosition, Health, HealthBefore)) return;
+        Test.TestTrue(TEXT("Medium robot left its station, pursued, and damaged the player"),
+            Health > 0 && Target->GetMarsRobot()->GetTier() == EJTSRobotTier::Medium && FVector::Dist(Target->GetActorLocation(), EnemyPosition) > 75.f);
         Target->FindComponentByClass<UJTSHealthComponent>()->ApplyDamage(10000, Host->GetController(), Host, true);
         Place(*Host, Remote->GetActorLocation());
         if (!Test.TestTrue(TEXT("Write and reload the expedition slot"), Expedition->SaveNow() && Expedition->LoadExpeditionSlot(4)))
@@ -378,7 +417,7 @@ private:
             && Expedition->GetSnapshot().ImportantItemIds.Contains(Collar)
             && Expedition->GetSnapshot().LoadedCoordinateIds.Contains(Noctis)
             && Expedition->GetSnapshot().BreachSwarmDefeatedSlots.FindRef(Director->WaveId) != 0);
-        Test.TestEqual(TEXT("An in-place snapshot reload does not duplicate living drones"), CountDrones(Server, Server, Director->DroneClass, true), 6);
+        Test.TestEqual(TEXT("An in-place snapshot reload does not duplicate living drones"), CountDrones(Server, Server, true), 6);
 
         const FTransform Transform = Director->GetActorTransform();
         auto* Recreated = Server->SpawnActorDeferred<AJTSBreachSwarmDirector>(
@@ -387,6 +426,7 @@ private:
         Recreated->Planet = Director->Planet;
         Recreated->WaveId = Director->WaveId;
         Recreated->DroneClass = Director->DroneClass;
+        Recreated->MediumDroneClass = Director->MediumDroneClass;
         Recreated->Routes = Director->Routes;
         for (auto* Drone : Director->GetWaveDrones()) Drone->Destroy();
         Director->Destroy();
@@ -397,9 +437,11 @@ private:
 
     void TestRestore()
     {
-        if (CountDrones(Client, Server, Director->DroneClass) != 6) return;
+        if (CountDrones(Client, Server) != 6) return;
         Test.TestEqual(TEXT("Recreated director restores six surviving stations exactly once"), Director->GetWaveDrones().Num(), 6);
-        Test.TestEqual(TEXT("Authority holds six surviving drones"), CountDrones(Server, Server, Director->DroneClass), 6);
+        Test.TestEqual(TEXT("Authority holds six surviving drones"), CountDrones(Server, Server), 6);
+        for (auto* Drone : Director->GetWaveDrones())
+            Test.TestEqual(TEXT("The retired medium slot stays empty"), Drone->GetMarsRobot()->GetTier(), EJTSRobotTier::Light);
         Test.TestTrue(TEXT("Breach stays open and the collected collar stays gone after reload"),
             Wall->bActive && ClientWall->bActive && !FindCollar(Server) && !FindCollar(Client));
         Finish();
@@ -408,6 +450,7 @@ private:
     FAutomationTestBase& Test;
     FString Prefix = TEXT("MarsV3Step5_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
     FString OldPrefix, OldName;
+    TSharedPtr<FMarsTestLoadoutGuard> Loadout;
     bool bStarted = false;
     double Deadline = 0;
     EStage Stage = EStage::Connect;
@@ -419,6 +462,7 @@ private:
     AJTSCharacter *Host = nullptr, *Remote = nullptr;
     AJTSPlanetSurfaceCreature* Target = nullptr;
     FVector EnemyPosition = FVector::ZeroVector;
+    double NextReport = 0.;
     float HealthBefore = 0.f;
 };
 }
@@ -437,39 +481,39 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsV3Step5GridBUGAssets, "JTS.Mars.V3Step5
 
 bool FJTSMarsV3Step5GridBUGAssets::RunTest(const FString&)
 {
-    const auto DroneClass = LoadClass<AJTSPlanetSurfaceCreature>(nullptr,
-        TEXT("/Game/Space/Planets/MarsSystem/Mars/Blueprints/Chapter/BP_Mars_GridBUG.BP_Mars_GridBUG_C"));
+    auto* World = GEditor->GetEditorWorldContext().World();
+    auto* Mine = FindActor<AJTSMineSettlement>(World, TEXT("NM_Settlement"));
+    auto* Director = FindActor<AJTSBreachSwarmDirector>(World, TEXT("MC_V3_BM_BreachSwarm"));
+    if (!TestNotNull(TEXT("Mine in SpaceWorld"), Mine) || !TestNotNull(TEXT("Breach director"), Director)
+        || !TestNotNull(TEXT("Robot profile"), Mine->RobotProfile.Get()) || !TestEqual(TEXT("Three models"), Mine->Models.Num(), 3)) return false;
+    int32 Counts[3] = {};
+    for (const auto& Guard : Mine->Guards)
+    {
+        if (!TestTrue(TEXT("Authored guard tier"), Mine->Models.IsValidIndex(Guard.Model))) return false;
+        ++Counts[Guard.Model];
+    }
+    TestTrue(TEXT("Documented garrison"), Counts[0] == 101 && Counts[1] == 45 && Counts[2] == 1);
+    TestTrue(TEXT("Wave uses the matching light and medium classes"),
+        Mine->Models[0].GuardClass == Director->DroneClass && Mine->Models[1].GuardClass == Director->MediumDroneClass);
+    for (int32 I = 0; I < 3; ++I)
+    {
+        const auto Tier = static_cast<EJTSRobotTier>(I);
+        const auto& Gait = Mine->RobotProfile->Gait(Tier);
+        const auto* Bot = Mine->Models[I].GuardClass.GetDefaultObject();
+        if (!TestNotNull(TEXT("Robot class"), Bot) || !TestNotNull(TEXT("Rig"), Gait.Rig.Get())) return false;
+        const auto* Tactics = Bot->FindComponentByClass<UJTSCreatureTacticsComponent>();
+        TestTrue(TEXT("Tier and profile match"), Tactics && Tactics->RobotProfile == Mine->RobotProfile && Tactics->RobotTier == Tier);
+        const auto& Bones = Gait.Rig->GetRefSkeleton();
+        for (int32 Leg = 0; Leg < 4; ++Leg)
+            for (const TCHAR* Joint : {TEXT("Hip"), TEXT("Upper"), TEXT("Knee"), TEXT("Lower"), TEXT("Tip")})
+                TestTrue(TEXT("Complete leg chain"), Bones.FindBoneIndex(JTSRobot::LegBone(Leg, Joint)) != INDEX_NONE);
+        const auto Bounds = Gait.Rig->GetBounds();
+        TestTrue(TEXT("Foot-plane origin and two material slots"),
+            FMath::Abs(Bounds.Origin.Z - Bounds.BoxExtent.Z) < 1. && Gait.Rig->GetMaterials().Num() == 2);
+    }
     const auto CollarClass = LoadClass<AJTSExpeditionKeyPickup>(nullptr,
         TEXT("/Game/Space/Planets/MarsSystem/Mars/Blueprints/Chapter/BP_Key_Mars_TrackingCollar.BP_Key_Mars_TrackingCollar_C"));
-    if (!TestNotNull(TEXT("GridBUG Blueprint"), DroneClass) || !TestNotNull(TEXT("Tracking collar Blueprint"), CollarClass)) return false;
-    const auto* Drone = GetDefault<AJTSPlanetSurfaceCreature>(DroneClass);
-    const auto* Body = Drone->FindComponentByClass<USkeletalMeshComponent>();
-    const auto* Tactics = Drone->FindComponentByClass<UJTSCreatureTacticsComponent>();
-    const auto* Mesh = Body ? Body->GetSkeletalMeshAsset() : nullptr;
-    if (!TestNotNull(TEXT("Imported skeletal mesh"), Mesh) || !TestNotNull(TEXT("Creature tactics"), Tactics)) return false;
-    const FBoxSphereBounds Bounds = Mesh->GetBounds();
-    TestTrue(TEXT("Light chassis fits its corridor span and stands on the foot plane"),
-        FMath::IsWithinInclusive(Bounds.BoxExtent.Y * 2, 175., 195.)
-        && Bounds.BoxExtent.X > 0. && Bounds.BoxExtent.X <= Bounds.BoxExtent.Y
-        && FMath::IsWithinInclusive(Bounds.BoxExtent.Z * 2, 105., 115.)
-        && FMath::IsNearlyZero(Bounds.Origin.Z - Bounds.BoxExtent.Z, 2.));
-    TestTrue(TEXT("GridBUG uses the skitter and lunge tactic"), Tactics->Tactic == EJTSCreatureTactic::GridBUG);
-    TestTrue(TEXT("GridBUG uses a foot-plane pivot with unit component scale"), Body->GetRelativeScale3D().Equals(FVector::OneVector));
-    const auto CheckMiner = [this](const TCHAR* BlueprintName, const TCHAR* MeshName, EJTSCreatureTactic ExpectedTactic)
-    {
-        const FString ClassPath = FString::Printf(TEXT("/Game/Space/Planets/MarsSystem/Mars/Blueprints/Chapter/%s.%s_C"), BlueprintName, BlueprintName);
-        const auto* MinerClass = LoadClass<AJTSPlanetSurfaceCreature>(nullptr, *ClassPath);
-        if (!TestNotNull(BlueprintName, MinerClass)) return;
-        const auto* Miner = MinerClass->GetDefaultObject<AJTSPlanetSurfaceCreature>();
-        const auto* Component = Miner->FindComponentByClass<USkeletalMeshComponent>();
-        const auto* Settings = Miner->FindComponentByClass<UJTSCreatureTacticsComponent>();
-        TestTrue(FString::Printf(TEXT("%s retains its authored mesh and tactic after loading"), BlueprintName),
-            Component && Component->GetSkeletalMeshAsset() && Component->GetSkeletalMeshAsset()->GetFName() == FName(MeshName)
-            && Settings && Settings->Tactic == ExpectedTactic && !Settings->BodyMesh);
-    };
-    CheckMiner(TEXT("BP_Mars_FastMiner"), TEXT("SK_GridBUG_S"), EJTSCreatureTactic::GridBUG);
-    CheckMiner(TEXT("BP_Mars_FeignMiner"), TEXT("SK_GridBUG_A"), EJTSCreatureTactic::FeignWreck);
-    CheckMiner(TEXT("BP_Mars_HeavyMiner"), TEXT("SK_GridBUG_H"), EJTSCreatureTactic::HeavyMiner);
+    if (!TestNotNull(TEXT("Tracking collar Blueprint"), CollarClass)) return false;
     const auto* Drop = GetDefault<AJTSExpeditionKeyPickup>(CollarClass);
     TestTrue(TEXT("The collar is shared, silent and touch-enabled"),
         Drop->ImportantItemId == Collar && Drop->PickupNotice.IsEmpty() && Drop->bCollectOnContact);

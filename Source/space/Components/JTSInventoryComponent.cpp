@@ -434,13 +434,17 @@ bool UJTSInventoryComponent::RecordActiveCredentials(const TArray<FName>& Creden
 	return true;
 }
 
-bool UJTSInventoryComponent::RecordItemCredential(EJTSItemId ItemId, FName CredentialId)
+bool UJTSInventoryComponent::RecordItemCredential(EJTSItemId ItemId, FName CredentialId, bool bGrant)
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority() || ItemId==EJTSItemId::None || CredentialId.IsNone()) return false;
 	bool Changed=false;
 	for (auto& Item:ItemSlots)
-		if (!Item.IsEmpty() && Item.ItemId==ItemId && !Item.CredentialIds.Contains(CredentialId))
-		{ Item.CredentialIds.Add(CredentialId); Changed=true; }
+		if (!Item.IsEmpty() && Item.ItemId==ItemId && Item.CredentialIds.Contains(CredentialId) != bGrant)
+		{
+			if (bGrant) Item.CredentialIds.Add(CredentialId);
+			else Item.CredentialIds.Remove(CredentialId);
+			Changed = true;
+		}
 	if (Changed) NotifyInventoryChanged();
 	return Changed;
 }
@@ -478,6 +482,7 @@ bool UJTSInventoryComponent::TryConsumeActiveItem(EJTSItemId ItemId, int32 Count
 		|| !ItemSlots.IsValidIndex(SelectedQuickbarSlot)) return false;
 	auto& Item = ItemSlots[SelectedQuickbarSlot];
 	if (Item.IsEmpty() || Item.ItemId != ItemId || Item.StackCount < Count) return false;
+	Item.RetainBlocks(Count, Item.StackCount - Count);
 	Item.StackCount -= Count;
 	if (Item.StackCount == 0) Item.Clear();
 	ClearWaistLampIfAbsent();
@@ -500,6 +505,7 @@ bool UJTSInventoryComponent::TryRemoveItem(EJTSItemId ItemId, int32 Count)
 			continue;
 		}
 		const int32 Removed = FMath::Min(Item.StackCount, Remaining);
+		Item.RetainBlocks(Removed, Item.StackCount - Removed);
 		Item.StackCount -= Removed;
 		Remaining -= Removed;
 		if (Item.StackCount <= 0)
@@ -669,6 +675,7 @@ bool UJTSInventoryComponent::DropItemQuantityAtSlot(int32 SlotIndex, int32 Count
 
 	APawn* const OwnerPawn = Cast<APawn>(GetOwner());
 	FJTSItemInstance DroppedItem = ItemSlots[SlotIndex];
+	DroppedItem.RetainBlocks(0, Count);
 	DroppedItem.StackCount = Count;
 	if (Count != ItemSlots[SlotIndex].StackCount)
 	{
@@ -682,6 +689,7 @@ bool UJTSInventoryComponent::DropItemQuantityAtSlot(int32 SlotIndex, int32 Count
 		return false;
 	}
 	Pickup->MarkPlayerDiscard();
+	ItemSlots[SlotIndex].RetainBlocks(Count, ItemSlots[SlotIndex].StackCount - Count);
 	ItemSlots[SlotIndex].StackCount -= Count;
 	if (ItemSlots[SlotIndex].StackCount <= 0)
 	{
@@ -723,6 +731,7 @@ bool UJTSInventoryComponent::DestroyItemQuantityAtSlot(int32 SlotIndex, int32 Co
 		return false;
 	}
 
+	ItemSlots[SlotIndex].RetainBlocks(Count, ItemSlots[SlotIndex].StackCount - Count);
 	ItemSlots[SlotIndex].StackCount -= Count;
 	if (ItemSlots[SlotIndex].StackCount <= 0)
 	{
@@ -806,6 +815,7 @@ void UJTSInventoryComponent::RestoreItems(const TArray<FJTSItemInstance>& NewSlo
 		{
 			FJTSItemInstance NormalizedItem = SavedItem;
 			NormalizedItem.StackCount = FMath::Min(StackLimit, Remaining);
+			NormalizedItem.RetainBlocks(SavedItem.StackCount - Remaining, NormalizedItem.StackCount);
 			if (bSplitSavedStack || !NormalizedItem.InstanceId.IsValid())
 			{
 				NormalizedItem.InstanceId = FGuid::NewGuid();
@@ -881,6 +891,7 @@ bool UJTSInventoryComponent::InsertIntoSlots(TArray<FJTSItemInstance>& InOutSlot
 				continue;
 			}
 			const int32 Added = FMath::Min(StackLimit - Existing.StackCount, OutRemaining);
+			Existing.AppendBlocks(Item, Item.StackCount - OutRemaining, Added);
 			Existing.StackCount += Added;
 			for(FName Source:Item.ObservedPlanetIds) Existing.ObservedPlanetIds.AddUnique(Source);
 			if(Item.SampleSpanCm>Existing.SampleSpanCm)
@@ -907,6 +918,7 @@ bool UJTSInventoryComponent::InsertIntoSlots(TArray<FJTSItemInstance>& InOutSlot
 			}
 			FJTSItemInstance NewItem = Item;
 			NewItem.StackCount = FMath::Min(StackLimit, OutRemaining);
+			NewItem.RetainBlocks(Item.StackCount - OutRemaining, NewItem.StackCount);
 			if (!NewItem.InstanceId.IsValid() || NewItem.StackCount != Item.StackCount)
 			{
 				NewItem.InstanceId = FGuid::NewGuid();

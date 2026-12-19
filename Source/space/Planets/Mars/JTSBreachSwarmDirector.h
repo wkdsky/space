@@ -30,6 +30,8 @@ public:
     UPROPERTY(EditInstanceOnly, Category="Breach") TObjectPtr<AJTSPlanetAnchor> Planet;
     UPROPERTY(EditInstanceOnly, Category="Breach") FName WaveId;
     UPROPERTY(EditAnywhere, Category="Breach") TSubclassOf<AJTSPlanetSurfaceCreature> DroneClass;
+    /** One escort at the tail of the wave. Its slot also persists across reloads. */
+    UPROPERTY(EditAnywhere, Category="Breach") TSubclassOf<AJTSPlanetSurfaceCreature> MediumDroneClass;
     UPROPERTY(EditInstanceOnly, Category="Breach") TArray<FJTSBreachDroneRoute> Routes;
     UPROPERTY(EditAnywhere, Category="Breach", meta=(ClampMin="0.05")) float SpawnInterval = .33f;
 

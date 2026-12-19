@@ -277,6 +277,9 @@ public:
 	void ServerRequestDebugMaxAbilities();
 	UFUNCTION(Server, Reliable)
 	void ServerRequestDebugMarsBMUpgradePoint();
+	static constexpr int32 DebugVermicakeDeltas[] = {10, 100, -10, -100};
+	UFUNCTION(Server, Reliable)
+	void ServerRequestDebugVermicake(int32 Delta);
 	UFUNCTION(Server, Reliable)
 	void ServerRequestDebugReturnToShip();
 

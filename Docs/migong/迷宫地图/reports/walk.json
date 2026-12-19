@@ -1,0 +1,9 @@
+{
+  "groups": 190,
+  "triangles": 3883,
+  "vertices": 2598,
+  "reachableGroups": 190,
+  "nonManifoldEdges": 0,
+  "openBoundaryEdges": 1333,
+  "disconnected": []
+}

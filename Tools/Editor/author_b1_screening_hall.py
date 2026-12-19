@@ -1,5 +1,6 @@
-"""Author the B1 blockout in the existing SpaceWorld room frame (centimetres)."""
+"""Align the existing SpaceWorld B1 hall with the screening-room plan."""
 import math
+import re
 import unreal as u
 
 A = u.get_editor_subsystem(u.EditorActorSubsystem)
@@ -11,8 +12,7 @@ prop = lambda obj, name, value: obj.set_editor_property(name, value)
 folder = '/Game/Space/Planets/MarsSystem/Mars/ScreeningHall'
 actors = {a.get_actor_label(): a for a in A.get_all_level_actors()}
 floor = actors['MC_S22_B1_Floor']
-assert '/L_SpaceWorld.' in floor.get_path_name()
-frame = u.Transform(location=floor.get_actor_location(), rotation=floor.get_actor_rotation())
+assert '/L_SpaceWorld.' in floor.get_path_name() and not u.EditorLevelLibrary.get_pie_worlds(False)
 parent = floor.get_attach_parent_actor()
 cube = u.load_asset('/Engine/BasicShapes/Cube')
 sphere = u.load_asset('/Engine/BasicShapes/Sphere')
@@ -81,16 +81,47 @@ return 1-exp(-max(0,t1-t0)*RangeCm*.018*variation*profile);''')
 materials = {k:material(k,c) for k,c in dict(Low=(.09,.41,.25),High=(.025,.21,.15),Rim=(.86,.45,.08),
     Rack=(.045,.18,.32),Metal=(.12,.16,.17),Shell=(.28,.20,.14),Young=(.72,.69,.54),
     Read=(.65,.035,.025),Ready=(.02,.7,.18)).items()}
-materials['Fog']=material('SporeMist',(.105,.137,.096),True)
+materials['Fog']=E.load_asset(folder+'/M_SporeMist') if E.does_asset_exist(folder+'/M_SporeMist') else material('SporeMist',(.105,.137,.096),True)
 materials['Glass']=u.load_asset('/Game/Space/Planets/MarsSystem/Chapter/Access/CentralShaft/M_CSL_ClearObservationGlass')
-# The diagram is in metres east/north from the inside southwest corner.
+# Use the B1 spoke on the hub's local tangent plane. The curved approach ends
+# at the south threshold. The deck normal points outwards at its centre.
+hub = actors['MC_S22_Hub_Floor']
+center = parent.get_actor_location()
+radial = hub.get_actor_location() - center
+radius = radial.length()
+up = radial / radius
+angle = math.radians(-144)
+north = hub.get_actor_forward_vector()*math.cos(angle) + hub.get_actor_right_vector()*math.sin(angle)
+west = hub.get_actor_forward_vector()*math.sin(angle)-hub.get_actor_right_vector()*math.cos(angle)
+deck_radius = radius + 55.7
+entry = 4865.
+
+def arc(s):
+    a = s/radius
+    normal = up*math.cos(a) + north*math.sin(a)
+    return u.Transform(center+normal*deck_radius, u.MathLibrary.make_rot_from_zx(normal,west))
+
+threshold = arc(entry)
+frame = arc(entry + radius*math.asin(1600/deck_radius))
+frame.translation = threshold.translation
 def world(x,y,z):
-    return u.MathLibrary.transform_location(frame,V(x*100-1800,y*100-3600,z+20))
-def pose(a,x,y,z,yaw=0):
-    theta=math.radians(yaw)
-    rot=u.MathLibrary.make_rot_from_xz(floor.get_actor_forward_vector()*math.cos(theta)+floor.get_actor_right_vector()*math.sin(theta),floor.get_actor_up_vector())
+    # b1.html uses metres east and north from the inside southwest corner.
+    return u.MathLibrary.transform_location(frame,V(1800-x*100,y*100,z))
+
+def pose(a,x,y,z,yaw=0,pitch=0):
     a.modify()
+    rot = u.MathLibrary.transform_rotation(frame, u.Rotator(yaw=yaw,pitch=pitch))
     a.set_actor_location_and_rotation(world(x,y,z),rot,False,True)
+    return a
+
+def on_arc(name,s,x=0,z=0,yaw=0,pitch=0):
+    t = arc(s)
+    a = actors[name]
+    a.modify()
+    a.set_actor_location_and_rotation(u.MathLibrary.transform_location(t,V(x,0,z)),
+        u.MathLibrary.transform_rotation(t,u.Rotator(yaw=yaw,pitch=pitch)),False,True)
+    return a
+
 def spawn(cls,n,x,y,z,yaw=0,tags=()):
     key='MC_B1_Screening_'+n
     a=actors.get(key)
@@ -120,60 +151,166 @@ def mesh(n,x,y,z,dim,mat,yaw=0,shape=None,block=True,tags=()):
     c.set_collision_profile_name('BlockAll' if block else 'NoCollision')
     return a
 
-# Keep the airlock, access triggers, lights, slab and terminal actor identities.
-for n,a in list(actors.items()):
-    if (n=='MC_Resource_B1' or (n.startswith('MC_MVP_B1_') and not n.endswith('WaistLamp')) or
-        n.startswith(('MC_BL_B1_Column_', 'MC_V3_B1_AmbientSpore_'))):
-        assert A.destroy_actor(a),n
-        del actors[n]
+# Replace the superseded annex, double shell and straight airlock only in B1.
+def remove(name):
+    actor = actors.pop(name,None)
+    if actor:
+        assert A.destroy_actor(actor), name
 
-zone=actors['MC_B1_Zone']
-hall_depth=34.8
-door_y=28.5
-control_depth=hall_depth-door_y
-control_mid_y=(hall_depth+door_y)/2
-pose(zone,18,hall_depth/2,390)
-zone.bounds.set_box_extent(V(1805,hall_depth*50+5,415))
+liner = actors['MC_V3_Hall_B1_Liner']
+liner.modify()
+research = '/Game/Space/Planets/MarsSystem/Mars/ResearchRooms/Meshes/'
+def module(name):
+    asset = E.load_asset(research+'SM_'+name)
+    assert asset,name
+    return asset
+
+liner.static_mesh_component.set_static_mesh(module('Transit_Screening'))
+on_arc('MC_B1_LabAccess',3795,yaw=-90)
+on_arc('MC_MVP_B1_WaistLamp',4430,-225,24)
+for i,s in enumerate((4070,4595)):
+    pre = 'MC_BL_B1_Airlock'
+    on_arc(pre+'_%d_Cassette'%i,s,z=535)
+    on_arc(pre+'_%d_Light'%i,s,z=490,yaw=90,pitch=-90)
+    side = -1 if i==0 else 1
+    on_arc(pre+'Egress_%d_Marker'%i,s,side*300,82,180 if side>0 else 0)
+    on_arc(pre+'Egress_%d_Light'%i,s,side*279,82,180 if side>0 else 0,-18)
+airlock=on_arc('MC_B1_Airlock_Zone',(entry+3795)/2,z=235)
+airlock.bounds.set_box_extent(V(345,563,305))
+prop(airlock,'floor_actors',[liner])
+prop(airlock,'use_deck_gravity',False)
+for name in list(actors):
+    if (name.startswith(('MC_MBA_B1_', 'MC_Joint_B1_', 'MC_V3_B1_ShellCorner_', 'MC_V3_B1_Control_ShellCorner_', 'MC_V3_B1_Airlock_', 'MC_R2_B1_WallMark_',
+                         'MC_S22_B1_Airlock_', 'MC_S22_B1_Control_', 'MC_S22_B1_RampPillar_',
+                         'MC_S22_B1_N_', 'MC_S22_B1_E_', 'MC_S22_B1_W_', 'MC_S22_B1_S_Outer',
+                         'MC_BL_B1_AnnexColumn','MC_BL_B1_AnnexTransferGirder'))
+        or name in ('MC_S22_B1_OuterFloor','MC_S22_B1_OuterRoof','MC_R_Supervisor_Desk1')):
+        remove(name)
+
+def slab(name,x,y,z,w,d,h):
+    a=pose(actors['MC_S22_B1_'+name],x,y,z)
+    a.set_actor_scale3d(V(w,d,h))
+slab('Floor',18,16,-20,36,32,.4)
+slab('Roof',18,16,820,36.4,32.4,.4)
+for suffix,x in [('0Side',7.8),('End',28.2)]:
+    slab('S_Inner_'+suffix,x,-.1,400,15.6,.2,8)
+slab('S_Inner_0Header',18,-.1,612,4.8,.2,3.76)
+zone=pose(actors['MC_B1_Zone'],18,16,390)
+zone.bounds.set_box_extent(V(1800,1600,415))
 prop(zone,'floor_actors',[floor])
 prop(zone,'tags',['PlanetSurfaceContent','ScreeningHall'])
 prop(zone,'display_name','B1 孢子培养与样本初筛大厅')
+control=pose(actors['MC_B1_Control_Zone'],18,30.2,175)
+control.bounds.set_box_extent(V(545,174,192))
+prop(control,'floor_actors',[floor])
+hall_depth=32
+door_y=28.4
+control_depth=hall_depth-door_y
+control_mid_y=(hall_depth+door_y)/2
 for name,x,y,w,d in [('West',-.1,hall_depth/2,20,hall_depth*100),('East',36.1,hall_depth/2,20,hall_depth*100),('North',18,hall_depth+.1,3640,20)]:
     mesh('Wall'+name,x,y,410,(w,d,820),'Metal')
-for i,x in enumerate((12.5,23.5)):
+for i,x in enumerate((12.48,23.52)):
     mesh('ControlReturn'+str(i),x,control_mid_y,410,(14,control_depth*100,820),'Metal',tags=['LouseBarrier'])
-mesh('ControlCeiling',18,control_mid_y,362,(1100,control_depth*100,14),'Metal',tags=['HallRadarControl'])
-for i,x in enumerate((14.72,21.28)):
-    mesh('WindowSill'+str(i),x,28.5,55,(444,15,110),'Metal',tags=['LouseBarrier'])
-    mesh('Window'+str(i),x,28.5,180,(444,12,140),'Glass')
-    mesh('WindowHeader'+str(i),x,28.5,535,(444,15,570),'Metal')
+mesh('ControlCeiling',18,control_mid_y,362,(1104,control_depth*100,14),'Metal',tags=['HallRadarControl'])
+for i,x in enumerate((14.52,21.48)):
+    mesh('WindowSill'+str(i),x,door_y,55,(408,15,110),'Metal',tags=['LouseBarrier'])
+    mesh('Window'+str(i),x,door_y,180,(408,12,140),'Glass')
+    mesh('WindowHeader'+str(i),x,door_y,535,(408,15,570),'Metal')
 door=spawn(u.JTSAutomaticAccessDoor,'ControlDoor',18,door_y,0,90)
 prop(door,'player_toggles_door',True)
-for c,offset,scale in [(door.left_leaf,(0,-52,132),(.14,1.04,2.64)),(door.right_leaf,(0,52,132),(.14,1.04,2.64))]:
+for c,offset,scale in [(door.left_leaf,(0,-72,132),(.14,1.44,2.64)),(door.right_leaf,(0,72,132),(.14,1.44,2.64))]:
     c.set_static_mesh(cube); c.set_material(0,materials['Rack'])
     c.set_relative_location(V(*offset),False,False); c.set_relative_scale3d(V(*scale))
-prop(door,'leaf_travel',V(0,110,0))
-mesh('DoorHeader',18,28.5,542,(220,18,556),'Metal')
-# Reuse the existing wired terminal and fittings as a rigid assembly.
-terminal=actors['MC_B1_ControlTerminal']
-shift=world(18,hall_depth-.7,0)-terminal.get_actor_location()
-for n in ('MC_B1_ControlTerminal','MC_B1_TerminalTaskLight','MC_B1_TerminalSlot','MC_B1_SlotRail_-1','MC_B1_SlotRail_1'):
-    a=actors[n]
-    if a.get_attach_parent_actor()!=terminal:
-        a.modify(); a.set_actor_location(a.get_actor_location()+shift,False,True)
+prop(door,'leaf_travel',V(0,150,0))
+prop(door,'safety_half_extents',V(110,160,180))
+mesh('DoorHeader',18,door_y,542,(288,18,556),'Metal')
+# Keep the functional screens and dock on the original terminal. Its top
+# screen reaches 214 cm before scaling, above the 175.5 cm desk mesh.
+terminal=pose(actors['MC_B1_ControlTerminal'],18,31.15,0)
+terminal.set_actor_scale3d(V(210/320,105/116.2,155/214))
+for name,x in [('TerminalSlot',0),('SlotRail_-1',-23),('SlotRail_1',23)]:
+    a=actors['MC_B1_'+name]
+    pose(a,18-x*(2.1/320),31.15-.17*105/116.2,(103 if x==0 else 105)*155/214)
+    a.set_actor_scale3d(terminal.get_actor_scale3d()*(V(.04,.32,.06) if x else V(.43,.28,.02)))
+pose(actors['MC_B1_TerminalTaskLight'],18,30.25,271)
+for name,x,w,m,angle in [('Dual',14.65,175,module('B3_FuturisticConsoleMediumA'),180),
+                         ('Triple',21.35,200,terminal.mesh.static_mesh,0)]:
+    a=spawn(u.StaticMeshActor,'Workstation'+name,x,31.15,0,angle,['JTS.NoWallClimb'])
+    c=a.static_mesh_component
+    c.set_static_mesh(m)
+    bounds=m.get_bounding_box()
+    a.set_actor_scale3d(V(w,95,145)/(bounds.max-bounds.min))
+    c.set_collision_profile_name('BlockAll')
 
-low=[(17.8,4.8,230,110,84,-6),(14.9,4.1,95,105,69,23),(24.4,5.8,180,105,85,14),
- (9.4,5.6,205,115,78,-12),(11.4,13.4,230,110,85,26),(19.6,12.1,140,100,73,-18),
- (23.4,16.4,210,110,88,12),(29.2,15.4,180,100,76,-7),(6.2,15.5,165,105,81,9),
- (12.6,24.5,212,110,86,-5),(22,24.7,202,111,79,6),(29.4,25.2,166,102,82,-15),(18,26.8,172,90,80,0)]
-high=[(26.5,7.5,215,175,162,8),(13.7,15.1,231,177,166,22),(21.1,18.1,210,180,172,10),(10.2,26.25,218,172,168,-4)]
+# Bring the original ceiling lights, supports and fault indicators inside the new envelope.
+for i,y in enumerate((3,9.2,15.4,21.6,27.6)):
+    for j,x in enumerate((6,18,30)):
+        prefix='MC_BL_B1_Bay_%d_%d_'%(i,j)
+        pose(actors[prefix+'Cassette'],x,y,797)
+        light=pose(actors[prefix+'Light'],x,y,741,90,-90)
+        # Same fixture count now covers only 36 x 32 metres.
+        light.get_component_by_class(u.LightComponent).set_intensity(1880)
+for i in range(2):
+    x=(9,27)[i]
+    pose(actors['MC_BL_B1_LongitudinalGirder_'+str(i)],x,16,795,90).set_actor_scale3d(V(32,1.35,1.15))
+    x=(14.7,21.3)[i]
+    pose(actors['MC_BL_B1_Annex_%d_Cassette'%i],x,30.2,354)
+    pose(actors['MC_BL_B1_Annex_%d_Light'%i],x,30.2,313,90,-90)
+    x=(4.5,31.5)[i]
+    y=(6.5,24.8)[i]
+    pose(actors['MC_BL_B1_DamagedCassette_'+str(i)],x,y,797)
+    pose(actors['MC_R2_B1_Flicker_'+str(1+i*3)],x,y,756)
+    x=(14.8,21.2)[i]
+    pose(actors['MC_BL_B1_EntryJamb_%d_Marker'%(i*2)],x,.02,61)
+    pose(actors['MC_BL_B1_EntryJamb_%d_Light'%(i*2)],x,.16,59,90)
+for i,y in enumerate((6,16,26)):
+    pose(actors['MC_BL_B1_TransverseGirder_'+str(i)],18,y,788).set_actor_scale3d(V(36,1.35,1.14))
+pose(actors['MC_R2_B1_BeaconBracket'],18,28.21,308)
+pose(actors['MC_R2_B1_Beacon'],18,28.04,308)
+pose(actors['MC_Audio_B1Hum'],18,16,515)
+
+# Project SVG centres and clockwise rotations at 25 pixels/metre.
+# Width, depth and height come from the B1_Assets target dimensions (cm).
+low=[(490,688,230,110,80,6),(416,704,68,68,85,-14),(654,666,180,100,85,-8),
+     (278,666,200,110,82,10),(334,494,230,110,85,-24),(538,524,144,85,68,14),
+     (644,432,210,110,85,-10),(774,442,175,100,82,6),(198,428,180,100,85,0),
+     (356,226,210,110,85,6),(592,222,210,110,85,-6),(778,206,170,95,80,10),
+     (490,170,170,95,80,0)]
+high=[(712,630,125,115,165,-8),(394,452,210,155,165,-24),
+      (580,388,180,160,165,-10),(301,192,165,165,170,0)]
+
+def plan(x,y):
+    return (x-40)/25,(830-y)/25
+
 for group,items in [('G',low),('H',high)]:
     for i,(x,y,w,d,h,angle) in enumerate(items,1):
+        x,y=plan(x,y)
         key=group+str(i)
         solid=mesh(key,x,y,h/2,(w,d,h),'Low' if group=='G' else 'High',angle,tags=['LousePlatform'])
         def part(label,ox,oy,z,dims,mat,shape=None):
             a=math.radians(angle)
-            return mesh(key+label,x+(ox*math.cos(a)-oy*math.sin(a))/100,
+            return mesh(key+label,x-(ox*math.cos(a)-oy*math.sin(a))/100,
                 y+(ox*math.sin(a)+oy*math.cos(a))/100,z,dims,mat,angle,shape,False)
+        if key in ('G2','G6'):
+            # Keep a single stable jump surface for the pair of overturned chairs.
+            for old in list(actors):
+                if old.startswith(tuple('MC_B1_Screening_'+key+s for s in ('Top','Leg','Edge'))):
+                    remove(old)
+            solid.static_mesh_component.set_visibility(False)
+            solid.static_mesh_component.set_hidden_in_game(True)
+            for j,dx in enumerate([0] if key=='G2' else [-38,38]):
+                def chair(label,px,py,pz,dims,mat):
+                    if key=='G6':
+                        py,pz=pz-42.5,34-py
+                        dims=(dims[0],dims[2],dims[1])
+                    part('Chair%d%s'%(j,label),px+dx,py,pz,dims,mat)
+                chair('Seat',0,0,49,(61,55,12),'Low')
+                chair('Back',0,29,65,(58,10,40),'Rack')
+                chair('Post',0,0,25,(11,11,40),'Metal')
+                chair('Base',0,0,4,(68,68,8),'Metal')
+                for side in (-1,1):
+                    chair('Arm'+str(side),side*30,0,59,(7,39,14),'Metal')
+            continue
         if group=='G' and i not in (4,12,13):
             solid.static_mesh_component.set_visibility(False)
             part('Top',0,0,h-6,(w,d,12),'Low')
@@ -189,55 +326,42 @@ for group,items in [('G',low),('H',high)]:
                 part('Vent'+str(j),-w*.16,-d/2-5,h*.41+j*8,(w*.31,4,3),'Rack')
         # Four narrow strips leave the platform's top colour readable.
         for side in (-1,1):
-            part('EdgeX'+str(side),0,side*(d/2-2),h-.75,(w,4,2),'Metal' if group=='G' else 'Rim')
-            part('EdgeY'+str(side),side*(w/2-2),0,h-.75,(4,d,2),'Metal' if group=='G' else 'Rim')
+            part('EdgeX'+str(side),0,side*(d/2-2),h-1,(w,4,2),'Metal' if group=='G' else 'Rim')
+            part('EdgeY'+str(side),side*(w/2-2),0,h-1,(4,d,2),'Metal' if group=='G' else 'Rim')
         # Remove the obsolete full-width trim if reauthoring an earlier blockout.
         old=actors.get('MC_B1_Screening_'+key+'Lip')
         if old: A.destroy_actor(old)
-for i,(x,y,w,rot,h) in enumerate([(7.2,20.4,1440,0,300),(31.5,20.5,900,0,290),(3.65,10.2,755,-23,300),(31.95,10.3,830,-21,295)],1):
-    mesh('Rack'+str(i),x,y,(h+60)/2,(w,150,h-60),'Rack',rot,tags=['HallRadarRack'])
+# Full runs end at the side walls, with an uninterrupted 60 cm crawl space.
+for i,(px,py,w,d,h,rot) in enumerate([(221,321,1420,155,300,0),(827,321,880,150,290,0),
+                                     (140,555,768,150,290,24),(835,555,825,150,300,22)],1):
+    x,y=plan(px,py)
+    angle=math.radians(rot)
+    inset=(w*math.cos(angle)+d*abs(math.sin(angle)))/200
+    x=max(inset,min(36-inset,x))
+    mesh('Rack'+str(i),x,y,(h+60)/2,(w,d,h-60),'Rack',rot,tags=['HallRadarRack'])
     for end in (-1,1):
         dx=(w/2-8)*end/100
-        mesh('Rack%dFoot%d'%(i,end),x+dx*math.cos(math.radians(rot)),y+dx*math.sin(math.radians(rot)),30,(12,150,60),'Metal',rot)
+        mesh('Rack%dFoot%d'%(i,end),x-dx*math.cos(angle),y+dx*math.sin(angle),30,(12,d,60),'Metal',rot)
 
-def fact(flag):
-    req=u.JTSFacilityRequirement()
-    prop(req,'id',flag)
-    return req
-def controller(n,x,y,z,flag,title,req=(),auto=False,tags=()):
-    a=spawn(u.JTSFacilityController,n,x,y,z,tags=tags)
-    prop(a,'completed_flag',flag); prop(a,'display_name',title); prop(a,'automatic',auto)
-    prop(a,'always_replicate_state',True)
-    prop(a.conditions,'requirements',[fact(f) for f in req])
-    if not auto:
-        a.mesh.set_static_mesh(cube); a.mesh.set_relative_scale3d(V(.34,.46,.60)); a.mesh.set_material(0,materials['Metal'])
-        a.status_light.set_static_mesh(cube); a.status_light.set_relative_location(V(0,0,46),False,False)
-        a.status_light.set_relative_scale3d(V(.86,.86,.22))
-        prop(a,'inactive_material',materials['Read']); prop(a,'active_material',materials['Ready'])
-    return a
-for i,(key,title,cost) in enumerate([('Bio','生物数据',1),('Plan','地形数据',2),('Key','通风密钥',3)]):
-    a=controller('Exchange'+key,15.75,1.1+.62*i,95,'B1Survey'+key,'B1 '+title+' · '+str(cost)+' 矿石')
-    prop(a,'tags',['PlanetSurfaceContent','Hall'+key+'Data'])
-    if key=='Key': prop(a,'followup_flag','B1VentPermit')
-    prop(a,'repair_costs',{u.JTSResourceType.ORE:cost})
-    mesh('ExchangeStand'+key,15.75,1.1+.62*i,37,(34,44,74),'Rack')
-for i,y in enumerate((25,15.5,5.5),1):
-    flags=[]
-    for s,x in [('L',.48),('R',35.52)]:
-        flag='B1Vent%d%s'%(i,s); flags.append(flag)
-        fan=controller('Fan%d%s'%(i,s),x,y,116,flag,'排风扇 F%d-%s'%(i,s),('Mars_BM_Powered','B1SurveyKey'),tags=['HallFan'])
-        prop(fan,'followup_flag','B1VentPermit')
-        prop(fan,'locked_prompt','需要地下供电与 B1 通风密钥')
-        prop(fan,'syncing_sound',u.load_asset('/Game/Space/Planets/MarsSystem/Mars/Environment/Noctis/Audio/S_Noctis_VentWarning'))
-        hub=mesh('FanRotor%d%s'%(i,s),x,y,214,(18,148,148),'Rack',shape=sphere,block=False)
-        hub.static_mesh_component.set_mobility(u.ComponentMobility.MOVABLE)
+# Keep the live power/key requirements and fan controller bindings.
+fan_y=[plan(0,y)[1] for y in (202.5,427.5,662.5)]
+for i,y in enumerate(fan_y,1):
+    for side,direction in [('L',1),('R',-1)]:
+        key=str(i)+side
+        def inward(m):
+            return m if direction>0 else 36-m
+        fan=pose(actors['MC_B1_Screening_Fan'+key],inward(.68),y,111,180 if direction>0 else 0)
+        mesh('FanMount'+key,inward(.26),y,111,(52,46,60),'Metal')
+        rear=mesh('FanHousing'+key,inward(.32),y,251,(220,220,64),'Metal',shape=cylinder)
+        rear.add_actor_local_rotation(u.Rotator(pitch=90),False,True)
+        hub=mesh('FanRotor'+key,inward(.73),y,251,(24,48,48),'Rack',shape=sphere,block=False)
         for b in range(3):
-            blade=mesh('FanBlade%d%s%d'%(i,s,b),x+(.11 if s=='L' else -.11),y,214,(7,130,12),'Rim',block=False)
-            blade.static_mesh_component.set_mobility(u.ComponentMobility.MOVABLE)
-            blade.add_actor_local_rotation(u.Rotator(roll=b*60),False,False)
-            blade.attach_to_actor(hub,'',*[u.AttachmentRule.KEEP_WORLD]*3,False)
+            blade=mesh('FanBlade'+key+str(b),inward(.71),y,251,(8,206,17),'Rim',block=False)
+            blade.add_actor_local_rotation(u.Rotator(roll=b*60),False,True)
+            if blade.get_attach_parent_actor()!=hub:
+                blade.attach_to_actor(hub,'',*[u.AttachmentRule.KEEP_WORLD]*3,False)
         prop(fan,'powered_actors',[hub])
-    controller('Pair'+str(i),18,y,310,'B1Air'+str(i),'',flags,True)
+    pose(actors['MC_B1_Screening_Pair'+str(i)],18,y,310)
 # Box fog tiles share exact boundaries. Side pockets clear individually before pair completion.
 def fog_tile(n,x0,x1,y0,y1,flag):
     # Ground camera is 168 cm high. Thin upper fringe keeps the standing view inside the bank.
@@ -251,27 +375,27 @@ def fog_tile(n,x0,x1,y0,y1,flag):
     a.visual.set_relative_location(V(0,0,0),False,False); a.visual.set_relative_scale3d(V(x1-x0,y1-y0,half/50))
     a.visual.set_visibility(True); a.visual.set_hidden_in_game(False)
     a.visual.set_collision_enabled(u.CollisionEnabled.NO_COLLISION)
-for n,lo,hi in [('South',0,3.6),('SM',7.4,13.6),('MN',17.4,23.1),('North',26.9,28.5)]:
+for n,lo,hi in [('South',0,4.8),('SM',8.6,14.2),('MN',18,23.2),('North',27,door_y)]:
     fog_tile(n,0,36,lo,hi,'')
-for n,lo,hi in [('NW',0,12.5),('NE',23.5,36)]:
+for n,lo,hi in [('NW',0,12.48),('NE',23.52,36)]:
     fog_tile(n,lo,hi,door_y,hall_depth,'')
-for i,y in enumerate((25,15.5,5.5),1):
+for i,y in enumerate(fan_y,1):
     for k,x0,x1,flag in [('L',0,2.5,'B1Vent%dL'%i),('C',2.5,33.5,'B1Air%d'%i),('R',33.5,36,'B1Vent%dR'%i)]:
         fog_tile(str(i)+k,x0,x1,y-1.9,y+1.9,flag)
 # Editable route points live under the corresponding settlement spawn anchor.
+# The red loops start at their diagram markers. Blue rack uprights are
+# outside the two shuttle paths. Bend P6 slightly west around the G9 cart.
 routes=[
- [(24.8,25.8),(22.3,27),(18,25.2),(14.4,26.5),(11.6,28.2),(7.6,27.3),(7.8,24.2),(9,23),(12.5,22.1),(17.5,23.2),(23.5,22.2)],
- [(10,17.6),(13.5,18.2),(16.6,18),(18.15,16.2),(17.6,14.6),(14.5,12.6),(10,10.7),(8.8,11),(8.2,13.6),(8.9,16.2)],
- [(31.2,13.8),(32.1,15.2),(31.8,16.8),(27.2,17.3),(23.5,20.4),(20.7,20.45),(18.5,19.4),(18.7,17.1),(20,15.5),(22.4,14.3),(26,13.6)],
- [(7.6,5.2),(9,4),(11.6,3.1),(13.1,6.5),(14.3,7.1),(20.6,7.2),(21.8,9.3),(22,13),(21.6,14.2),(19.5,14.2),(17.4,13.3),(15,10.4),(9.5,8)],
- [(28.8,9.4),(29.6,8.2),(29.6,6.6),(28,4.9),(25.3,3.8),(22.4,4.1),(22,5.5),(22.6,7.8),(24.6,9.8),(27,9.9)],
- [(5.2,28),(6,20.4),(4.6,15.8),(4.8,10.2),(5.4,3.3)],
- [(31.6,3.5),(29.7,10.4),(26.5,14.5),(28.8,20.5),(27,25.5),(31.2,28.1)]]
-# Additional adults start on the opposite sides of two existing patrol loops.
-for loop in (routes[0], routes[2]):
-    middle=len(loop)//2
-    routes.append(loop[middle:]+loop[:middle])
-nests=[(2.4,1.7,4.7,3.4),(33.6,1.7,4.7,3.4),(6.25,30.25,12.4,3.4),(29.75,30.25,12.4,3.4)]
+ [(360,150),(448,192),(542,191),(650,191),(650,264),(460,272),(350,282),(260,242),(248,150)],
+ [(478,486),(456,396),(326,392),(296,420),(282,517),(356,551)],
+ [(630,342),(698,390),(822,414),(822,480),(724,476),(598,468),(534,416),(526,346)],
+ [(257,612),(218,710),(348,756),(386,644),(542,652),(586,514),(502,491),(460,596)],
+ [(758,588),(766,672),(690,714),(598,702),(606,626),(672,582)],
+ [(186,126),(212,221),(226,322),(210,384),(164,407),(162,449),(176,555),(184,744)],
+ [(818,746),(787,624),(797,546),(795,493),(733,481),(729,418),(756,322),(739,231),(741,173),(822,126)]]
+routes=[[plan(x,y) for x,y in path] for path in routes]
+nests=[(*plan(x,y),w/25,d/25) for x,y,w,d in
+       [(108,781,128,90),(872,781,128,90),(193,77,298,86),(787,77,298,86)]]
 for i,(x,y,w,d) in enumerate(nests):
     mesh('Nest'+str(i),x,y,3,(w*100,d*100,12),'Shell',shape=sphere,block=False,tags=['LouseNest'])
     for j in range(8):
@@ -287,14 +411,14 @@ for young in (False,True):
     tactic=c.get_editor_property('creature_tactics')
     tactic.modify()
     bounds=tactic.get_editor_property('body_mesh').get_bounds()
-    size=V(20,14,12.5) if young else V(40,28,25)
+    size=V(40,30,25) if young else V(80,56,42)
     scale=V(*(a/(2*b) for a,b in zip(size.to_tuple(),bounds.box_extent.to_tuple())))
     prop(tactic,'body_size',scale); prop(tactic,'body_offset',V(0,0,(bounds.box_extent.z-bounds.origin.z)*scale.z))
     prop(tactic,'body_material',materials['Young' if young else 'Shell'])
     body=c.get_editor_property('body')
     body.modify()
-    body.set_sphere_radius(9 if young else 18)
-    assert u.BlueprintEditorLibrary.compile_blueprint(bp)
+    body.set_sphere_radius(12 if young else 21)
+    u.BlueprintEditorLibrary.compile_blueprint(bp)
     assert E.save_loaded_asset(bp,False)
     s=spawn(u.JTSPlanetEnemySettlement,'Brood',18,16,18,tags=['Mars']) if young else settlement
     pose(s,18,16,22)
@@ -303,8 +427,8 @@ for young in (False,True):
     paths=routes
     if young:
         paths=[]
-        for x,y,w,d in nests:
-            columns=6 if w>5 else 3
+        # Keep the original brood counts independent of the nest footprint.
+        for (x,y,w,d),columns in zip(nests,(3,3,6,6)):
             for j in range(columns):
                 for side in (-1,1):
                     paths.append([(x+((j+.5)/columns-.5)*w,y+side*.21*d)])
@@ -328,12 +452,14 @@ for young in (False,True):
     prop(s,'spawn_anchors',anchors); prop(s,'enemy_count',len(anchors))
     prop(s,'maintain_population',True); prop(s,'individual_respawn_delay',60)
     prop(s,'suppression_flag','None'); prop(s,'reduction_flag','None')
-# Aim the editor viewport into the new hall.
-eye=world(18,1.3,233)
-A.select_nothing()
-L.editor_set_game_view(True)
-view=u.MathLibrary.make_rot_from_xz(world(18,22,120)-eye,floor.get_actor_up_vector())
-u.get_editor_subsystem(u.UnrealEditorSubsystem).set_level_viewport_camera_info(eye,view)
+# Remove only previously generated route points no longer used by the seven patrols.
+for n in sorted(actors,reverse=True):
+    match=re.fullmatch(r'MC_B1_Screening_([PAJ])(\d+)(?:_(\d+))?',n)
+    if match:
+        kind,index,point=match.groups()
+        count=len(anchors) if kind=='J' else len(routes)
+        if int(index)>count or (kind=='P' and int(point)>=len(routes[int(index)-1])):
+            remove(n)
+
 assert L.save_current_level()
 print('B1 screening hall saved')
-

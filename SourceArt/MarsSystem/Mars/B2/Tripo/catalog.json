@@ -1,0 +1,619 @@
+[
+  {
+    "id": "01",
+    "name": "SM_B2_Rack_XL68",
+    "source": "P2",
+    "taskId": "01a26b0d-464b-7ed1-958b-8e2e4a52582b",
+    "modelId": "01a26b0f-359c-7a52-8759-64f704cb2fad",
+    "exportTaskId": "01a26b0f-4dfd-79ac-b0d7-5f6a6be237d0",
+    "exportId": "01a26b0f-8af4-74c9-adeb-aaacc9bae034",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": false,
+      "face_limit": 50000,
+      "symmetry": true
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "右视图_right.png",
+      "back": "后视图_back.png",
+      "left": "左视图_left.png"
+    },
+    "sha256": "a335312efca6815687fe9b181d8c923ba6d1867ed8a72143155b8aa96c849d41",
+    "faces": 48019,
+    "mapSize": [
+      4096,
+      4096
+    ]
+  },
+  {
+    "id": "02",
+    "name": "SM_B2_Rack_V45",
+    "source": "P2",
+    "taskId": "01a26b0f-9f64-74f3-a569-c548f7e9865a",
+    "modelId": "01a26b11-abd1-74d5-a6f7-14a4cdcf6f6e",
+    "exportTaskId": "01a26b11-b35a-7469-b962-ec2190b29231",
+    "exportId": "01a26b12-0a4a-79d4-88ed-7062f3f74c85",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": false,
+      "face_limit": 46000,
+      "symmetry": true
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "右视图_right.png",
+      "back": "后视图_back.png",
+      "left": "左视图_left.png"
+    },
+    "sha256": "f0eed720610b0f19e81e22aea25e0bce15d2cc9e3d87b6e04ac1f0fe91b33964",
+    "faces": 47963,
+    "mapSize": [
+      4096,
+      4096
+    ]
+  },
+  {
+    "id": "03",
+    "name": "SM_B2_Rack_T32",
+    "source": "P2",
+    "taskId": "01a26b12-3903-7270-bc16-052361106924",
+    "modelId": "01a26b14-7f50-762a-9a45-81c52b89d65e",
+    "exportTaskId": "01a26b14-bfbb-7c82-8682-7a6c2379fa4e",
+    "exportId": "01a26b14-df72-7a81-bb17-c11e08ce4e02",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": false,
+      "face_limit": 44000,
+      "symmetry": true
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "右视图_right.png",
+      "back": "后视图_back.png",
+      "left": "左视图_left.png"
+    },
+    "sha256": "3b4e31633ec70230fee3d3116ce3e22ce6edd6b6af3c5ce03828152cecc05daf",
+    "faces": 43195,
+    "mapSize": [
+      4096,
+      4096
+    ]
+  },
+  {
+    "id": "04",
+    "name": "SM_B2_Rack_R26",
+    "source": "P2",
+    "taskId": "01a26b14-eb8c-7721-bf9a-4dee586a3bb0",
+    "modelId": "01a26b17-665c-79b2-abea-0f53f4bb2895",
+    "exportTaskId": "01a26b17-7455-79f1-b903-300092f1773f",
+    "exportId": "01a26b17-d63f-72be-a501-45680b120f28",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": false,
+      "face_limit": 44000,
+      "symmetry": true
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "右视图_right.png",
+      "back": "后视图_back.png",
+      "left": "左视图_left.png"
+    },
+    "sha256": "f648b0db2fa3b6f8ed68f7f9d8ba2b88375dc2dd50b94b6f7f445f60577fab00",
+    "faces": 43598,
+    "mapSize": [
+      4096,
+      4096
+    ]
+  },
+  {
+    "id": "05",
+    "name": "SM_B2_Rack_S16",
+    "source": "P2",
+    "taskId": "01a26b18-3426-764a-87e7-357299069f6b",
+    "modelId": "01a26b1a-ab4e-746e-86c6-d84a5be8f84c",
+    "exportTaskId": "01a26b1a-d021-7bba-8869-910469464585",
+    "exportId": "01a26b1a-f7fb-7148-b4aa-fc99f13ee24e",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": false,
+      "face_limit": 35000,
+      "symmetry": true
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "右视图_right.png",
+      "back": "后视图_back.png",
+      "left": "左视图_left.png"
+    },
+    "sha256": "4c6a5c98de77441c71b109f060387357b37f7fccfb94601eb948a1afaf45d1fb",
+    "faces": 34973,
+    "mapSize": [
+      4096,
+      4096
+    ]
+  },
+  {
+    "id": "06",
+    "name": "SM_B2_Lamp_UVC254",
+    "source": "P2",
+    "taskId": "01a26b1b-2b30-7ebd-b046-ab0b58526e2d",
+    "modelId": "01a26b1c-39f6-7e8c-a9bf-da35880029c2",
+    "exportTaskId": "01a26b1c-7c52-7769-a0e2-d15c5875c84d",
+    "exportId": "01a26b1c-a85c-70ed-9b96-a17a43b7d0d7",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "standard",
+      "pbr": true,
+      "delight": true,
+      "quad": false,
+      "face_limit": 20000,
+      "symmetry": false
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "侧视图_side.png"
+    },
+    "sha256": "6ce04a1bb1469a3de5649fd78b1c8f3f35c4983b6ade7b88f6d19ad022b36aa9",
+    "faces": 15751,
+    "mapSize": [
+      2048,
+      2048
+    ]
+  },
+  {
+    "id": "07",
+    "name": "SM_B2_Planter_Wide",
+    "source": "P2",
+    "taskId": "01a26b1c-b8f3-76bd-83e5-ae413b6d1744",
+    "modelId": "01a26b1e-1057-7193-a4dc-29995e9c1b8f",
+    "exportTaskId": "01a26b1e-34d3-7f2d-b231-aad468ebf79d",
+    "exportId": "01a26b1e-874d-7c7d-bf3c-37250565126b",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": false,
+      "face_limit": 42000,
+      "symmetry": true
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "侧视图_side.png"
+    },
+    "sha256": "145371a5aa5e91f22f8581aaa31afebcbfa61a4f0c7406966ef6e4bb6ddf947b",
+    "faces": 38362,
+    "mapSize": [
+      4096,
+      4096
+    ]
+  },
+  {
+    "id": "08",
+    "name": "SM_B2_Planter_Narrow",
+    "source": "P2",
+    "taskId": "01a26b1e-9342-704a-8cf7-a254e4468e89",
+    "modelId": "01a26b1f-f2ab-746a-b093-c093eee54c4f",
+    "exportTaskId": "01a26b20-29fa-76c2-a611-9513d3bdfeb5",
+    "exportId": "01a26b20-5528-760f-b31d-5a0590d93fa5",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": false,
+      "face_limit": 34000,
+      "symmetry": true
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "侧视图_side.png"
+    },
+    "sha256": "184cea75dece5882f90fbee86787aac77111737bd85b8d27051ed4499b843592",
+    "faces": 29750,
+    "mapSize": [
+      4096,
+      4096
+    ]
+  },
+  {
+    "id": "09",
+    "name": "SM_B2_Autoclave",
+    "source": "P2",
+    "taskId": "01a26b14-8029-7d0c-9a4c-0a902731be72",
+    "modelId": "01a26b17-78f5-776f-8a31-53fe84757bc0",
+    "exportTaskId": "01a26b17-99a7-7266-a96f-0c62c80c5dba",
+    "exportId": "01a26b17-c092-7cb2-86c1-095feaabdaf6",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": false,
+      "face_limit": 32000,
+      "symmetry": false
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "右视图_right.png",
+      "back": "后视图_back.png",
+      "left": "左视图_left.png"
+    },
+    "sha256": "e8dd16f959b01d5e5bd4dac7b6c348a0c743f8c70fc9883e2cbe3967d11af5c1",
+    "faces": 29017,
+    "mapSize": [
+      4096,
+      4096
+    ]
+  },
+  {
+    "id": "10",
+    "name": "SM_B2_AeroponicPump",
+    "source": "P2",
+    "taskId": "01a26b17-d519-7d10-b406-cc4e98386ab7",
+    "modelId": "01a26b1a-ac7f-72cd-bb71-f2a4501d2bbc",
+    "exportTaskId": "01a26b1a-e547-7b83-95cd-a680138e040f",
+    "exportId": "01a26b1b-1f47-77a7-90bc-23f69bd8d2d3",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": false,
+      "face_limit": 46000,
+      "symmetry": false
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "右视图_right.png",
+      "back": "后视图_back.png",
+      "left": "左视图_left.png"
+    },
+    "sha256": "2f37aaf3f9d3930cda2d19f521e0ec3e20212b18482a9331107bdd67f50004d4",
+    "faces": 41412,
+    "mapSize": [
+      4096,
+      4096
+    ]
+  },
+  {
+    "id": "11",
+    "name": "SM_B2_HepaCabinet",
+    "source": "P2",
+    "taskId": "01a26b1a-ece3-79c0-9f96-f7be0012f745",
+    "modelId": "01a26b1d-3a24-7743-a705-5755470850c6",
+    "exportTaskId": "01a26b1d-7652-7e13-a916-a0e13621ea38",
+    "exportId": "01a26b1d-b73d-7434-938b-6208aa329682",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": false,
+      "face_limit": 30000,
+      "symmetry": false
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "右视图_right.png",
+      "back": "后视图_back.png",
+      "left": "左视图_left.png"
+    },
+    "sha256": "f2478027399fbfa145f3aae265ade80c671e701e966259ae3d1ab0ecda7a6e48",
+    "faces": 24834,
+    "mapSize": [
+      4096,
+      4096
+    ]
+  },
+  {
+    "id": "12",
+    "name": "SM_B2_BusbarWall",
+    "source": "P2",
+    "taskId": "01a26b1d-de93-79d2-a83c-cd9d05da3c1e",
+    "modelId": "01a26b1f-214d-7cd1-a731-94a59443cfe2",
+    "exportTaskId": "01a26b1f-2f87-7023-9b3c-6b5c17fa28f0",
+    "exportId": "01a26b1f-4602-7f21-8fbc-a51019535365",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "standard",
+      "pbr": true,
+      "delight": true,
+      "quad": false,
+      "face_limit": 18000,
+      "symmetry": false
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "右视图_right.png",
+      "back": "后视图_back.png",
+      "left": "左视图_left.png"
+    },
+    "sha256": "12bb13147664d43d4148f90becc7f3b7048b0f364c7cb81a67138033ac26eff2",
+    "faces": 14969,
+    "mapSize": [
+      2048,
+      2048
+    ]
+  },
+  {
+    "id": "13",
+    "name": "SM_B2_GlassScreen",
+    "source": "P2",
+    "taskId": "01a26b1f-7ff8-74f2-af7e-b3e9b68bf0c2",
+    "modelId": "01a26b20-55c2-733f-9f4d-bcaac36aa7c7",
+    "exportTaskId": "01a26b20-9554-7417-997a-14bed30c4650",
+    "exportId": "01a26b20-a608-7a99-8c1d-04122d2ca9c4",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "standard",
+      "pbr": true,
+      "delight": true,
+      "quad": false,
+      "face_limit": 14000,
+      "symmetry": true
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "侧视图_side.png",
+      "back": "后视图_back.png"
+    },
+    "sha256": "bf93692a3d434bf4e2f9d8e8398092499823189d3c23f61ac91e47d1c4fc3b51",
+    "faces": 13580,
+    "mapSize": [
+      2048,
+      2048
+    ]
+  },
+  {
+    "id": "14A",
+    "name": "SM_B2_Mantis_Adult",
+    "source": "P2",
+    "taskId": "01a26b0f-fe38-7e8d-8513-bc62fb760e7a",
+    "modelId": "01a26b12-d51b-7b7f-ac83-138439f1e584",
+    "exportTaskId": "01a26b13-13cd-7ef3-a1a5-48c8b26ca4ba",
+    "exportId": "01a26b13-3c3a-7839-97a5-5d29419545bc",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": true,
+      "face_limit": 25000,
+      "symmetry": true
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "右视图_right.png",
+      "back": "后视图_back.png",
+      "left": "左视图_left.png"
+    },
+    "sha256": "add04e1ff83d7d7e9505c0b1c5eba1fdb9e38093f16acc93b14ca1be3a61b447",
+    "faces": 55110,
+    "mapSize": [
+      4096,
+      4096
+    ]
+  },
+  {
+    "id": "14B",
+    "name": "SM_B2_Mantis_Adult_Attack",
+    "source": "P2",
+    "taskId": "01a26b15-8ee1-7c0f-a705-a1bfc82677dd",
+    "modelId": "01a26b18-121a-73f3-b34a-e575df3c1e15",
+    "exportTaskId": "01a26b18-5c25-7800-a862-fcc5a6c32ecc",
+    "exportId": "01a26b18-894f-7153-85b5-c98137e0a725",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": true,
+      "face_limit": 25000,
+      "symmetry": true
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "右视图_right.png",
+      "back": "后视图_back.png",
+      "left": "左视图_left.png"
+    },
+    "sha256": "f49c58cacf9373137595efa11c44dd790d40ba3349bc0c79ba0a03a5c030b0a0",
+    "faces": 55486,
+    "mapSize": [
+      4096,
+      4096
+    ]
+  },
+  {
+    "id": "15A",
+    "name": "SM_B2_Mantis_Nymph",
+    "source": "P2",
+    "taskId": "01a26b13-5109-73ba-be09-a76ef840202a",
+    "modelId": "01a26b15-3fea-7c9f-bfce-8cfd700e5f6d",
+    "exportTaskId": "01a26b15-614b-736d-afab-3cba3142d565",
+    "exportId": "01a26b15-85a2-76cf-9311-ccf67119e81b",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": true,
+      "face_limit": 22000,
+      "symmetry": true
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "右视图_right.png",
+      "back": "后视图_back.png",
+      "left": "左视图_left.png"
+    },
+    "sha256": "29b65520ebbb9145504b3d7f474e7cdaccf3bbb9468e49035c699afc01a34634",
+    "faces": 48509,
+    "clean": {
+      "file": "SM_B2_Mantis_Nymph_Clean.glb",
+      "sha256": "c82d78a98d6acb37800bb56be156994b01989c3b218867196d20187e25cd3579",
+      "faces": 48507,
+      "removedTriangles": [
+        1860,
+        16683
+      ]
+    },
+    "mapSize": [
+      4096,
+      4096
+    ]
+  },
+  {
+    "id": "15B",
+    "name": "SM_B2_Mantis_Nymph_Attack",
+    "source": "P2",
+    "taskId": "01a26b18-99bd-7f2e-bfab-57917b740e2c",
+    "modelId": "01a26b1a-959c-78f7-a974-999bcee3e50c",
+    "exportTaskId": "01a26b1a-b405-7592-acff-8b650208d9fe",
+    "exportId": "01a26b1a-de78-7208-a28d-5cf70de68918",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": true,
+      "face_limit": 22000,
+      "symmetry": true
+    },
+    "inputs": {
+      "front": "前视图_front.png",
+      "right": "右视图_right.png",
+      "back": "后视图_back.png",
+      "left": "左视图_left.png"
+    },
+    "sha256": "1a520da9a3a4751bb340806fb2ad1c7594ab8cb6163bc73b47a3f82224757080",
+    "faces": 49036,
+    "clean": {
+      "file": "SM_B2_Mantis_Nymph_Attack_Clean.glb",
+      "sha256": "426bbcebcf203677574d74335b18a4261ca9c6ac8f102e939db467770fe64223",
+      "faces": 49034,
+      "removedTriangles": [
+        2110,
+        2111
+      ]
+    },
+    "mapSize": [
+      4096,
+      4096
+    ]
+  },
+  {
+    "id": "16",
+    "name": "SM_B2_RoomShell",
+    "source": "P2",
+    "taskId": "01a26b12-909e-7947-a632-1350e4b8748e",
+    "modelId": "01a26b14-2a28-7754-9704-5700669bbfad",
+    "exportTaskId": "01a26b14-53f6-7019-895e-f9b2ad967091",
+    "exportId": "01a26b14-6af4-791e-a81a-8df4e4a02cea",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": false,
+      "face_limit": 50000,
+      "symmetry": true
+    },
+    "inputs": {
+      "front": "04_interior_south_section.png",
+      "back": "03_interior_north_section.png",
+      "left": "05_side_wall_elevation.png"
+    },
+    "sha256": "a850d666b1899c5d989dcc7ec8398bcd2d5bbeaa9fe0b96c7876238e78b4bea5",
+    "faces": 26461,
+    "mapSize": [
+      4096,
+      4096
+    ]
+  },
+  {
+    "id": "17",
+    "name": "SM_B2_GlassTerminal",
+    "source": "P2",
+    "taskId": "01a26b10-25d0-77e2-ac0c-16e76a557e20",
+    "modelId": "01a26b11-c267-7de0-b494-536230477b9c",
+    "exportTaskId": "01a26b12-081e-71ac-9df5-266289393d2e",
+    "exportId": "01a26b12-89c4-7eda-a153-2138728d28c3",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "pbr": true,
+      "delight": true,
+      "quad": false,
+      "face_limit": 50000,
+      "symmetry": false
+    },
+    "inputs": {
+      "front": "01_front_south.png",
+      "back": "02_back_north.png",
+      "left": "03_side_west.png"
+    },
+    "sha256": "c168493ac8a39496251e972d32a431bf0d83c7756c9f51ca2628634339ca9a9f",
+    "faces": 47477,
+    "mapSize": [
+      4096,
+      4096
+    ]
+  }
+]

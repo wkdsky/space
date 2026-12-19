@@ -1,0 +1,9 @@
+[Tripo 3D Multi-View Prompt - English]
+Sleek near-future aerospace sci-fi modular narrow low hydroponic planter bed (SKU: PLANTER_NARROW, Mars B2 Germplasm Vault). Proportions: 1.2m wide x 4.0m modular length x 1.2m tall. Single-trough sculpted chamfered matte titanium-white (#E8ECF0) and deep slate-gray (#2E3642) armored monolithic housing with cold aerospace blue-gray (#4B6278) trim, sharing the exact 1.2m height and side profile of the wide sibling planter for flush end-to-end connection. Top deck holds one central recessed dark slate hydroponic trough with uniform green crop seedlings. STRICTLY NO glass walls, NO overhead gantry, NO wheels, NO orange handles (climbable low fixed planter). All recessed status strips are unlit pure black with zero glow.
+
+[UE5 工程与装配规范]
+- 对应场景实例（在 Y=35.8m 断点平齐衔接宽款，向北直抵机房南玻璃墙 Y=56.0m，总长 20.2m）：
+  * PLANTER_NARROW_WEST：X=[-7.2, -6.0], Y=[35.8, 56.0]（单段 4.0m 拼接 5 段适配至 20.2m）
+  * PLANTER_NARROW_EAST：X=[6.0, 7.2], Y=[35.8, 56.0]
+- 目标米制尺寸（单模块）：X宽 1.20m × Y长 4.00m × Z高 1.20m（无玻璃、可翻越）
+- 轴心（Pivot）：底部几何中心 (0, 0, 0)

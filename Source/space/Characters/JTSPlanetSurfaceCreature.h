@@ -21,6 +21,8 @@ class USkeletalMeshComponent;
 class UAnimSequence;
 class UJTSMirrorDefenseComponent;
 class AJTSWorldPickupActor;
+class UJTSMarsRobotMotionComponent;
+struct FJTSRobotSetup;
 
 UENUM(BlueprintType)
 enum class EJTSForagerState : uint8
@@ -34,8 +36,11 @@ class SPACE_API AJTSPlanetSurfaceCreature : public AActor, public IJTSPlanetSett
 {
 	GENERATED_BODY()
     friend class UJTSCreatureTacticsComponent;
+    friend class UJTSMarsRobotMotionComponent;
 public:
 	AJTSPlanetSurfaceCreature();
+	UJTSMarsRobotMotionComponent* InstallMarsRobot(const FJTSRobotSetup& Setup);
+	UJTSMarsRobotMotionComponent* GetMarsRobot() const { return MarsRobot; }
     virtual float TakeDamage(float Damage,const FDamageEvent& Event,AController* Controller,AActor* Causer) override;
 	virtual bool InitializeForSettlement_Implementation(AJTSPlanetAnchor* Planet, FVector HomeLocation, FVector GroundLocation) override;
 	virtual void OnSettlementAttackStarted_Implementation() override;
@@ -115,6 +120,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Creature|Animation") TMap<EJTSForagerState, float> AnimationPlayRates;
 	UPROPERTY(ReplicatedUsing=OnRep_State, VisibleInstanceOnly, BlueprintReadOnly, Category="Creature") EJTSForagerState State = EJTSForagerState::Idle;
 private:
+	UPROPERTY(Transient) TObjectPtr<UJTSMarsRobotMotionComponent> MarsRobot;
 	bool UpdateEntranceDefense(double Now, float Dt);
 	void UpdateMeleePursuit(APawn* Target, double Now, float Dt, int32 Slot = 0, int32 CohortSize = 1);
 	bool UpdateMirrorPosture(double Now, APawn* Target);

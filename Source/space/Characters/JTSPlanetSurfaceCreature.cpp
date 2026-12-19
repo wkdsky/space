@@ -4,6 +4,7 @@
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/Items/JTSWorldPickupActor.h"
 #include "space/Components/JTSDiscoveryComponent.h"
+#include "space/Components/JTSCorpseMeshComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Player/JTSCharacter.h"
@@ -23,6 +24,8 @@
 #include "space/Components/JTSNestBlockadeComponent.h"
 #include "space/Components/JTSColonyDefenseComponent.h"
 #include "space/Components/JTSPlanetSurfaceSteeringComponent.h"
+#include "space/Components/JTSMarsRobotMotionComponent.h"
+#include "space/Components/JTSMarsRobotCombatComponent.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/Planets/Mars/JTSDustDevil.h"
 #include "space/World/JTSPlanetEcologyHabitat.h"
@@ -105,9 +108,35 @@ void AJTSPlanetSurfaceCreature::EndPlay(const EEndPlayReason::Type Reason)
 	Super::EndPlay(Reason);
 }
 
+UJTSMarsRobotMotionComponent* AJTSPlanetSurfaceCreature::InstallMarsRobot(const FJTSRobotSetup& Setup)
+{
+	if (!HasAuthority() || !Setup.Planet || MarsRobot) return nullptr;
+	auto* Motion = NewObject<UJTSMarsRobotMotionComponent>(this);
+	Motion->SetIsReplicated(true);
+	Motion->Initialize(Setup);
+	Motion->RegisterComponent();
+	ForceNetUpdate();
+	return Motion;
+}
+
 bool AJTSPlanetSurfaceCreature::InitializeForSettlement_Implementation(AJTSPlanetAnchor* Planet, FVector HomeLocation, FVector GroundLocation)
 {
-	if (!HasAuthority() || !IsValid(Planet)) return false;
+	if (!HasAuthority() || !IsValid(Planet) || MarsRobot) return false;
+	if (auto* Profile = CreatureTactics->RobotProfile.Get())
+	{
+		FJTSRobotSetup Setup;
+		Setup.Planet = Planet;
+		Setup.Tier = CreatureTactics->RobotTier;
+		Setup.Profile = Profile;
+		Setup.Beam = Profile->Beam;
+		Setup.Warning = Profile->Warning;
+		Setup.Burning = Profile->Burning;
+		auto* Motion = InstallMarsRobot(Setup);
+		if (!Motion) return false;
+		ActivePlanet = Planet;
+		Motion->Combat->SetRoute({GroundLocation}, GetActorForwardVector(), false);
+		return true;
+	}
 	FJTSPlanetSurfaceHit SpawnSurface;
 	if (!CreatureTactics->bAquaticPatrol
 		&& (!AJTSInteriorZone::ProjectGameplayGround(Planet, GroundLocation, SpawnSurface) || !Steering->IsWalkable(Planet, SpawnSurface))) return false;
@@ -180,6 +209,11 @@ void AJTSPlanetSurfaceCreature::SetState(EJTSForagerState NewState, float Durati
 
 void AJTSPlanetSurfaceCreature::OnRep_State()
 {
+	if (MarsRobot)
+	{
+		if (State != EJTSForagerState::Dead) return;
+		MarsRobot->StopForSalvage();
+	}
 	const bool bUnderground = State == EJTSForagerState::Hidden;
 	Mesh->SetVisibility(!bUnderground);
 	// Never skip authoritative bone transforms for exposed colliders or reflectors.
@@ -789,7 +823,7 @@ void AJTSPlanetSurfaceCreature::UpdateBehavior()
 
 void AJTSPlanetSurfaceCreature::OnDamaged(float Current, float Maximum, float Damage, AActor* Causer)
 {
-	if (!HasAuthority() || Health->IsDead()) return;
+	if (!HasAuthority() || Health->IsDead() || MarsRobot) return;
 	APawn* Pawn = Cast<APawn>(Causer);
 	if (!Pawn && IsValid(Causer)) Pawn = Causer->GetInstigator();
 	if (bColonyResident && RefugeActor.IsValid())
@@ -817,6 +851,17 @@ void AJTSPlanetSurfaceCreature::OnDamaged(float Current, float Maximum, float Da
 void AJTSPlanetSurfaceCreature::OnDied(AController* InstigatorController, AActor* Causer)
 {
 	if (!HasAuthority()) return;
+	if (MarsRobot && (!MarsRobot->Combat || !MarsRobot->Combat->HasRoute()))
+	{
+		SetActorTickEnabled(false);
+		SetActorEnableCollision(false);
+		return; // The mine records the kill and salvages the machine.
+	}
+	if (CreatureTactics->Tactic == EJTSCreatureTactic::GlowMite)
+	{
+		CreatureTactics->BurstMite(true);
+		return;
+	}
 	if (auto* Tactics = FindComponentByClass<UJTSCreatureTacticsComponent>(); Tactics && Tactics->DisperseFlock()) return;
 	MirrorDefense->StopReflection();
 	if (auto* Mouth = Cast<AJTSPlanetEcologyHabitat>(RefugeActor.Get())) Mouth->Blockade->UnregisterResident(this, true);
@@ -826,7 +871,20 @@ void AJTSPlanetSurfaceCreature::OnDied(AController* InstigatorController, AActor
 	CorpseSample.SpecimenId=SpecimenId;
 	CorpseSample.CreatureLifeStage = LifeStage;
 	const auto* Visual = CreatureTactics->GetScannableBody();
-	const float Span = (Visual ? Visual : Mesh.Get())->Bounds.BoxExtent.GetMax() * 2.f;
+	float Span = (Visual ? Visual : Mesh.Get())->Bounds.BoxExtent.GetMax() * 2.f;
+	// Measure the curled pose in its own frame. The live bounds still include the emergence animation.
+	if (CreatureTactics->Tactic == EJTSCreatureTactic::BurrowBite)
+	{
+		const auto* Discovery = UJTSDiscoveryComponent::Find(this);
+		const auto* Catalog = Discovery ? Discovery->GetCatalog() : nullptr;
+		const auto* Entry = Catalog ? Catalog->Find(CorpseSample.ItemId, SpecimenId) : nullptr;
+		if (Entry && Entry->bHasCreatureLifeStages && !Entry->bSeparateCorpseParts)
+		{
+			const auto Parts = UJTSCorpseMeshComponent::GetPartBounds(*Entry, GetWorld());
+			if (Parts.Num() == 1)
+				Span = (Parts[0].GetSize() * GetActorScale3D().GetAbs()).GetMax();
+		}
+	}
 	UJTSDiscoveryComponent::StampPickup(this,CorpseSample,Span,0);
 	MovementSpeed=0;
 	// Preserve the authored pose for a long trip back to the ship.
@@ -837,12 +895,13 @@ bool AJTSPlanetSurfaceCreature::CanReceiveMeleeHit_Implementation(APawn* Attacki
 void AJTSPlanetSurfaceCreature::ReceiveMeleeHit_Implementation(APawn* Pawn, EJTSMeleeAttackType Type)
 {
     const auto* T=FindComponentByClass<UJTSCreatureTacticsComponent>();
-    if (HasAuthority() && CanReceiveMeleeHit_Implementation(Pawn)) Health->ApplyDamage((Type==EJTSMeleeAttackType::Punch?10:24)*(T?T->DamageMultiplier():1),Pawn?Pawn->GetController():nullptr,Pawn);
+    const float Multiplier = MarsRobot ? MarsRobot->DamageScale() : (T ? T->DamageMultiplier() : 1.f);
+    if (HasAuthority() && CanReceiveMeleeHit_Implementation(Pawn)) Health->ApplyDamage((Type==EJTSMeleeAttackType::Punch?10:24)*Multiplier,Pawn?Pawn->GetController():nullptr,Pawn);
 }
 float AJTSPlanetSurfaceCreature::TakeDamage(float Damage,const FDamageEvent& Event,AController* Controller,AActor* Causer)
 {
     const auto* T=FindComponentByClass<UJTSCreatureTacticsComponent>();
-    return Super::TakeDamage(Damage*(T?T->DamageMultiplier():1),Event,Controller,Causer);
+    return Super::TakeDamage(Damage*(MarsRobot ? MarsRobot->DamageScale() : (T?T->DamageMultiplier():1)),Event,Controller,Causer);
 }
 FText AJTSPlanetSurfaceCreature::GetMeleeTargetDisplayName_Implementation() const
 {
@@ -869,6 +928,7 @@ void AJTSPlanetSurfaceCreature::Tick(float DeltaSeconds)
 		bMovementBlocked = !AdvanceMovement(MovementGoal, MovementSpeed, DeltaSeconds);
 	FVector Location; FQuat Rotation;
 	if (!HasAuthority() && MotionBuffer.Sample(GetWorld()->GetTimeSeconds(), 0.1f, Location, Rotation)) SetActorLocationAndRotation(Location, Rotation, false);
+	if (MarsRobot && IsAlive()) MarsRobot->Advance(DeltaSeconds);
 }
 
 void AJTSPlanetSurfaceCreature::OnRep_ReplicatedMovement()

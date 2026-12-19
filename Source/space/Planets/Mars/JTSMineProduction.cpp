@@ -1,0 +1,272 @@
+#include "space/Planets/Mars/JTSMineSettlement.h"
+#include "Engine/StaticMeshActor.h"
+#include "space/Characters/JTSPlanetSurfaceCreature.h"
+#include "space/Components/JTSMarsRobotTypes.h"
+#include "space/Systems/JTSExpeditionSubsystem.h"
+
+void AJTSMineSettlement::Initialize(FJTSMineProgress& S)
+{
+    if(!S.Plants.IsEmpty())return;
+    S.Plants.SetNum(4);
+    S.Plants[1].Buffer=S.Plants[2].Buffer=2;
+    S.Plants[3].Buffer=4;
+    S.Tech.Init(FIntVector::ZeroValue,3);
+    S.Patrol={4.2f,8.f};
+    constexpr int Sizes[]={5,4,6,3,4};
+    constexpr int Initial[]={-1,-1,-4,0,-4};
+    for(int I=0;I<5;++I) S.Lines.AddDefaulted_GetRef().Loads.Init(Initial[I],Sizes[I]);
+}
+
+void AJTSMineSettlement::Produce(FJTSMineProgress& S)
+{
+    int Delivered[5]={};
+    S.Depot.X=FMath::Max(0,S.Depot.X-1);
+    S.Depot.Y=FMath::Max(0,S.Depot.Y-1);
+    for(int I=0;I<5;I++)
+    {
+        auto& L=S.Lines[I].Loads;
+        int N=L[0];
+        L.RemoveAt(0,1,EAllowShrinking::No);
+        Delivered[I]=FMath::Abs(N);
+        if(I<3) S.Plants[I+1].Buffer+=Delivered[I];
+        else if(N>0) S.Product[I-3]+=N;
+        else S.Depot[I-3]=FMath::Min(10,S.Depot[I-3]-N);
+    }
+    const bool Joint=!S.Plants.ContainsByPredicate([](const auto& F){return !F.Held();});
+    auto Can=[&](int I){return Joint || (!S.Plants[I].Held() && S.Plants[I].Restart<=0);};
+    auto Space=[&](int I,int Max)
+    {
+        int Room=Max-S.Plants[I+1].Buffer;
+        for(int Held:S.Lines[I].Loads)Room-=FMath::Abs(Held);
+        return FMath::Max(0,Room);
+    };
+    for(int I=0;I<4;++I)
+    {
+        auto& F=S.Plants[I];
+        const int Receipt=I==2?Delivered[2]+Delivered[3]:Delivered[I==3?4:I];
+        F.Missing=F.Held() && !Joint && !Receipt?F.Missing+1:0;
+    }
+    int Out[5]={};
+    if(Can(3))Out[4]=FMath::Min(4,S.Plants[3].Buffer);
+    S.Plants[3].Buffer-=Out[4];
+    if(Can(2) && S.Plants[2].Buffer>0)
+    {
+        --S.Plants[2].Buffer;
+        Out[2]=Can(3)?FMath::Min(Joint?S.Split:4,Space(2,26)):0;
+        Out[3]=4-Out[2];
+    }
+    if(Can(1) && S.Plants[1].Buffer>0 && Space(1,7)>0){--S.Plants[1].Buffer;Out[1]=1;}
+    if(Can(0) && Space(0,8)>0)Out[0]=1;
+    for(int I=0;I<5;I++)S.Lines[I].Loads.Add(Joint?Out[I]:-Out[I]);
+}
+void AJTSMineSettlement::StepFactory(float Dt)
+{
+    auto& S=State();
+    if(S.Worms>0) S.Growing+=Dt;
+    if(S.Plow==3 && S.Growing>=15)
+    { S.Growing=0; S.Wallet.X+=S.Worms;S.Harvest+=S.Worms; }
+    if((S.Batch+=Dt)>=5){S.Batch-=5;Produce(S);}
+    for(int I=0;I<4;++I)
+    {
+        auto& F=S.Plants[I];
+        F.Restart-=Dt;
+        if(!F.Held() || Defeated(FinalBoss))continue;
+        if((F.Reinforce-=Dt)<=0){Dispatch(I,true);F.Reinforce=65;}
+        F.Retake-=Dt;
+        if(F.Missing>=2 && F.Retake<=0) Dispatch(I,false);
+    }
+    if(!Defeated(FinalBoss))
+        for(int I=0;I<2;++I)
+            if((S.Patrol[I]-=Dt)<=0 && !S.Waves.ContainsByPredicate([I](const auto& W){return W.Path==-I-1;}))
+            {
+                for(int J=0;J<2;++J)
+                {
+                    auto& W=S.Waves.AddDefaulted_GetRef();
+                    W.Path=-I-1; W.Model=J; W.HP=38; W.Speed=440; W.Distance=J*240;
+                    Mobile.AddDefaulted();
+                }
+            }
+    if(!Nearest(GetActorLocation(),24000))return;
+    int Index=0;
+    for(int I=0;I<Freight.Num() && I<5;I++)
+    {
+        const auto& L=S.Lines[I].Loads;
+        for(int J=0;J<L.Num();++J)
+        {
+            if(!Loads.IsValidIndex(Index))Loads.AddDefaulted();
+            auto* Crate=Visual(Loads[Index++],Block);
+            Crate->SetActorLocation(Freight[I].At(Freight[I].Length()*(L.Num()-J-1+S.Batch/5)/L.Num()));
+            Crate->SetActorScale3D(L[J]?FVector(1.6,1.1,.85):FVector(.14,.17,.65));
+        }
+    }
+}
+void AJTSMineSettlement::Dispatch(int I,bool Sealed)
+{
+    auto& S=State();
+    int Path=I;
+    if(!Sealed)
+    {
+        S.Plants[I].Retake=5;
+        Path=Responses.IndexOfByPredicate([&](const auto& R){return R.Destination==I && S.Plants.IsValidIndex(R.Source)
+            && !S.Plants[R.Source].Held() && S.Plants[R.Source].Restart<=0;});
+        if(Path<0)return;
+        S.Plants[I].Retake=82;
+    }
+    Mobile.AddDefaulted();
+    auto& W=S.Waves.AddDefaulted_GetRef();
+    W.Path=Path;W.Target=I;W.HP=100;W.Speed=610;W.Model=2;
+    if(Sealed)
+    {
+        W.Distance=-Responses[Path].Source*420.f;
+        W.HP=58;W.Speed=420;W.Model=1;
+        if(S.Depot.Y>=2){S.Depot.Y-=2;W.HP=84;W.Model=2;}
+        if(S.Depot.X>=2){S.Depot.X-=2;W.HP+=18;}
+    }
+}
+void AJTSMineSettlement::ResetPlant(int I)
+{
+    auto& F=State().Plants[I];F={};F.Restart=9;
+    for(int K=0;K<Guards.Num();++K)
+        if(Guards[K].District==I && Guards[K].Stage==5)
+            State().Guards[K]=Guards[K].HP;
+    for(auto& B:State().Fleet)if(B.Route==I)B.Returning=true;
+    Expedition->RequestSave();
+}
+FVector AJTSMineSettlement::WavePoint(const FJTSMineWave& W) const
+{
+    return (W.Path<0?Patrols[-1-W.Path]:Responses[W.Path]).At(W.Distance);
+}
+void AJTSMineSettlement::StepWaves(float Dt)
+{
+    auto& S=State();
+    for(int I=S.Waves.Num()-1;I>=0;--I)
+    {
+        auto& W=S.Waves[I];
+        bool Done=W.Target>=0 && !S.Plants[W.Target].Held();
+        if(!Done && W.HP>0 && W.Distance>=0)
+        {
+            if(W.Model==INDEX_NONE) W.Model=W.Path<0 ? 0 : W.Speed>500 || W.HP>=84 ? 2 : 1;
+            const bool Engaged=Defend(Mobile[I],WavePoint(W),W.HP,W.Model);
+            const FVector Actual=Mobile[I].Actor.IsValid()?Mobile[I].Actor->GetActorLocation():WavePoint(W);
+            bool Blocked=false;
+            for(auto& B:S.Fleet)
+                if(B.HP>0 && B.Route>=0 && FVector::Dist(FleetPoint(B),Actual)<760 && W.HP>0)
+                {
+                    B.HP-=Dt*4;Blocked=true;break;
+                }
+            const auto* Profile=RobotProfile ? RobotProfile.Get() : GetDefault<UJTSMarsRobotProfile>();
+            const float Speed=Profile->Gait(static_cast<EJTSRobotTier>(W.Model)).TravelSpeed();
+            if(Blocked || Engaged || W.HP<=0) W.Hold=0;
+            else if(W.Path<0)W.Distance=FMath::Fmod(W.Distance+Dt*Speed,Patrols[-1-W.Path].Length());
+            else if(W.Distance>=Responses[W.Path].Length())
+            {
+                if((W.Hold+=Dt)>=12 && W.HP>0){ ResetPlant(W.Target); Done=true; }
+            }
+            else W.Distance+=Dt*Speed;
+        }
+        else W.Distance+=Dt*W.Speed;
+        if(W.HP>0 && !Done) continue;
+        if(W.Path<0)S.Patrol[-1-W.Path]=35;
+        if(Mobile[I].Actor.IsValid()) Mobile[I].Actor->Destroy();
+        Mobile.RemoveAt(I);S.Waves.RemoveAt(I);
+    }
+}
+FVector AJTSMineSettlement::FleetPoint(const FJTSMineUnit& B) const
+{
+    if(B.Post>=0)return Posts[B.Post].At(B.Inside);
+    return Roads[B.Route].At(B.Distance);
+}
+void AJTSMineSettlement::StepFleet(float Dt)
+{
+    auto& S=State();
+    for(int I=0;I<S.Fleet.Num();++I)
+    {
+        auto& B=S.Fleet[I];
+        auto& M=Models[B.Model];
+        const float Speed=100*FMath::Lerp(M.Speed.X,M.Speed.Y,B.Tech.X*.5);
+        const float Damage=FMath::Lerp(M.Power.X,M.Power.Y,B.Tech.Y*.5);
+        const float Hull=FMath::Lerp(M.Hull.X,M.Hull.Y,B.Tech.Y*.5);
+        FVector Pos=B.Route<0?Berths[I]:FleetPoint(B);
+        MoveFleetUnit(I,B.Model,Pos);
+        FJTSMineWave* Threat=nullptr;
+        for(int32 K=0; K<S.Waves.Num(); ++K)
+        {
+            auto& W=S.Waves[K];
+            if(W.Distance<0 || W.HP<=0) continue;
+            const auto* Active=Mobile[K].Actor.Get();
+            if(FVector::Dist(Pos,Active ? Active->GetActorLocation() : WavePoint(W))<760) {Threat=&W; break;}
+        }
+        if(B.HP<=0){B.Repair=true;B.Returning=true;}
+        if(B.Wait>0)
+        {
+            if(Threat && !B.Repair) Threat->HP-=Damage*Dt;
+            B.Wait-=Dt;
+            if(B.Wait<=0)
+            {
+                if(!B.Repair)B.Tech=B.Installing;
+                B.Repair=false;
+                B.HP=FMath::Lerp(M.Hull.X,M.Hull.Y,B.Tech.Y*.5);
+            }
+            continue;
+        }
+        if(B.Returning)
+        {
+            if(B.Inside>0){B.Inside=FMath::Max(0.f,B.Inside-Dt*Speed);continue;}
+            B.Post=-1;
+            B.Distance=FMath::Max(B.Distance-Speed*Dt,0.f);
+            if(B.Distance<=0)
+            {
+                B.Route=-1;B.Returning=false;
+                if(B.Repair)B.Wait=6;
+            }
+            continue;
+        }
+        if(Threat){Threat->HP-=Dt*Damage;continue;}
+        const bool Holding=B.Route>=0 && S.Plants[B.Route].Held() && B.Distance>=Roads[B.Route].Length();
+        if((B.Route<0 || Holding) && B.Tech!=S.Tech[B.Model])
+        {
+            B.Installing=S.Tech[B.Model];
+            const auto Diff=B.Installing-B.Tech;
+            B.Wait=8+4*(Diff.X+Diff.Y+Diff.Z);continue;
+        }
+        if(B.Route<0)B.Route=B.Target;
+        if(B.Route<0)continue;
+        auto& F=S.Plants[B.Route];
+        const float End=Roads[B.Route].Length();
+        if(Holding)
+        {
+            B.HP=FMath::Min(Hull,B.HP+Dt*1.25f);
+            if(B.Post<0)
+                for(int J=0;J<Posts.Num();++J)
+                    if(Posts[J].Destination==B.Route && !S.Fleet.ContainsByPredicate([J](const auto& Other){return Other.Post==J;}))
+                    {B.Post=J;break;}
+            if(B.Post>=0)
+            {
+                bool Alert=S.Waves.ContainsByPredicate([&](const auto& W){return W.Target==B.Route && Responses[W.Path].Length()-W.Distance<4300;});
+                B.Inside=FMath::Clamp(B.Inside+(Alert?-1:1)*Dt*Speed,0.f,Posts[B.Post].Length());
+            }
+            continue;
+        }
+        int Target=-1;
+        for(int J=0;J<Guards.Num();++J)
+            if(Guards[J].District==B.Route && S.Guards[J]>0 && (Target<0 || Guards[J].Along<Guards[Target].Along))Target=J;
+        int Post=Target<0?-1:Guards[Target].Post;
+        if(B.Post!=Post && B.Inside>0){B.Inside=FMath::Max(0.f,B.Inside-Speed*Dt);continue;}
+        B.Post=-1;
+        const float Goal=Target<0?End:Guards[Target].Along;
+        if(B.Distance<Goal){B.Distance=FMath::Min(Goal,B.Distance+Speed*Dt);continue;}
+        if(Target>=0)
+        {
+            if(Post>=0)
+            {
+                B.Post=Post;
+                if(B.Inside<Posts[Post].Length()){B.Inside=FMath::Min(Posts[Post].Length(),B.Inside+Speed*Dt);continue;}
+            }
+            B.HP-=Dt*(1.8f+Guards[Target].Model*1.4f);
+            S.Guards[Target]-=Damage*Dt;
+            if(S.Guards[Target]<=0)KillGuard(Target);
+        }
+        else if(F.Locks>0) F.Locks-=Damage*Dt;
+        else if((F.Relay-=Dt)<=0) Expedition->RequestSave();
+    }
+}

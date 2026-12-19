@@ -49,10 +49,21 @@ void UJTSBossHealthWidget::NativeTick(const FGeometry& Geometry, float Dt)
 	Frame->SetVisibility(bShow ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	if (bShow)
 	{
-		NameText->SetText(Boss->GetMeleeTargetDisplayName_Implementation());
+		if (Boss->Combat->UsesDormantIdle())
+		{
+			const FIntPoint Health(FMath::CeilToInt(Boss->Health->GetHealth()), FMath::CeilToInt(Boss->Health->GetMaxHealth()));
+			if (Health != DisplayedHealth)
+			{
+				DisplayedHealth = Health;
+				NameText->SetText(FText::FromString(FString::Printf(TEXT("%s   %d / %d"),
+					*Boss->DisplayName.ToString(), Health.X, Health.Y)));
+			}
+		}
+		else NameText->SetText(Boss->GetMeleeTargetDisplayName_Implementation());
 		Bar->SetPercent(Boss->Health->GetHealthNormalized());
 	}
 }
 
 void UJTSBossHealthWidget::SetBoss(AJTSPlanetBoss* InBoss) { Boss=InBoss; }
+bool UJTSBossHealthWidget::IsForBoss(const AJTSPlanetBoss* InBoss) const { return Boss.Get() == InBoss; }
 bool UJTSBossHealthWidget::IsHealthBarVisible() const { return Frame && Frame->IsVisible(); }

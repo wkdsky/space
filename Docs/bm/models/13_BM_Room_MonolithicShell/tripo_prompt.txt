@@ -1,0 +1,6 @@
+Asset: 13_BM_Room_MonolithicShell (Complete Single Unified BM Room Architectural Shell)
+Target Engine: UE5.8 (Jump to Space — Mars Chapter 2 BM Room)
+Exact Room Scale in UE5: 54m (W) x 108m (L) x 13.5m (H)
+
+Tripo3D / Modeling Prompt:
+ONE single unified monolithic sci-fi Mars aerospace agricultural research chamber architectural shell (54m wide x 108m long x 13.5m tall, rectangular hall with grand curved rear terminal alcove). Interior layout: two massive completely unobstructed sunken rectangular cultivation basins on left and right (zero freestanding floor pillars anywhere in the middle); structural wall columns completely flush-embedded into the outer side walls; narrow elevated perimeter walkways along both outer walls; one single narrowed, elevated, completely flat-topped solid central walkway running straight from the front entrance airlock door all the way to the curved rear hub; two narrow rectangular trench slots across the rear end of both basins; vaulted arched roof truss ribs with unlit pure-black linear ceiling light strips. Matte titanium white and deep slate gray panels with subtle safety-orange (#FF6B1A) trim stripes. Completely empty of loose vehicles, consoles, screens, soil, or people.

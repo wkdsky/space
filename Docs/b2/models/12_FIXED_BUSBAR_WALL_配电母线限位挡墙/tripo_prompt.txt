@@ -1,0 +1,9 @@
+[Tripo 3D Multi-View Prompt - English]
+Sleek near-future aerospace sci-fi slim structural power busbar bulkhead and stop-wall panel (SKU: FIXED_BUSBAR_WALL, Mars B2 Germplasm Vault). Proportions: 2.0m wide x 0.35m thin depth x 2.4m tall. Sculpted beveled matte titanium-white (#E8ECF0) armored wall slabs over a deep slate-gray (#2E3642) structural spine with cold aerospace blue-gray (#4B6278) conduit channels and bolted floor anchor brackets (NO wheels, NO orange handles). Clean symmetrical flat ends for modular tiling. All recessed vertical indicator slots are strictly unlit pure black with zero glow.
+
+[UE5 工程与装配规范]
+- 对应场景实例（全部薄型限位挡板与窄背柜，共 7 处点位）：
+  * 薄挡板（厚度按 CSV 缩放 0.1~0.2m）：M_west_stop_panel (2.7×0.2), H_west_shoulder (1.6×0.1), H_east_shoulder (2.0×0.1), N_west_stop_foot (1.5×0.1)
+  * 窄背柜（厚度按 CSV 缩放 0.4~0.6m）：K_base (3.5×0.6), north_cab (3.6×0.6), short_cab (1.8×0.4)
+- 目标米制尺寸（单模块）：X宽 2.00m × Y厚 0.35m × Z高 2.40m（固定不可动、不可翻越）
+- 轴心（Pivot）：底部几何中心 (0, 0, 0)

@@ -93,12 +93,12 @@ public:
     int32 GetExternalOperatingUnits() const { return ExternalOperatingUnits; }
     float GetExternalSpeedMultiplier() const { return Speed; }
     UFUNCTION(BlueprintPure) const FJTSItemInstance& GetDockedItem() const { return DockedItem; }
-    bool IsSlotLocked() const { return !bAggregationTerminal && !DockedItem.IsEmpty() && !bRestarted; }
+    bool IsSlotLocked() const { return !bAggregationTerminal && !DockedItem.IsEmpty() && !bRestarted && !bReleasedOffline; }
     UFUNCTION(BlueprintPure) bool IsActivating() const { return !bAggregationTerminal && (bContactlessActivation ? bContactlessRead : IsSlotLocked()); }
     UFUNCTION(BlueprintPure) bool IsOnline() const { return bAggregationTerminal ? IsAggregationAuthorized() : bRestarted; }
     float GetReadDuration() const;
     bool RevokeDockedItem(EJTSItemId ItemId);
-    void RecordDockedItemCredential(EJTSItemId ItemId, FName CredentialId);
+    void RecordDockedItemCredential(EJTSItemId ItemId, FName CredentialId, bool bGrant = true);
     void ApplyGrantedCompletion();
     UPROPERTY(ReplicatedUsing=RefreshScreenContent, BlueprintReadOnly) float ElapsedSeconds = 0.f;
 
@@ -127,6 +127,8 @@ protected:
 private:
     UPROPERTY(ReplicatedUsing=RefreshVisuals) FJTSItemInstance DockedItem;
     UPROPERTY(ReplicatedUsing=RefreshVisuals) bool bRestarted = false;
+    /** A revoked terminal must still release the device that finished reading. */
+    UPROPERTY(ReplicatedUsing=RefreshVisuals) bool bReleasedOffline = false;
     UPROPERTY(ReplicatedUsing=RefreshVisuals) bool bPreheated = false;
     UPROPERTY(ReplicatedUsing=RefreshVisuals) bool bReadPaused = false;
     UPROPERTY(ReplicatedUsing=RefreshVisuals) bool bContactlessRead = false;

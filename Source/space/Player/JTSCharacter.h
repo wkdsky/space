@@ -84,6 +84,7 @@ public:
     EJTSCommunicatorState GetCommunicatorState() const;
     bool IsCommunicatorFocused() const;
     bool IsCommunicatorFocusedInFirstPerson() const;
+    UFUNCTION(Server,Reliable) void ServerActivateBMUV(int32 Zone);
     void RequestB3Condenser(class AJTSIcePoolGrid* Pool, int32 Zone);
     void RouteCommunicatorPointer(FKey Key, EInputEvent Event);
     void ReleaseCommunicatorCursor();

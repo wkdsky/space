@@ -1,0 +1,9 @@
+[Tripo 3D Multi-View Prompt - English]
+Sleek near-future aerospace sci-fi fixed vertical sterile autoclave and germplasm sterilization cabinet (SKU: FIXED_AUTOCLAVE, Mars B2 Germplasm Vault). Proportions: 1.6m wide x 2.2m deep x 2.4m tall. Sculpted chamfered matte titanium-white (#E8ECF0) armored hull, recessed deep slate-gray (#2E3642) structural ribs, and cold aerospace blue-gray (#4B6278) accents, bolted firmly to a solid flush floor plinth (NO wheels, NO orange handles, non-movable obstacle). Front face features a recessed heavy armored vertical chamber door with geometric Z-seam pressure seal and an unlit pure-black recessed display panel. Back and sides feature precision recessed exhaust louvers and flush maintenance hatches. All displays and slots strictly unlit pure black with zero glow.
+
+[UE5 工程与装配规范]
+- 对应场景实例（中央固定障碍设备，共部署 9 处点位 / 11 台模块）：
+  * 单台部署：Q01, Q03, Q05, Q07, Q08
+  * 双台串联（4.5m长）：Q04 (2×), P2_EAST_ARM (2×)
+- 目标米制尺寸：X宽 1.60m × Y长 2.20m × Z高 2.40m（固定不可动、不可翻越）
+- 轴心（Pivot）：底部几何中心 (0, 0, 0)

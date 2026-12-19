@@ -21,7 +21,7 @@ const FName FrontOutletTag(TEXT("TurnerDischargeFront"));
 const FName RearOutletTag(TEXT("TurnerDischargeRear"));
 constexpr double GripClearanceStep = 8.;
 constexpr double MaxGripClearance = 184.;
-constexpr double SoilCellSize = 75.;
+constexpr double SoilCellSize = 50.;
 constexpr double WheelHalfTrackCm = 88.;
 constexpr double WheelRadiusCm = 39.5;
 }
@@ -90,6 +90,13 @@ void AJTSWindrowTurner::UpdateWheelPresentation()
     LastWheelLocation = Location;
     LastWheelForward = Forward;
 
+    if (bRideable && SteeringWheel.IsValid())
+    {
+        const double WheelTurn = FMath::Abs(ForwardDist) > .05 ? FMath::Clamp(225. * YawRad / ForwardDist, -1., 1.) : 0.;
+        const double NextAngle = FMath::FInterpTo(SteeringAngle, WheelTurn * .65, GetWorld()->GetDeltaSeconds(), 12.);
+        SteeringWheel->AddLocalRotation(FQuat(FVector::ZAxisVector, NextAngle - SteeringAngle));
+        SteeringAngle = NextAngle;
+    }
     if (WheelVisuals.IsEmpty()) return;
     if (FMath::IsNearlyZero(ForwardDist, .01) && FMath::IsNearlyZero(YawRad, 1e-4)) return;
 
@@ -106,13 +113,45 @@ void AJTSWindrowTurner::UpdateWheelPresentation()
     }
 }
 
-bool AJTSSoilBed::ConsumeExcavationCell(const FVector& Location, double Now, double RecoverySeconds)
+bool AJTSSoilBed::ConsumeExcavationCell(const FVector& Location, double Now, double RecoverySeconds,
+    FVector Travel, double Spacing)
 {
     if (!HasAuthority()) return false;
+    // Cover the swath between samples. A frequency upgrade shortens both the stride and its
+    // footprint, so shifting a return trip by half a stride cannot find untouched soil.
     const FVector Local = GetActorTransform().InverseTransformPositionNoScale(Location);
-    const FIntPoint Cell(FMath::FloorToInt(Local.X / SoilCellSize), FMath::FloorToInt(Local.Y / SoilCellSize));
-    if (const double* Last = ExcavatedCells.Find(Cell); Last && Now - *Last < RecoverySeconds) return false;
-    ExcavatedCells.Add(Cell, Now);
+    const FVector Along = GetActorTransform().InverseTransformVectorNoScale(Travel).GetSafeNormal2D(UE_SMALL_NUMBER, FVector::ForwardVector);
+    const FVector Across(-Along.Y, Along.X, 0.);
+    const FIntPoint Cell(FMath::RoundToInt(Local.X / SoilCellSize), FMath::RoundToInt(Local.Y / SoilCellSize));
+    const double HalfLength = FMath::Max(SoilCellSize, Spacing) * .5;
+    constexpr double HalfWidth = WheelHalfTrackCm + SoilCellSize * .5;
+    const int32 Radius = FMath::CeilToInt((HalfWidth + HalfLength) / SoilCellSize);
+    const double Recovery = FMath::Max(1., RecoverySeconds);
+    double Yield = 0.;
+    int32 Cells = 0;
+    for (int32 Y = -Radius; Y <= Radius; ++Y)
+    for (int32 X = -Radius; X <= Radius; ++X)
+    {
+        const FIntPoint Key = Cell + FIntPoint(X,Y);
+        const FVector Delta(Key.X * SoilCellSize - Local.X, Key.Y * SoilCellSize - Local.Y, 0.);
+        const double Distance = Delta.Dot(Along);
+        if ((X || Y) && (Distance < -HalfLength || Distance >= HalfLength || FMath::Abs(Delta.Dot(Across)) > HalfWidth)) continue;
+        auto& Soil = ExcavatedCells.FindOrAdd(Key);
+        // Reserve the first third of the rest period for a complete fallow interval.
+        const double Rest = FMath::Max(0., Now - Soil.LastPass);
+        const double Recovered = FMath::Max(0., (Rest / Recovery * 3. - 1.) * .5);
+        const double Fatigue = FMath::Max(0., Soil.Fatigue - Recovered);
+        Yield += 1. - Fatigue;
+        ++Cells;
+        Soil.LastPass = Now;
+        Soil.Fatigue = FMath::Min(1., Fatigue + .25);
+    }
+    auto& Sample = ExcavatedCells.FindChecked(Cell);
+    if (Yield <= UE_SMALL_NUMBER) { Sample.Progress = 0.; return false; }
+    if (Yield == Cells) Sample.Progress = (GetTypeHash(Cell) & 255u) / 256.;
+    Sample.Progress += Yield / Cells;
+    if (Sample.Progress < 1.) return false;
+    Sample.Progress -= 1.;
     return true;
 }
 
@@ -192,8 +231,14 @@ bool AJTSWindrowTurner::FindGripClearance(AJTSCharacter& Player, const FVector& 
 
 void AJTSWindrowTurner::RecordSteeredStep(AJTSCharacter& Player, double Step, const FTransform& Pose)
 {
-    if (HasAuthority() && Operator == &Player && Step > 0. && ExcavatedItem != EJTSItemId::None)
-        ExcavateWhileSteering(Step, Pose);
+    if (!HasAuthority() || Operator != &Player || Step == 0.) return;
+    if (bRideable && bTravelReverse != (Step < 0.))
+    {
+        bTravelReverse = Step < 0.;
+        RefreshHeadlight();
+        ForceNetUpdate();
+    }
+    if (ExcavatedItem != EJTSItemId::None) ExcavateWhileSteering(FMath::Abs(Step), Pose);
 }
 
 void AJTSWindrowTurner::ExcavateWhileSteering(double Step, const FTransform& Pose)
@@ -297,9 +342,9 @@ void AJTSWindrowTurner::ExcavateWhileSteering(double Step, const FTransform& Pos
                 if (!CanDropAt(Origin)) continue;
             }
         }
-        if (!bExcavated && !SoilBed->ConsumeExcavationCell(Soil.ImpactPoint, Now, SoilRecoverySeconds))
+        if (!bExcavated && !SoilBed->ConsumeExcavationCell(Soil.ImpactPoint, Now, SoilRecoverySeconds, ChuteForward, Spacing))
         {
-            NextExcavationDistance = SoilCellSize * .5;
+            NextExcavationDistance += Spacing;
             return;
         }
         bExcavated = true;

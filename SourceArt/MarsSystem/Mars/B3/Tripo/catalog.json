@@ -1,0 +1,369 @@
+[
+  {
+    "id": "00",
+    "name": "SM_B3_RoomArchitecturalShell",
+    "source": "manual",
+    "sha256": "de6a2a81541b8a759450a73b94974b02b0a6289a69b01fcdcb2d5b8957353dd3",
+    "faces": 46244,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right",
+      "top",
+      "iso",
+      "pier",
+      "entry"
+    ]
+  },
+  {
+    "id": "01",
+    "name": "SM_B3_CentralIslandPavilion",
+    "source": "manual",
+    "sha256": "b957685ac5e345b99307d7c6801951c8b57e88676982b3443693ef489a81385c",
+    "faces": 50872,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right",
+      "iso"
+    ]
+  },
+  {
+    "id": "01B",
+    "name": "SM_B3_SciFiAutoAirlockDoor",
+    "source": "manual",
+    "sha256": "ffc233f08da0e1e6082b7678a5031bc8490f981f985915bddf66550fca0daa5d",
+    "faces": 22976,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ]
+  },
+  {
+    "id": "02A",
+    "name": "SM_B3_FuturisticMainTerminal",
+    "source": "P2_refined",
+    "sha256": "a1b36761ca1081f2be167e6836aa1a6e7cd5f0c72e626d1fa4bb92359b6b3fd1",
+    "faces": 37067,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ],
+    "modelId": "01a26a92-a5f4-7512-af96-85a54e726507",
+    "exportId": "01a26a93-5c9e-7e46-8d4d-13beb4f7433a",
+    "taskId": "01a26a90-16d5-76d9-b60d-9026c9523f32",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "quad": false,
+      "pbr": true,
+      "face_limit": 50000
+    },
+    "rawSha256": "13ff7c1e916cc498112d7e014cff3daaf15b589897c75e9d3cef3e77a77a45ed"
+  },
+  {
+    "id": "02B",
+    "name": "SM_B3_FuturisticConsoleMediumA",
+    "source": "P2_refined",
+    "sha256": "dfb1968de04736e625cbcdce3140beb1bd3eaa3a25e52a2cce2dce83afa2c592",
+    "faces": 34466,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ],
+    "modelId": "01a26a95-d5a5-7153-8992-3ed53054aeb8",
+    "exportId": "01a26a96-3888-74a0-92c9-a299709ea72e",
+    "taskId": "01a26a93-d552-7eac-b92e-5471335b463a",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "quad": false,
+      "pbr": true,
+      "face_limit": 50000
+    },
+    "rawSha256": "6f9408ce7938e458dea281e784d7c164dc92e40631df9848d1cf970f944a6134"
+  },
+  {
+    "id": "02C",
+    "name": "SM_B3_FuturisticConsoleMediumB",
+    "source": "P2_refined",
+    "sha256": "7ac77b5f8783ff7ab7aa9964f786a807f1f5784e15b83e0f4cfb6bec16558a36",
+    "faces": 54555,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ],
+    "modelId": "01a26a98-7657-7e9c-b615-91e07e7bcfbe",
+    "exportId": "01a26a98-ba3b-794f-a7c5-5be6854f5fab",
+    "taskId": "01a26a96-9ddd-774f-bb9f-c71a6b27d76b",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "quad": false,
+      "pbr": true,
+      "face_limit": 50000
+    },
+    "rawSha256": "4dac054874d0b24d776b4305d1acab87cddc487754bbf22ebb8f419b30021a22"
+  },
+  {
+    "id": "02D",
+    "name": "SM_B3_FuturisticComputeServer",
+    "source": "P2",
+    "sha256": "a100935e01b7da81baa20c142b36b06641d45541f354dd27ddadc533f70a0f97",
+    "faces": 48193,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ],
+    "modelId": "01a26a9a-61cf-7216-95dd-bbcc4f61a561",
+    "exportId": "01a26a9a-9e0f-7855-b83a-9e967c2e21ba",
+    "taskId": "01a26a99-1e20-7d30-a0bd-785d05a957c2",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "quad": false,
+      "pbr": true,
+      "face_limit": 50000
+    },
+    "rawSha256": "a100935e01b7da81baa20c142b36b06641d45541f354dd27ddadc533f70a0f97"
+  },
+  {
+    "id": "02E",
+    "name": "SM_B3_FuturisticCryoDataCore",
+    "source": "P2",
+    "sha256": "35b02a38a56a57ca725f7c7fe92b75f02cad6e3f5987fe0df71cffeeb7b07d66",
+    "faces": 47618,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ],
+    "modelId": "01a26a9d-5896-7909-85d1-7cf25c675c25",
+    "exportId": "01a26a9d-7bc9-7b5c-b81f-d80b931591e5",
+    "taskId": "01a26a9b-10ef-79bb-927b-6f6dc318e957",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "quad": false,
+      "pbr": true,
+      "face_limit": 50000
+    },
+    "rawSha256": "35b02a38a56a57ca725f7c7fe92b75f02cad6e3f5987fe0df71cffeeb7b07d66"
+  },
+  {
+    "id": "03",
+    "name": "SM_B3_IndustrialLadder",
+    "source": "manual",
+    "sha256": "6117a18af25cf49fe91f4304b70e0ba9ee1e114f2d3dd866e7eb5bffd859525e",
+    "faces": 14128,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ]
+  },
+  {
+    "id": "04A",
+    "name": "SM_B3_BridgeUnderRail_Left",
+    "source": "manual",
+    "sha256": "c01e354f5cbb6a87bf28ceeadd80eb4a42cc3bd14b957b73bad0c3fd8fcc5073",
+    "faces": 8700,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ]
+  },
+  {
+    "id": "04B",
+    "name": "SM_B3_BridgeUnderRail_Right",
+    "source": "manual",
+    "sha256": "af2f7ec3e43377f918060ad736d7deb179ce0b262f30752a2adafb0d4b865f9d",
+    "faces": 8700,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ]
+  },
+  {
+    "id": "05",
+    "name": "SM_B3_BridgeDeckSegment",
+    "source": "manual",
+    "sha256": "d59b28465db18ca4b164d563fdf9afcfd3b920de635680d535c9843f2f684cd4",
+    "faces": 14416,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ]
+  },
+  {
+    "id": "06",
+    "name": "SM_B3_HeatingValveBody",
+    "source": "manual",
+    "sha256": "b2a6ec709166ea1487ed9ecb624279fcbeeb0011fb936b2bc13026e3aa5aec4d",
+    "faces": 29688,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ]
+  },
+  {
+    "id": "07",
+    "name": "SM_B3_RatchetHandwheel",
+    "modelId": "01a26a6f-0510-739e-90bb-fac68af44177",
+    "exportId": "01a26a6f-2dca-7c16-a4b3-582cd1e311d4",
+    "taskId": "01a26a6e-4837-7114-8961-fb5d9798d658",
+    "sha256": "afe745e713cd84087b41d6327a43d5af946b1895f7dcda680be1eb6d6b9dbddd",
+    "faces": 6064,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ],
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v1.0-20260214",
+      "texture": true,
+      "texture_quality": "standard",
+      "quad": false,
+      "pbr": true,
+      "face_limit": 6500
+    }
+  },
+  {
+    "id": "08",
+    "name": "SM_B3_CryoCondenser",
+    "modelId": "01a26a6c-ecf8-73ec-b193-70bd64f514d9",
+    "exportId": "01a26a6d-164a-7f20-9bc3-cb94694a48a1",
+    "taskId": "01a26a6c-5f50-7908-8b1e-df4bfb4fbbb0",
+    "sha256": "631bf0cb399e3e451771c141f2268bcbda24356a14fe5671c49ffd224d7d9a47",
+    "faces": 9973,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ],
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v1.0-20260214",
+      "texture": true,
+      "texture_quality": "standard",
+      "quad": false,
+      "pbr": true,
+      "face_limit": 11000
+    },
+    "source": "P1_refined",
+    "rawSha256": "fd12e18323e32a7cda81f45a65c1d5ceb13a2f273471e6ad9434084ef6569532"
+  },
+  {
+    "id": "09",
+    "name": "SM_B3_LadderHatchRim",
+    "source": "P2_refined",
+    "sha256": "7e4a19c56d53a7c57d4d81b28d2bb1e98fe51cd52b52ae50be5d27dd309ae762",
+    "faces": 42584,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ],
+    "modelId": "01a26a95-42cf-77b6-a2b7-8fa7ec279d2f",
+    "exportId": "01a26a95-bfc2-74a1-8d38-ff78564c483d",
+    "taskId": "01a26a93-454a-7e29-b624-9bf6526be31d",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "quad": false,
+      "pbr": true,
+      "face_limit": 50000
+    },
+    "rawSha256": "f99cdfb9fa49da163ccce31ed02b8164adadfaeba04047c4b749a19a506b0eed"
+  },
+  {
+    "id": "10",
+    "name": "SK_B3_IceGill_Adult",
+    "source": "P2",
+    "sha256": "303abeff0c168a1144e3cdb7630c202a9d0eddcd55df9acec296ce027f332ad9",
+    "faces": 39164,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ],
+    "modelId": "01a26a90-d101-7dcd-9871-6ac1f354c9c0",
+    "exportId": "01a26a91-4eb3-74b8-9310-596520a88140",
+    "taskId": "01a26a8f-2245-7155-a0a2-d4046b224780",
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "quad": false,
+      "pbr": true,
+      "face_limit": 50000
+    },
+    "rawSha256": "303abeff0c168a1144e3cdb7630c202a9d0eddcd55df9acec296ce027f332ad9"
+  },
+  {
+    "id": "11",
+    "name": "SK_B3_IceGill_Juvenile",
+    "modelId": "01a26ab6-4807-7336-9519-547ef2972a56",
+    "exportId": "01a26ab6-988d-7d00-8af7-5b18b29edae2",
+    "taskId": "01a26ab4-d8a5-72ad-93d4-60cb71800347",
+    "sha256": "11fc07acdd6208c402e6e595c841f1d7fa897383d4ab830151ddc594285dca75",
+    "faces": 5410,
+    "inputs": [
+      "front",
+      "back",
+      "left",
+      "right"
+    ],
+    "settings": {
+      "family": "smart_mesh",
+      "model_version": "Nexus-v2.0-20260801",
+      "texture": true,
+      "texture_quality": "detailed",
+      "quad": false,
+      "pbr": true,
+      "face_limit": 50000
+    },
+    "source": "P2",
+    "rawSha256": "11fc07acdd6208c402e6e595c841f1d7fa897383d4ab830151ddc594285dca75"
+  }
+]

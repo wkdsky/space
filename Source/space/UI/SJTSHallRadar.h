@@ -1,9 +1,12 @@
 #pragma once
 #include "Widgets/SLeafWidget.h"
+#include "space/UI/JTSRoomSurvey.h"
+#include "space/World/Facility/JTSControlTerminal.h"
 #include "Components/BoxComponent.h"
 #include "EngineUtils.h"
 #include "Rendering/DrawElements.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
+#include "space/Core/JTSGameState.h"
 #include "space/World/Facility/JTSFacilityController.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 
@@ -21,29 +24,30 @@ public:
         for (TActorIterator<AActor> It(Zone->GetWorld()); It; ++It)
         {
             if (It->ActorHasTag(TEXT("HallRadarRack")) || It->ActorHasTag(TEXT("HallRadarControl"))) Outlines.Add(*It);
-            if (auto* Device=Cast<AJTSFacilityController>(*It))
-            {
-                if (Device->ActorHasTag(TEXT("HallFan"))) Fans.Add(Device);
-                if (Device->ActorHasTag(TEXT("HallBioData"))) Bio=Device;
-                if (Device->ActorHasTag(TEXT("HallPlanData"))) Plan=Device;
-            }
+            if (!Zone->Contains(It->GetActorLocation())) continue;
+            if (It->IsA<AJTSControlTerminal>()) Terminals.Add(*It);
+            if (auto* Device=Cast<AJTSFacilityController>(*It); Device && Device->ActorHasTag(TEXT("HallFan"))) Fans.Add(Device);
         }
     }
     void Sample(const FVector& Position)
     {
         Viewer=Position;
         Blips.Reset();
-        if (Bio.IsValid() && Bio->bActive && Zone.IsValid())
+        const auto* State = Zone.IsValid() ? Zone->GetWorld()->GetGameState<AJTSGameState>() : nullptr;
+        bBio = State && State->GetMarsBMBattery().Owns(0);
+        bPlan = State && State->GetMarsBMBattery().Owns(1);
+        bKey = State && State->GetMarsBMBattery().Owns(2);
+        if (bBio)
             for (TActorIterator<AJTSPlanetSurfaceCreature> It(Zone->GetWorld()); It; ++It)
-                if ((It->ActorHasTag(TEXT("BioLouseAdult")) || It->ActorHasTag(TEXT("BioLouseYoung"))) && It->IsAlive())
+                if (It->IsAlive() && JTSRoomSurvey::InRange(Viewer, It->GetActorLocation()) && Zone->Contains(It->GetActorLocation()))
                     Blips.Add(It->GetActorLocation());
         Invalidate(EInvalidateWidgetReason::Paint);
     }
     FText Caption() const
     {
-        return Bio.IsValid() && Bio->bActive
-            ? NSLOCTEXT("JTS","HallLouseEntry","生化虱 · 半盲听声，咬伤较轻。成年虱不怕风，在台边打底。幼虱逐层攀上，强风可将其驱离。")
-            : NSLOCTEXT("JTS","HallSurveyEmpty","B1 孢子培养与样本初筛大厅 · 生物与地形数据可在入口兑换。");
+        return bBio
+            ? NSLOCTEXT("JTS","HallLouseEntry","生化虱 · 半盲听声，单次低伤，边缘三角搭台。成年虱不怕风，在台边打底。幼虱逐层攀上，强风可将其驱离。")
+            : NSLOCTEXT("JTS","HallSurveyEmpty","B1 孢子培养与样本初筛大厅 · 生物与地形数据可在 BM 商店兑换。");
     }
     FVector2D ComputeDesiredSize(float) const override { return FVector2D(420,370); }
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,
@@ -56,7 +60,8 @@ public:
         auto XY=[&](const FVector& W)
         {
             const FVector P=Zone->GetActorTransform().InverseTransformPositionNoScale(W);
-            return Size*.5+FVector2D(P.X,-P.Y)*Scale;
+            // The entrance looks along deck +Y, so the player's right is deck -X.
+            return Size*.5+FVector2D(-P.X,-P.Y)*Scale;
         };
         auto Rect=[&](const FTransform& T,double X,double Y)
         {
@@ -67,25 +72,28 @@ public:
         };
         auto Mark=[&](const FVector& Where,FLinearColor Color,float Width)
         {
-            const FVector2D P=XY(Where);
-            const TArray<FVector2D> Dots={P-FVector2D(1,0),P+FVector2D(1,0)};
-            FSlateDrawElement::MakeLines(Out,Layer+2,G.ToPaintGeometry(),Dots,ESlateDrawEffect::None,Color,true,Width);
+            JTSRoomSurvey::Dot(Out,Layer+2,G,XY(Where),Width,Color);
         };
-        if (Plan.IsValid() && Plan->bActive)
+        if (bPlan)
         {
             Rect(Zone->GetActorTransform(),E.X,E.Y);
             for (auto Ref:Outlines) if (const auto* A=Ref.Get())
                 Rect(A->GetActorTransform(),50*A->GetActorScale3D().X,50*A->GetActorScale3D().Y);
-            for (auto Ref:Fans) if (const auto* Fan=Ref.Get())
-                Mark(Fan->GetActorLocation(),Fan->bActive?FLinearColor::Green:FLinearColor::Red,9);
+            for (auto Ref:Terminals) if (const auto* Device=Ref.Get())
+                Mark(Device->GetActorLocation(), FLinearColor(.27f,.72f,1.f), 10);
         }
-        for (const auto& P:Blips) Mark(P,FLinearColor(1.f,.12f,.12f),4);
-        Mark(Viewer,FLinearColor::White,6);
+        if (bPlan || bKey)
+            for (auto Ref:Fans) if (const auto* Fan=Ref.Get())
+                Mark(Fan->GetActorLocation(), Fan->bActive ? FLinearColor::Green :
+                    bKey ? FLinearColor(1.f,.62f,.1f) : FLinearColor(.46f,.53f,.6f), 9);
+        for (const auto& P:Blips) Mark(P,FLinearColor(1.f,.045f,.045f),10);
+        Mark(Viewer,FLinearColor::White,12);
         return Layer+2;
     }
 private:
     TWeakObjectPtr<AJTSInteriorZone> Zone;
-    TWeakObjectPtr<AJTSFacilityController> Bio,Plan;
+    bool bBio = false, bPlan = false, bKey = false;
+    TArray<TWeakObjectPtr<AActor>> Terminals;
     TArray<TWeakObjectPtr<AJTSFacilityController>> Fans;
     TArray<TWeakObjectPtr<AActor>> Outlines;
     TArray<FVector> Blips;

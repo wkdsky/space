@@ -1,0 +1,5 @@
+[Tripo 3D Multi-View Prompt - English (Adult Final Gold Master Rigging Mesh)]
+Terrifying original alien arthropod predator 'Adult Shadow-Mantis' (Mars B2 Germplasm Vault, 2.1m body length, 2.5m span). Dark obsidian-charcoal matte segmented chitin exoskeleton, pinched insectoid waist, 4 articulated spined walking legs, 2 massive serrated obsidian wing-scythe forelimbs fused with dark veined smoky gliding membranes, and segmented pointed arthropod abdomen. Gaunt skull-like vertical chitin mask head with 6 sunken pitch-black glossy unlit eyes (NO baked glow). NORMAL MOUTH STATE: Two sharp curved outer side mandibles protrude symmetrically on both sides of the jaw while ONLY the central inner mouth cavity is tightly closed shut. Watertight clean rigging topology.
+
+[UE5 工程规范]
+- 体长 2.10m / 翼展 2.50m；6 颗复眼独立拆材质槽（威吓第 1.50s 动态点亮冷光）；中央内口对照 14B 做张口 Morph Target。

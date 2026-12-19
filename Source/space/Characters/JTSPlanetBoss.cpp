@@ -1,5 +1,7 @@
 #include "space/Characters/JTSPlanetBoss.h"
 #include "space/Components/JTSBossPhaseComponent.h"
+#include "space/Components/JTSBossStasisPresentationComponent.h"
+#include "space/Components/JTSBossStasisCombatComponent.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Components/BoxComponent.h"
@@ -20,6 +22,7 @@
 #include "space/Items/JTSWorldPickupActor.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSPlanetAnchor.h"
+#include "space/World/JTSNestBossEncounter.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
 #include "space/Components/JTSInventoryComponent.h"
@@ -61,6 +64,7 @@ void AJTSPlanetBoss::BeginPlay()
 	if (const USkeletalMesh* Asset = Mesh->GetSkeletalMeshAsset())
 	{
 		const auto& Skeleton = Asset->GetRefSkeleton();
+		const bool bStasis = FindComponentByClass<UJTSBossStasisCombatComponent>() != nullptr;
 		for (int32 Index = 0; Index < HitZones.Num(); ++Index)
 		{
 			const auto& Zone = HitZones[Index];
@@ -70,6 +74,13 @@ void AJTSPlanetBoss::BeginPlay()
 			for (int32 Parent = Skeleton.GetParentIndex(Bone); Parent != INDEX_NONE; Parent = Skeleton.GetParentIndex(Parent))
 				Reference *= Skeleton.GetRefBonePose()[Parent];
 			auto* Box = NewObject<UBoxComponent>(this, *FString::Printf(TEXT("BossHit_%d"), Index));
+			if (bStasis)
+			{
+				// Each peer constructs the same numbered zones. Moving armor is never a walkable platform.
+				Box->SetNetAddressable();
+				Box->CanCharacterStepUpOn = ECB_No;
+				Box->SetWalkableSlopeOverride(FWalkableSlopeOverride(WalkableSlope_Unwalkable, 0));
+			}
 			Box->SetupAttachment(Mesh, Zone.Bone);
 			Box->SetRelativeTransform(FTransform(Zone.Center).GetRelativeTransform(Reference));
 			Box->SetBoxExtent(Zone.HalfExtent);
@@ -102,15 +113,24 @@ void AJTSPlanetBoss::BeginPlay()
 			}
 }
 
-void AJTSPlanetBoss::InitializeOnPlanet(AJTSPlanetAnchor* Planet, AJTSInteriorZone* ArenaZone)
+void AJTSPlanetBoss::InitializeOnPlanet(AJTSPlanetAnchor* Planet, AJTSInteriorZone* ArenaZone, bool bStartDormant)
 {
 	if (!HasAuthority() || !Planet || Combat->GetPlanet()) return;
+	BaseHealth = Health->GetMaxHealth();
+	RefreshPartyHealth();
+	Combat->Initialize(Planet, ArenaZone, bStartDormant);
+	PhaseComponent->ResetPhases();
+}
+
+void AJTSPlanetBoss::RefreshPartyHealth()
+{
+	if (!HasAuthority() || BaseHealth <= 0 || Combat->IsEncounterActive() || Health->IsDead()) return;
 	int32 Players = 0;
 	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 		if (It->Get() && It->Get()->GetPawn()) ++Players;
-	Health->SetMaxHealth(Health->GetMaxHealth() + ExtraPlayerHealth * FMath::Clamp(Players - 1, 0, 3), true);
-	Combat->Initialize(Planet, ArenaZone);
-	PhaseComponent->ResetPhases();
+	const float Maximum = BaseHealth + ExtraPlayerHealth * FMath::Clamp(Players - 1, 0, 3);
+	if (Maximum != Health->GetMaxHealth() || Maximum != Health->GetHealth())
+		Health->SetMaxHealth(Maximum, true);
 }
 
 void AJTSPlanetBoss::ResetEncounter()
@@ -124,7 +144,7 @@ void AJTSPlanetBoss::ResetEncounter()
 
 bool AJTSPlanetBoss::ShouldShowHealthBar(const APawn* LocalPawn) const
 {
-	return Combat->IsEncounterActive() && Combat->GetAction() != EJTSBossAction::Emerge
+	return Combat->IsEncounterActive() && (Combat->UsesDormantIdle() || Combat->GetAction() != EJTSBossAction::Emerge)
 		&& Combat->GetAction() != EJTSBossAction::Death && !Health->IsDead()
 		&& UJTSBossCombatComponent::IsLivingParticipant(LocalPawn)
 		&& Combat->IsInEncounterArea(LocalPawn->GetActorLocation(), HudRange);
@@ -132,14 +152,21 @@ bool AJTSPlanetBoss::ShouldShowHealthBar(const APawn* LocalPawn) const
 
 float AJTSPlanetBoss::TakeDamage(float Damage, const FDamageEvent& Event, AController* EventInstigator, AActor* Causer)
 {
-	if (!HasAuthority() || Health->IsDead() || !Combat->IsDamageable() || Damage <= 0) return 0;
+	if (!HasAuthority() || Health->IsDead() || !Combat->IsDamageable() || !FMath::IsFinite(Damage) || Damage <= 0) return 0;
 	const APawn* Attacker = EventInstigator ? EventInstigator->GetPawn().Get() : Cast<APawn>(Causer);
 	if (Attacker && Combat->GetArenaZone() && !Combat->IsInEncounterArea(Attacker->GetActorLocation(), 0)) return 0;
+	if (Combat->IsDormant())
+	{
+		auto* Encounter = Cast<AJTSNestBossEncounter>(GetOwner());
+		if (!Encounter || !Encounter->TryWakeFromHit(this, Attacker)) return 0;
+	}
     if (auto* P=FindComponentByClass<UJTSBossPhaseComponent>()) { if (!P->AllowsDamageFrom(Causer)) return 0; P->DamageArmor(Damage); }
 	float Multiplier = 1;
+	FName HitBone;
 	const UPrimitiveComponent* HitComponent = nullptr;
-	if (Event.IsOfType(FPointDamageEvent::ClassID))
-		HitComponent = static_cast<const FPointDamageEvent&>(Event).HitInfo.GetComponent();
+	const auto* Point = Event.IsOfType(FPointDamageEvent::ClassID) ? &static_cast<const FPointDamageEvent&>(Event) : nullptr;
+	if (Point) HitComponent = Point->HitInfo.GetComponent();
+	const UBoxComponent* ContactBox = nullptr;
 	// Melee's authoritative contact already validates reach/occlusion. Resolve the nearest moving part.
 	float Best = TNumericLimits<float>::Max();
 	for (const UBoxComponent* Box : DamageBodies)
@@ -154,38 +181,75 @@ float AJTSPlanetBoss::TakeDamage(float Damage, const FDamageEvent& Event, AContr
 			const FVector Local = Box->GetComponentTransform().InverseTransformPosition(Causer->GetActorLocation() + Causer->GetActorUpVector() * 50);
 			Distance = (Local.GetAbs() - Box->GetUnscaledBoxExtent()).ComponentMax(FVector::ZeroVector).SizeSquared();
 		}
-		if (Distance < Best) { Best = Distance; Multiplier = HitZones[Index].DamageMultiplier; }
+		if (Distance < Best) { Best = Distance; ContactBox = Box; Multiplier = HitZones[Index].DamageMultiplier; HitBone = HitZones[Index].Bone; }
 	}
     const auto* Phase=FindComponentByClass<UJTSBossPhaseComponent>();
     if (Combat->IsVulnerable() && (!Phase || Phase->Phases.IsEmpty())) Multiplier *= 1.35f;
-	if (const auto* Phases=FindComponentByClass<UJTSBossPhaseComponent>()) Multiplier*=Phases->GetDamageMultiplier();
-	return Super::TakeDamage(Damage * Multiplier, Event, EventInstigator, Causer);
+	auto* Stasis = FindComponentByClass<UJTSBossStasisCombatComponent>();
+	if (Phase && !Stasis) Multiplier *= Phase->GetDamageMultiplier();
+	const float Before = Health->GetHealth();
+	const float Incoming = Stasis ? Stasis->ResolveDamage(Damage, Multiplier, HitBone) : Damage * Multiplier;
+	const float Result = Super::TakeDamage(Incoming, Event, EventInstigator, Causer);
+	if (Stasis && Before > Health->GetHealth() && !Health->IsDead())
+	{
+		FHitResult Melee;
+		const FHitResult* Contact = Point ? &Point->HitInfo : nullptr;
+		FVector Direction = Point ? FVector(Point->ShotDirection) : FVector::ZeroVector;
+		if (!Point && Attacker && ContactBox && Combat->GetAction() == EJTSBossAction::Stagger)
+		{
+			const FVector Source = Attacker->GetActorLocation() + GetActorUpVector() * 50;
+			if (ContactBox->GetClosestPointOnCollision(Source, Melee.ImpactPoint) > 0)
+			{
+				Direction = (Melee.ImpactPoint - Source).GetSafeNormal();
+				Contact = &Melee;
+			}
+		}
+		Stasis->HitPart(HitBone, Before - Health->GetHealth(), Attacker, Contact, Direction);
+	}
+	return Result;
 }
 
 void AJTSPlanetBoss::RefreshAction()
 {
 	const auto Action = Combat->GetAction();
-	const bool bActive = Combat->IsEncounterActive();
-	Mesh->SetVisibility(bActive && !bCorpseSeparated);
+	const bool bPresent = Combat->IsEncounterActive() || Combat->IsDormant();
+	Mesh->SetVisibility(bPresent && !bCorpseSeparated);
 	for (UBoxComponent* Body : DamageBodies)
-		Body->SetCollisionEnabled(bActive && Action != EJTSBossAction::Death ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
-	if (!bActive)
+	{
+		Body->SetCollisionEnabled(bPresent && Action != EJTSBossAction::Death ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+		const int32 Index = FCString::Atoi(*Body->ComponentTags[0].ToString());
+		if (HitZones.IsValidIndex(Index) && HitZones[Index].bBlocksMovement && !HitZones[Index].NonBlockingActions.IsEmpty())
+			Body->SetCollisionResponseToChannel(ECC_Pawn, HitZones[Index].NonBlockingActions.Contains(Action) ? ECR_Ignore : ECR_Block);
+	}
+	if (!Combat->IsEncounterActive())
 	{
 		MotionBuffer.Reset();
+		// Movement can arrive before the action notify. Apply the return teleport without interpolation.
+		if (Combat->IsDormant() && !HasAuthority() && HasActorBegunPlay()) PostNetReceiveLocationAndRotation();
+	}
+	if (!bPresent)
+	{
 		FindComponentByClass<UJTSBossEmergenceFeedbackComponent>()->RefreshAction();
 		return;
 	}
-	if (const auto* Clip = Animations.Find(Action); Clip && *Clip)
+	auto* Stasis = FindComponentByClass<UJTSBossStasisPresentationComponent>();
+	auto* Clip = Animations.FindRef(Action).Get();
+	if (Stasis && Action == EJTSBossAction::ClawSwipe && Stasis->LeftClawSwipe
+		&& (Combat->GetSecondAim() | GetActorRightVector()) < 0)
+		Clip = Stasis->LeftClawSwipe;
+	if (Clip)
 	{
-		const bool bLoop = Action == EJTSBossAction::Idle || Action == EJTSBossAction::Walk || Action == EJTSBossAction::TurnLeft || Action == EJTSBossAction::TurnRight;
-		Mesh->PlayAnimation(*Clip, bLoop);
+		const bool bLoop = Combat->IsDormant() || Action == EJTSBossAction::Idle || Action == EJTSBossAction::Walk || Action == EJTSBossAction::TurnLeft || Action == EJTSBossAction::TurnRight;
+		Mesh->PlayAnimation(Clip, bLoop);
 		const float Duration = Combat->GetActionDuration();
-		const float Rate = Duration > 0 ? (*Clip)->GetPlayLength() / Duration : 1;
+		const float Rate = Duration > 0 ? Clip->GetPlayLength() / Duration : 1;
 		Mesh->SetPlayRate(Rate);
 		const float Position = Combat->GetActionElapsed() * Rate;
-		Mesh->SetPosition(bLoop ? FMath::Fmod(Position, (*Clip)->GetPlayLength()) : FMath::Min(Position, (*Clip)->GetPlayLength()), false);
+		Mesh->SetPosition(bLoop ? FMath::Fmod(Position, Clip->GetPlayLength()) : FMath::Min(Position, Clip->GetPlayLength()), false);
 	}
-	if (Action == EJTSBossAction::Death)
+	if (Stasis)
+		Stasis->Refresh(bPresent && !bCorpseSeparated, Action);
+	if (Action == EJTSBossAction::Death && !FindComponentByClass<UJTSBossStasisPresentationComponent>())
 	{
 		Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 		Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
@@ -200,6 +264,8 @@ void AJTSPlanetBoss::OnDied(AController*, AActor*)
 {
 	if(!HasAuthority()) return;
 	Combat->Die(); ForceNetUpdate();
+	// The stasis corpse stays intact at the last animation frame, including its slack chains.
+	if (FindComponentByClass<UJTSBossStasisPresentationComponent>()) return;
 	GetWorldTimerManager().SetTimer(CorpseSeparationTimer,this,&ThisClass::SeparateCorpse,
 		FMath::Max(.1f,Combat->GetActionDuration()+.1f),false);
 }
@@ -270,7 +336,12 @@ void AJTSPlanetBoss::OnRep_CorpseSeparated()
 }
 void AJTSPlanetBoss::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 { Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(AJTSPlanetBoss,bCorpseSeparated); }
-void AJTSPlanetBoss::OnDamaged(float, float, float Damage, AActor*) { Combat->ReactToDamage(Damage); }
+void AJTSPlanetBoss::OnDamaged(float, float, float Damage, AActor*)
+{
+	// Switch before another hit (including another pellet in this frame) can see the old armor.
+	if (FindComponentByClass<UJTSBossStasisCombatComponent>()) PhaseComponent->EvaluateHealthPhase();
+	Combat->ReactToDamage(Damage);
+}
 bool AJTSPlanetBoss::CanReceiveMeleeHit_Implementation(APawn*) const { return !Health->IsDead() && Combat->IsDamageable(); }
 void AJTSPlanetBoss::ReceiveMeleeHit_Implementation(APawn* Pawn, EJTSMeleeAttackType Type)
 {

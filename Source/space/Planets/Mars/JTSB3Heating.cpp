@@ -1,4 +1,6 @@
 #include "space/Planets/Mars/JTSB3Heating.h"
+#include "space/Core/JTSGameState.h"
+#include "space/Player/JTSCharacter.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -159,6 +161,19 @@ void AJTSB3HeatingValve::SetInteractionHeld_Implementation(APawn* Pawn, bool bHe
     ForceNetUpdate();
 }
 
+void AJTSB3HeatingValve::ApplyGrantedHeating()
+{
+    if (!HasAuthority() || Gear == FinalGear) return;
+    Gear = FinalGear;
+    Operator = nullptr;
+    GearStartedAt = -1.;
+    if (auto* Expedition = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr)
+        Expedition->SetFacilityFlag(GearFlag(Gear));
+    OnRep_Ratchet();
+    ForceNetUpdate();
+    if (Bridge) Bridge->TryAutoDeploy();
+}
+
 void AJTSB3HeatingValve::LatchElapsedGears()
 {
     const double Now = GetServerTime();
@@ -223,9 +238,22 @@ void AJTSB3HeatingValve::RefreshPresentation()
 {
     const float Turn = GetSharedInteractionProgress_Implementation() * FinalGear;
     Wheel->SetRelativeRotation(FQuat(FVector::YAxisVector, FMath::DegreesToRadians(Turn * 72.f)));
-    if (MainLamp)
-        MainLamp->SetVectorParameterValue(TEXT("StatusGlow"), Gear == FinalGear
-            ? FLinearColor(.06f, 3.7f, .44f) : FLinearColor(3.75f, .035f, .018f));
+    const FLinearColor Signal = Gear == FinalGear
+        ? FLinearColor(.06f, 3.7f, .44f) : FLinearColor(3.75f, .035f, .018f);
+    if (MainLamp) MainLamp->SetVectorParameterValue(TEXT("StatusGlow"), Signal);
+    if (HasActorBegunPlay() && IsValid(Bridge) && IsValid(Bridge->IslandIndicator))
+    {
+        if (auto* Portal = Bridge->IslandIndicator->FindComponentByClass<UStaticMeshComponent>())
+        {
+            const int32 Slot = Portal->GetMaterialIndex(*FString::Printf(TEXT("Portal_Beacon%d_Lens"), ValveIndex));
+            if (Slot != INDEX_NONE)
+            {
+                auto* Lens = Cast<UMaterialInstanceDynamic>(Portal->GetMaterial(Slot));
+                if (!Lens) Lens = Portal->CreateDynamicMaterialInstance(Slot);
+                if (Lens) Lens->SetVectorParameterValue(TEXT("StatusGlow"), Signal);
+            }
+        }
+    }
     for (int32 N = 0; N < Ticks.Num(); ++N)
         if (Ticks[N]) Ticks[N]->SetVectorParameterValue(TEXT("StatusGlow"),
             N < Gear ? FLinearColor(.18f, 1.75f, .8f) : FLinearColor(.026f, .042f, .048f));
@@ -346,47 +374,42 @@ void AJTSB3Condenser::UpdateDevice()
         Mesh->SetRelativeLocation(FVector(0, 0, -176.*FMath::SmoothStep(0., .45, BridgeClearance->GetDeployRatio())));
 }
 
+int32 AJTSB3ModuleButton::SeenProduct() const
+{
+    const auto* State = GetWorld()->GetGameState<AJTSGameState>();
+    return State ? State->GetMarsBMBattery().ShopCursorIndex : INDEX_NONE;
+}
+
 bool AJTSB3ModuleButton::CanExecuteInteraction_Implementation(APawn* Pawn) const
 {
-    if (!CanInteract_Implementation(Pawn) || JTSB3Progression::Has(GetWorld(), Module)) return false;
-    if (Module == EJTSB3Module::Condenser && !JTSB3Progression::Has(GetWorld(), EJTSB3Module::Terrain)) return false;
-    const auto* Inventory = Pawn->FindComponentByClass<UJTSInventoryComponent>();
-    return Inventory && Inventory->GetItemCount(EJTSItemId::Vermicake) >= VermicakeCost;
+    const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
+    return CanInteract_Implementation(Pawn) && Perception && Perception->HasFacilityFlag(TEXT("Mars_Power"));
 }
 
 FText AJTSB3ModuleButton::GetInteractionLabel_Implementation() const
 {
-    return JTSB3Progression::Name(Module);
+    return FText::FromString(TEXT("BM · 通讯器商店"));
 }
 
 FText AJTSB3ModuleButton::GetInteractionPrompt_Implementation(APawn* Pawn) const
 {
-    if (JTSB3Progression::Has(GetWorld(), Module)) return LOCTEXT("AlreadyAcquired", "全队已兑换");
-    if (Module == EJTSB3Module::Condenser && !JTSB3Progression::Has(GetWorld(), EJTSB3Module::Terrain))
-        return LOCTEXT("NeedTerrain", "先兑换 B3 地形数据");
-    return FText::Format(CanExecuteInteraction_Implementation(Pawn)
-        ? LOCTEXT("Exchange", "[E] 兑换 · {0} 蚓珀块")
-        : LOCTEXT("ExchangeCost", "需要 {0} 蚓珀块"), FText::AsNumber(VermicakeCost));
+    if (Module != EJTSB3Module::Terrain)
+        return FText::FromString(Module == EJTSB3Module::Biology ? TEXT("[E] < 上一项") : TEXT("[E] 下一项 >"));
+    const auto* State = GetWorld()->GetGameState<AJTSGameState>();
+    const auto* Inv = Pawn ? Pawn->FindComponentByClass<UJTSInventoryComponent>() : nullptr;
+    if (!State || !Inv) return FText::GetEmpty();
+    const auto B = State->GetMarsBMBattery();
+    const auto Error = B.PurchaseError(B.ShopCursorIndex, Inv->GetItemCount(EJTSItemId::WormKingPheromone) > 0);
+    return Error.IsEmpty() ? FText::FromString(TEXT("[E] 兑换 ") + B.Product(B.ShopCursorIndex).ToString()) : Error;
 }
 
-void AJTSB3ModuleButton::Interact_Implementation(APawn* Pawn)
+void AJTSB3ModuleButton::Interact_Implementation(APawn* Pawn) { Press(Pawn, SeenProduct()); }
+
+void AJTSB3ModuleButton::Press(APawn* Pawn, int32 Seen)
 {
-    if (!HasAuthority() || !CanExecuteInteraction_Implementation(Pawn)) return;
-    auto* Expedition = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr;
-    if (Expedition && Pawn->FindComponentByClass<UJTSInventoryComponent>()->TryRemoveItem(EJTSItemId::Vermicake, VermicakeCost))
-    {
-        if (Module == EJTSB3Module::Biology && !BiologySpecimen.IsNone())
-            if (auto* Discovery = UJTSDiscoveryComponent::Find(this))
-            {
-                FJTSItemInstance Entry;
-                Entry.ItemId = EJTSItemId::MoonAntCorpse;
-                Entry.StackCount = 1;
-                Entry.SpecimenId = BiologySpecimen;
-                if (!BiologyPlanet.IsNone()) Entry.ObservedPlanetIds.Add(BiologyPlanet);
-                Discovery->Analyze(Entry);
-            }
-        Expedition->SetFacilityFlag(JTSB3Progression::Flag(Module));
-    }
+    if (HasAuthority() && CanExecuteInteraction_Implementation(Pawn))
+        if (auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
+            Expedition->UseBMShop(Cast<AJTSCharacter>(Pawn), int32(Module) - 1, Seen);
 }
 
 #undef LOCTEXT_NAMESPACE

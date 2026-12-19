@@ -33,7 +33,7 @@ bool UJTSPlanetSurfaceSteeringComponent::Probe(AJTSPlanetAnchor* Planet, const F
 			|| !IsWalkable(Planet, OutHit)) return false;
 		const FVector Up = AJTSInteriorZone::GetGameplayUp(*Planet, Previous);
 		if (FMath::Abs(FVector::DotProduct(OutHit.ImpactPoint - Previous, Up))
-			> Distance / Steps * FMath::Tan(FMath::DegreesToRadians(MaxSlopeDegrees)) + 3.0f) return false;
+			> FMath::Max(MaxStepHeight, Distance / Steps * FMath::Tan(FMath::DegreesToRadians(MaxSlopeDegrees)) + 3.0f)) return false;
 		Previous = OutHit.ImpactPoint;
 	}
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(PlanetCreatureTraversal), true, GetOwner());

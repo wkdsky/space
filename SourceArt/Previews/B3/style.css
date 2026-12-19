@@ -1,0 +1,147 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#12171e;--line:#2b343e;--text:#edf3f8;--quiet:#9cabbc;--accent:#93e0e1;--rail:264px}
+body{margin:0;background:#10151b;color:var(--text);font:16px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;display:grid;grid-template-columns:var(--rail) minmax(0,1fr);grid-template-rows:74px minmax(0,1fr);height:100vh;height:100dvh;overflow:hidden}
+button,a{display:inline-flex;align-items:center;justify-content:center;gap:8px;color:#b6c2cf;background:none;font:inherit;font-size:.9rem;text-decoration:none;padding:8px 12px;cursor:pointer;border:0;border-radius:7px;white-space:nowrap;transition:color .16s,background .16s}
+button:hover,a:hover{background:#35404d97;color:white}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent)}
+button[aria-pressed=true]{color:var(--accent);background:#2443489c}
+button:disabled,a[aria-disabled=true]{opacity:.42;pointer-events:none}
+button svg,a svg{width:18px;height:18px;flex-shrink:0}
+[hidden],#menu,#close{display:none!important}
+header,aside,footer,#reference{background:var(--bg)}
+header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:0 21px;gap:15px}
+.brand,.tools,.group,.actions,nav{display:flex;align-items:center}
+.brand{gap:13px}
+.eyebrow{font:600 .75rem/1.1 "Segoe UI",sans-serif;letter-spacing:.19em;color:#da9f80;margin-bottom:5px}
+h1{font-size:1.08rem;font-weight:600;margin:0;line-height:1.2;letter-spacing:.025em}
+h1 span{font-weight:400;color:#667688;margin:0 .15em}
+.tools{gap:6px}
+.tools button:not(#wire){padding:10px}
+.group,.actions{border:1px solid #53657955;gap:2px;padding:4px;border-radius:11px;background:#111821e8;box-shadow:0 6px 18px #0001}
+.modes{background:#0a1016;position:absolute;left:50%;transform:translateX(-50%);box-shadow:none}
+.group .active{background:#334450;color:white;box-shadow:0 1px 4px #0003}
+.modes button{padding:7px 21px;font-weight:500}
+.modes .active{background:#29444b;color:#a5ebea}
+aside{border-right:1px solid var(--line);display:flex;min-height:0;flex-direction:column}
+.rail-title{display:flex;align-items:center;gap:9px;font-weight:600;height:58px;padding:0 21px;border-bottom:1px solid var(--line);flex:none}
+#count{font:500 .83rem monospace;color:var(--quiet);background:#202b36;padding:3px 6px;border-radius:5px}
+.rail-title button{margin-left:auto}
+#list{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#3d4855 transparent;flex:1;padding:0 10px 18px}
+#list h2{font-size:.83rem;font-weight:400;letter-spacing:.1em;margin:18px 10px 7px;color:var(--quiet)}
+#list button{width:100%;position:relative;justify-content:flex-start;gap:11px;height:58px;padding:6px 9px;margin-bottom:2px;border:1px solid transparent;color:#d0dbe3}
+#list img{width:44px;height:44px;display:block;border-radius:5px;background:#303b46;object-fit:contain}
+#list button span{text-align:left;overflow:hidden;text-overflow:ellipsis}
+#list small{display:block;font-size:.76rem;color:#94a4b3;font-variant-numeric:tabular-nums}
+#list button.active{border-color:#417178;background:#20373f;color:#b1eff0}
+main,#view,#viewport,#reference{min-width:0;min-height:0}
+main{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) 38px;position:relative}
+#view{container-type:size;position:relative;isolation:isolate;background:radial-gradient(ellipse at 48% 41%,#32404e,#1b2531 59%,#10171f);overflow:hidden}
+#viewport{position:absolute;inset:0;outline:0}
+canvas{display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+.topFloat,.bottomFloat{position:absolute;display:flex;align-items:center;pointer-events:none;left:0;right:0}
+.topFloat{top:19px;justify-content:center}
+.bottomFloat{bottom:20px;justify-content:space-between;gap:12px;padding:0 22px;flex-wrap:wrap}
+.topFloat nav,.actions{pointer-events:auto}
+#cams button{padding:6px 14px}
+#info{min-width:0;max-width:100%;text-shadow:0 1px 5px #07101b,0 1px 15px #07101b}
+#current{font-size:1.12rem;font-weight:600;letter-spacing:.02em}
+#stats{font-size:.85rem;line-height:1.7;color:#bacad7;font-variant-numeric:tabular-nums}
+#progress{height:3px;background:#233742;position:absolute;top:0;width:100%}
+#progress i{display:block;background:var(--accent);height:100%;width:0;transition:width .3s}
+#notice{position:absolute;top:82px;left:50%;transform:translateX(-50%);border-radius:7px;background:#0f1924dc;padding:8px 15px;font-size:.88rem;max-width:90%}
+footer{grid-column:1/-1;display:flex;justify-content:space-between;gap:10px;align-items:center;padding:0 22px;font-size:.8rem;color:var(--quiet);border-top:1px solid var(--line)}
+#reference{width:min(29vw,440px);border-left:1px solid var(--line);overflow:auto}
+#enlarge{width:100%;padding:18px;cursor:zoom-in}
+#enlarge img{width:100%;height:auto;display:block;border-radius:8px}
+#angles{justify-content:center;gap:4px;flex-wrap:wrap;padding:0 10px}
+#angles button{padding:5px 9px}
+#angles button.active{color:var(--accent);background:#25434a}
+#note{margin:20px;font-size:.92rem;color:#c4d1d9;line-height:1.8}
+dialog{padding:0;border:none;overflow:hidden;background:transparent;max-height:93vh;max-width:96vw}
+dialog::backdrop{background:#060c12e8}
+dialog button{position:absolute;top:12px;right:12px;background:#10171fdc;color:white}
+dialog img{display:block;max-height:93vh;max-width:96vw;cursor:zoom-out}
+@media(max-width:1120px){:root{--rail:225px}#list{padding:0 6px 15px}#list button{gap:9px}#list img{width:39px;height:39px}#cams button{padding:6px 10px}.bottomFloat{padding:0 14px}.actions button,.actions a{padding:7px 9px}.actions svg{display:none}}
+@media(max-width:880px){
+body{display:flex;flex-direction:column}
+main{flex:1}
+header{flex:none;height:64px;padding:0 10px;gap:6px}
+.brand{margin-right:auto}.modes{position:static;transform:none}.modes button{padding:6px 9px}
+#menu,#close{display:inline-flex!important}
+aside{display:none;position:fixed;inset:0 auto 0 0;width:270px;z-index:5;box-shadow:0 0 0 100vw #040b1377}
+aside.open{display:flex}
+.tools{gap:0}
+.eyebrow,.brand svg,#source{display:none}
+footer{justify-content:center;padding:0 4px}
+}
+@media(max-width:660px){
+header{height:94px;align-items:flex-start;padding-top:5px}
+h1{font-size:.98rem;line-height:38px}
+.modes{position:absolute;top:47px;left:50%;transform:translateX(-50%)}
+.tools button{padding:8px}.modes button{padding:5px 17px}
+#cams button{font-size:.83rem;padding:6px 8px}
+.topFloat{top:12px}
+.bottomFloat{bottom:15px;gap:10px;justify-content:center;flex-direction:column;text-align:center}
+main{grid-template-rows:minmax(0,1fr) 32px}
+main:has(#reference:not([hidden])){grid-template-rows:minmax(0,1fr) auto 32px}
+#reference{grid-column:1;grid-row:2;width:100%;max-height:26dvh;display:grid;grid-template-columns:min(24dvh,42vw) 1fr;align-items:center;border-top:1px solid var(--line)}
+#reference .rail-title{display:none}#enlarge{padding:6px}#note{display:none}
+#current{font-size:1rem}#stats{font-size:.8rem}#hint{font-size:.76rem}#notice{top:61px}
+}
+#valveLens{position:absolute;inset:0 0 0 56%;display:flex;border-left:1px solid #9cb8cc70;border-radius:0;padding:0;background:none;align-items:flex-end}
+#valveLens span{margin-bottom:96px;font-size:.84rem;background:#101922d6;color:#e1f2fc;border-radius:7px;padding:5px 12px}
+#valvePanel{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);padding:6px;box-shadow:0 6px 24px #0004}
+#valveSwitches{display:flex;gap:3px}
+#valveSwitches button{color:#dbebf7;gap:8px;min-width:72px}
+#valveSwitches button:before{content:"";color:#ff5045;display:inline-block;width:8px;height:8px;background:currentColor;box-shadow:0 0 9px currentColor;border-radius:50%}
+#valveSwitches button[aria-pressed=true]:before{color:#44eb91}
+#valveSwitches button[aria-busy=true]:before{animation:pulse .6s infinite alternate}
+@keyframes pulse{to{opacity:.36}}
+#clearValves{border-left:1px solid #485864;border-radius:0;margin-left:5px}
+@container (aspect-ratio < 1/1){
+ #valveLens{inset:48% 0 0 0;border-left:0;border-top:1px solid #9cb8cc70;align-items:flex-start;justify-content:flex-end}
+ #valveLens span{margin:10px;font-size:.76rem}
+}
+@container (max-width:460px){
+ #valveSwitches button,#clearValves{padding:7px 9px;min-width:0;font-size:.8rem;gap:5px}
+ #valvePanel{bottom:12px;padding:4px}
+}
+@container (max-height:480px){
+ #valveLens span{margin-bottom:59px;padding:2px 6px}
+ #valvePanel{bottom:6px;padding:3px}
+ #valveSwitches button,#clearValves{padding-block:5px}
+}
+#bridge:not(:disabled){color:#b8eeec;border:1px solid #4b898b;background:#21464b}
+#bridge:hover:not(:disabled){background:#34616a}
+#bridgeViews,#motion{position:absolute;left:50%;transform:translateX(-50%)}
+#bridgeViews{top:75px}
+#bridgeViews button{padding:5px 12px;font-size:.85rem}
+#motion{bottom:78px;width:min(592px,calc(100% - 32px))}
+#transport{padding:7px 10px;gap:10px;box-shadow:0 6px 22px #0004}
+#transport button,#animatedGlb{padding:6px 10px;font-size:.86rem}
+#transport #play{background:#9ce3de;color:#102a32;min-width:70px;font-weight:600}
+#scrub{accent-color:var(--accent);margin:0;cursor:pointer;flex:1;min-width:48px;height:25px}
+#seconds{color:#d4e7eb;font-variant-numeric:tabular-nums;min-width:47px;font-size:.84rem}
+#phase{color:#d4e7eb;white-space:nowrap;text-align:center;font-size:.84rem;min-width:56px}
+.show-drive #bridge{display:none}
+@media(max-width:720px){
+ #bridgeViews{top:57px}
+ #bridgeViews button,#cams button{padding:6px;font-size:.79rem}
+ .show-drive #info{display:none}
+ #motion{bottom:71px;width:calc(100% - 14px)}
+ #transport{padding:5px;gap:5px}
+ #transport button,#animatedGlb{font-size:.76rem;padding:5px 6px}
+ #transport #play{min-width:54px}
+ #phase{font-size:.76rem;min-width:46px}
+ #seconds{font-size:.74rem;min-width:35px}
+}
+@media(max-width:374px){
+ #cams button{padding-inline:4px}
+ header{padding-inline:4px;gap:2px}
+ .brand h1{font-size:.84rem;white-space:nowrap}
+ .tools button:not(#wire),#menu{padding-inline:6px}
+}
+@media(max-height:560px){#bridgeViews{top:53px}#motion{bottom:55px}}
+@media(max-height:560px){.topFloat{top:6px}.bottomFloat{bottom:7px}#info{display:none}.bottomFloat{justify-content:center}}
+

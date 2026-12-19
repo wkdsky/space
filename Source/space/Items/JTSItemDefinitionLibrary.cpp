@@ -400,9 +400,16 @@ namespace
 			Definition->CombatDamage = 0;
 			Definition->MiningWork = 0;
 			break;
+        case EJTSItemId::WormKingPheromone:
+            Definition->DisplayName = FText::FromString(TEXT("蠕王信息素"));
+            Definition->Description = FText::FromString(TEXT("携至 BM 商店兑换蠕王信息钥。"));
+            Definition->PrimaryCategory = EJTSItemCategory::Utility;
+            Definition->AccentColor = FLinearColor(1.f,.52f,.08f);
+            Definition->CombatDamage = 0;
+            break;
         case EJTSItemId::Vermicake:
-            Definition->DisplayName = NSLOCTEXT("JTS", "Vermicake", "蚓珀块");
-            Definition->Description = NSLOCTEXT("JTS", "VermicakeDescription", "用于生物电堆的燃料。");
+            Definition->DisplayName = NSLOCTEXT("JTS", "Vermicake", "蠕窝");
+            Definition->Description = NSLOCTEXT("JTS", "VermicakeDescription", "掘土蠕虫的排泄物和唾液混合形成的团块，可投入生物电堆发电。");
             Definition->PrimaryCategory = EJTSItemCategory::Utility;
             Definition->CapabilityMask = CapabilityMask({ EJTSItemCapability::Holdable, EJTSItemCapability::StackableResource });
             Definition->MaxStackSize = 8;

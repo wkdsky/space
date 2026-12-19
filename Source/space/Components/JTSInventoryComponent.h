@@ -118,7 +118,7 @@ public:
 	/** Trusted dock interaction only; there is no client RPC for writing permits. */
 	bool RecordActiveCredentials(const TArray<FName>& Credentials);
 	/** Server-only payload update, including communicators carried in an unselected slot. */
-	bool RecordItemCredential(EJTSItemId ItemId, FName CredentialId);
+	bool RecordItemCredential(EJTSItemId ItemId, FName CredentialId, bool bGrant = true);
 
 	/** Authored stack limits are capped at 99; unique equipment always occupies one slot. */
 	UFUNCTION(BlueprintPure, Category = "Inventory")

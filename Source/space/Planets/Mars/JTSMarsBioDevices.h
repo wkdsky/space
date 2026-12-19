@@ -194,10 +194,14 @@ public:
     AJTSGreenhouseLightZone();
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Greenhouse") TObjectPtr<UBoxComponent> Bounds;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Greenhouse") TObjectPtr<UPointLightComponent> Light;
-    UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Greenhouse", meta=(ClampMin="0", ClampMax="5")) int32 ZoneIndex = 0;
+    UPROPERTY(EditInstanceOnly, BlueprintReadOnly, Category="Greenhouse", meta=(ClampMin="0", ClampMax="7")) int32 ZoneIndex = 0;
     UPROPERTY(EditAnywhere, Category="Greenhouse") bool bCycleInIdle = true;
     UPROPERTY(ReplicatedUsing=OnRep_Lit, BlueprintReadOnly, Category="Greenhouse") bool bLit = false;
 
+    UPROPERTY(EditInstanceOnly) bool bUVPanel = false;
+    UPROPERTY(Replicated) double UVReadyAt = 0;
+    bool ActivateUV(AJTSCharacter& Player);
+    bool UVActive() const;
     void ForceLight(bool bOn);
     bool Contains(const FVector& Location) const;
     static bool IsInsideGreenhouse(const UWorld* World, const FVector& Location);

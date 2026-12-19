@@ -28,6 +28,7 @@
 #include "space/Player/JTSPlayerController.h"
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
+#include "space/Systems/JTSExpeditionSaveGame.h"
 #include "space/World/Facility/JTSAutomaticAccessDoor.h"
 #include "space/Planets/Mars/JTSBMControlIsland.h"
 #include "space/World/Facility/JTSControlTerminal.h"
@@ -277,13 +278,22 @@ private:
         Stage = EStage::Powered;
     }
 
+    static bool ShowsMap(AJTSControlTerminal* Terminal, bool bMap)
+    {
+        auto* Island = Cast<AJTSBMControlIsland>(Terminal->GetAttachParentActor());
+        if (!Island || Island->MainScreens.IsEmpty() || !Island->MainScreens[0]) return false;
+        const auto* Battery = Island->MainScreens[0].Get();
+        return Battery->IsVisible() == !bMap && Terminal->ScreenContent->IsVisible() == bMap
+            && Battery->GetComponentLocation().Equals(Terminal->ScreenContent->GetComponentLocation(), 3.);
+    }
+
     void CheckPowered()
     {
         auto* State = Client->GetGameState<AJTSGameState>();
         if (!State->GetMarsBMBattery().bPowered || !Peer->GetInventoryComponent()->IsWaistLampEquipped()) return;
         for (auto* Terminal : {Panel, ClientPanel})
-            Test.TestTrue(TEXT("Undocked terminal presents a single 1920x1080 tactical map"),
-                !Terminal->HasAggregationOverlay() && Terminal->ScreenContent->IsVisible()
+            Test.TestTrue(TEXT("Undocked terminal shows the battery and keeps the tactical map ready"),
+                !Terminal->HasAggregationOverlay() && ShowsMap(Terminal, false)
                 && Terminal->AggregationPlanOutlines.ContainsByPredicate([](const auto& Outline) { return Outline.bElevatorShaft; })
                 && Terminal->AggregationPlanRoutes.Num() == 3
                 && Terminal->ScreenContent->GetDrawSize() == FVector2D(1920, 1080)
@@ -300,7 +310,7 @@ private:
         if (ClientPanel->GetDockedItem().IsEmpty() || !Panel->CanExecuteInteraction_Implementation(Host)) return;
         for (auto* Terminal : {Panel, ClientPanel})
             Test.TestTrue(TEXT("Only B1 and B2 light in the partial diagram"),
-                Terminal->HasAggregationOverlay() && Terminal->ScreenContent->IsVisible()
+                Terminal->HasAggregationOverlay() && ShowsMap(Terminal, true)
                 && Terminal->HasAggregationSource(0) && Terminal->HasAggregationSource(1) && !Terminal->HasAggregationSource(2));
         Test.TestFalse(TEXT("Partial badges block secondary activation"), Panel->CanExecuteSecondaryInteraction(Host));
         Interaction(Host)->ServerTrySecondaryInteract(Panel);
@@ -339,6 +349,15 @@ private:
         Stage = EStage::Granted;
     }
 
+    bool SaveTestSlot()
+    {
+        // A direct PIE loadout suppresses disk writes. Only serialize the isolated automation slot.
+        if (!Expedition->SaveNow()) return false;
+        auto* Save = NewObject<UJTSExpeditionSaveGame>();
+        Save->Snapshot = Expedition->GetSnapshot();
+        return UGameplayStatics::SaveGameToSlot(Save, Prefix + TEXT("_04"), 0);
+    }
+
     void CheckGranted()
     {
         if (!ClientPanel->IsAggregationAuthorized() || !ClientPanel->GetDockedItem().CredentialIds.Contains(Auth)) return;
@@ -351,7 +370,7 @@ private:
         Test.TestTrue(TEXT("BR authorization leaves the closed door seal intact"), !Door->bOpen && !ClientDoor->bOpen
             && Door->ExteriorSeal->IsVisible() && ClientDoor->ExteriorSeal->IsVisible());
         const auto Docked = Panel->GetDockedItem();
-        Test.TestTrue(TEXT("Save with communicator in the cradle"), Expedition->SaveNow());
+        Test.TestTrue(TEXT("Save with communicator in the cradle"), SaveTestSlot());
         Panel->RevokeDockedItem(EJTSItemId::PortableCommunicator);
         Test.TestTrue(TEXT("Load restores the same stamped item in its cradle"), Expedition->LoadExpeditionSlot(4)
             && Panel->GetDockedItem().InstanceId == Docked.InstanceId && Panel->GetDockedItem().CredentialIds.Contains(Auth));
@@ -365,10 +384,10 @@ private:
     {
         auto* Inventory = Host->GetInventoryComponent();
         if (Inventory->GetItemCount(EJTSItemId::PortableCommunicator) != 1 || !ClientPanel->GetDockedItem().IsEmpty()) return;
-        Test.TestTrue(TEXT("Floor plan stays visible and permission routes disappear after retrieval"),
+        Test.TestTrue(TEXT("Battery display returns after retrieval on both peers"),
             Panel->IsAggregationAuthorized() && ClientPanel->IsAggregationAuthorized()
             && !Panel->HasAggregationOverlay() && !ClientPanel->HasAggregationOverlay()
-            && Panel->ScreenContent->IsVisible() && ClientPanel->ScreenContent->IsVisible());
+            && ShowsMap(Panel, false) && ShowsMap(ClientPanel, false));
         const int32 Slot = Inventory->GetItemSlots().IndexOfByPredicate([](const FJTSItemInstance& Item)
             { return Item.ItemId == EJTSItemId::PortableCommunicator; });
         Inventory->SelectQuickbarSlot(Slot);
@@ -401,7 +420,7 @@ private:
         if (!State->FacilityFlagIds.Contains(Open)) return;
         Test.TestTrue(TEXT("BR opens with seal torn on both peers"), Door->bOpen && ClientDoor->bOpen
             && !Door->ExteriorSeal->IsVisible() && !ClientDoor->ExteriorSeal->IsVisible());
-        Test.TestTrue(TEXT("Save after unlocking the door"), Expedition->SaveNow());
+        Test.TestTrue(TEXT("Save after unlocking the door"), SaveTestSlot());
         Expedition->ClearFacilityFlag(Auth);
         Expedition->ClearFacilityFlag(Open);
         Test.TestTrue(TEXT("Reload preserves authorization, door latch, and physical item ownership"),

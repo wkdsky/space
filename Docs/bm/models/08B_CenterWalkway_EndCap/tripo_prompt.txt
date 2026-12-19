@@ -1,0 +1,6 @@
+Asset: 08B_CenterWalkway_EndCap (Central Walkway Terminal End-Cap & Horizontal-Loop Sprocket Turnaround)
+Target Engine: UE5.8 (Jump to Space — Mars Chapter 2 BM Room)
+Recommended Module Scale in UE5: 4.0m (L) x 3.2m (W) x 0.5m (H) — place 1 at the entrance start and 1 rotated 180 degrees at the rear terminal end (in front of the Energy Pillar) to cap the tiled 08A_CenterWalkway_MiddleTile run.
+
+Tripo3D Prompt:
+Modular raised sci-fi Mars aerospace central walkway end-cap turnaround unit matching 08A_CenterWalkway_MiddleTile. Solid flat closed walkable anti-slip metal top deck (matte titanium white and deep slate gray with safety-orange #FF6B1A edge trim, zero top cutouts). Front terminal end has a chamfered armored edge with unlit pure black (#000000) corner indicator lenses; back end is a flat flush modular joining face to snap seamlessly onto 08A middle tiles. Recessed horizontally along both vertical side curb walls is the dark steel toothed scraper chain wrapping around vertical-axis steel drive sprockets tucked underneath the solid overhanging top deck edge so the chain loops horizontally from the outer side face back inside the solid platform. Clean powered industrial aerospace finish, no glowing lights, no rust, no text.

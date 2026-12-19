@@ -14,7 +14,10 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/LocalPlayer.h"
+#include "space/Components/JTSInventoryComponent.h"
 #include "space/Core/JTSGameState.h"
+#include "space/Items/JTSItemDefinitionLibrary.h"
+#include "space/Player/JTSCharacter.h"
 #include "space/Player/JTSPlayerController.h"
 #include "space/Player/JTSPlayerState.h"
 #include "space/Ships/JTSSpacecraftActor.h"
@@ -23,7 +26,11 @@
 
 namespace
 {
-	UTextBlock* MakeLabel(UWidgetTree* Tree, const FText& Text, int32 Size)
+	constexpr float ButtonHeight = 46.f;
+	constexpr int32 ButtonFontSize = 17;
+	constexpr int32 SectionFontSize = 18;
+
+	UTextBlock* MakeLabel(UWidgetTree* Tree, const FText& Text, int32 Size = ButtonFontSize)
 	{
 		auto* Label=Tree->ConstructWidget<UTextBlock>();Label->SetText(Text);
 		auto Font=Label->GetFont();Font.Size=Size;Label->SetFont(Font);
@@ -38,13 +45,15 @@ namespace
 		Style.SetHovered(FSlateRoundedBoxBrush(Fill+FLinearColor(.04f,.06f,.07f,0),6.f,Edge*1.3f,1.f));
 		Style.SetPressed(FSlateRoundedBoxBrush(Fill*.75f,6.f,Edge,1.f));
 		Style.SetDisabled(FSlateRoundedBoxBrush(Fill,6.f,Edge,1.f));
-		Style.SetNormalPadding(FMargin(8,6));Style.SetPressedPadding(FMargin(8,7,8,5));
-		Button->SetStyle(Style);Button->SetRenderOpacity(Button->GetIsEnabled()||Active?1.f:.4f);
+		Style.SetNormalPadding(FMargin(5,3));Style.SetPressedPadding(FMargin(5,4,5,2));
+		Button->SetStyle(Style);Button->SetRenderOpacity(Button->GetIsEnabled()||Active?1.f:.65f);
 		Label->SetColorAndOpacity(FSlateColor(Active?FLinearColor(.65f,1.f,.83f):FLinearColor(.78f,.85f,.90f)));
 	}
-	void Section(UWidgetTree* Tree, UVerticalBox* Content, const FText& Name)
+	UTextBlock* Section(UWidgetTree* Tree, UVerticalBox* Content, const FText& Name)
 	{
-		Content->AddChildToVerticalBox(MakeLabel(Tree,Name,12))->SetPadding(FMargin(0,18,0,8));
+		auto* Label = MakeLabel(Tree, Name, SectionFontSize);
+		Content->AddChildToVerticalBox(Label)->SetPadding(FMargin(3, 12, 0, 6));
+		return Label;
 	}
 }
 
@@ -54,16 +63,51 @@ void UJTSDebugPlanetButton::Activate()
 { if (Player.IsValid()) Player->ServerRequestDebugPlanet(PlanetId,bSetDefault); }
 void UJTSDebugProgressionButton::Configure(AJTSPlayerController* Controller, FName InId, bool bStageShortcut)
 {
-	Player=Controller; Id=InId; bApplyStageShortcut=bStageShortcut;
+	Player=Controller; Id=InId; bApplyStageShortcut=bStageShortcut; VermicakeDelta=0;
 	InitIsFocusable(false);
 	OnClicked.AddUniqueDynamic(this,&ThisClass::Activate);
 }
 
+void UJTSDebugProgressionButton::ConfigureVermicake(AJTSPlayerController* Controller, int32 Delta)
+{
+	Configure(Controller, NAME_None);
+	VermicakeDelta = Delta;
+}
+
+void UJTSDebugProgressionButton::MakeSwitch(UWidgetTree* Tree, UTextBlock* Label)
+{
+	auto* Row = Tree->ConstructWidget<UHorizontalBox>();
+	SetContent(Row);
+	auto* Title = Row->AddChildToHorizontalBox(Label);
+	Title->SetVerticalAlignment(VAlign_Center);
+	Title->SetPadding(FMargin(0, 0, 6, 0));
+
+	auto* Size = Tree->ConstructWidget<USizeBox>();
+	Size->SetWidthOverride(36);
+	Size->SetHeightOverride(20);
+	Row->AddChildToHorizontalBox(Size)->SetVerticalAlignment(VAlign_Center);
+	SwitchTrack = Tree->ConstructWidget<UBorder>();
+	Size->SetContent(SwitchTrack);
+	auto* Knob = Tree->ConstructWidget<UBorder>();
+	Knob->SetBrush(FSlateRoundedBoxBrush(FLinearColor::White, 8.f));
+	SwitchTrack->SetContent(Knob);
+	UpdateSwitch(false);
+}
+
+void UJTSDebugProgressionButton::UpdateSwitch(bool bOn)
+{
+	if (!SwitchTrack) return;
+	SwitchTrack->SetBrush(FSlateRoundedBoxBrush(bOn ? FLinearColor(.02f,.68f,.42f) : FLinearColor(.14f,.22f,.27f), 10.f));
+	SwitchTrack->SetPadding(bOn ? FMargin(18,2,2,2) : FMargin(2,2,18,2));
+}
+
 void UJTSDebugProgressionButton::Activate()
 {
-	if (!Player.IsValid()) return;
-	if (bApplyStageShortcut) Player->ServerRequestDebugStageShortcut(Id);
+	if (!Player.IsValid() || !GetIsEnabled()) return;
+	if (VermicakeDelta != 0) Player->ServerRequestDebugVermicake(VermicakeDelta);
+	else if (bApplyStageShortcut) Player->ServerRequestDebugStageShortcut(Id);
 	else Player->ServerRequestDebugAccessPermit(Id);
+	if (auto* Panel = GetTypedOuter<UJTSSpaceDebugWidget>()) Panel->Refresh();
 }
 
 TSharedRef<SWidget> UJTSSpaceDebugWidget::RebuildWidget()
@@ -73,22 +117,29 @@ TSharedRef<SWidget> UJTSSpaceDebugWidget::RebuildWidget()
 	Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);Root->SetClipping(EWidgetClipping::ClipToBounds);
 	Sidebar=WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(),TEXT("DebugSidebar"));
 	Sidebar->SetBrush(FSlateRoundedBoxBrush(FLinearColor(.009f,.019f,.03f,.97f),12.f,FLinearColor(.13f,.22f,.27f),1.f));
-	Sidebar->SetPadding(FMargin(20,18));
-	auto* BodySlot=Root->AddChildToCanvas(Sidebar);BodySlot->SetAnchors(FAnchors(0,0,1,1));BodySlot->SetOffsets(FMargin(0,0,36,0));
+	Sidebar->SetPadding(FMargin(15,12));
+	auto* BodySlot=Root->AddChildToCanvas(Sidebar);BodySlot->SetAnchors(FAnchors(0,0,1,1));BodySlot->SetOffsets(FMargin(0,0,TabWidth,0));
 	auto* Body=WidgetTree->ConstructWidget<UVerticalBox>();Sidebar->SetContent(Body);
-	auto* Header=WidgetTree->ConstructWidget<UHorizontalBox>();Body->AddChildToVerticalBox(Header)->SetPadding(FMargin(0,0,0,12));
-	Header->AddChildToHorizontalBox(MakeLabel(WidgetTree,NSLOCTEXT("SpaceDebug","SidebarTitle","调试"),20))->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	auto* Header=WidgetTree->ConstructWidget<UHorizontalBox>();Body->AddChildToVerticalBox(Header)->SetPadding(FMargin(0,0,0,4));
+	auto* TitleSlot = Header->AddChildToHorizontalBox(MakeLabel(WidgetTree, NSLOCTEXT("SpaceDebug","SidebarTitle","调试"), 23));
+	TitleSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	TitleSlot->SetVerticalAlignment(VAlign_Center);
 	auto* Close=WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(),TEXT("DebugSidebarClose"));
-	auto* CloseLabel=MakeLabel(WidgetTree,FText::FromString(TEXT("×")),16);Close->SetContent(CloseLabel);SetButtonState(Close,CloseLabel,false);
-	Close->OnClicked.AddUniqueDynamic(this,&ThisClass::ToggleSidebar);Header->AddChildToHorizontalBox(Close);
+	auto* CloseLabel=MakeLabel(WidgetTree,FText::FromString(TEXT("×")),23);Close->SetContent(CloseLabel);SetButtonState(Close,CloseLabel,false);
+	Close->OnClicked.AddUniqueDynamic(this,&ThisClass::ToggleSidebar);
+	auto* CloseBox = WidgetTree->ConstructWidget<USizeBox>();
+	CloseBox->SetWidthOverride(ButtonHeight);
+	CloseBox->SetHeightOverride(ButtonHeight);
+	CloseBox->SetContent(Close);
+	Header->AddChildToHorizontalBox(CloseBox);
 	auto* Scroll=WidgetTree->ConstructWidget<UScrollBox>();Body->AddChildToVerticalBox(Scroll)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	Content=WidgetTree->ConstructWidget<UVerticalBox>();Scroll->AddChild(Content);
-	Body->AddChildToVerticalBox(MakeLabel(WidgetTree,NSLOCTEXT("SpaceDebug","SidebarControls","按住 Alt 操作"),11))->SetPadding(FMargin(0,14,0,0));
+	Body->AddChildToVerticalBox(MakeLabel(WidgetTree,NSLOCTEXT("SpaceDebug","SidebarControls","按住 Alt 操作"),16))->SetPadding(FMargin(0,10,0,0));
 	SidebarTab=WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(),TEXT("DebugSidebarToggle"));
-	SidebarTabLabel=MakeLabel(WidgetTree,FText::FromString(TEXT("调\n试")),12);SidebarTabLabel->SetJustification(ETextJustify::Center);SidebarTab->SetContent(SidebarTabLabel);
+	SidebarTabLabel=MakeLabel(WidgetTree,FText::FromString(TEXT("调\n试")),19);SidebarTabLabel->SetJustification(ETextJustify::Center);SidebarTab->SetContent(SidebarTabLabel);
 	SetButtonState(SidebarTab,SidebarTabLabel,false);SidebarTab->OnClicked.AddUniqueDynamic(this,&ThisClass::ToggleSidebar);
 	SidebarTab->SetToolTipText(NSLOCTEXT("SpaceDebug","SidebarTabTip","按住 Alt 点击展开"));
-	auto* TabSlot=Root->AddChildToCanvas(SidebarTab);TabSlot->SetAnchors(FAnchors(1,.5f));TabSlot->SetPosition(FVector2D(-36,-38));TabSlot->SetSize(FVector2D(36,76));
+	auto* TabSlot=Root->AddChildToCanvas(SidebarTab);TabSlot->SetAnchors(FAnchors(1,.5f));TabSlot->SetPosition(FVector2D(-TabWidth,-52));TabSlot->SetSize(FVector2D(TabWidth,104));
 	Sidebar->SetVisibility(ESlateVisibility::Collapsed);Refresh();return Super::RebuildWidget();
 }
 void UJTSSpaceDebugWidget::NativeConstruct() { Super::NativeConstruct();Refresh(); }
@@ -99,7 +150,7 @@ void UJTSSpaceDebugWidget::NativeTick(const FGeometry& Geometry,float Dt)
 	if (Sidebar)
 	{
 		Sidebar->SetVisibility(SidebarAlpha>0||bSidebarOpen?ESlateVisibility::SelfHitTestInvisible:ESlateVisibility::Collapsed);
-		Sidebar->SetRenderTranslation(FVector2D((1.f-SidebarAlpha)*360.f,0));Sidebar->SetRenderOpacity(SidebarAlpha);
+		Sidebar->SetRenderTranslation(FVector2D((1.f-SidebarAlpha)*SidebarWidth,0));Sidebar->SetRenderOpacity(SidebarAlpha);
 	}
 	RefreshElapsed+=Dt;if (RefreshElapsed>=.2f) { RefreshElapsed=0;Refresh(); }
 }
@@ -127,19 +178,21 @@ void UJTSSpaceDebugWidget::ReturnToShip()
 
 void UJTSSpaceDebugWidget::GrantMarsBMUpgradePoint()
 {
-    if (auto* PC = Cast<AJTSPlayerController>(GetOwningPlayer())) PC->ServerRequestDebugMarsBMUpgradePoint();
+	if (auto* PC = Cast<AJTSPlayerController>(GetOwningPlayer())) PC->ServerRequestDebugMarsBMUpgradePoint();
+	Refresh();
 }
 
 void UJTSSpaceDebugWidget::BuildPanel(const AJTSSpaceDebugTravelManager& Debug)
 {
 	Content->ClearChildren();Buttons.Reset();PlanetLabels.Reset();PermitButtons.Reset();PermitLabels.Reset();
 	StageButtons.Reset();StageLabels.Reset();MarsBMUpgradeButton = nullptr;
+	VermicakeButtons.Reset();
 	Section(WidgetTree,Content,NSLOCTEXT("SpaceDebug","AssistanceSection","辅助"));
-	auto* Toggles=WidgetTree->ConstructWidget<UUniformGridPanel>();Toggles->SetSlotPadding(FMargin(3));Content->AddChildToVerticalBox(Toggles);
+	auto* Toggles=WidgetTree->ConstructWidget<UUniformGridPanel>();Toggles->SetSlotPadding(FMargin(2));Content->AddChildToVerticalBox(Toggles);
 	const auto AddToggle=[&](FName Name,const FText& Text,int32 Index,TObjectPtr<UTextBlock>& Label)
 	{
-		auto* Button=WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(),Name);Label=MakeLabel(WidgetTree,Text,13);Label->SetJustification(ETextJustify::Center);Button->SetContent(Label);
-		auto* Size=WidgetTree->ConstructWidget<USizeBox>();Size->SetMinDesiredWidth(90);Size->SetHeightOverride(42);Size->SetContent(Button);Toggles->AddChildToUniformGrid(Size,Index/3,Index%3);return Button;
+		auto* Button=WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(),Name);Label=MakeLabel(WidgetTree,Text);Label->SetJustification(ETextJustify::Center);Button->SetContent(Label);
+		auto* Size=WidgetTree->ConstructWidget<USizeBox>();Size->SetHeightOverride(ButtonHeight);Size->SetContent(Button);Toggles->AddChildToUniformGrid(Size,Index/3,Index%3);return Button;
 	};
 	DarkVisibilityButton=AddToggle(TEXT("DarkVisibilityToggle"),NSLOCTEXT("SpaceDebug","NightVision","夜视"),0,DarkVisibilityLabel);DarkVisibilityButton->OnClicked.AddUniqueDynamic(this,&ThisClass::ToggleDarkVisibility);
 	InvulnerabilityButton=AddToggle(TEXT("PlayerInvulnerabilityToggle"),NSLOCTEXT("SpaceDebug","Invulnerability","无敌"),1,InvulnerabilityLabel);InvulnerabilityButton->OnClicked.AddUniqueDynamic(this,&ThisClass::ToggleInvulnerability);
@@ -153,59 +206,82 @@ void UJTSSpaceDebugWidget::BuildPanel(const AJTSSpaceDebugTravelManager& Debug)
 	for (const auto& Entry:Debug.GetAccessPermits())
 	{
 		auto* Button=WidgetTree->ConstructWidget<UJTSDebugProgressionButton>(UJTSDebugProgressionButton::StaticClass(),*FString::Printf(TEXT("DebugPermit_%s"),*Entry.ItemId.ToString()));Button->Configure(PC,Entry.ItemId);
-		auto* Label=MakeLabel(WidgetTree,Entry.DisplayName,14);Button->SetContent(Label);Button->SetToolTipText(NSLOCTEXT("SpaceDebug","ProgramPermitTip","获得许可并写入通讯器"));
-		auto* Size=WidgetTree->ConstructWidget<USizeBox>();Size->SetHeightOverride(44);Size->SetContent(Button);Content->AddChildToVerticalBox(Size)->SetPadding(FMargin(0,3));
+		auto* Label=MakeLabel(WidgetTree,Entry.DisplayName);Button->SetContent(Label);Button->SetToolTipText(NSLOCTEXT("SpaceDebug","ProgramPermitTip","获得许可并写入通讯器"));
+		auto* Size=WidgetTree->ConstructWidget<USizeBox>();Size->SetHeightOverride(ButtonHeight);Size->SetContent(Button);Content->AddChildToVerticalBox(Size)->SetPadding(FMargin(2,2));
 		PermitButtons.Add(Button);PermitLabels.Add(Label);
 	}
-	TArray<TPair<FText, UVerticalBox*>> StageSections;
+	UHorizontalBox* Row = nullptr;
+	FText LastTitle;
+	int32 Columns = 0;
+	auto AddCell = [&](UButton* Button, int32 Width)
+	{
+		if (!Row || Columns != Width || Row->GetChildrenCount() >= Width)
+		{
+			Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+			Content->AddChildToVerticalBox(Row);
+			Columns = Width;
+		}
+		auto* Size = WidgetTree->ConstructWidget<USizeBox>();
+		Size->SetHeightOverride(ButtonHeight);
+		Size->SetContent(Button);
+		auto* Cell = Row->AddChildToHorizontalBox(Size);
+		Cell->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		Cell->SetPadding(FMargin(2));
+	};
 	for (const auto& Entry : Debug.GetStageShortcuts())
 	{
 		const FText Title = Entry.SectionTitle.IsEmpty() ? NSLOCTEXT("SpaceDebug","StageSection","跳关") : Entry.SectionTitle;
-		const auto* Existing = StageSections.FindByPredicate([&Title](const auto& SectionEntry) { return SectionEntry.Key.EqualTo(Title); });
-		UVerticalBox* Group = Existing ? Existing->Value : nullptr;
-		if (!Group)
+		if (!LastTitle.EqualTo(Title))
 		{
 			Section(WidgetTree, Content, Title);
-			Group = WidgetTree->ConstructWidget<UVerticalBox>();
-			Content->AddChildToVerticalBox(Group);
-			StageSections.Emplace(Title, Group);
+			LastTitle = Title;
+			Row = nullptr;
 		}
-		auto* Button = WidgetTree->ConstructWidget<UJTSDebugProgressionButton>();
+		auto* Button = WidgetTree->ConstructWidget<UJTSDebugProgressionButton>(UJTSDebugProgressionButton::StaticClass(),
+			*FString::Printf(TEXT("DebugStage_%s"), *Entry.Id.ToString()));
 		Button->Configure(PC, Entry.Id, true);
-		auto* Label = MakeLabel(WidgetTree, Entry.DisplayName, 14);
-		Button->SetContent(Label);
-		auto* Size = WidgetTree->ConstructWidget<USizeBox>();
-		Size->SetHeightOverride(40);
-		Size->SetContent(Button);
-		Group->AddChildToVerticalBox(Size)->SetPadding(FMargin(0, 3));
+		auto* Label = MakeLabel(WidgetTree, Entry.DisplayName);
+		if (!Entry.ToggleCredential.IsNone()) Button->MakeSwitch(WidgetTree, Label);
+		else Button->SetContent(Label);
+		AddCell(Button, Entry.ToggleCredential.IsNone() ? 2 : 3);
 		StageButtons.Add(Button);
 		StageLabels.Add(Label);
+	}
+	if (Debug.ContainsDestination(TEXT("Mars")))
+	{
+		MarsBMUpgradeButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("DebugBMUpgrade"));
+		MarsBMUpgradeButton->SetContent(MakeLabel(WidgetTree, FText::GetEmpty()));
+		MarsBMUpgradeButton->OnClicked.AddDynamic(this, &ThisClass::GrantMarsBMUpgradePoint);
+		AddCell(MarsBMUpgradeButton, 2);
+	}
+	VermicakeCount = Section(WidgetTree, Content, FText::GetEmpty());
+	Row = nullptr;
+	for (const int32 Delta : AJTSPlayerController::DebugVermicakeDeltas)
+	{
+		auto* Button = WidgetTree->ConstructWidget<UJTSDebugProgressionButton>(UJTSDebugProgressionButton::StaticClass(),
+			*FString::Printf(TEXT("DebugVermicake%+d"), Delta));
+		Button->ConfigureVermicake(PC, Delta);
+		const FText Action = Delta > 0 ? NSLOCTEXT("SpaceDebug", "BMFeed", "投料 +{0}")
+			: NSLOCTEXT("SpaceDebug", "BagRemove", "背包 -{0}");
+		Button->SetContent(MakeLabel(WidgetTree, FText::Format(Action, FText::AsNumber(FMath::Abs(Delta)))));
+		AddCell(Button, UE_ARRAY_COUNT(AJTSPlayerController::DebugVermicakeDeltas));
+		VermicakeButtons.Add(Button);
 	}
 	Section(WidgetTree,Content,NSLOCTEXT("SpaceDebug","PlanetSection","星球"));
 	for (const auto& Entry:Debug.GetDestinations())
 	{
-		auto* Row=WidgetTree->ConstructWidget<UHorizontalBox>();Content->AddChildToVerticalBox(Row)->SetPadding(FMargin(0,3));
+		auto* PlanetRow=WidgetTree->ConstructWidget<UHorizontalBox>();Content->AddChildToVerticalBox(PlanetRow)->SetPadding(FMargin(2,2));
 		for (int32 Action=0;Action<2;++Action)
 		{
 			auto* Button=WidgetTree->ConstructWidget<UJTSDebugPlanetButton>();Button->Configure(PC,Entry.PlanetId,Action==1);
-			auto* Label=MakeLabel(WidgetTree,Action?FText::FromString(TEXT("★")):Entry.DisplayName,14);Label->SetJustification(ETextJustify::Center);Button->SetContent(Label);
+			auto* Label=MakeLabel(WidgetTree,Action?FText::FromString(TEXT("★")):Entry.DisplayName);Label->SetJustification(ETextJustify::Center);Button->SetContent(Label);
 			Button->SetToolTipText(Action?NSLOCTEXT("SpaceDebug","DefaultSidebarTip","设为下次默认星球"):NSLOCTEXT("SpaceDebug","TravelSidebarTip","全队与飞船前往"));
-			auto* Size=WidgetTree->ConstructWidget<USizeBox>();Size->SetHeightOverride(44);if (Action) Size->SetWidthOverride(44);Size->SetContent(Button);
-			auto* RowSlot=Row->AddChildToHorizontalBox(Size);RowSlot->SetPadding(FMargin(Action?6:0,0,0,0));if (!Action) RowSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			auto* Size=WidgetTree->ConstructWidget<USizeBox>();Size->SetHeightOverride(ButtonHeight);if (Action) Size->SetWidthOverride(ButtonHeight);Size->SetContent(Button);
+			auto* PlanetRowSlot=PlanetRow->AddChildToHorizontalBox(Size);PlanetRowSlot->SetPadding(FMargin(Action?6:0,0,0,0));if (!Action) PlanetRowSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 			Buttons.Add(Button);PlanetLabels.Add(Label);
 		}
-		if (Entry.PlanetId == TEXT("Mars"))
-		{
-			MarsBMUpgradeButton = WidgetTree->ConstructWidget<UButton>();
-			MarsBMUpgradeButton->SetContent(MakeLabel(WidgetTree, NSLOCTEXT("SpaceDebug", "MarsBMSkillPoint", "BM 技能点 +1"), 14));
-			MarsBMUpgradeButton->OnClicked.AddDynamic(this, &ThisClass::GrantMarsBMUpgradePoint);
-			auto* Size = WidgetTree->ConstructWidget<USizeBox>();
-			Size->SetHeightOverride(40);
-			Size->SetContent(MarsBMUpgradeButton);
-			Content->AddChildToVerticalBox(Size)->SetPadding(FMargin(0, 3));
-		}
 	}
-	StatusText=MakeLabel(WidgetTree,FText::GetEmpty(),11);StatusText->SetAutoWrapText(true);Content->AddChildToVerticalBox(StatusText)->SetPadding(FMargin(0,14,0,0));
+	StatusText=MakeLabel(WidgetTree,FText::GetEmpty());StatusText->SetAutoWrapText(true);Content->AddChildToVerticalBox(StatusText)->SetPadding(FMargin(0,14,0,0));
 }
 void UJTSSpaceDebugWidget::Refresh()
 {
@@ -234,14 +310,41 @@ void UJTSSpaceDebugWidget::Refresh()
 	}
 	for (int32 Index = 0; Index < StageButtons.Num(); ++Index)
 	{
-		StageButtons[Index]->SetIsEnabled(Debug->CanUse(PC));
-		SetButtonState(StageButtons[Index], StageLabels[Index], State && Debug->GetStageShortcuts()[Index].IsActive(*State));
+		const auto& Entry = Debug->GetStageShortcuts()[Index];
+		const bool bActive = State && Entry.IsActive(*State);
+		StageButtons[Index]->SetIsEnabled(State && Debug->CanUse(PC) && !Entry.IsLocked(*State));
+		StageButtons[Index]->UpdateSwitch(bActive);
+		if (!Entry.EncounterId.IsNone())
+			StageLabels[Index]->SetText(bActive ? NSLOCTEXT("SpaceDebug", "BossCleared", "BR Boss 已通关") : Entry.DisplayName);
+		SetButtonState(StageButtons[Index], StageLabels[Index], bActive);
 	}
 	for (int32 I=0;I<Buttons.Num();++I)
 	{
 		Buttons[I]->SetIsEnabled(Debug->CanUse(PC));const FName Id=Debug->GetDestinations()[I/2].PlanetId;
 		SetButtonState(Buttons[I],PlanetLabels[I],I%2?Debug->GetDefaultPlanetId()==Id:State&&FName(*State->GetCurrentPlanetId())==Id);
 	}
-	if (MarsBMUpgradeButton) MarsBMUpgradeButton->SetIsEnabled(Debug->CanUse(PC));
+	const auto Battery = State ? State->GetMarsBMBattery() : FJTSBMBatteryState{};
+	if (MarsBMUpgradeButton)
+	{
+		MarsBMUpgradeButton->SetIsEnabled(State && Debug->CanUse(PC));
+		auto* Label = CastChecked<UTextBlock>(MarsBMUpgradeButton->GetContent());
+		Label->SetText(FText::Format(NSLOCTEXT("SpaceDebug","BMLevel","BM 等级 {0}    +1"),
+			FText::AsNumber(Battery.Level)));
+		SetButtonState(MarsBMUpgradeButton, Label, false);
+	}
+	const auto* Character = PC ? PC->ResolveExpeditionCharacter() : nullptr;
+	const auto* Inventory = IsValid(Character) ? Character->GetInventoryComponent() : nullptr;
+	constexpr auto ItemId = EJTSItemId::Vermicake;
+	const int32 Count = Inventory ? Inventory->GetItemCount(ItemId) : 0;
+	VermicakeCount->SetText(FText::Format(NSLOCTEXT("SpaceDebug", "BMFeedstock", "BM 中央终端  {0} kg    背包 {1} × {2}"),
+		FText::FromString(FString::Printf(TEXT("%.2f"), Battery.PoolKg())),
+		UJTSItemDefinitionLibrary::GetItemDisplayName(ItemId), FText::AsNumber(Count)));
+	const bool bCanAdjust = Debug->CanUse(PC);
+	for (int32 Index = 0; Index < VermicakeButtons.Num(); ++Index)
+	{
+		auto* Button = VermicakeButtons[Index].Get();
+		Button->SetIsEnabled(bCanAdjust && (AJTSPlayerController::DebugVermicakeDeltas[Index] > 0 ? State != nullptr : Count > 0));
+		SetButtonState(Button, CastChecked<UTextBlock>(Button->GetContent()), false);
+	}
 	StatusText->SetText(Debug->GetStatus());StatusText->SetVisibility(Debug->GetStatus().IsEmpty()?ESlateVisibility::Collapsed:ESlateVisibility::HitTestInvisible);
 }

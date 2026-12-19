@@ -82,6 +82,32 @@ void UJTSCreatureTacticsComponent::OnRep_Posture()
 {
     if (!Visual) { RefreshPresentation(); return; }
     Visual->SetRelativeScale3D(BodySize);
+    if (Tactic == EJTSCreatureTactic::GlowMite && GetNetMode() != NM_DedicatedServer)
+    {
+        const bool bArmed = Posture == EJTSCreaturePosture::Warning;
+        const bool bLanding = Posture == EJTSCreaturePosture::Landed;
+        Visual->SetRelativeRotation(FRotator(0, MiteMeshYaw, 0));
+        if (Posture == EJTSCreaturePosture::Hatching)
+        {
+            // Squeeze through the membrane, then unfold during the initial arc.
+            Visual->SetRelativeScale3D(BodySize * FVector(.52, .64, .72));
+            for (int32 I = 1; I <= 5; ++I)
+            {
+                FTimerHandle Step;
+                GetWorld()->GetTimerManager().SetTimer(Step, FTimerDelegate::CreateWeakLambda(this, [this, I]
+                {
+                    if (!Visual || Posture != EJTSCreaturePosture::Hatching) return;
+                    const float T = I / 5.f;
+                    Visual->SetRelativeScale3D(BodySize * FMath::Lerp(FVector(.52, .64, .72), FVector::OneVector, T));
+                    Visual->SetRelativeRotation(FRotator(0, MiteMeshYaw + 22 * FMath::Sin(2 * PI * T) * (1 - T), 0));
+                }), .036f * I, false);
+            }
+        }
+        Visual->SetScalarParameterValueOnMaterials(TEXT("MiteEyes"), bLanding ? 1.f : 0.f);
+        Visual->SetScalarParameterValueOnMaterials(TEXT("BroodPulse"), bArmed ? 2.f : .45f);
+        Visual->SetScalarParameterValueOnMaterials(TEXT("PulseRate"), bArmed ? 8.f : 2.5f);
+        Visual->SetScalarParameterValueOnMaterials(TEXT("GlowStrength"), bArmed ? 6.f : 1.35f);
+    }
     if (bAquaticPatrol)
     {
         const bool bWindup = Posture == EJTSCreaturePosture::Warning;
@@ -297,6 +323,11 @@ void UJTSCreatureTacticsComponent::RallyTo(AActor* Target, float Seconds)
 bool UJTSCreatureTacticsComponent::Update(AJTSPlanetAnchor* P,float Dt)
 {
     auto* C=Cast<AJTSPlanetSurfaceCreature>(GetOwner()); if (!C || !C->HasAuthority() || Tactic==EJTSCreatureTactic::None || !P) return false;
+    if (Tactic == EJTSCreatureTactic::GlowMite)
+    {
+        UpdateMite(*C, *P, Dt);
+        return true;
+    }
     if (!bInitialized)
     {
         Home = C->GetActorLocation();
@@ -322,6 +353,7 @@ bool UJTSCreatureTacticsComponent::Update(AJTSPlanetAnchor* P,float Dt)
     }
     if (auto* System = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
     {
+        if (Tactic == EJTSCreatureTactic::ShadowMantis) { UpdateMantis(*C, Dt); return true; }
         if (Tactic == EJTSCreatureTactic::Roll) { UpdateRoll(*C, *P, *System, Dt); return true; }
         if (Tactic == EJTSCreatureTactic::LightFlock) { UpdateFlock(*C, *P, *System, Dt); return true; }
         if (Tactic == EJTSCreatureTactic::IceAmbush) { UpdateIceAmbush(*C, *System, Dt); return true; }

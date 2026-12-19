@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "space/Components/JTSWormDeathPose.h"
+#include "space/Components/JTSMarsRobotTypes.h"
 #include "JTSCreatureTacticsComponent.generated.h"
 class AJTSPlanetAnchor;
 class AJTSPlanetSurfaceCreature;
@@ -16,9 +17,9 @@ class UInstancedStaticMeshComponent;
 class UBoxComponent;
 class UPrimitiveComponent;
 UENUM(BlueprintType)
-enum class EJTSCreatureTactic : uint8 { None, Roll, LightFlock, IceAmbush, BurrowBite, HeavyMiner, CeilingRunner, FeignWreck, IcePatrol, GridBUG };
+enum class EJTSCreatureTactic : uint8 { None, Roll, LightFlock, IceAmbush, BurrowBite, HeavyMiner, CeilingRunner, FeignWreck, IcePatrol, GridBUG, GlowMite, ShadowMantis };
 UENUM(BlueprintType)
-enum class EJTSCreaturePosture : uint8 { Rest, Warning, Attack, Retreat, Stunned, Dispersed = 6 };
+enum class EJTSCreaturePosture : uint8 { Rest, Warning, Attack, Retreat, Stunned, Dispersed = 6, Hatching, Landed };
 UENUM()
 enum class EJTSRoomWormMode : uint8 { None, Ambush, Hatchling };
 /** Optional species mechanics layered over the existing settlement/creature lifecycle. */
@@ -29,6 +30,8 @@ class SPACE_API UJTSCreatureTacticsComponent : public UActorComponent
 public:
     UJTSCreatureTacticsComponent();
     UPROPERTY(EditAnywhere) EJTSCreatureTactic Tactic=EJTSCreatureTactic::None;
+    UPROPERTY(EditDefaultsOnly, Category="Robot") TObjectPtr<UJTSMarsRobotProfile> RobotProfile;
+    UPROPERTY(EditDefaultsOnly, Category="Robot") EJTSRobotTier RobotTier=EJTSRobotTier::Light;
     UPROPERTY(EditAnywhere) bool bPassive=false;
     UPROPERTY(EditAnywhere) float DetectRadius=1000;
     UPROPERTY(EditAnywhere) float AttackSpeed=450;
@@ -69,6 +72,13 @@ public:
     UPROPERTY(ReplicatedUsing=OnRep_Posture,BlueprintReadOnly) EJTSCreaturePosture Posture=EJTSCreaturePosture::Rest;
     UFUNCTION(BlueprintPure, Category="Roll") bool IsRollMeleeAttack() const { return Posture == EJTSCreaturePosture::Attack && bRollMelee; }
     bool Update(AJTSPlanetAnchor* Planet,float Dt);
+    void ReleaseMite(const FVector& InitialVelocity);
+    void BurstMite(bool bKilled);
+    UPROPERTY(EditDefaultsOnly, Category="GlowMite") float LandingDelay = .55f;
+    UPROPERTY(EditDefaultsOnly, Category="GlowMite") float MiteMeshYaw = 0;
+    UPROPERTY(EditDefaultsOnly, Category="GlowMite") float FuseSeconds = .6f;
+    UPROPERTY(EditDefaultsOnly, Category="GlowMite") float BlastRadius = 220;
+    UPROPERTY(EditDefaultsOnly, Category="GlowMite") float CleanseRadius = 350;
     void RallyTo(AActor* Target, float Seconds);
     float DamageMultiplier() const;
     void RefreshPresentation();
@@ -93,6 +103,10 @@ private:
     TWeakObjectPtr<AActor> RallyTarget;
     double RallyUntil=0;
     double NextRallyStrike=0;
+    void UpdateMite(AJTSPlanetSurfaceCreature& Creature, AJTSPlanetAnchor& Planet, float Dt);
+    FVector FallVelocity = FVector::ZeroVector;
+    FVector MiteContact = FVector::ZeroVector;
+    void UpdateMantis(AJTSPlanetSurfaceCreature& Creature, float Dt);
     void UpdateRoll(AJTSPlanetSurfaceCreature& Creature, AJTSPlanetAnchor& Planet, UJTSMarsPerceptionSubsystem& Perception, float DeltaSeconds);
     void AdvanceRoll(AJTSPlanetSurfaceCreature& Creature, AJTSPlanetAnchor& Planet, float DeltaSeconds, float Speed, bool bCharging);
     void AdvanceRollMelee(AJTSPlanetSurfaceCreature& Creature, const FVector& Up, double Now);

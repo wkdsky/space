@@ -149,12 +149,17 @@ bool UJTSCorpseMeshComponent::SetSample(const FJTSItemInstance& Item,const UJTSA
 		SetVisibility(false); return false;
 	}
 	const int32 Part=Item.CorpsePartIndex==INDEX_NONE?0:Item.CorpsePartIndex;
-	if (SourceMesh==Entry->SpecimenMesh && SourcePose==Entry->DeathAnimation && CurrentSpecies==Item.SpecimenId && CurrentPart==Part && GetNumSections()>0)
+	const float Span = Entry->bHasCreatureLifeStages && !Entry->bSeparateCorpseParts ? Item.SampleSpanCm : 0.f;
+	if (SourceMesh==Entry->SpecimenMesh && SourcePose==Entry->DeathAnimation && CurrentSpecies==Item.SpecimenId && CurrentPart==Part && GetNumSections()>0
+		&& FMath::IsNearlyEqual(CurrentSpan, Span))
 	{ SetVisibility(true); SetHiddenInGame(false); return true; }
 	ClearAllMeshSections(); SourceBounds=FBox(ForceInit);
 	auto G=GetGeometry(*Entry,GetWorld());
 	if (!G || !G->Parts.IsValidIndex(Part)) { SetVisibility(false); return false; }
-	const auto& P=G->Parts[Part]; SourceBounds=P.Bounds;
+	const auto& P=G->Parts[Part];
+	CurrentSpan = Span;
+	const double Scale = Span > 0.f ? FMath::Min(1., Span / FMath::Max(1., P.Bounds.GetSize().GetMax())) : 1.;
+	SourceBounds = FBox(P.Bounds.Min * Scale, P.Bounds.Max * Scale);
 	TMap<int32,TArray<FTriangle>> Materials;
 	for (const auto& T:P.Triangles) Materials.FindOrAdd(T.Material).Add(T);
 	int32 Section=0;
@@ -168,7 +173,7 @@ bool UJTSCorpseMeshComponent::SetSample(const FJTSItemInstance& Item,const UJTSA
 			int32* M=Remap.Find(V);
 			if (!M)
 			{
-				const int32 Index=Vertices.Add(G->Positions[V]); Normals.Add(G->Normals[V]); UVs.Add(G->UVs[V]); Tangents.Add(FProcMeshTangent(G->Tangents[V],false));
+				const int32 Index=Vertices.Add(G->Positions[V] * Scale); Normals.Add(G->Normals[V]); UVs.Add(G->UVs[V]); Tangents.Add(FProcMeshTangent(G->Tangents[V],false));
 				M=&Remap.Add(V,Index);
 			}
 			Indices.Add(*M);

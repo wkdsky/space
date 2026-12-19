@@ -1,0 +1,237 @@
+{
+  "exportMatches": [
+    "terrain",
+    "routes",
+    "factories",
+    "access",
+    "enemies",
+    "anchors",
+    "balance"
+  ],
+  "clearance": {
+    "spans": 102,
+    "probeCount": 44211,
+    "staticCount": 24650,
+    "hits": {}
+  },
+  "paths": [],
+  "rooms": [
+    {
+      "first": "左",
+      "received": {
+        "key": true,
+        "readers": [
+          true,
+          true
+        ],
+        "held": [],
+        "seconds": 448.2499999999679
+      },
+      "stageDone": false,
+      "layer": "access"
+    },
+    {
+      "first": "右",
+      "received": {
+        "key": true,
+        "readers": [
+          true,
+          true
+        ],
+        "held": [],
+        "seconds": 448.2499999999679
+      },
+      "stageDone": false,
+      "layer": "access"
+    }
+  ],
+  "attack": [
+    [
+      "A",
+      441,
+      true,
+      "守备",
+      2,
+      0,
+      8,
+      12
+    ],
+    [
+      "B",
+      315,
+      true,
+      "守备",
+      2,
+      0,
+      6,
+      9
+    ],
+    [
+      "C",
+      338,
+      true,
+      "守备",
+      2,
+      0,
+      7,
+      10
+    ],
+    [
+      "D",
+      274,
+      true,
+      "守备",
+      2,
+      0,
+      6,
+      8
+    ]
+  ],
+  "split": [
+    [
+      0,
+      [
+        24,
+        0
+      ]
+    ],
+    [
+      1,
+      [
+        18,
+        6
+      ]
+    ],
+    [
+      2,
+      [
+        12,
+        12
+      ]
+    ],
+    [
+      3,
+      [
+        6,
+        18
+      ]
+    ],
+    [
+      4,
+      [
+        0,
+        24
+      ]
+    ]
+  ],
+  "supply": [
+    [
+      "A",
+      [
+        5
+      ],
+      26,
+      36,
+      true,
+      true,
+      96,
+      true,
+      true,
+      false
+    ],
+    [
+      "guard",
+      true,
+      174.88333333333156
+    ],
+    [
+      "B",
+      [
+        4
+      ],
+      21,
+      31,
+      true,
+      true,
+      89,
+      true,
+      true,
+      false
+    ],
+    [
+      "guard",
+      true,
+      192
+    ],
+    [
+      "C",
+      [
+        12,
+        6
+      ],
+      31,
+      41,
+      true,
+      true,
+      78,
+      true,
+      true,
+      false
+    ],
+    [
+      "guard",
+      true,
+      181.80833333333214
+    ],
+    [
+      "D",
+      [
+        8
+      ],
+      21,
+      31,
+      true,
+      true,
+      77,
+      true,
+      true,
+      false
+    ],
+    [
+      "guard",
+      true,
+      188.89999999999657
+    ]
+  ],
+  "commands": {
+    "overflow": true,
+    "shiftDispatch": true,
+    "homeDetour": true,
+    "techLock": true,
+    "arrivalSync": true,
+    "defendDuringSync": true,
+    "patrolRespawn": true
+  },
+  "mouse": {
+    "boxSelection": [
+      2,
+      3,
+      4,
+      5,
+      7,
+      8
+    ],
+    "lockedExcluded": [
+      1,
+      6
+    ],
+    "assignedToA": 6
+  },
+  "inspector": {
+    "stairCount": 58,
+    "cameraJump": "R084",
+    "followedAll": true,
+    "screenPicking": true
+  },
+  "status": "passed"
+}

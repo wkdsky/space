@@ -1,5 +1,6 @@
 #include "space/UI/JTSCommunicatorScreen.h"
 #include "space/UI/SJTSHallRadar.h"
+#include "space/UI/SJTSGreenhouseRadar.h"
 #include "space/UI/SJTSB3TacticalMap.h"
 #include "space/UI/JTSWorldScreen.h"
 #include "space/UI/JTSCruiseNavigationWidget.h"
@@ -393,6 +394,16 @@ void UJTSCommunicatorScreen::Open(EPage NewPage)
                             : NSLOCTEXT("MarsB3", "MissingCondenser", "在 BM 兑换冷凝器权限后可远程复冰");
                     })]);
         }
+        else if (SurveyZone.IsValid() && SurveyZone->ZoneId == TEXT("B2") && !bDocked)
+        {
+            HallRadar.Reset();
+            Map->SetVisibility(ESlateVisibility::Collapsed);
+            Body->SetVisibility(EVisibility::Visible);
+            Body->SetContent(SNew(SVerticalBox)
+                + SVerticalBox::Slot().AutoHeight()[Label(TEXT("B2   /   无菌光培舱"),24)]
+                + SVerticalBox::Slot().FillHeight(1)[SNew(SJTSGreenhouseRadar).Zone(SurveyZone.Get()).Viewer(MapViewer.Get())]
+                + SVerticalBox::Slot().AutoHeight()[Label(TEXT("影螳威吓 7 秒   ·   紫外灯 5 秒 / 回充 2.5 秒"),15)]);
+        }
         else if (SurveyZone.IsValid() && !bDocked)
         {
             Map->SetVisibility(ESlateVisibility::Collapsed);
@@ -444,7 +455,8 @@ void UJTSCommunicatorScreen::NativeTick(const FGeometry& G,float Dt)
     NextRefresh = MapViewer.IsValid() && !MapViewer->IsLocallyControlled() ? 1.f : .2f;
     const auto* Viewer=MapViewer.Get();
     AJTSIcePoolGrid* Pool = nullptr;
-    if (Viewer && !bDocked && !Viewer->IsBoarded() && JTSB3Progression::Has(GetWorld(), EJTSB3Module::Terrain))
+    if (Viewer && !bDocked && !Viewer->IsBoarded() && (JTSB3Progression::Has(GetWorld(), EJTSB3Module::Terrain)
+        || JTSB3Progression::Has(GetWorld(), EJTSB3Module::Biology)))
         for (TActorIterator<AJTSIcePoolGrid> It(GetWorld()); It; ++It)
             if (It->ContainsTacticalLocation(Viewer->GetActorLocation()))
             {
@@ -458,7 +470,7 @@ void UJTSCommunicatorScreen::NativeTick(const FGeometry& G,float Dt)
     }
     auto* Interior=Viewer && !bDocked && !Viewer->IsBoarded()
         ? AJTSInteriorZone::FindAt(GetWorld(),Viewer->GetActorLocation()) : nullptr;
-    if (Interior && !Interior->ActorHasTag(TEXT("ScreeningHall"))) Interior=nullptr;
+    if (Interior && Interior->ZoneId != TEXT("B2") && !Interior->ActorHasTag(TEXT("ScreeningHall"))) Interior=nullptr;
     if (SurveyZone.Get()!=Interior)
     {
         SurveyZone=Interior;

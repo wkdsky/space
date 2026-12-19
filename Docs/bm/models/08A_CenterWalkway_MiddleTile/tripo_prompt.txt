@@ -1,0 +1,10 @@
+Asset: 08A_CenterWalkway_MiddleTile (Seamless Modular Central Walkway + Side Horizontal-Loop Toothed Chain)
+Target Engine: UE5.8 (Jump to Space — Mars Chapter 2 BM Room)
+Recommended Module Scale in UE5: 4.0m (L) x 3.2m (W) x 0.5m (H) — tile ~20-22 instances seamlessly end-to-end between two 08B EndCaps to span the uninterrupted 85m-90m central walkway from the entrance to the rear Energy Pillar.
+
+Tripo3D Prompt:
+Modular raised sci-fi Mars aerospace central walkway middle tile segment. Solid flat closed walkable anti-slip metal top deck (matte titanium white and deep slate gray panels with safety-orange #FF6B1A edge stripes, zero top cutouts). Recessed horizontally along both the left and right vertical side curb walls is a continuous dark steel horizontal-loop toothed scraper chain with integral outward-protruding rectangular steel teeth built directly onto the chain links. Both front and back ends are clean flat flush modular joining faces with zero sprockets or caps for infinite seamless tiling. Clean powered industrial aerospace finish, unlit pure black (#000000) indicator lenses, no rust, no text.
+
+UE5 Assembly & Animation Note:
+- Static solid top deck + side curb housing tiles seamlessly along the X/Y axis.
+- For continuous 90m chain motion without seams, separate or drive the exposed side chain mesh via UE5 SplineMesh / Instanced Static Mesh loop or WPO UV-panning shader along the full 90m perimeter, returning invisibly inside the solid walkway platform.

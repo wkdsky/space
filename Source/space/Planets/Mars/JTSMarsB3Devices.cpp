@@ -1203,6 +1203,7 @@ void AJTSB3Bridge::OnRep_Deployed()
 {
     if (bAutomatic)
     {
+        GetWorldTimerManager().ClearTimer(DeployTimer);
         UpdateAutomaticDeck();
         if (IsDeploying())
             GetWorldTimerManager().SetTimer(DeployTimer, this, &ThisClass::UpdateAutomaticDeck, 1.f/30.f, true);
@@ -1220,11 +1221,20 @@ double AJTSB3Bridge::GetDeployRatio() const
 
 void AJTSB3Bridge::TryAutoDeploy()
 {
-    if (!HasAuthority() || !bAutomatic || bDeployed || HeatingValves.Num() != 4) return;
-    for (const AJTSB3HeatingValve* Valve : HeatingValves)
-        if (!IsValid(Valve) || Valve->GetGear() != AJTSB3HeatingValve::FinalGear) return;
+    if (!HasAuthority() || !bAutomatic || HeatingValves.Num() != 4) return;
     auto* Expedition = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr;
     if (!Expedition) return;
+    if (bDeployed)
+    {
+        if (Expedition->GetSnapshot().FacilityFlagIds.Contains(AJTSIcePoolGrid::RestartedFlag)) return;
+        bDeployed = false;
+        Expedition->ClearFacilityFlag(BridgeFlag);
+        OnRep_Deployed();
+        ForceNetUpdate();
+        return;
+    }
+    for (const AJTSB3HeatingValve* Valve : HeatingValves)
+        if (!IsValid(Valve) || Valve->GetGear() != AJTSB3HeatingValve::FinalGear) return;
     Expedition->SetFacilityFlag(HeatingCompleteFlag);
     if (bDeployed || !Expedition->GetSnapshot().FacilityFlagIds.Contains(AJTSIcePoolGrid::RestartedFlag)) return;
     bDeployed = true;
@@ -1254,7 +1264,10 @@ void AJTSB3Bridge::UpdateAutomaticDeck()
     }
     if (IslandIndicator && !IslandLamp)
         if (auto* Shell = IslandIndicator->FindComponentByClass<UStaticMeshComponent>())
-            IslandLamp = Shell->CreateDynamicMaterialInstance(Shell->GetMaterialIndex(TEXT("B3_Status")));
+        {
+            const int32 Slot = Shell->GetMaterialIndex(TEXT("B3_Status"));
+            if (Slot != INDEX_NONE) IslandLamp = Shell->CreateDynamicMaterialInstance(Slot);
+        }
     if (IslandLamp)
         IslandLamp->SetVectorParameterValue(TEXT("StatusGlow"),
             bDeployed ? FLinearColor(.24f, 2.5f, 1.8f) : FLinearColor(.025f, .12f, .9f));

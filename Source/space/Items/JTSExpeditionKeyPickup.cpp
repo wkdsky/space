@@ -12,6 +12,7 @@
 #include "space/Modes/JTSGameplayGameModeBase.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Ships/JTSSpacecraftActor.h"
+#include "space/Components/JTSBossStasisPresentationComponent.h"
 
 AJTSExpeditionKeyPickup::AJTSExpeditionKeyPickup()
 {
@@ -30,11 +31,15 @@ AJTSExpeditionKeyPickup::AJTSExpeditionKeyPickup()
 void AJTSExpeditionKeyPickup::BeginPlay()
 {
 	Super::BeginPlay();
+	if (AActor* Source = GetOwner())
+		if (auto* View = Source->FindComponentByClass<UJTSBossStasisPresentationComponent>())
+			View->HandOffCollar();
 	if (HasAuthority() && bCollectOnContact)
 	{
 		InteractionVolume->OnComponentBeginOverlap.AddDynamic(this, &ThisClass::OnContact);
 		InteractionVolume->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 		InteractionVolume->SetGenerateOverlapEvents(true);
+		if (bCollected) return;
 	}
 	if (GetNetMode() == NM_DedicatedServer || BeaconIntensity <= 0) return;
 	Beacon = NewObject<UPointLightComponent>(this);

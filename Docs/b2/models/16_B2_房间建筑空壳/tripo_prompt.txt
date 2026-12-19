@@ -1,0 +1,16 @@
+# Asset 16 (V3 Widened Central Floor): B2 Monolithic Architectural Room Shell (36.0m x 72.0m x 9.0m)
+
+[Tripo Multi-View Prompt]
+Empty futuristic Mars sci-fi photobiology laboratory hall monolithic architectural shell (36m wide x 72m long x 9m tall, 1:2 footprint ratio). Sleek Star Citizen / clean NASA aerospace aesthetic in matte titanium white (#E8ECF0), deep slate gray (#2E3642), and cold aerospace blue-gray (#4B6278). Completely empty floor with asymmetric ceiling-vs-floor zoning: the bright matte titanium-white central floor pathway is WIDENED to 5/9 of total room width (20.0m, X in [-10, +10]), flanked by two narrower 2/9 deep-slate-gray outer dark floor strips (8.0m each, X in [-18, -10] and [+10, +18]). Meanwhile, the ceiling recessed unlit pure-black overhead light bay strip remains UNCHANGED at the original central 1/3 width (12.0m, X in [-6, +6]). Divided lengthwise into 4 equal 18m structural bulkhead bays; upper outer left and right dark walls feature continuous recessed dark horizontal ventilation slit grilles (Z 7.5-8.5m). South wall features a centered 2.4m x 2.6m chamfered futuristic airlock doorway. Zero glowing lights or emissives.
+
+[UE 5.8 Assembly & Metric Specs]
+- Bounding Box: X in [-18.0, 18.0] (36.0m W), Y in [-8.0, 64.0] (72.0m L), Z in [0.0, 9.0] (9.0m H)
+- Floor Zoning (V3 Widened):
+  - West Dark UV Zone Floor: X in [-18.0, -10.0] (8.0m = 2/9)
+  - Central Widened Pathway Floor: X in [-10.0, +10.0] (20.0m = 5/9 = 1/3 + 1/9 + 1/9)
+  - East Dark UV Zone Floor: X in [+10.0, +18.0] (8.0m = 2/9)
+- Ceiling Overhead Light Bay (Unchanged): X in [-6.0, +6.0] (12.0m = 1/3)
+- 4 Equal Longitudinal Bays: Y in [-8,10], [10,28], [28,46], [46,64] (each 18.0m)
+- South BM Airlock Opening: X in [-1.2, 1.2], Y = -8.0m, Z in [0.0, 2.6] (2.4m W x 2.6m H)
+- High Dark Ventilation Slits: X = ±18.0m, Z in [7.5, 8.5]
+- Pivot: Bottom-center at (0, 2800, 0) cm.

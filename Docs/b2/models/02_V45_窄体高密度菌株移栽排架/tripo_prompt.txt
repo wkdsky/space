@@ -1,0 +1,7 @@
+[Tripo 3D Multi-View Prompt - English]
+Sleek near-future aerospace sci-fi narrow 3-bay mobile strain transplant rack (SKU: V45, Mars B2 Germplasm Vault). Sculpted chamfered matte titanium-white (#E8ECF0) monocoque arch frames, recessed deep slate-gray (#2E3642) armor panels, and cold aerospace blue-gray (#4B6278) structural accents. Pristine clean condition. Wide open hollow see-through eye-level section (1.2m-1.9m height) with clear colorless polycarbonate sterile culture containers. FIXED UNIDIRECTIONAL inline wheels inside rigid non-swivel armored wheel shrouds aligned strictly along the ±Y push-pull axis (NO swivel casters, NO floor rails). Prominent cantilevered push-pull handlebars wrapped in VIVID SAFETY-ORANGE (#FF6B1A) ribbed rubber grips projecting outward ONLY from the Front (-Y) and Back (+Y) ends, clearly visible in all 4 views; zero handles along the long sides. All overhead displays and light bars are strictly unlit pure black with zero glow.
+
+[UE5 工程与装配规范]
+- 对应场景实例：RACK_B（X=[1.8, 3.0], Y=[11.2, 15.7]）、RACK_C（X=[-1.4, -0.2], Y=[9.0, 13.5]），共复用 2 次
+- 目标米制尺寸：X宽 1.20m × Y长 4.50m × Z高 2.40m（不可翻越）
+- 轴心（Pivot）：底部几何中心 (0, 0, 0)，局部 Y 轴为唯一允许推拉轴向（±Y）

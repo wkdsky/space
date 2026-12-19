@@ -69,6 +69,7 @@ void UJTSBossPhaseComponent::BeginPlay()
         RestAttackPause = Boss->Combat->AttackPause;
     }
     InitialArmorIntegrity = ArmorIntegrity;
+    if (!GetOwner()->HasAuthority() && Phases.IsValidIndex(PhaseIndex)) OnRep_Phase();
     if (FlippedUntil>0) OnRep_Flip();
     if (GetOwner()->HasAuthority() && !Phases.IsEmpty()) GetWorld()->GetTimerManager().SetTimer(PhaseTimer,this,&ThisClass::Update,.15f,true);
 }
@@ -117,16 +118,10 @@ void UJTSBossPhaseComponent::RefreshFlipPresentation()
     }
     if (!bFlipped) GetWorld()->GetTimerManager().ClearTimer(FlipPresentationTimer);
 }
-void UJTSBossPhaseComponent::Update()
+void UJTSBossPhaseComponent::EvaluateHealthPhase()
 {
-    auto* B=Cast<AJTSPlanetBoss>(GetOwner()); if (!B) return;
-    if (B->Health->IsDead())
-    {
-        ClearPhaseSpawns();
-        GetWorld()->GetTimerManager().ClearTimer(PhaseTimer);
-        return;
-    }
-    if (!B->Combat->IsEncounterActive() || B->Combat->GetAction() == EJTSBossAction::Emerge) return;
+    auto* B=Cast<AJTSPlanetBoss>(GetOwner());
+    if (!B || !B->HasAuthority() || !B->Combat->IsEncounterActive() || B->Health->IsDead()) return;
     const int32 Next=SelectPhase(Phases,B->Health->GetHealthNormalized(),PhaseIndex);
     if (Next != PhaseIndex)
     {
@@ -141,6 +136,18 @@ void UJTSBossPhaseComponent::Update()
         OnRep_Phase();
         B->ForceNetUpdate();
     }
+}
+void UJTSBossPhaseComponent::Update()
+{
+    auto* B=Cast<AJTSPlanetBoss>(GetOwner()); if (!B) return;
+    if (B->Health->IsDead())
+    {
+        ClearPhaseSpawns();
+        GetWorld()->GetTimerManager().ClearTimer(PhaseTimer);
+        return;
+    }
+    if (!B->Combat->IsEncounterActive() || B->Combat->GetAction() == EJTSBossAction::Emerge) return;
+    EvaluateHealthPhase();
     if (Phases.IsValidIndex(PhaseIndex) && GetWorld()->GetTimeSeconds()>=NextSummon) Summon();
     if (Phases.IsValidIndex(PhaseIndex))
     {
@@ -226,6 +233,9 @@ void UJTSBossPhaseComponent::SpawnCores()
 }
 void UJTSBossPhaseComponent::OnRep_Phase()
 {
+    // Initial replication can precede BeginPlay. Capture the blueprint defaults before applying
+    // a replicated phase, or a retreat can restore an empty (or P2) attack map on the remote.
+    if (!HasBegunPlay() && !GetOwner()->HasAuthority()) return;
     auto* B=Cast<AJTSPlanetBoss>(GetOwner()); if (!B || !Phases.IsValidIndex(PhaseIndex)) return;
     const auto& P=Phases[PhaseIndex];
     if (!P.Attacks.IsEmpty()) B->Combat->Attacks=P.Attacks;

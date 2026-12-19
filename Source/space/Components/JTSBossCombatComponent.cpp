@@ -1,6 +1,7 @@
 #include "space/Components/JTSBossCombatComponent.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/Components/JTSBossPhaseComponent.h"
+#include "space/Components/JTSBossStasisCombatComponent.h"
 #include "Camera/CameraShakeBase.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
@@ -37,11 +38,20 @@ float UJTSBossCombatComponent::GetActionDuration() const
 {
 	if (Action == EJTSBossAction::Emerge) return EmergenceDuration;
 	if (Action == EJTSBossAction::Stagger) return ActiveStaggerSeconds;
-	if (Action == EJTSBossAction::Death) return 3.2f;
-	if (const auto* Attack = Attacks.Find(Action)) return Attack->Duration();
+	if (Action == EJTSBossAction::Phase2Transform) return UJTSBossStasisCombatComponent::TransformSeconds;
+	if (Action == EJTSBossAction::Death)
+		return GetOwner()->FindComponentByClass<UJTSBossStasisCombatComponent>()
+			? UJTSBossStasisCombatComponent::DeathSeconds : 3.2f;
+	if (const auto* Attack = Attacks.Find(Action))
+		return Attack->Duration() + (Action == EJTSBossAction::LightningWhip && !SecondAim.IsZero()
+			? UJTSBossStasisCombatComponent::FollowupDelay : 0.f);
 	return 0;
 }
-bool UJTSBossCombatComponent::IsDamageable() const { return bEncounterActive && Action != EJTSBossAction::Death && (Action != EJTSBossAction::Emerge || GetActionElapsed() >= EmergenceDuration * .8f); }
+bool UJTSBossCombatComponent::IsDamageable() const
+{
+	return IsDormant() || (bEncounterActive && Action != EJTSBossAction::Death
+		&& (bDormantIdle || Action != EJTSBossAction::Emerge || GetActionElapsed() >= EmergenceDuration * .8f));
+}
 bool UJTSBossCombatComponent::IsVulnerable() const
 {
 	if (Action == EJTSBossAction::Stagger) return true;
@@ -73,15 +83,23 @@ bool UJTSBossCombatComponent::CanTarget(const APawn* Pawn) const
 	return bArenaBound ? IsInEncounterArea(Point, 0)
 		: FVector::DistSquared(Point, Home.GetLocation()) <= FMath::Square(LeashRadius);
 }
-void UJTSBossCombatComponent::Initialize(AJTSPlanetAnchor* InPlanet, AJTSInteriorZone* InArenaZone)
+void UJTSBossCombatComponent::Initialize(AJTSPlanetAnchor* InPlanet, AJTSInteriorZone* InArenaZone, bool bStartDormant)
 {
 	Boss = Cast<AJTSPlanetBoss>(GetOwner());
 	if (!Boss.IsValid() || !Boss->HasAuthority() || !InPlanet) return;
+	Stasis = Boss->FindComponentByClass<UJTSBossStasisCombatComponent>();
 	Planet = InPlanet;
 	ArenaZone = InArenaZone;
 	bArenaBound = IsValid(ArenaZone);
 	Home = Boss->GetActorTransform();
-	Wake();
+	bDormantIdle = bArenaBound && bStartDormant;
+	if (bDormantIdle)
+	{
+		// Only the encounter's validated opening hit may remove this guard.
+		Boss->Health->SetInvulnerable(true);
+		BeginAction(EJTSBossAction::IdleDormant);
+	}
+	else Wake();
 }
 void UJTSBossCombatComponent::Wake()
 {
@@ -96,6 +114,7 @@ void UJTSBossCombatComponent::ResetCombat()
 {
 	if (!GetOwner()->HasAuthority() || !Boss.IsValid() || !bEncounterActive || Boss->Health->IsDead()) return;
 	bEncounterActive = false;
+	if (Stasis) Stasis->ClearEncounter();
 	GetWorld()->GetTimerManager().ClearTimer(UpdateTimer);
 	Boss->Health->SetInvulnerable(true);
 	Target.Reset();
@@ -106,13 +125,19 @@ void UJTSBossCombatComponent::ResetCombat()
 	ComboCount = 0;
 	Boss->Steering->ResetHeading();
 	Boss->SetActorTransform(Home, false, nullptr, ETeleportType::TeleportPhysics);
-	BeginAction(EJTSBossAction::Idle);
+	BeginAction(bDormantIdle ? EJTSBossAction::IdleDormant : EJTSBossAction::Idle);
 }
 void UJTSBossCombatComponent::OnPhaseChanged()
 {
 	if (!bEncounterActive) return;
 	ReadyAt.Reset();
 	ComboCount = 0;
+	if (Stasis && Stasis->IsPhaseTwo())
+	{
+		TurnVelocity = 0;
+		BeginAction(EJTSBossAction::Phase2Transform);
+		return;
+	}
 	if (!Attacks.Contains(Action)) return;
 	if (Action == EJTSBossAction::Leap)
 		Boss->SetActorLocation(LastLeapGround, false, nullptr, ETeleportType::TeleportPhysics);
@@ -122,6 +147,7 @@ void UJTSBossCombatComponent::OnPhaseChanged()
 void UJTSBossCombatComponent::BeginAction(EJTSBossAction NewAction)
 {
 	if (NewAction == EJTSBossAction::Emerge || NewAction == EJTSBossAction::Death) Lure.Reset();
+	bObservingBrood = false;
 	Action = NewAction;
 	ActionStart = Now();
 	HitPlayers.Reset();
@@ -133,6 +159,7 @@ void UJTSBossCombatComponent::BeginAction(EJTSBossAction NewAction)
 		LastLeapGround = AttackOrigin;
 		AttackForward = Boss->GetActorForwardVector();
 		AttackAim = Target.IsValid() ? Target->GetActorLocation() : AttackOrigin + AttackForward * 350;
+		if (Stasis) SecondAim = Stasis->LockAttack(Action, Target.Get());
 		if (Planet && NewAction == EJTSBossAction::Leap)
 		{
 			const FVector Up = AJTSInteriorZone::GetGameplayUp(*Planet, AttackOrigin);
@@ -251,10 +278,27 @@ void UJTSBossCombatComponent::HoldStagger(float Seconds)
 	ActiveStaggerSeconds = FMath::Max(.1f, Seconds);
 	BeginAction(EJTSBossAction::Stagger);
 }
+void UJTSBossCombatComponent::InterruptBrood()
+{
+	if (!GetOwner()->HasAuthority() || !Stasis || Action != EJTSBossAction::BroodSpawn || !bEncounterActive) return;
+	NextDecision = Now() + Stasis->GetPause();
+	BeginAction(EJTSBossAction::Idle);
+}
 void UJTSBossCombatComponent::ChooseAttack(APawn* Pawn)
 {
 	const FVector Delta = FVector::VectorPlaneProject(Pawn->GetActorLocation() - Boss->GetActorLocation(), Boss->GetActorUpVector());
 	const float Distance = Delta.Size();
+	if (Stasis)
+	{
+		const auto Next = Stasis->SelectAttack(*Pawn, ReadyAt, Now());
+		if (const auto* Attack = Attacks.Find(Next))
+		{
+			ReadyAt.Add(Next, Now() + Attack->Cooldown);
+			BeginAction(Next);
+		}
+		else if (Action != Next) BeginAction(Next);
+		return;
+	}
 	const float Front = FVector::DotProduct(Delta.GetSafeNormal(), Boss->GetActorForwardVector());
 	auto Ready = [&](EJTSBossAction A) { return Attacks.Contains(A) && Now() >= ReadyAt.FindRef(A); };
 	EJTSBossAction Next = EJTSBossAction::Walk;
@@ -274,7 +318,12 @@ void UJTSBossCombatComponent::ChooseAttack(APawn* Pawn)
 		if (bCanSweep && (Front < .7f || LastAttack == EJTSBossAction::Slam || !bCanSlam)) Next = EJTSBossAction::Sweep;
 		else if (bCanSlam) Next = EJTSBossAction::Slam;
 	}
-	if (Next == EJTSBossAction::Walk) { if (Action != Next) BeginAction(Next); return; }
+	if (Next == EJTSBossAction::Walk)
+	{
+		if (bDormantIdle && Distance <= 320) Next = EJTSBossAction::Idle;
+		if (Action != Next) BeginAction(Next);
+		return;
+	}
 	LastAttack = Next;
 	++ComboCount;
 	ReadyAt.Add(Next, Now() + Attacks[Next].Cooldown);
@@ -324,9 +373,46 @@ void UJTSBossCombatComponent::Update()
 	const float Dt = FMath::Clamp(float(Time - LastUpdate), .001f, .12f);
 	LastUpdate = Time;
 	const float Elapsed = GetActionElapsed();
+	if (Stasis)
+	{
+		Stasis->UpdateHazards(Time);
+		if (Action == EJTSBossAction::Phase2Transform)
+		{
+			if (Elapsed >= GetActionDuration())
+			{
+				NextDecision = Time;
+				BeginAction(EJTSBossAction::Idle);
+			}
+			return;
+		}
+		if (const auto* Attack = Attacks.Find(Action))
+		{
+			const auto Previous = Action;
+			Stasis->AdvanceAttack(Action, *Attack, Elapsed);
+			if (Action == Previous && Elapsed >= GetActionDuration())
+			{
+				if (Action == EJTSBossAction::BroodSpawn)
+				{
+					BeginAction(EJTSBossAction::Idle);
+					bObservingBrood = true;
+					NextDecision = Time + Stasis->BroodObservation;
+					return;
+				}
+				// Count the animation recovery as part of the party's breathing room.
+				NextDecision = Time + (Stasis->IsMelee(Action) ? .16f / (Stasis->IsPhaseTwo() ? 1.2f : 1.f)
+					: FMath::Max(0.f, Stasis->GetPause() - Attack->Recovery));
+				BeginAction(EJTSBossAction::Idle);
+			}
+			return;
+		}
+	}
 	if (Action == EJTSBossAction::Emerge || Action == EJTSBossAction::Stagger)
 	{
-		if (Elapsed >= GetActionDuration()) { BeginAction(EJTSBossAction::Idle); NextDecision = Time + AttackPause; }
+		if (Elapsed >= GetActionDuration())
+		{
+			BeginAction(EJTSBossAction::Idle);
+			NextDecision = Time + (Stasis ? .28f : AttackPause);
+		}
 		return;
 	}
     if (Action == EJTSBossAction::Slam && !bImpactApplied && Attacks.Contains(Action) && Elapsed >= Attacks[Action].Windup)
@@ -391,6 +477,7 @@ void UJTSBossCombatComponent::Update()
 		}
 		return;
 	}
+	if (bObservingBrood && Time < NextDecision) return;
     if (Lure.IsValid() && Time < LureUntil)
     {
         if (Time < NextDecision) return;
@@ -403,7 +490,7 @@ void UJTSBossCombatComponent::Update()
         }
         return;
     }
-	Target = FindTarget();
+	Target = Stasis ? Stasis->SelectTarget(ReadyAt, Time, Target.Get()) : FindTarget();
 	if (!Target.IsValid())
 	{
 		ComboCount = 0;
@@ -422,16 +509,32 @@ void UJTSBossCombatComponent::Update()
 		else if (Action != EJTSBossAction::Idle) BeginAction(EJTSBossAction::Idle);
 		return;
 	}
+	// Decide on the exposed flank before Face turns that information into a frontal attack.
+	if (Stasis && Stasis->CanSwipe(*Target.Get(), ReadyAt, Time))
+	{
+		if (Time >= NextDecision) ChooseAttack(Target.Get());
+		return;
+	}
 	const float Angle = Face(Target->GetActorLocation(), Dt);
 	const bool bTurning = Action == EJTSBossAction::TurnLeft || Action == EJTSBossAction::TurnRight;
-	if (FMath::Abs(Angle) > (bTurning ? 7.f : 25.f))
+	// The charge follows the facing locked at the start of the windup.
+	const float FacingTolerance = Stasis ? 4.f : (bTurning ? 7.f : 25.f);
+	if (FMath::Abs(Angle) > FacingTolerance)
 	{
 		const auto Turn = Angle > 0 ? EJTSBossAction::TurnRight : EJTSBossAction::TurnLeft;
 		if (Action != Turn) BeginAction(Turn);
 		return;
 	}
 	if (bTurning) BeginAction(EJTSBossAction::Idle);
-	if (Time < NextDecision) return;
+	if (Time < NextDecision)
+	{
+		if (Stasis && FVector::DistSquared(Target->GetActorLocation(), Boss->GetActorLocation()) > FMath::Square(1100.f))
+		{
+			if (Action != EJTSBossAction::Walk) BeginAction(EJTSBossAction::Walk);
+			Move(Target->GetActorLocation() - Boss->GetActorLocation(), WalkSpeed, Dt);
+		}
+		return;
+	}
 	ChooseAttack(Target.Get());
 	if (Action == EJTSBossAction::Walk)
 	{
@@ -454,6 +557,7 @@ void UJTSBossCombatComponent::Die()
 {
 	if (!GetOwner()->HasAuthority()) return;
 	GetWorld()->GetTimerManager().ClearTimer(UpdateTimer);
+	if (Stasis) Stasis->ClearEncounter();
 	BeginAction(EJTSBossAction::Death);
 }
 void UJTSBossCombatComponent::OnRep_Action()
@@ -467,9 +571,11 @@ void UJTSBossCombatComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(UJTSBossCombatComponent, Action);
 	DOREPLIFETIME(UJTSBossCombatComponent, ActionStart);
 	DOREPLIFETIME(UJTSBossCombatComponent, AttackAim);
+	DOREPLIFETIME(UJTSBossCombatComponent, SecondAim);
 	DOREPLIFETIME(UJTSBossCombatComponent, Planet);
 	DOREPLIFETIME(UJTSBossCombatComponent, ArenaZone);
 	DOREPLIFETIME(UJTSBossCombatComponent, bArenaBound);
+	DOREPLIFETIME(UJTSBossCombatComponent, bDormantIdle);
 	DOREPLIFETIME(UJTSBossCombatComponent, bEncounterActive);
 	DOREPLIFETIME(UJTSBossCombatComponent, ActiveStaggerSeconds);
 }

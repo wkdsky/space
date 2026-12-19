@@ -1,6 +1,8 @@
 #include "space/UI/JTSBMPanelWidget.h"
 
+#include "space/Components/JTSInventoryComponent.h"
 #include "space/Components/JTSDiscoveryComponent.h"
+#include "Kismet/GameplayStatics.h"
 #include "space/Core/JTSBMRecyclerState.h"
 #include "space/Planets/Mars/JTSB3Heating.h"
 #include "Brushes/SlateColorBrush.h"
@@ -106,7 +108,7 @@ public:
             const float Start = float(Index) / CellCount;
             const float CellWidth = Width / CellCount - 2.f;
             const bool bUnlocked = Start < Capacity;
-            const auto Tint = BandTint(Start);
+            const auto Tint = Charge < FBattery::IgnitionRatio ? Red : BandTint(Start);
             Box(1, X(Start) + 1.f, Top + 4.f, CellWidth, Bottom - Top - 8.f,
                 bUnlocked ? FLinearColor(.11f, .19f, .22f) : FLinearColor(.039f, .059f, .070f));
             Box(2, X(Start) + 1.f, Top + 4.f, FMath::Min(CellWidth, Width * (Charge - Start)), Bottom - Top - 8.f,
@@ -121,7 +123,7 @@ public:
             Box(3, X(At) - 2.f, 37.f, 4.f, Bottom - 35.f, DisplayTint);
             Caption(At, 1.f, FText::Format(NSLOCTEXT("BM", "LightingThreshold", "{0}% {1}"), Percent(At), Label), DisplayTint);
         };
-        Threshold(FBattery::IgnitionRatio, NSLOCTEXT("BM", "LowLightThreshold", "低亮"), Yellow);
+        Threshold(FBattery::IgnitionRatio, NSLOCTEXT("BM", "IgnitionThreshold", "启动"), Yellow);
         Threshold(FBattery::MediumLightingRatio, NSLOCTEXT("BM", "MediumLightAccessThreshold", "中亮 · 权限"), Cyan);
         Threshold(FBattery::FullLightingRatio, NSLOCTEXT("BM", "FullLightThreshold", "全亮"), Green);
 
@@ -232,50 +234,14 @@ TSharedRef<SWidget> UJTSBMPanelWidget::BuildStandby()
 
 TSharedRef<SWidget> UJTSBMPanelWidget::BuildB3Exchange()
 {
+    Labels = { Text(32, {}, Cyan), Text(31, {}, White), Text(48, {}, White, true),
+        Text(40, {}, Yellow, true), Text(32), Text(30), Text(40, {}, Cyan, true) };
     auto Body = SNew(SVerticalBox);
-    Body->AddSlot().AutoHeight().Padding(0,0,0,24)
-    [Text(48, NSLOCTEXT("BM", "B3ExchangeTitle", "B3 通讯器模块兑换"), Cyan, true)];
-    for (int32 Index = 0; Index < ExchangeButtons.Num(); ++Index)
-    {
-        const auto Button = ExchangeButtons[Index];
-        if (!Button.IsValid()) continue;
-        auto Status = Text(28, {}, Green, true);
-        const auto NeedsTerrain = [Button]
-        {
-            return Button.IsValid() && Button->Module == EJTSB3Module::Condenser
-                && !JTSB3Progression::Has(Button->GetWorld(), EJTSB3Module::Condenser)
-                && !JTSB3Progression::Has(Button->GetWorld(), EJTSB3Module::Terrain);
-        };
-        Status->SetColorAndOpacity(TAttribute<FSlateColor>::CreateLambda([NeedsTerrain]
-        {
-            return FSlateColor(NeedsTerrain() ? Yellow : Green);
-        }));
-        Status->SetText(TAttribute<FText>::CreateLambda([Button, NeedsTerrain]
-        {
-            if (!Button.IsValid()) return FText::GetEmpty();
-            if (JTSB3Progression::Has(Button->GetWorld(), Button->Module))
-                return NSLOCTEXT("BM", "B3ModuleWritten", "已写入");
-            if (NeedsTerrain())
-                return NSLOCTEXT("BM", "B3ModuleNeedsTerrain", "需先兑换 B3 地形数据");
-            return NSLOCTEXT("BM", "B3ModuleAvailable", "可兑换");
-        }));
-        Body->AddSlot().FillHeight(1).Padding(0,0,0,10)
-        [
-            SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor(Surface).Padding(FMargin(20,10))
-            [
-                SNew(SHorizontalBox)
-                + SHorizontalBox::Slot().FillWidth(1.2f).VAlign(VAlign_Center)
-                [Text(31, FText::Format(NSLOCTEXT("BM", "B3ModuleEntry", "{0}   {1}"),
-                    Index+1, JTSB3Progression::Name(Button->Module)), White, true)]
-                + SHorizontalBox::Slot().FillWidth(.75f).VAlign(VAlign_Center)
-                [Text(28, FText::Format(NSLOCTEXT("BM", "B3ModulePrice", "{0} 蚓珀块"), Button->VermicakeCost), Yellow)]
-                + SHorizontalBox::Slot().FillWidth(1.1f).VAlign(VAlign_Center)[Status]
-            ]
-        ];
-    }
-    Body->AddSlot().AutoHeight().Padding(0,16,0,0)
-    [Text(26, NSLOCTEXT("BM", "B3ExchangeTeam", "通过下方按钮兑换，模块由全队共享"), Muted)];
-    return Body;
+    for (int I = 0; I < Labels.Num(); ++I)
+        Body->AddSlot().FillHeight(I == 2 ? 1.4 : 1).VAlign(VAlign_Center).HAlign(HAlign_Center)[Labels[I].ToSharedRef()];
+    return SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor_Lambda([this]
+        { return Labels.IsValidIndex(5) ? Labels[5]->GetColorAndOpacity() : FSlateColor(Cyan); })
+        .Padding(5)[SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor(Ink).Padding(6)[Body]];
 }
 
 void UJTSBMPanelWidget::RefreshRecycler(const FJTSBMRecyclerState& State, float Progress, double ServerTime)
@@ -319,7 +285,7 @@ void UJTSBMPanelWidget::RefreshRecycler(const FJTSBMRecyclerState& State, float 
 TSharedRef<SWidget> UJTSBMPanelWidget::BuildMain()
 {
     Labels = { Text(40, {}, Muted), Text(132, {}, White, true), Text(72, {}, Cyan, true),
-        Text(34, {}, White), Text(35, {}, Cyan, true), Text(32, {}, Cyan) };
+        Text(34, {}, White), Text(35, {}, Cyan, true), Text(32, {}, Cyan), Text(34, {}, White,true), Text(34, {}, Cyan,true) };
     Bars.Add(SNew(SProgressBar).Style(&GaugeStyle()).FillColorAndOpacity(Cyan)
         .BorderPadding(FVector2D::ZeroVector).Percent(0.f));
 
@@ -343,6 +309,8 @@ TSharedRef<SWidget> UJTSBMPanelWidget::BuildMain()
         ]
         + SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 3)[ SAssignNew(ChargeGauge, SJTSPowerReserveGauge) ]
         + SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[ Labels[5].ToSharedRef() ]
+        + SVerticalBox::Slot().AutoHeight()[ Labels[6].ToSharedRef() ]
+        + SVerticalBox::Slot().AutoHeight()[ Labels[7].ToSharedRef() ]
         + SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 6)[ Labels[3].ToSharedRef() ]
         + SVerticalBox::Slot().AutoHeight()
         [ SNew(SBox).HeightOverride(28)[ SNew(SBorder).BorderImage(WhiteBrush()).BorderBackgroundColor(Ink * .5f)
@@ -408,13 +376,43 @@ TSharedRef<SWidget> UJTSBMPanelWidget::BuildStats()
 void UJTSBMPanelWidget::Refresh(const FJTSBMBatteryState& Battery, bool bSolarPower, bool bWarningPhase)
 {
     if (Labels.IsEmpty()) return;
+    if (Panel == EJTSBMPanel::B3Exchange)
+    {
+        const int I = Battery.ShopCursorIndex;
+        const auto* Pawn = UGameplayStatics::GetPlayerPawn(this,0);
+        const auto* Inv = Pawn ? Pawn->FindComponentByClass<UJTSInventoryComponent>() : nullptr;
+        const auto Error = Battery.PurchaseError(I,Inv && Inv->GetItemCount(EJTSItemId::WormKingPheromone) > 0);
+        auto After = Battery;
+        const bool Affordable = After.Purchase(I,true);
+        const bool Low = After.ReserveRatio() < .35f;
+        const bool Owned = Battery.Owns(I);
+        const bool Short = Battery.PoolKg() < Battery.Price(I);
+        const auto Color = Owned ? Green : !Error.IsEmpty() ? (Short ? Muted : Red)
+            : !After.HasFuel() ? Red : Low || I==9 ? Yellow : Cyan;
+        Labels[0]->SetText(FText::FromString(FString::Printf(TEXT("物资 %.2f kg    电量 %d%%    续航 +%s"),
+            Battery.PoolKg(), Percent(Battery.ReserveRatio()), *Battery.FormatTime(Battery.OverflowRuntime()).ToString())));
+        Labels[1]->SetText(FText::FromString(FString::Printf(TEXT("已购 %d / %d       %s       %02d / %02d"),
+            int32(FMath::CountBits64(uint64(Battery.PurchasedShopFlags))), Battery.ShopCount(),
+            Battery.bWormKingDefeated ? TEXT("◆ 蠕王信息钥已开放") : TEXT("通讯器模块"), I+1, Battery.ShopCount())));
+        Labels[1]->SetColorAndOpacity(Battery.bWormKingDefeated ? Yellow : Cyan);
+        Labels[2]->SetText(Battery.Product(I));
+        Labels[3]->SetColorAndOpacity(Short && !Owned ? Muted : Yellow);
+        Labels[3]->SetText(FText::FromString(FString::Printf(TEXT("%d kg%s"),Battery.Price(I), I==9 ? TEXT("  +  蠕王信息素 ×1") : TEXT(""))));
+        Labels[4]->SetText(Affordable ? FText::FromString(FString::Printf(TEXT("购买后    续航 +%s    电量 %d%%"),
+            *Battery.FormatTime(After.OverflowRuntime()).ToString(), Percent(After.ReserveRatio()))) : FText::GetEmpty());
+        Labels[5]->SetColorAndOpacity(Color);
+        Labels[5]->SetText(!Error.IsEmpty() ? Error : FText::FromString(!After.HasFuel() ? TEXT("警告 · 购买后断电")
+            : Low ? TEXT("注意 · 购买后电量低于 35%") : TEXT("可兑换 · 全队共享")));
+        Labels[6]->SetText(FText::FromString(TEXT("<                 OK                 >")));
+        return;
+    }
     if (Panel == EJTSBMPanel::Main)
     {
         const float Ratio = Battery.ReserveRatio();
         const float Capacity = Battery.UnlockedCapacityRatio();
         const auto Tier = Battery.LightingTier();
         const bool bNearCutoff = Battery.bPowered && Battery.RemainingRuntime() < 10.f;
-        FText Status = FText::Format(NSLOCTEXT("BM", "StandbyThreshold", "待机 · 达到 {0}% 后可启动"), Percent(Battery.IgnitionRatio));
+        FText Status = FText::Format(NSLOCTEXT("BM", "StandbyThreshold", "待机 · 投料达到 {0}% 自动供电"), Percent(Battery.IgnitionRatio));
         if (!bSolarPower) Status = NSLOCTEXT("BM", "NoSolar", "等待地表太阳能供电");
         else if (Tier >= EJTSBMLightingTier::Medium)
         {
@@ -426,9 +424,23 @@ void UJTSBMPanelWidget::Refresh(const FJTSBMBatteryState& Battery, bool bSolarPo
                 FBattery::FormatTime(ReadWindow));
         }
         else if (Tier == EJTSBMLightingTier::Low) Status = NSLOCTEXT("BM", "OperatingLowLighting", "供电中 · 低亮");
-        else if (Battery.CanIgnite()) Status = NSLOCTEXT("BM", "Ready", "准备就绪 · [E] 启动供电");
+        else if (Battery.CanIgnite()) Status = NSLOCTEXT("BM", "Ready", "已手动关闭 · [E] 恢复供电");
+        FString Rows, Modules;
+        for (int I=0; I<5; ++I) Rows += I < Battery.ChainTier() ? TEXT("■ ") : TEXT("□ ");
+        for (int I=0; I<Battery.ShopCount(); ++I)
+        {
+            if (I%3==0) Modules += I==9 ? TEXT("    ◆ 信息钥 ") : FString::Printf(TEXT("    B%d "), 1+I/3);
+            Modules += Battery.Owns(I) ? TEXT("■") : TEXT("□");
+        }
+        Labels[6]->SetText(FText::FromString(FString::Printf(TEXT("%.2f kg   +%s    风机 %s  链条 %s"),
+            Battery.PoolKg(), *Battery.FormatTime(Battery.OverflowRuntime()).ToString(), *Rows,
+            Battery.ChainMultiplier() ? *FString::Printf(TEXT("▶ %.1f×"), Battery.ChainMultiplier()) : TEXT("停止"))));
+        Labels[7]->SetText(FText::FromString(FString::Printf(TEXT("待选 %d%s"),Battery.PendingOffers.Num(),*Modules)));
+        Labels[7]->SetColorAndOpacity(Battery.bWormKingDefeated ? Yellow : Cyan);
         Labels[0]->SetText(Status);
-        Labels[1]->SetText(FText::Format(NSLOCTEXT("BM", "Percent", "{0}%"), FMath::FloorToInt(Ratio * 100.f + .0001f)));
+        Labels[1]->SetText(Battery.HasFuel() && Ratio < .01f
+            ? NSLOCTEXT("BM", "BelowOnePercent", "<1%")
+            : FText::Format(NSLOCTEXT("BM", "Percent", "{0}%"), FMath::FloorToInt(Ratio * 100.f + .0001f)));
         Labels[1]->SetColorAndOpacity(bNearCutoff && bWarningPhase ? Red : White);
         Labels[2]->SetText(FJTSBMBatteryState::FormatTime(Battery.RemainingRuntime()));
         Labels[3]->SetText(Battery.PendingOffers.IsEmpty() ? Battery.GetUpgradeProgressText()
@@ -468,7 +480,7 @@ void UJTSBMPanelWidget::Refresh(const FJTSBMBatteryState& Battery, bool bSolarPo
     {
         FNumberFormattingOptions Format;
         Format.SetMaximumFractionalDigits(3);
-        Labels[0]->SetText(FText::Format(NSLOCTEXT("BM", "ExcavationFrequencyStats", "单块均重  {0}\n挖掘频率  {1}   推行速度  +{2} 米/秒\n{3}"),
+        Labels[0]->SetText(FText::Format(NSLOCTEXT("BM", "ExcavationFrequencyStats", "单块均重  {0}\n挖掘频率  {1}   行驶速度  +{2} 米/秒\n{3}"),
             FJTSBMBatteryState::FormatWeight(Battery.AverageBlockGrams()),
             Battery.ExcavationFrequency(), FText::AsNumber(Battery.TurnerSpeedBonus() / 100.f, &Format),
             Battery.GetExcavationOddsText()));

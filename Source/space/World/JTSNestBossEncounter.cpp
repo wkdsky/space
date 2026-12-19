@@ -1,6 +1,5 @@
 #include "space/World/JTSNestBossEncounter.h"
 #include "Engine/TriggerBox.h"
-#include "Components/BoxComponent.h"
 #include "space/World/Facility/JTSFacilityController.h"
 #include "space/Components/JTSFacilityConditionComponent.h"
 #include "space/World/Facility/JTSInteriorZone.h"
@@ -20,6 +19,8 @@
 #include "Engine/GameInstance.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSBossPhaseComponent.h"
+#include "space/Components/JTSBossStasisCombatComponent.h"
+#include "space/Components/JTSBossStasisPresentationComponent.h"
 #include "space/Items/JTSExpeditionKeyPickup.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 
@@ -115,7 +116,7 @@ void AJTSNestBossEncounter::CheckNests()
 		{
 			if (IsValid(ActiveBoss) && !ActiveBoss->Health->IsDead())
 			{
-				if (bLockArenaOnEnter)
+				if (bLockArenaOnEnter && !bPreSpawnDormant)
 				{
 					ActiveBoss->Destroy();
 					ActiveBoss = nullptr;
@@ -127,13 +128,34 @@ void AJTSNestBossEncounter::CheckNests()
 		}
 		return;
 	}
-	if (!Planet || !BossClass || !Conditions->IsSatisfied()
-		|| (bRoomTrigger ? !HasLivingParticipant(true) : !AreAllNestsDestroyed())) return;
+	if (!Planet || !BossClass) return;
+	if (bRoomTrigger && bPreSpawnDormant)
+	{
+		// The room floor may still be streamed out. Retry on the existing encounter timer.
+		if (!IsValid(TriggerRoom) || !TriggerRoom->GetActorEnableCollision()) return;
+		if (!IsValid(ActiveBoss) && !SpawnBoss(true)) return;
+		ActiveBoss->RefreshPartyHealth();
+	}
+	if (!Conditions->IsSatisfied() || (bRoomTrigger ? !HasLivingParticipant(true) : !AreAllNestsDestroyed())) return;
+	TriggerEncounter();
+}
+bool AJTSNestBossEncounter::TryWakeFromHit(AJTSPlanetBoss* Boss, const APawn* Attacker)
+{
+	if (!HasAuthority() || bTriggered || !bRoomTrigger || !bPreSpawnDormant || !IsValid(Boss)
+		|| Boss != ActiveBoss || !Boss->Combat->IsDormant() || !Conditions->IsSatisfied()
+		|| !UJTSBossCombatComponent::IsLivingParticipant(Attacker) || !Attacker->IsPlayerControlled()
+		|| !IsValid(TriggerRoom) || !TriggerRoom->Contains(Attacker->GetActorLocation())) return false;
+	TriggerEncounter();
+	return Boss->Combat->IsEncounterActive();
+}
+void AJTSNestBossEncounter::TriggerEncounter()
+{
 	bTriggered = true;
 	bArenaClosed = bRoomTrigger && bLockArenaOnEnter;
 	OnRep_ArenaClosed();
 	ForceNetUpdate();
-	GetWorldTimerManager().SetTimer(WakeTimer, this, &ThisClass::WakeBoss, FMath::Max(.01f, WakeDelay));
+	if (bRoomTrigger && bPreSpawnDormant) WakeBoss();
+	else GetWorldTimerManager().SetTimer(WakeTimer, this, &ThisClass::WakeBoss, FMath::Max(.01f, WakeDelay));
 }
 void AJTSNestBossEncounter::RearmRoom()
 {
@@ -149,16 +171,23 @@ void AJTSNestBossEncounter::WakeBoss()
 	if (bRoomTrigger && !HasLivingParticipant()) { RearmRoom(); return; }
 	if (IsValid(ActiveBoss))
 	{
+		if (ActiveBoss->Combat->IsDormant()) ActiveBoss->RefreshPartyHealth();
 		ActiveBoss->Combat->Wake();
-		return;
 	}
+	else if (!SpawnBoss(false)) { RearmRoom(); return; }
+	if (!WakeFlag.IsNone() && GetGameInstance())
+		if (auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
+			Expedition->SetFacilityFlag(WakeFlag);
+}
+bool AJTSNestBossEncounter::SpawnBoss(bool bDormant)
+{
 	const auto* Arena = bRoomTrigger ? TriggerRoom.Get() : nullptr;
 	FVector SpawnPoint = GetActorLocation();
 	const float Inset = Arena ? BossClass.GetDefaultObject()->Combat->GetArenaInset() : 0;
 	if (Arena) SpawnPoint = Arena->ClampToBounds(SpawnPoint, Inset + 1);
 	FJTSPlanetSurfaceHit Surface;
 	if (!AJTSInteriorZone::ProjectGameplayGround(Planet, SpawnPoint, Surface)
-		|| (Arena && !Arena->Contains(Surface.ImpactPoint, Inset))) { RearmRoom(); return; }
+		|| (Arena && !Arena->Contains(Surface.ImpactPoint, Inset))) return false;
 	FActorSpawnParameters Params;
 	Params.Owner = this;
 	Params.OverrideLevel = GetLevel();
@@ -174,14 +203,27 @@ void AJTSNestBossEncounter::WakeBoss()
                 for (const auto& M:RemainingNestModifiers) if (!M.EntranceId.IsNone() && !E->IsEntranceBlocked(M.EntranceId))
                 { Phase->EncounterArmor=FMath::Min(Phase->EncounterArmor,M.ArmorMultiplier); if (M.SummonClass) { Phase->BonusSummonClass=M.SummonClass; Phase->BonusSummonCount=M.SummonCount; } }
 		ActiveBoss->Health->OnDeath.AddDynamic(this, &ThisClass::OnBossDefeated);
-		ActiveBoss->InitializeOnPlanet(Planet, bRoomTrigger ? TriggerRoom.Get() : nullptr);
-        if (!WakeFlag.IsNone() && GetGameInstance())
-            if (auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
-                Expedition->SetFacilityFlag(WakeFlag);
+		ActiveBoss->InitializeOnPlanet(Planet, bRoomTrigger ? TriggerRoom.Get() : nullptr, bDormant);
 	}
-	else RearmRoom();
 	ForceNetUpdate();
+	return IsValid(ActiveBoss);
 }
+void AJTSNestBossEncounter::GrantDebugDefeat()
+{
+	const auto* Expedition = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr;
+	if (!HasAuthority() || !Expedition || EncounterId.IsNone()
+		|| Expedition->GetSnapshot().DefeatedEncounterIds.Contains(EncounterId)) return;
+
+	bTriggered = true;
+	GetWorldTimerManager().ClearTimer(WakeTimer);
+	if (IsValid(ActiveBoss))
+	{
+		ActiveBoss->Destroy();
+		ActiveBoss = nullptr;
+	}
+	OnBossDefeated(nullptr, nullptr);
+}
+
 void AJTSNestBossEncounter::OnBossDefeated(AController*, AActor*)
 {
 	if (!HasAuthority()) return;
@@ -191,7 +233,9 @@ void AJTSNestBossEncounter::OnBossDefeated(AController*, AActor*)
 	OpenDefeatFacility();
 	if (GetGameInstance())
 		if (auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>()) Expedition->MarkEncounterDefeated(EncounterId);
-	if (RewardDelay > 0) GetWorldTimerManager().SetTimer(RewardTimer, this, &ThisClass::SpawnReward, RewardDelay);
+	const auto* Stasis = IsValid(ActiveBoss) ? ActiveBoss->FindComponentByClass<UJTSBossStasisCombatComponent>() : nullptr;
+	const float Delay = Stasis ? Stasis->CollarReleaseTime() : RewardDelay;
+	if (Delay > 0) GetWorldTimerManager().SetTimer(RewardTimer, this, &ThisClass::SpawnReward, Delay);
 	else SpawnReward();
 }
 void AJTSNestBossEncounter::OpenDefeatFacility()
@@ -203,6 +247,59 @@ void AJTSNestBossEncounter::OpenDefeatFacility()
 		DefeatFacility->ApplyGrantedCompletion();
 	}
 }
+bool AJTSNestBossEncounter::FindRewardPose(FTransform& Pose) const
+{
+	FJTSPlanetSurfaceHit Hit;
+	const FVector Heading = IsValid(ActiveBoss) ? ActiveBoss->GetActorForwardVector() : GetActorForwardVector();
+	const auto* Stasis = IsValid(ActiveBoss) ? ActiveBoss->FindComponentByClass<UJTSBossStasisCombatComponent>() : nullptr;
+	const double Scale = Stasis ? Stasis->BodyScale() : 1.;
+	const FVector RewardPoint = RewardOrigin + Heading * (RewardForwardOffset * Scale);
+	if (!TriggerRoom)
+	{
+		if (!AJTSInteriorZone::ProjectGameplayGround(Planet, RewardPoint, Hit)) return false;
+		Pose = FTransform(Planet->MakeSurfaceAlignedRotation(Hit.ImpactPoint, Heading), Hit.ImpactPoint + Hit.ImpactNormal * 18);
+		return true;
+	}
+	const FTransform& Room = TriggerRoom->GetActorTransform();
+	const double Height = FMath::Max(0., TriggerRoom->Bounds->GetUnscaledBoxExtent().Z - 40.);
+	const FVector Up = AJTSInteriorZone::GetGameplayUp(*Planet, RewardOrigin);
+	const FVector Right = (Up ^ Heading).GetSafeNormal();
+	const bool bSliding = Stasis != nullptr;
+	TOptional<FTransform> ClearFloor;
+	// At a wall or pillar, try either side of the head before moving farther around the body.
+	for (const double Lateral : {0., -175., 175., -260., 260., -350., 350., -460., 460.})
+	{
+		if (!bSliding && Lateral != 0) break;
+		FVector Local = Room.InverseTransformPosition(TriggerRoom->ClampToBounds(RewardPoint + Right * (Lateral * Scale), 115.f * Scale));
+		Local.Z = FMath::Clamp(Local.Z, -Height, Height);
+		if (!AJTSInteriorZone::ProjectFloor(Planet, Room.TransformPosition(Local), Hit)) continue;
+		const FTransform Candidate(FRotationMatrix::MakeFromZX(Hit.ImpactNormal, Heading).ToQuat(), Hit.ImpactPoint + Hit.ImpactNormal * 18);
+		if (bSliding)
+		{
+			const FVector Delta = Hit.ImpactPoint - RewardOrigin;
+			// A clamp against the wall can push the landing back beneath the head.
+			if ((Delta | Heading) < 375 * Scale && FMath::Abs(Delta | Right) < 255 * Scale) continue;
+			FCollisionQueryParams Query(SCENE_QUERY_STAT(BossRewardLanding), false, ActiveBoss);
+			const FVector Probe = Hit.ImpactPoint + Up * (100 * Scale);
+			if (GetWorld()->OverlapAnyTestByObjectType(Probe, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic),
+				FCollisionShape::MakeSphere(92.f * Scale), Query)) continue;
+			const auto* Collar = ActiveBoss->FindComponentByClass<UJTSBossStasisPresentationComponent>();
+			if (Collar && GetWorld()->LineTraceTestByObjectType(Collar->GetComponentLocation(), Probe,
+				FCollisionObjectQueryParams(ECC_WorldStatic), Query))
+			{
+				// If the neck itself clips a pillar every ray can start blocked. Keep the nearest usable floor.
+				if (!ClearFloor.IsSet()) ClearFloor = Candidate;
+				continue;
+			}
+		}
+		Pose = Candidate;
+		return true;
+	}
+	if (!ClearFloor.IsSet()) return false;
+	Pose = ClearFloor.GetValue();
+	return true;
+}
+
 void AJTSNestBossEncounter::SpawnReward()
 {
 	if (!HasAuthority() || !Planet || !RewardClass || IsValid(ActiveReward)) return;
@@ -211,23 +308,37 @@ void AJTSNestBossEncounter::SpawnReward()
 	if (GetGameInstance())
 		if (const auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
 			if (Expedition->GetSnapshot().ImportantItemIds.Contains(Config->ImportantItemId)) return;
-	FJTSPlanetSurfaceHit Hit;
-	const FVector Heading = IsValid(ActiveBoss) ? ActiveBoss->GetActorForwardVector() : GetActorForwardVector();
-	FVector RewardPoint=RewardOrigin+Heading*RewardForwardOffset;
-	if (TriggerRoom)
+	auto* Stasis = IsValid(ActiveBoss) ? ActiveBoss->FindComponentByClass<UJTSBossStasisCombatComponent>() : nullptr;
+	FTransform Pose;
+	if (PendingRewardPose.IsSet()) Pose = PendingRewardPose.GetValue();
+	else if (!FindRewardPose(Pose))
 	{
-		const FTransform& RoomTransform = TriggerRoom->GetActorTransform();
-		FVector Local = RoomTransform.InverseTransformPosition(TriggerRoom->ClampToBounds(RewardPoint, 130.f));
-		const double Height = FMath::Max(0., TriggerRoom->Bounds->GetUnscaledBoxExtent().Z - 40.);
-		Local.Z = FMath::Clamp(Local.Z, -Height, Height);
-		RewardPoint = RoomTransform.TransformPosition(Local);
-		if (!AJTSInteriorZone::ProjectFloor(Planet,RewardPoint,Hit)) return;
+		// A restored encounter can begin before the planet's interior floor collision is streamed in.
+		if (TriggerRoom) GetWorldTimerManager().SetTimer(RewardTimer, this, &ThisClass::SpawnReward, .5f);
+		return;
 	}
-	else if (!AJTSInteriorZone::ProjectGameplayGround(Planet,RewardPoint,Hit)) return;
-	FActorSpawnParameters Params; Params.Owner = this; Params.OverrideLevel = GetLevel();
+	if (Stasis)
+	{
+		const float Age = ActiveBoss->Combat->GetActionElapsed();
+		const float Release = Stasis->CollarReleaseTime();
+		if (Age >= Release && !Stasis->IsCollarDetached())
+		{
+			PendingRewardPose = Pose;
+			Stasis->DetachCollar(Config->Mesh->GetRelativeTransform() * Pose);
+		}
+		const float Next = Age < Release ? Release : Release + Stasis->SettleSeconds;
+		if (Age < Next)
+		{
+			GetWorldTimerManager().SetTimer(RewardTimer, this, &ThisClass::SpawnReward, Next - Age);
+			return;
+		}
+	}
+	FActorSpawnParameters Params;
+	// The two visuals can swap on arrival without waiting for the arena's ActiveBoss reference.
+	Params.Owner = Stasis ? Stasis->GetOwner() : this;
+	Params.OverrideLevel = GetLevel();
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	ActiveReward = GetWorld()->SpawnActor<AJTSExpeditionKeyPickup>(RewardClass,
-		Hit.ImpactPoint + Hit.ImpactNormal * 18, Planet->MakeSurfaceAlignedRotation(Hit.ImpactPoint, Heading), Params);
+	ActiveReward = GetWorld()->SpawnActor<AJTSExpeditionKeyPickup>(RewardClass, Pose, Params);
 }
 void AJTSNestBossEncounter::RebuildRidges()
 {

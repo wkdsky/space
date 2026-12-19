@@ -1,0 +1,43 @@
+{
+  "schema": "noctis.rules.1",
+  "role": "Normative relationships and event contracts. Numbers in balance.json. Source code is the behavioural reference.",
+  "indices": {"internal": ["A","B","D","C"], "production": ["A","B","C","D"], "inventory": ["parts","shafts","boards","raw"], "output": ["steel","kits"], "transportPreview": ["raw","mix","steel","kits"]},
+  "tickOrder": ["clock","cargoStep","moveEnemies","stepAccess","captureClearedMinorAndSalvage","simulateUnitById","positionUnit"],
+  "actors": {
+    "allowed": {"friendly":["hub_berth","assigned_main","assigned_hall"],"player":["main","mine_shortcut","old_route","control","key","lift","service","hall"],"patrol":["patrol.loop"],"response":["reinforcement","distributionToGate"],"reclaim":["reclaim.path"]},
+    "assignment": {"operation":"SetDestination","destination":["H","A","B","C","D"],"exclusions":["sync","unchanged"],"portraitFollows":"target","physicalFollows":"a","changeInField":"toGate > reverse current main > berth > optional sync > new main"},
+    "unitPriority": ["advanceSync","repair","waitOrLeaveHub","returnIfDisabledOrRetasked","exitHub","interceptMobile","holdOccupiedFactory","releaseLostPost","firstUnclearedNode","advanceToFactory","stationOrPreviewHaul"],
+    "guard": {"assign":"first free post by index","overflow":"random aisle stops","returnRoute":"reverse spur to aisle then gate","alert":"defensive pullback when hostile remaining route < 43 m","upgrade":"reject reassignment, preserve defence"},
+    "station": ["clear all defenders","two 18 point locks","four contributed bot-seconds at relay","commit ownership","freeze enemy output","assign free posts then roam"],
+    "minor": ["clear enemies","mark taken","credit loot","continue"],
+    "manualStation": ["one assisted target per input","one lock per input","one relay input","salvage"],
+    "down": ["release station","return on original route","6 s repair","resync","resume assigned destination"]
+  },
+  "flow": {
+    "cycleOrder":["deliver previous loads","monitor receipts","compute D from stock","split C into F3/F4","write F5","feed B to C","feed A to B"],
+    "F1":{"from":"A","to":"B","product":"ore","output":1},
+    "F2":{"from":"B","to":"C","input":"1 ore","product":"mix","output":1},
+    "F3":{"from":"C","to":"D","input":"share of 1 mix","product":"steel","output":"accepted split"},
+    "F4":{"from":"C","to":"S","input":"remainder of same mix","product":"steel","output":"4 - accepted split"},
+    "F5":{"from":"D","to":"M","product":"kits","output":"min(4, steel stock)"},
+    "owner":"tag each batch on dispatch, not receipt",
+    "nextStop":"ship at most capacity - stock - inTransit on factory links",
+    "factoryCases":["enemy running","occupied output cut","all four controlled = cooperative production","reclaiming","reboot","active"],
+    "cAlarmReceipt":"F3.last + F4.last",
+    "enemyResponse":["two consecutive missing batches at receiver of captured origin","request eligible source","dispatch via directed reclaim path","if uncontested at gate for hold duration reclaim","reset garrison and reboot"],
+    "sealedResponse":["plantLoss schedules launch","non-interactive transit to third post","spawn at outlet","walk distributionToGate"],
+    "patrol":"P1 and P2 independent from reinforcement and reclaim"
+  },
+  "access": {
+    "initial":{"position":"lift","key":false,"left":false,"right":false},
+    "acquire":"at key && !moving",
+    "authorize":"at matching pc && key && local platform clear && !moving",
+    "validOrders":[["left","right"],["right","left"]],
+    "ready":"key && left && right",
+    "handoff":"ready && position == lift && !moving",
+    "requiredHoldCount":0,
+    "outgoingEvent":{"type":"noctis:lift-ready","detail":["key","readers","held","seconds"]},
+    "optionalPreview":"Explicit settlement preview only. Never called by handoff."
+  },
+  "authorityProposal":{"players":[1,4],"server":"listen","serverOwned":["clock","assignments","wallet","stock","guardReservations","combat","cargo","squads","access","handoff"],"clientOnly":["camera","hover","multiSelection","localInspect","assetCulling"],"requireRevisionFor":["SetDestination","Purchase","Upgrade","SetSplit","CommitStation","ReadKey","Authorize","Handoff"]}
+}

@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
+#include "space/Core/JTSGameState.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
@@ -487,6 +488,26 @@ int32 AJTSGreenhouseLightZone::GetCyclingZone(double ElapsedSeconds, bool bResta
     return FMath::FloorToInt(FMath::Fmod(FMath::Max(0., ElapsedSeconds), SlotSeconds * 6) / SlotSeconds);
 }
 
+bool AJTSGreenhouseLightZone::UVActive() const
+{
+    return bUVPanel && bLit && GetServerTime() < UVReadyAt - 2.5;
+}
+
+bool AJTSGreenhouseLightZone::ActivateUV(AJTSCharacter& Player)
+{
+    const auto* State = GetWorld()->GetGameState<AJTSGameState>();
+    const auto* Room = AJTSInteriorZone::FindAt(GetWorld(), GetActorLocation());
+    if (!HasAuthority() || !bUVPanel || !State || !Room || !Room->Contains(Player.GetActorLocation())
+        || !Player.HasCommunicatorInHand() || !UJTSMarsPerceptionSubsystem::IsActivePlayer(&Player)
+        || GetServerTime() < UVReadyAt || !HasUndergroundPower(this)) return false;
+    const auto B = State->GetMarsBMBattery();
+    if (!B.Owns(4) || !B.Owns(5)) return false;
+    UVReadyAt = GetServerTime() + 7.5;
+    UpdateDevice();
+    ForceNetUpdate();
+    return true;
+}
+
 void AJTSGreenhouseLightZone::ForceLight(bool bOn)
 {
     if (!HasAuthority() || !HasUndergroundPower(this)) return;
@@ -500,13 +521,13 @@ void AJTSGreenhouseLightZone::UpdateDevice()
     auto* System = Perception(this);
     if (!System) return;
     const bool bPowered = System->HasUndergroundPower();
-    if (!bPowered) OverrideUntil = 0;
+    if (!bPowered) { OverrideUntil = 0; UVReadyAt = 0; }
     const bool bOverride = GetServerTime() < OverrideUntil;
     const double RestartAge = System->GetFacilityFlagAge(B2Restarting);
     const bool bRestarting = RestartAge >= 0 && !System->HasFacilityFlag(B2Restarted);
     const double Elapsed = bRestarting ? RestartAge : GetWorld()->GetTimeSeconds();
-    const bool bNext = bPowered &&
-        (bOverride ? bForcedOn : (bRestarting || bCycleInIdle) && ZoneIndex == GetCyclingZone(Elapsed, bRestarting));
+    const bool bNext = bPowered && (bUVPanel ? GetServerTime() < UVReadyAt - 2.5 :
+        (bOverride ? bForcedOn : (bRestarting || bCycleInIdle) && ZoneIndex == GetCyclingZone(Elapsed, bRestarting)));
     if (bNext) System->RegisterLightSource(this, bOverride ? EJTSMarsLight::ForcedZone : EJTSMarsLight::NormalZone, 2600, Bounds);
     else if (bLit) System->UnregisterLightSource(this);
     if (bNext == bLit) return;
@@ -542,7 +563,7 @@ bool AJTSGreenhouseLightZone::FindDarkZone(const UWorld* World, const FVector& L
     {
         const FVector Center = It->Bounds->GetComponentLocation();
         const double Distance = FVector::DistSquared(Center, Location);
-        if (It->bLit || Distance >= Nearest || AJTSInteriorZone::FindAt(World, Center) != Interior || IsLitAt(World, Center)) continue;
+        if (It->bUVPanel || It->bLit || Distance >= Nearest || AJTSInteriorZone::FindAt(World, Center) != Interior || IsLitAt(World, Center)) continue;
         Out = Center;
         Nearest = Distance;
     }
@@ -564,6 +585,7 @@ void AJTSGreenhouseLightZone::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AJTSGreenhouseLightZone, bLit);
+    DOREPLIFETIME(AJTSGreenhouseLightZone, UVReadyAt);
 }
 
 AJTSLightSwitchBox::AJTSLightSwitchBox()

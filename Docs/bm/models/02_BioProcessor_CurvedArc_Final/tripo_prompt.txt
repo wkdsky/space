@@ -1,0 +1,10 @@
+Asset: 02E_BioProcessor_CurvedArc_Final (Curved Quarter-Circle Bio-Corpse Processing Assembly Line — Unified Full-Width Intake & First-Third Block -> Split Dual Output)
+Target Engine: UE5.8 (Jump to Space — Mars Chapter 2 BM Room, Rear-Left Curved Quarter-Circle Platform)
+Recommended Scale in UE5: ~14m–16m outer arc span hugging the curved rear-left wall, ~3.8m–4.2m max tank height.
+
+Tripo3D Prompt:
+Large sweeping quarter-circle curved sci-fi Mars aerospace bio-corpse processing & dual auto-ejection assembly line hugging a curved rear-left room wall:
+1. Right end (closest to the central walkway): ONE SINGLE full-width open cavernous rectangular tunnel intake mouth spanning the ENTIRE combined width of both inner and outer rings, with a flat flush bottom threshold (zero upward-angled slanted baffle) and a 100% solid closed flat armored top roof.
+2. Entire first 1/3 section (from the right intake mouth up to the glass tanks): ONE completely unified, solid, monolithic full-width curved armored processing block merging inner and outer rings with ZERO gap or trench between them.
+3. Latter 2/3 section: Splits into TWO vertical clear glass centrifuge & membrane filtration tanks -> nutrient & water packaging compactor with cooling fins and unlit pure-black (#000000) diagnostic screens -> TWO matching wide open-mouthed rectangular auto-ejection chutes with angled exit ramps on the far left for packaged food and packaged water.
+Matte titanium white and deep slate gray aerospace armor panels with safety-orange (#FF6B1A) technical accent stripes. Clean powered sterile industrial research finish, zero rust, zero gore, zero glowing liquid or lights.

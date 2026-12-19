@@ -1,0 +1,9 @@
+[Tripo 3D Multi-View Prompt - English]
+Sleek near-future aerospace sci-fi fixed aeroponic nutrient circulation and filtration pump station (SKU: FIXED_AEROPONIC_PUMP, Mars B2 Germplasm Vault). Proportions: 1.6m wide x 2.2m deep x 2.4m tall. Sculpted beveled matte titanium-white (#E8ECF0) monocoque chassis, deep slate-gray (#2E3642) recessed armor bays, and cold aerospace blue-gray (#4B6278) manifold clamps, anchored on a solid bolted floor plinth (NO wheels, NO orange handles, non-movable). Features two vertical recessed clear colorless borosilicate nutrient pressure cylinders, precision stainless steel piping, and unlit pure-black telemetry screens. Zero colored glow or fluorescence baked into textures.
+
+[UE5 工程与装配规范]
+- 对应场景实例（中央固定障碍设备，共部署 6 处点位 / 11 台模块）：
+  * 单台部署：Q02, CENTRAL_STEP_SOUTH, CENTRAL_STEP_MIDDLE, Q06（宽2.8m处可横向微调或双联）
+  * 多台串联：P1_WEST_ARM（6.7m长，3×串联）、P2_SOUTH_ARM（6.4m宽，4×并排）
+- 目标米制尺寸：X宽 1.60m × Y长 2.20m × Z高 2.40m（固定不可动、不可翻越）
+- 轴心（Pivot）：底部几何中心 (0, 0, 0)
