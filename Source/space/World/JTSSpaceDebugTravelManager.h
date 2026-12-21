@@ -48,6 +48,26 @@ struct FJTSDebugStageShortcut
 	bool IsActive(const AJTSGameState& State) const;
 };
 
+// Reuse the host-only stage shortcut RPC. No client-selected item IDs, counts or flags.
+namespace JTSReclaimDebug
+{
+    inline const FName Scent(TEXT("ReclaimScent")), Rail(TEXT("ReclaimRail"));
+    inline const FName Less(TEXT("ReclaimLess")), More(TEXT("ReclaimMore")), Ten(TEXT("ReclaimTen")), Clear(TEXT("ReclaimClear"));
+    inline const FName PlowDown(TEXT("ReclaimPlowDown")), PlowUp(TEXT("ReclaimPlowUp"));
+    inline const FName ChainDown(TEXT("ReclaimChainDown")), ChainUp(TEXT("ReclaimChainUp"));
+}
+
+USTRUCT()
+struct FJTSReclaimDebugState
+{
+    GENERATED_BODY()
+    UPROPERTY() int32 Worms=0;
+    UPROPERTY() int32 Plow=1;
+    UPROPERTY() bool bRailAvailable=false;
+    UPROPERTY() bool bRail=false;
+    UPROPERTY() bool bBreach=false;
+};
+
 /** Optional level configuration for developer travel. All mutations go through the owning controller. */
 UCLASS()
 class SPACE_API AJTSSpaceDebugTravelManager : public AActor
@@ -69,9 +89,14 @@ public:
 	const FJTSDebugAccessPermit* FindAccessPermit(FName ItemId) const;
 	void GrantAccessPermit(AJTSPlayerController* Controller, FName ItemId);
 	const TArray<FJTSDebugStageShortcut>& GetStageShortcuts() const { return StageShortcuts; }
+    virtual void PreReplication(IRepChangedPropertyTracker& ChangedPropertyTracker) override;
+    FJTSReclaimDebugState GetReclaimState() const;
 	void ApplyStageShortcut(AJTSPlayerController* Controller, FName ShortcutId);
 	const FText& GetStatus() const { return Status; }
 private:
+    double NextReclaimUpdate=0;
+    UPROPERTY(Replicated) FJTSReclaimDebugState Reclaim;
+    bool ApplyReclaim(AJTSPlayerController* Controller, FName Id, class UJTSExpeditionSubsystem& Expedition);
 	void ProgramDeviceCredential(EJTSItemId DeviceItemId, FName CredentialId, bool bGrant = true) const;
 	UPROPERTY(EditAnywhere, Replicated, Category = "Debug Travel") bool bEnabled = true;
 	UPROPERTY(EditAnywhere, Replicated, Category = "Debug Travel") TArray<FJTSDebugTravelDestination> Destinations;

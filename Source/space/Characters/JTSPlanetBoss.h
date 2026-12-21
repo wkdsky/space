@@ -63,6 +63,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Boss") FText DisplayName;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Analysis") FName SpecimenId;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Analysis") float CorpseRetentionSeconds = 1800;
+	UPROPERTY(Replicated) bool bKeepIntactCorpse=false;
 	UPROPERTY(EditDefaultsOnly, Category="Boss") float HudRange = 8000;
 	UPROPERTY(EditDefaultsOnly, Category="Boss") float ExtraPlayerHealth = 180;
 	UPROPERTY(EditDefaultsOnly, Category="Boss|Damage") TArray<FJTSBossHitZone> HitZones;

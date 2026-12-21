@@ -1,0 +1,5 @@
+Thermal Mineral-Plate Space Worm (Untamed Aggressive Attack State), stylized low-poly matte sci-fi game creature in a straight horizontal neutral bind pose for Unreal Engine 5.
+Compact medium-small alien worm with D-shaped cross section: flat segmented matte taupe-gray ventral belly and vaulted back covered in 10 articulated segments of thick, beveled, faceted dark volcanic-slate mineral armor plates tapering smoothly to a blunt-pointed armored tail tip.
+Deep recessed crevices between the rock armor plates glow bright molten crimson-orange (overheated thermal state).
+Front head features 4 thick faceted mineral jaw-petals (Upper-Left, Upper-Right, Lower-Left, Lower-Right) flared wide open outward, exposing a deep circular Dune-style toothed maw packed with concentric rings of sharp obsidian-bone teeth inside wet dark-crimson mucosal flesh. Small dark eyes are tucked unobtrusively on the outer flanks of the two upper jaw petals.
+Clean solid watertight silhouette, zero floating smoke or fire particles, matte dry mineral roughness contrasting with glossy wet inner mouth and teeth, high-detail faceted geometry, symmetric left/right anatomy.

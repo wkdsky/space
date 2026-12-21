@@ -39,7 +39,7 @@ void UJTSNavigationStageComponent::Update()
     if (!Best) return;
     if (Current && Current->Range/FMath::Max(.001,Current->Extent)<=Score*(1+M->NavigationMapSettings.StageHysteresis)) Best=Current;
     for (auto& Pair:Groups) if (Pair.Value.bNear) { Best=&Pair.Value; break; }
-    const auto Next=FJTSNavigationStageRules::Classify(Ship->IsLanded() || (Near && !M->IsCruisePresentationActive(Ship)),Best->Range,Best->Extent,Stage,M->NavigationMapSettings.StageHysteresis);
+    const auto Next=FJTSNavigationStageRules::Classify(Ship->IsLanded() || (Near && !Space->IsStellarCore(Near) && !M->IsCruisePresentationActive(Ship)),Best->Range,Best->Extent,Stage,M->NavigationMapSettings.StageHysteresis);
     if (Stage!=Next || SystemId!=Best->Id) { Stage=Next; SystemId=Best->Id; OnRep_Stage(); GetOwner()->ForceNetUpdate(); }
 }
 void UJTSNavigationStageComponent::OnRep_Stage() { OnStageChanged.Broadcast(Stage,SystemId); }

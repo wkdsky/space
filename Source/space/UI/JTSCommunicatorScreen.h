@@ -1,11 +1,11 @@
 #pragma once
-
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Components/WidgetComponent.h"
 #include "Components/WidgetInteractionComponent.h"
 #include "Styling/SlateTypes.h"
 #include "space/Items/JTSItemTypes.h"
+#include "space/UI/JTSBDeckMap.h"
 #include "JTSCommunicatorScreen.generated.h"
 
 USTRUCT()
@@ -104,6 +104,7 @@ private:
     TSet<FName> SeenIntel;
     TArray<FName> GetAvailableIntel(bool bSelectedPlanetOnly = false) const;
     bool bInteractionEnabled = false;
+    JTSBDeckMap::EView DeckView = JTSBDeckMap::EView::Outside;
     FText AnalysisFeedback;
     FButtonStyle KeyStyle;
     void Open(EPage NewPage);

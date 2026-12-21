@@ -39,6 +39,7 @@ public:
 	UFUNCTION(Client, Reliable)
 	void ClientReceiveMaterialProcessingResult(bool bSucceeded, const FString& Message);
 	UFUNCTION(Client, Reliable) void ClientShowExpeditionNotice(const FText& Message);
+	UFUNCTION(Client, Reliable) void ClientShowBMShopUnlocks();
 	UFUNCTION(Client, Reliable) void ClientPlayExpeditionSound(class USoundBase* Sound);
 	void ShowExpeditionNotice(const FText& Message, float VerticalAnchor = 1.f / 3.f);
 
@@ -272,6 +273,8 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerRequestDebugAccessPermit(FName PermitId);
 	UFUNCTION(Server, Reliable)
+	void ServerSetDebugNavigationCoordinate(FName CoordinateId, bool bShow);
+	UFUNCTION(Server, Reliable)
 	void ServerRequestDebugStageShortcut(FName ShortcutId);
 	UFUNCTION(Server, Reliable)
 	void ServerRequestDebugMaxAbilities();
@@ -299,6 +302,7 @@ public:
 
 	/** Called by the HUD's focused keyboard path as well as the gameplay viewport. */
 	void SetAltCursorHeld(bool bHeld);
+	void AddFlightOrbitInput(AJTSSpacecraftActor* Ship, float Yaw, float Pitch);
 	bool IsAltCursorHeld() const { return bAltCursorHeld; }
 
 protected:
@@ -309,7 +313,7 @@ protected:
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void ClientRestart_Implementation(APawn* NewPawn) override;
-	virtual void PawnLeavingGame() override;
+	virtual void Destroyed() override;
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 	virtual void PlayerTick(float DeltaTime) override;
 	virtual void UpdateCameraManager(float DeltaSeconds) override;
@@ -368,10 +372,21 @@ private:
 	/** Prevents repeated GameState binding retries from flushing held gameplay keys. */
 	bool bGameplayInputModeActive = false;
 
+	TWeakObjectPtr<AJTSSpacecraftActor> PassengerCameraShip;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Spacecraft|Camera", meta = (AllowPrivateAccess = "true", ClampMin = "0.0", UIMin = "0.0"))
 	float SpacecraftCameraBlendTime = 0.35f;
 
 	/** Off by default: moving the mouse up looks/steers up, matching the usual first/third-person convention. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Player|Input", meta = (AllowPrivateAccess = "true"))
 	bool bInvertLookYAxis = false;
+
+	// Each local player rotates their own view around the occupied assembly.
+	friend class FJTSFreeFlightResponse;
+	void UpdateFlightOrbit(float DeltaSeconds);
+	TWeakObjectPtr<AJTSSpacecraftActor> OrbitShip;
+	FQuat OrbitFrame = FQuat::Identity;
+	FQuat OrbitView = FQuat::Identity;
+	FRotator OrbitAngles = FRotator::ZeroRotator;
+	bool bPilotOrbit = false;
 };

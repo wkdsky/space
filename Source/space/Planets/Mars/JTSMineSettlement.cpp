@@ -1,9 +1,17 @@
 #include "space/Planets/Mars/JTSMineSettlement.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimSequence.h"
+#include "Engine/SkeletalMesh.h"
+#include "space/Components/JTSThermalWormAnimInstance.h"
+#include "Engine/GameInstance.h"
 #include "Engine/StaticMeshActor.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Algo/BinarySearch.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Components/BoxComponent.h"
+#include "space/Planets/Mars/JTSMarsB4Devices.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
@@ -31,10 +39,47 @@ void AJTSMineStation::BeginPlay()
     IdleGeometry=Mesh->GetStaticMesh();
     Refresh();
 }
+void AJTSMineStation::SetWormBody(USkeletalMesh* Skin,UAnimSequence* Pose)
+{
+    WormSkin=Skin;
+    ClosedPose=Pose;
+    Refresh();
+    ForceNetUpdate();
+}
 void AJTSMineStation::Refresh()
 {
-    Mesh->SetVisibility(Shown,true);
-    Mesh->SetCollisionEnabled(Shown && Action<EJTSMineAction::Indicator?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+    const bool Worm=Action==EJTSMineAction::Worm;
+    Mesh->SetVisibility(Shown && !Worm,false);
+    Mesh->SetCollisionEnabled(Shown && Action<EJTSMineAction::Indicator && (Action!=EJTSMineAction::Lever || Enabled)
+        ?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+    if(Worm)
+    {
+        if(WormBody) WormBody->SetVisibility(Shown && WormSkin && ClosedPose);
+        if(!Shown || !WormSkin || !ClosedPose || GetNetMode()==NM_DedicatedServer) return;
+        if(!WormBody)
+        {
+            WormBody=NewObject<USkeletalMeshComponent>(this);
+            WormBody->SetupAttachment(Mesh);
+            WormBody->SetAbsolute(true,true,true);
+            WormBody->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            WormBody->RegisterComponent();
+            WormBody->SetWorldLocationAndRotation(GetActorLocation()-GetActorUpVector()*36,GetActorQuat());
+        }
+        if(WormBody->GetSkeletalMeshAsset()!=WormSkin)
+        {
+            WormBody->EmptyOverrideMaterials();
+            WormBody->SetSkeletalMesh(WormSkin);
+            WormBody->SetAnimInstanceClass(UJTSThermalWormAnimInstance::StaticClass());
+            WormBody->SetScalarParameterValueOnMaterials(TEXT("HeatAlpha"),0.f);
+        }
+        if(auto* Anim=Cast<UJTSThermalWormAnimInstance>(WormBody->GetAnimInstance()))
+        {
+            Anim->Closing=ClosedPose;
+            Anim->ClosedFraction=1.f;
+            Anim->bIsClosing=Anim->bFreight=true;
+        }
+        return;
+    }
     if(ActiveGeometry && IdleGeometry) Mesh->SetStaticMesh(Lit?ActiveGeometry:IdleGeometry);
     if (ActiveMaterial && IdleMaterial) Mesh->SetMaterial(0,Lit?ActiveMaterial:IdleMaterial);
 }
@@ -48,16 +93,20 @@ void AJTSMineStation::Display(bool Visible,bool Active,bool Usable,const FString
 void AJTSMineStation::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(AJTSMineStation,WormSkin);
+    DOREPLIFETIME(AJTSMineStation,ClosedPose);
     DOREPLIFETIME(AJTSMineStation,Shown);
     DOREPLIFETIME(AJTSMineStation,Lit);
     DOREPLIFETIME(AJTSMineStation,Enabled);
     DOREPLIFETIME(AJTSMineStation,Status);
+    DOREPLIFETIME(AJTSMineStation,Field);
+    DOREPLIFETIME(AJTSMineStation,Readings);
 }
 bool AJTSMineStation::CanInteract_Implementation(APawn* Pawn) const
 {
     const auto* C=Cast<AJTSCharacter>(Pawn);
-    return Shown && Action<EJTSMineAction::Indicator && C && !C->IsBoarded() && !C->GetHealthComponent()->IsDead()
-        && FVector::DistSquared(C->GetActorLocation(),GetActorLocation())<=FMath::Square(255.);
+    return Shown && (Action!=EJTSMineAction::Lever || Enabled) && Action<EJTSMineAction::Indicator && C && !C->IsBoarded() && !C->GetHealthComponent()->IsDead()
+        && FVector::DistSquared(C->GetActorLocation(),GetActorLocation())<=FMath::Square(Action==EJTSMineAction::Worm?350.:255.);
 }
 bool AJTSMineStation::CanExecuteInteraction_Implementation(APawn* Pawn) const
 {
@@ -99,10 +148,18 @@ void AJTSMineSettlement::BeginPlay()
     Super::BeginPlay();
     if (!HasAuthority() || GetNetMode()==NM_Client || !GetGameInstance() || !Planet) return;
     Expedition=GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
-    if (!Expedition.IsValid() || Roads.Num()!=4 || Models.Num()!=3 || ReaderFlags.Num()!=2 || Carts.Num()!=4
+    if (!Expedition.IsValid() || Roads.Num()!=4 || Models.Num()!=3 || ReaderFlags.Num()!=2 || Carts.IsEmpty()
         || Patrols.Num()!=2 || Responses.Num()<4 || Berths.Num()<12 || Waiting.Num()!=4 || Receiving.Num()!=4) return;
     for(auto* List:{&Roads,&Posts,&Responses,&Patrols,&Freight}) for(auto& R:*List) R.Measure();
     Track.Measure(); Guide.Measure(); Stairs.Measure(); Intake.Measure();
+    if(!Stairs.Points.IsEmpty())
+        for(TActorIterator<AJTSSoilBed> Bed(GetWorld()); Bed; ++Bed)
+            if(FBox::BuildAABB(FVector::ZeroVector,Bed->Bounds->GetUnscaledBoxExtent()).IsInside(
+                Bed->Bounds->GetComponentTransform().InverseTransformPosition(Stairs.Points.Last()).GetAbs()))
+            {
+                ReclaimBed=*Bed;
+                break;
+            }
     Initialize(State());
     if(State().Guards.Num()!=Guards.Num())
     {
@@ -112,18 +169,31 @@ void AJTSMineSettlement::BeginPlay()
     Sentries.SetNum(Guards.Num());
     Mobile.SetNum(State().Waves.Num());
     for(AJTSMineStation* P:Stations)
-        if(P && P->Action==EJTSMineAction::Worm)
+        if(P && P->Action==EJTSMineAction::Lever)
         {
-            Cargo.SetNum(FMath::Max(Cargo.Num(),P->Slot+1));
-            Homes.SetNum(Cargo.Num());
-            Homes[P->Slot]=P->GetActorLocation();
+            Handle=P; HandleHome=P->GetActorTransform();
+            FJTSPlanetSurfaceHit Floor{};
+            if(AJTSInteriorZone::ProjectFloor(Planet,HandleHome.GetLocation(),Floor))
+                HandleHome.SetLocation(Floor.ImpactPoint+P->GetActorUpVector()*6.5);
+            P->SetReplicateMovement(true);
+            P->SetNetUpdateFrequency(60);
         }
+        else if(P && P->Action==EJTSMineAction::Socket) Pedestal=P;
+        else if(P && P->Action==EJTSMineAction::Worm)
+        {
+            P->SetNetUpdateFrequency(30);
+            Cargo.SetNum(FMath::Max(Cargo.Num(),P->Slot+1));
+            P->Display(false,false,false,FString());
+        }
+    PositionCarts(0);
     LastStep=GetWorld()->GetTimeSeconds();
     UpdateStations();
     GetWorldTimerManager().SetTimer(Timer,this,&ThisClass::Advance,.1f,true);
 }
 void AJTSMineSettlement::EndPlay(EEndPlayReason::Type Reason)
 {
+    GetWorldTimerManager().ClearTimer(RailTimer);
+    GetWorldTimerManager().ClearTimer(HandleTimer);
     GetWorldTimerManager().ClearTimer(Timer);
     for (auto& Unit:Units) if (Unit.IsValid()) Unit->Destroy();
     Super::EndPlay(Reason);
@@ -148,7 +218,15 @@ void AJTSMineSettlement::Advance()
     // A host can load or replace the expedition after BeginPlay.
     if(State().Plants.IsEmpty() || State().Guards.Num()!=Guards.Num())
     {
-        Initialize(State());
+        if(!Stairs.Points.IsEmpty())
+        for(TActorIterator<AJTSSoilBed> Bed(GetWorld()); Bed; ++Bed)
+            if(FBox::BuildAABB(FVector::ZeroVector,Bed->Bounds->GetUnscaledBoxExtent()).IsInside(
+                Bed->Bounds->GetComponentTransform().InverseTransformPosition(Stairs.Points.Last()).GetAbs()))
+            {
+                ReclaimBed=*Bed;
+                break;
+            }
+    Initialize(State());
         State().Guards.Reset();
         for(const auto& G:Guards) State().Guards.Add(G.HP);
     }
@@ -181,7 +259,22 @@ void AJTSMineSettlement::Advance()
         return;
     }
     if(Carrier.IsValid() && !Players.Contains(Carrier.Get())) Carrier.Reset();
+    FindExposedWorms();
     MoveCargo(Dt);
+    // Sample the same rail clock between settlement steps without running AI or production faster.
+    if(Flag(RailFlag) && !GetWorldTimerManager().IsTimerActive(RailTimer))
+    {
+        GetWorldTimerManager().SetTimer(RailTimer,FTimerDelegate::CreateWeakLambda(this,[this]()
+        {
+            if(Players.IsEmpty() || !Expedition.IsValid() || !Flag(Breach) || !Flag(RailFlag))
+            {
+                GetWorldTimerManager().ClearTimer(RailTimer);
+                return;
+            }
+            const float Elapsed=GetWorld()->GetTimeSeconds()-LastStep;
+            if(Elapsed>0.f) PositionCarts(RotationTime+FMath::Min(Elapsed,.5f));
+        }),1.f/30.f,true);
+    }
     for(int32 I=0;I<Guards.Num();++I)
     {
         float& HP=State().Guards[I];
@@ -189,6 +282,7 @@ void AJTSMineSettlement::Advance()
         Defend(Sentries[I],Guards[I].Point,HP,Guards[I].Model);
         if(HP<=0) KillGuard(I);
     }
+    if(ReclaimBed.IsValid()) StepReclaim(Dt);
     if(Nearest(GetActorLocation(),25500) || !State().Fleet.IsEmpty())
     {
         StepFactory(Dt);
@@ -272,12 +366,12 @@ void AJTSMineSettlement::MoveFleetUnit(int32 Index,int32 Model,const FVector& Po
         Bot->Destroy();
         Bot=nullptr;
     }
-    const FVector Up=AJTSInteriorZone::GetGameplayUp(*Planet,Point);
-    FVector Direction=Bot ? Point-Bot->GetActorLocation() : GetActorForwardVector();
-    if (Bot && FVector::VectorPlaneProject(Direction,Up).IsNearlyZero()) Direction=Bot->GetActorForwardVector();
-    const auto Facing=FRotationMatrix::MakeFromZX(Up,Direction).ToQuat();
-    if (Bot) Bot->SetActorLocationAndRotation(Point,Facing);
-    else Units[Index]=SpawnRobot(Model,Point,Facing,true);
+    if (Bot) Bot->GetMarsRobot()->SetFleetTarget(Point);
+    else
+    {
+        const FVector Up=AJTSInteriorZone::GetGameplayUp(*Planet,Point);
+        Units[Index]=SpawnRobot(Model,Point,FRotationMatrix::MakeFromZX(Up,GetActorForwardVector()).ToQuat(),true);
+    }
 }
 
 bool AJTSMineSettlement::Defend(FJTSMineSentry& U,FVector Point,float& HP,int32 Model)
@@ -315,11 +409,6 @@ bool AJTSMineSettlement::Defend(FJTSMineSentry& U,FVector Point,float& HP,int32 
         Bot=SpawnRobot(Model,Point,Facing,false);
         if(!Bot) return false;
         Bot->FindComponentByClass<UJTSHealthComponent>()->SetMaxHealth(HP,true);
-        auto* Motion=Bot->GetMarsRobot();
-        Motion->Combat->OnBeam=[Weak=TWeakObjectPtr<AJTSMineSettlement>(this)](const FVector& Start,const FVector& End)
-        {
-            if(Weak.IsValid()) Weak->BeamContact(Start,End);
-        };
         SpawnedEnemies.RemoveAll([](const auto& A){return !A.IsValid();});
         SpawnedEnemies.Add(Bot);
         U.Actor=Bot;
@@ -329,13 +418,21 @@ bool AJTSMineSettlement::Defend(FJTSMineSentry& U,FVector Point,float& HP,int32 
     return Combat->IsEngaged() || FVector::DistSquared(Bot->GetActorLocation(),Point)>FMath::Square(135.);
 }
 
-void AJTSMineSettlement::BeamContact(const FVector& Start,const FVector& End)
+bool AJTSMineSettlement::IsEscorted(const AJTSMineStation& Station) const
 {
-    for(AJTSMineStation* P:Stations)
-        if(P && P->Action==EJTSMineAction::Worm && Cargo.IsValidIndex(P->Slot) && Cargo[P->Slot].Mode==FJTSMineCargo::Follow
-            && FMath::PointDistToSegment(P->GetActorLocation(),Start,End)<72)
-        {
-            Cargo[P->Slot].Mode=FJTSMineCargo::Rest;
-            Cargo[P->Slot].Delay=10;
-        }
+    if(Station.Mine!=this || Station.Action!=EJTSMineAction::Worm || !Cargo.IsValidIndex(Station.Slot)) return false;
+    const auto& X=Cargo[Station.Slot];
+    return X.Mode==FJTSMineCargo::Guide || X.Mode==FJTSMineCargo::Follow;
+}
+
+void AJTSMineSettlement::HitEscort(AJTSMineStation& Station,float Damage)
+{
+    if(!HasAuthority() || Damage<=0 || !IsEscorted(Station)) return;
+    auto& X=Cargo[Station.Slot];
+    X.Health-=Damage;
+    if(X.Health>0) return;
+    X={};
+    X.Mode=FJTSMineCargo::Rest;
+    X.Delay=10;
+    Station.Display(false,false,false,FString());
 }

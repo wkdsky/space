@@ -2,7 +2,7 @@
 Run in Blender after build_noctis_mine.py creates layout.json.
 """
 from pathlib import Path
-import bpy, json, numpy as np
+import bpy, json, sys, numpy as np
 root=Path(__file__).resolve().parents[2]
 art=root/'SourceArt/MarsSystem/Mars/Underground'
 out=root/'Saved/Noctis'
@@ -93,18 +93,9 @@ def soil(x,y,z):
     return xyz(-299.40+x*.972,lat+y+.0032*x*x,z+.00415*x*x-.02)
 piece('Soil','Worm_SoilTunnel',['Earth'],soil,lambda v,q,i:v[:,:,0].mean(1)<17.8)
 
-# Cart bays widen on the loading side. The old steel service walk stays on the opposite side.
-for j in range(5):
-    def track(x,y,z):
-        xx=-294+15.6*j+(7.68-x)*(15.6/15.36)
-        w=smooth((-xx-282)/5)+smooth((xx+230)/5)
-        yy=-y*(5.35/3)+.35+np.maximum(-y/3,0)*w*8.65
-        h=z+.003*x*x
-        h=np.where((h>0)&(h<1.68),h*.075,h)
-        return xyz(xx,yy,h)
-    piece('Conveyor','NT_08_Conveyor',shot,track)
+# The rail hall uses the clear bore and lining from noctis_rail.
 def collapse(x,y,z):return xyz(-212+x*.99,4.1-y*1.72,z*1.1)
-piece('Collapse','NT_10_CaveIn',['Rock','Alloy'],collapse,lambda v,q,i:(q[:,:,1].mean(1)>.1)&(q[:,:,0].mean(1)>-216.25),True)
+piece('Collapse','NT_10_CaveIn',['Rock','Alloy'],collapse,lambda v,q,i:(q[:,:,1].mean(1)>.1)&(q[:,:,0].min(1)>-216.25),True)
 # Use quarried end walls from the old graben at the two expanded rail stops.
 for x0,sign in [(-294,-1),(-216,1)]:
     def side(x,y,z):return xyz(x0+sign*(y+2.2)*.33,8.69+x*.82,z*1.24)
@@ -138,8 +129,10 @@ for j,(a,b) in enumerate(zip(breaks,breaks[1:])):
     if j<2:drift(a,b,'NT_14_Graben',2.23,1,0,14.0,['Rock'])
     else:drift(a,b,'NT_21_LavaTube',6.29,.66,.045,14.45,['FlowBasalt','Alloy'])
 
-bindings={}
+rail_only='--rail' in sys.argv
+bindings=json.loads((out/'nr_slots.json').read_text()) if rail_only else {}
 for key,items in groups.items():
+    if rail_only and key not in ('Conveyor','Collapse'):continue
     name='SM_NR_'+key
     points=[];indices=[];coords=[];slots=[];offset=0
     for v,f,uv,mat in items:

@@ -23,8 +23,9 @@ TArray<FJTSCelestialNavigationBody> UJTSCelestialNavigationLibrary::GatherBodies
 		Body.Planet = Planet;
 		Body.VisualActor = Planet->GetGameplaySurfaceActor();
 		Body.DisplayName = Planet->GetNavigationDisplayName();
-		Body.bShowOnStarChart = Planet->ShouldShowOnStarChart() && Planet->IsNavigationDiscovered();
-		Body.bShowScreenMarker = Planet->ShouldShowScreenMarker() && Planet->IsNavigationDiscovered();
+		const bool bDiscovered = Planet->IsNavigationDiscovered();
+		Body.bShowOnStarChart = Planet->ShouldShowOnStarChart() && bDiscovered;
+		Body.bShowScreenMarker = Planet->ShouldShowScreenMarker() && bDiscovered;
 		Body.PaletteIndex = Planet->GetNavigationPaletteIndex();
 		Body.Center = Planet->GetPlanetCenter();
 		Body.ShipDistanceCentimeters = FVector::Distance(Ship->GetActorLocation(), Body.Center);
@@ -43,6 +44,7 @@ TArray<FJTSCelestialNavigationBody> UJTSCelestialNavigationLibrary::GatherBodies
 		if (Manager->CompressedSpace->ContainsBody(Planet))
 			Body.Center = Manager->CompressedSpace->PresentationCenter(Ship->GetActorLocation(), Planet);
 		Body.bVisible = !Planet->IsHidden() && IsValid(Body.VisualActor) && !Body.VisualActor->IsHidden();
+		Seen.Add(Planet);
 		Seen.Add(Body.VisualActor);
 		for (const FJTSCelestialBackgroundNavigation& Entry : Planet->GetBackgroundNavigation())
 		{
@@ -65,10 +67,30 @@ TArray<FJTSCelestialNavigationBody> UJTSCelestialNavigationLibrary::GatherBodies
 			Background.VisualRadius = Radius * Mesh->GetComponentScale().GetAbsMax();
 			Background.RangeCentimeters = Manager->GetBackgroundCruiseRangeCentimeters(Ship, Planet, Actor);
 			Background.PaletteIndex = Entry.PaletteIndex;
-			Background.bShowOnStarChart = Entry.bShowOnStarChart;
-			Background.bShowScreenMarker = Entry.bShowScreenMarker;
+			const bool bBackgroundDiscovered = Planet->IsNavigationCoordinateDiscovered(Entry.CoordinateId);
+			Background.bShowOnStarChart = Entry.bShowOnStarChart && bBackgroundDiscovered;
+			Background.bShowScreenMarker = Entry.bShowScreenMarker && bBackgroundDiscovered;
 			Background.bVisible = !Actor->IsHidden() && Mesh->IsVisible();
 		}
+	}
+	const auto* Space = Manager->CompressedSpace.Get();
+	for (const auto& Entry : Space->Bodies)
+	{
+		AActor* Actor = Entry.Actor;
+		if (Entry.IndependentDisplayName.IsEmpty() || !IsValid(Actor) || Actor->IsA<AJTSPlanetAnchor>()
+			|| Seen.Contains(Actor) || !Space->ContainsBody(Actor)) continue;
+		Seen.Add(Actor);
+		auto& Body = Bodies.AddDefaulted_GetRef();
+		Body.VisualActor = Actor;
+		Body.DisplayName = Entry.IndependentDisplayName;
+		Body.Center = Space->PresentationCenter(Ship->GetActorLocation(), Actor);
+		Body.VisualRadius = Space->AuthoredRadius(Actor) * Space->VisualScale(Ship->GetActorLocation(), Actor);
+		Body.ShipDistanceCentimeters = FVector::Dist(Ship->GetActorLocation(), Body.Center);
+		Body.RangeCentimeters = Space->RangeCentimeters(Ship->GetActorLocation(), Actor);
+		// Independent scenery has no expedition coordinate, even when it has a display name.
+		Body.bShowOnStarChart = false;
+		Body.bShowScreenMarker = false;
+		Body.bVisible = !Actor->IsHidden();
 	}
 	return Bodies;
 }

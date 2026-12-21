@@ -402,7 +402,7 @@ namespace
 			break;
         case EJTSItemId::WormKingPheromone:
             Definition->DisplayName = FText::FromString(TEXT("蠕王信息素"));
-            Definition->Description = FText::FromString(TEXT("携至 BM 商店兑换蠕王信息钥。"));
+            Definition->Description = FText::FromString(TEXT("携至 BM 商店兑换蠕王信息密钥。"));
             Definition->PrimaryCategory = EJTSItemCategory::Utility;
             Definition->AccentColor = FLinearColor(1.f,.52f,.08f);
             Definition->CombatDamage = 0;

@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "TimerManager.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSCreatureTacticsComponent.h"
@@ -115,6 +116,18 @@ void AJTSRoomAmbushSettlement::Deactivate()
     Super::Deactivate();
 }
 
+bool AJTSRoomAmbushSettlement::CanTriggerAmbush(const AJTSCharacter* Player) const
+{
+    if (!IsValid(Player) || !IsValid(Room) || !Room->Contains(Player->GetActorLocation())) return false;
+    // At a ledge a proximity test can see the bed below a raised path. Only the
+    // actual walkable support under this player's capsule can wake a buried adult.
+    const auto* Movement = Player->GetCharacterMovement();
+    if (!Movement || !Movement->IsMovingOnGround() || !Movement->CurrentFloor.IsWalkableFloor()) return false;
+    const auto* Base = Cast<UPrimitiveComponent>(Player->GetMovementBaseObject());
+    return (!Base || BurrowSurfaces.Contains(Base->GetOwner()))
+        && BurrowSurfaces.Contains(Movement->CurrentFloor.HitResult.GetActor());
+}
+
 void AJTSRoomAmbushSettlement::CheckAmbushes()
 {
     if (!IsValid(Room)) return;
@@ -133,6 +146,8 @@ void AJTSRoomAmbushSettlement::CheckAmbushes()
             Players.Add(Player);
     }
 
+    // Relocation still avoids everyone in the room, including people on the walkway.
+    const auto Triggers = Players.FilterByPredicate([this](const AJTSCharacter* Player) { return CanTriggerAmbush(Player); });
     AJTSPlanetSurfaceCreature* Chosen = nullptr;
     AJTSCharacter* Target = nullptr;
     UStaticMeshComponent* ChosenSurface = nullptr;
@@ -149,12 +164,12 @@ void AJTSRoomAmbushSettlement::CheckAmbushes()
         {
             RelocationAt = Now + (Relocate(*Worm, Players) ? GetAmbushDuration() : 2.);
         }
-        if (Players.IsEmpty() || Now < NextAmbushAt) continue;
+        if (Triggers.IsEmpty() || Now < NextAmbushAt) continue;
 
         auto* Surface = FindBurrowSurface(Worm->GetActorLocation());
         if (!Surface) continue;
         const FVector Up = Worm->GetActorUpVector();
-        for (auto* Player : Players)
+        for (auto* Player : Triggers)
         {
             const FVector Feet = Player->GetActorLocation()
                 - Player->GetActorUpVector() * Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();

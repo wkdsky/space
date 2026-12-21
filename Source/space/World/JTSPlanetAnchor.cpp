@@ -2,15 +2,17 @@
 
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/Core/JTSGameState.h"
-#include "space/Systems/JTSCoordinateSettings.h"
+
+bool AJTSPlanetAnchor::IsNavigationCoordinateDiscovered(FName CoordinateId) const
+{
+	const auto* State = GetWorld() ? GetWorld()->GetGameState<AJTSGameState>() : nullptr;
+	return State && State->HasNavigationCoordinate(CoordinateId);
+}
 
 bool AJTSPlanetAnchor::IsNavigationDiscovered() const
 {
-	const auto* State = GetWorld() ? GetWorld()->GetGameState<AJTSGameState>() : nullptr;
-    if (!State) return NavigationRequiredImportantItem.IsNone();
-    const bool KeyAllowed=NavigationRequiredImportantItem.IsNone() || State->HasImportantItem(NavigationRequiredImportantItem);
-    const bool Gated=GetDefault<UJTSCoordinateSettings>()->CoordinateGatedPlanetIds.Contains(GetPlanetId());
-    return KeyAllowed && (!Gated || State->LoadedCoordinateIds.Contains(GetPlanetId()));
+	// Keys grant coordinates through expedition progression. Simulating one never grants the key.
+	return IsNavigationCoordinateDiscovered(GetPlanetId());
 }
 
 #include "CollisionQueryParams.h"

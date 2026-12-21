@@ -13,6 +13,7 @@
 #include "space/Components/JTSMarsRobotMotionComponent.h"
 #include "space/Planets/Mars/JTSMineSettlement.h"
 #include "space/Player/JTSCharacter.h"
+#include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSPlanetAnchor.h"
 
@@ -28,7 +29,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsRobotGaitTest,"JTS.Mars.Robot.GaitAndIK
 bool FJTSMarsRobotGaitTest::RunTest(const FString&)
 {
     const auto& P=*GetDefault<UJTSMarsRobotProfile>();
-    const float Limits[]={25,10,5}, Heights[]={15,30,45}, Speeds[]={630,390,205};
+    const float Limits[]={25,10,5}, Heights[]={15,30,45}, Speeds[]={472.5f,331.5f,205};
     for (int32 T=0;T<3;++T)
     {
         const auto Tier=ETier(T);
@@ -197,6 +198,10 @@ bool FJTSMarsRobotAttackTest::RunTest(const FString&)
     const auto End=FJTSRobotWeaponPose::Sample(P,S,.70f);
     TestEqual(TEXT("Flip"),Start.Flip,180.f);
     TestTrue(TEXT("150 degree rail"),FMath::IsNearlyEqual(End.Sweep-Start.Sweep,150.f,.01f));
+    const auto Quarter=FJTSRobotWeaponPose::Sample(P,S,P.Sweep.Windup+.25f*P.Sweep.Active);
+    TestTrue(TEXT("Blade accelerates through the attack using the hit clock"),
+        Quarter.Sweep<Start.Sweep+P.SweepDegrees*.25f &&
+        FMath::IsNearlyEqual(Quarter.Sweep,P.SweepDegrees*(JTSRobot::SweepProgress(.25f)-.5f),.001f));
     TestEqual(TEXT("Swing inner clearance"),P.HammerSwingMin,220.f);
     TestEqual(TEXT("Swing outer limit"),P.HammerSwingRange,420.f);
     TestEqual(TEXT("Swing degrees"),P.HammerDegrees,135.f);
@@ -299,7 +304,14 @@ bool FJTSMarsRobotDeckTest::RunTest(const FString&)
         const auto& Setup=Motion->Setup;
         TestEqual(TEXT("Mine model chooses robot tier"),Motion->GetTier(),ETier(I));
         Motion->Combat->Orders(FVector(100,0,84),{});
-        Scope.Tick(110);
+        const FVector FirstHeading=Bot->GetActorForwardVector();
+        Scope.Tick(1);
+        const double FirstSpeed=Bot->GetVelocity().Size2D();
+        const double FirstTurn=FMath::RadiansToDegrees(FMath::Acos(FirstHeading.Dot(Bot->GetActorForwardVector())));
+        const auto& Drive=Setup.Config().Gait(Setup.Tier);
+        TestTrue(TEXT("First frame ramps speed and bounds yaw"),FirstSpeed>0 && FirstSpeed<Drive.TravelSpeed()*.1f &&
+            FirstTurn>0 && FirstTurn<=Drive.TurnDegreesPerSecond*.02+.01);
+        Scope.Tick(109);
         TestTrue(*FString::Printf(TEXT("Tier %d climbed to %s"),I,*Bot->GetActorLocation().ToString()),Bot->GetActorLocation().Z>83);
         Mine->Defend(Unit,FVector::ZeroVector,HP,I);
         TestTrue(TEXT("Fresh orders do not teleport the guard back to post"),Bot->GetActorLocation().Z>83);
@@ -460,6 +472,31 @@ bool FJTSMarsRobotDeckTest::RunTest(const FString&)
             TestTrue(*FString::Printf(TEXT("Tier %d grade %d quadrant, reach, support and stop, max bias %.3f cm"),I,Grade,MaxBias),bStable && MaxBias<1.5);
             if (!Grade) TestTrue(TEXT("Correction finishes in 0.25 to 0.4 seconds"),bAdjusted && P.SettleTime>=.25f && P.SettleTime<=.4f);
         }
+        // Change pace during each stance. Compare consecutive contacts in world space,
+        // not merely the tip against the current frame's IK target.
+        Motion->Spread=FVector::ZeroVector;
+        Motion->Previous=FVector(-57,-180,0);
+        Motion->Grade=Motion->Uphill=0;
+        for(auto& F:Motion->Feet) { F.bInitialized=false; F.Swing=-1; }
+        FVector At=Motion->Previous;
+        int32 Samples=0;
+        double Drift=0;
+        for (int32 N=0;N<90;++N)
+        {
+            constexpr float Dt=1.f/120;
+            At.Y+=Dt*G.TravelSpeed()*(.45+.3*N/90.);
+            Bot->SetActorLocationAndRotation(At,FVector::RightVector.Rotation());
+            const auto Last=Motion->Feet[0];
+            Motion->UpdateStride(Dt,N*Dt);
+            const auto& Foot=Motion->Feet[0];
+            if (Last.bInitialized && Last.Swing<0 && Foot.Swing<0 &&
+                FMath::Abs(Foot.Offset.X-Motion->Spread.X)<Motion->Spread.X*.50)
+            {
+                ++Samples;
+                Drift=FMath::Max(Drift,FVector::Distance(Foot.Planted,Last.Planted));
+            }
+        }
+        TestTrue(*FString::Printf(TEXT("Tier %d support drift %.3f cm in %d frames"),I,Drift,Samples),Samples>12 && Drift<.1);
         Bot->SetActorTransform(SavedActor);
         Motion->Previous=Bot->GetActorLocation();
         Motion->BodyIndex=INDEX_NONE;
@@ -551,6 +588,31 @@ bool FJTSMarsRobotDeckTest::RunTest(const FString&)
         }
         Bot->Destroy();
         Player->Destroy();
+    }
+
+    // Simulate both unloaded patrols on a short test track without spawning combat actors.
+    Mine->Players.Reset();
+    auto* Session=NewObject<UGameInstance>(GEngine);
+    Mine->Expedition=NewObject<UJTSExpeditionSubsystem>(Session);
+    auto& Progress=Mine->State();
+    Mine->Initialize(Progress);
+    Mine->Patrols.SetNum(2);
+    for (auto& Route:Mine->Patrols)
+    {
+        Route.Points={FVector::ZeroVector,FVector(10000,0,0)};
+        Route.Measure();
+    }
+    Progress.Patrol={0.f,0.f};
+    Mine->StepFactory(.1f);
+    if (!TestEqual(TEXT("Two patrol pairs"),Progress.Waves.Num(),4)) return false;
+    Mine->StepWaves(.1f);
+    for (int32 I=0;I<2;++I)
+    {
+        const auto& Rear=Progress.Waves[2*I];
+        const auto& Lead=Progress.Waves[2*I+1];
+        TestTrue(TEXT("Light/medium and medium/heavy patrols maintain spacing"),Rear.Model==I && Lead.Model==I+1 &&
+            FMath::IsNearlyEqual(Lead.Distance-Rear.Distance,240.f,.01f) &&
+            FMath::IsNearlyEqual(Rear.Distance,GetDefault<UJTSMarsRobotProfile>()->Gait(ETier(I+1)).TravelSpeed()*.1f,.01f));
     }
     return true;
 }

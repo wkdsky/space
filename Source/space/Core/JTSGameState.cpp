@@ -1,7 +1,38 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "space/Core/JTSGameState.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
+#include "space/UI/JTSCommunicatorScreen.h"
 #include "space/Components/JTSDiscoveryComponent.h"
+#include "space/Systems/JTSCoordinateSettings.h"
+
+bool AJTSGameState::HasNavigationCoordinate(FName Id) const
+{
+	return !Id.IsNone() && GetDefault<UJTSCoordinateSettings>()->CoordinateGatedPlanetIds.Contains(Id)
+		&& !DebugChartHidden.Contains(Id) && (DebugChartShown.Contains(Id) || LoadedCoordinateIds.Contains(Id));
+}
+
+void AJTSGameState::SetDebugNavigationCoordinate(FName Id, bool bShow)
+{
+#if !UE_BUILD_SHIPPING
+	if (!HasAuthority()) return;
+	if (Id.IsNone())
+	{
+		DebugChartShown.Reset();
+		DebugChartHidden.Reset();
+	}
+	else
+	{
+		if (!GetDefault<UJTSCoordinateSettings>()->CoordinateGatedPlanetIds.Contains(Id)) return;
+		DebugChartShown.Remove(Id);
+		DebugChartHidden.Remove(Id);
+		if (LoadedCoordinateIds.Contains(Id) != bShow)
+			(bShow ? DebugChartShown : DebugChartHidden).Add(Id);
+	}
+	ForceNetUpdate();
+#endif
+}
 
 void AJTSGameState::SetLaunchDeadline(double Value)
 {
@@ -46,9 +77,31 @@ EJTSFailureReason AJTSGameState::GetFailureReason() const { return FailureReason
 
 double AJTSGameState::GetSynchronizedServerTimeSeconds() const { return GetServerWorldTimeSeconds(); }
 
+void AJTSGameState::PublishSolarHeat(EJTSSolarBand Band, double ServerTime, const FVector& HitPoint, bool bRestored)
+{
+	if (!HasAuthority() || SolarHeat.IsTerminal() || SolarHeat.Band == Band) return;
+	const FJTSSolarHeatState Previous = SolarHeat;
+	SolarHeat.Band = Band;
+	SolarHeat.ServerTime = ServerTime;
+	SolarHeat.HitPoint = HitPoint;
+	SolarHeat.bRestored = bRestored;
+	ForceNetUpdate();
+	OnRep_SolarHeat(Previous);
+}
+
+void AJTSGameState::OnRep_SolarHeat(const FJTSSolarHeatState& Previous)
+{
+	if (GetNetMode() != NM_DedicatedServer && Previous.Band == EJTSSolarBand::Safe
+		&& (SolarHeat.Band == EJTSSolarBand::Warning || SolarHeat.Band == EJTSSolarBand::Scorch))
+	{
+		if (USoundBase* Tone = GetDefault<UJTSCommunicatorArchive>()->HoverSound.LoadSynchronous())
+			UGameplayStatics::PlaySound2D(this, Tone);
+	}
+}
+
 void AJTSGameState::SetGameplayPhase(EJTSGameplayPhase NewGameplayPhase)
 {
-	if (!HasAuthority())
+	if (!HasAuthority() || (SolarHeat.IsTerminal() && NewGameplayPhase != EJTSGameplayPhase::SolarMelt))
 	{
 		return;
 	}
@@ -205,6 +258,7 @@ void AJTSGameState::OnRep_MarsBMBattery() { OnMarsBMBatteryChanged.Broadcast(); 
 void AJTSGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AJTSGameState, SolarHeat);
 	DOREPLIFETIME(AJTSGameState, GameplayPhase);
 	DOREPLIFETIME(AJTSGameState, LaunchDeadline);
 	DOREPLIFETIME(AJTSGameState, bAcceptingNewPlayers);
@@ -217,6 +271,8 @@ void AJTSGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AJTSGameState, ExpeditionId);
 	DOREPLIFETIME(AJTSGameState, ImportantItemIds);
 	DOREPLIFETIME(AJTSGameState, LoadedCoordinateIds);
+	DOREPLIFETIME(AJTSGameState, DebugChartShown);
+	DOREPLIFETIME(AJTSGameState, DebugChartHidden);
 	DOREPLIFETIME(AJTSGameState, FacilityFlagIds);
 	DOREPLIFETIME(AJTSGameState, MarsBMBattery);
 	DOREPLIFETIME(AJTSGameState, CredentialTracking);

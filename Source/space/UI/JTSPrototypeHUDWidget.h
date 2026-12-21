@@ -7,7 +7,7 @@
 #include "space/Core/JTSGameState.h"
 #include "space/Items/JTSItemTypes.h"
 #include "space/Items/JTSResourceTypes.h"
-
+#include "space/UI/JTSBDeckMap.h"
 #include "JTSPrototypeHUDWidget.generated.h"
 
 class AJTSCharacter;
@@ -80,7 +80,7 @@ private:
 	void RefreshPhaseView(EJTSGameplayPhase NewGameplayPhase);
 	void RefreshGameplayHud();
 	void RefreshFlightHud();
-	void RefreshFlightNavigation();
+	void RefreshFlightNavigation(bool bSurface, float DeltaSeconds);
 	AJTSSpacecraftActor* ResolveFlightSpacecraft() const;
 	bool IsLocalFlightDriver(const AJTSSpacecraftActor* Spacecraft) const;
 	void SetFlightNavigationVisible(bool bVisible);
@@ -271,7 +271,8 @@ private:
 	TWeakObjectPtr<AJTSCharacter> RadarViewer;
 	TSharedPtr<SJTSHallRadar> HallRadar;
 	float RadarSampleDelay = 0.f;
-	void RefreshRoomRadar(AJTSCharacter* Viewer, float DeltaSeconds);
+	JTSBDeckMap::EView RadarView = JTSBDeckMap::EView::Outside;
+	void RefreshRoomRadar(AJTSCharacter* Viewer, AJTSInteriorZone* Room, float DeltaSeconds);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UBorder> ShipResourcesPanel;

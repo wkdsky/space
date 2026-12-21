@@ -399,7 +399,8 @@ FText AJTSB3ModuleButton::GetInteractionPrompt_Implementation(APawn* Pawn) const
     const auto* Inv = Pawn ? Pawn->FindComponentByClass<UJTSInventoryComponent>() : nullptr;
     if (!State || !Inv) return FText::GetEmpty();
     const auto B = State->GetMarsBMBattery();
-    const auto Error = B.PurchaseError(B.ShopCursorIndex, Inv->GetItemCount(EJTSItemId::WormKingPheromone) > 0);
+    const auto Error = B.PurchaseError(B.ShopCursorIndex, Inv->GetItemCount(EJTSItemId::WormKingPheromone) > 0,
+        State->FacilityFlagIds.Contains(B.BasePlanFlag()));
     return Error.IsEmpty() ? FText::FromString(TEXT("[E] 兑换 ") + B.Product(B.ShopCursorIndex).ToString()) : Error;
 }
 

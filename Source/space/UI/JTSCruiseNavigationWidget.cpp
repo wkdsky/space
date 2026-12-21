@@ -1,5 +1,6 @@
 #include "space/UI/JTSCruiseNavigationWidget.h"
 #include "space/UI/SJTSNavigationMap.h"
+#include "GameFramework/PlayerController.h"
 #include "space/UI/JTSSurfaceMapCapture.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Ships/JTSSpacecraftActor.h"
@@ -54,6 +55,11 @@ void UJTSCruiseNavigationWidget::UpdateNavigation(const AJTSSpaceWorldManager* M
     const AJTSSpacecraftActor* Ship, const AJTSCharacter* Character, bool bDocked, bool bShowWaypoints)
 {
     *Frame = Model->Build(Manager, Ship, Character, NavigationSlate ? NavigationSlate->SurfacePan : FVector2D::ZeroVector, NavigationSlate ? NavigationSlate->SurfaceScale : 1.f);
+    if (Frame->bPlayerOnFoot || !Ship || !GetOwningPlayer() || GetOwningPlayer()->GetPawn() != Ship)
+    {
+        Frame->DriverShip.Reset();
+        Frame->bAutoCruise = false;
+    }
     if(!bShowWaypoints) Frame->Waypoints.Reset();
     if (Frame->bGroundMap && Manager && NavigationSlate.IsValid() && IsVisible())
     {
@@ -89,9 +95,7 @@ TArray<FString> UJTSCruiseNavigationWidget::GetNavigationContactNames() const
 {
     TArray<FString> Names;
     if (Frame->bGroundMap) Names.Add(Frame->PlanetName);
-    else if (Frame->Stage == EJTSNavigationMapStage::Interstellar)
-        for (const auto& System : Frame->Systems) Names.Add(System.Name);
-    else for (const auto& Body : Frame->Bodies) if (Body.bCharted) Names.Add(Body.Name);
+    else for (const auto& System : Frame->Systems) Names.Add(System.Name);
     return Names;
 }
 

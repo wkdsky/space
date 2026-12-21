@@ -20,6 +20,7 @@ public:
     UPROPERTY(EditAnywhere, Category="Ambush", meta=(ClampMin="1")) float TriggerRadius = 210.f;
     UPROPERTY(EditAnywhere, Category="Ambush", meta=(ClampMin="0")) float RearmDelay = 1.1f;
 
+    bool CanTriggerAmbush(const AJTSCharacter* Player) const;
     bool IsNearBurrowSoil(const FVector& Point, double Distance) const;
     bool FindRetreatPoint(const FVector& Position, FVector& Ground) const;
     virtual void Deactivate() override;

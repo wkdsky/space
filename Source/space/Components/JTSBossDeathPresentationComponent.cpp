@@ -18,7 +18,7 @@ void UJTSBossDeathPresentationComponent::BeginDeath()
 	if (!Boss || bStarted) return;
 	bStarted = true;
 	const float Lifetime = Boss->Combat->GetActionDuration() + FMath::Max(HoldDuration,Boss->CorpseRetentionSeconds) + FadeDuration;
-	if (Boss->HasAuthority()) Boss->SetLifeSpan(FMath::Max(.1f, Lifetime - Boss->Combat->GetActionElapsed()));
+	if (Boss->HasAuthority() && !Boss->bKeepIntactCorpse) Boss->SetLifeSpan(FMath::Max(.1f, Lifetime - Boss->Combat->GetActionElapsed()));
 	if (GetNetMode() == NM_DedicatedServer) return;
 	GetWorld()->GetTimerManager().SetTimer(PresentationTimer, this, &ThisClass::UpdatePresentation, 1.f / 30.f, true);
 	UpdatePresentation();
@@ -35,6 +35,11 @@ void UJTSBossDeathPresentationComponent::UpdatePresentation()
 		if (const auto* Clip = Boss->Animations.Find(EJTSBossAction::Death); Clip && *Clip)
 			Boss->Mesh->SetPosition((*Clip)->GetPlayLength(), false);
 		if (auto* Animation = Boss->Mesh->GetSingleNodeInstance()) Animation->SetPlaying(false);
+        if (Boss->bKeepIntactCorpse)
+        {
+            GetWorld()->GetTimerManager().ClearTimer(PresentationTimer);
+            return;
+        }
 	}
 	const float FadeAge = Age - AnimationDuration - FMath::Max(HoldDuration,Boss->CorpseRetentionSeconds);
 	if (FadeAge < 0) return;

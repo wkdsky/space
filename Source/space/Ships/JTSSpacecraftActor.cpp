@@ -1,9 +1,12 @@
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Components/JTSSpacecraftDurabilityComponent.h"
+#include "space/Components/JTSSolarHeat.h"
 #include "space/Components/JTSDiscoveryComponent.h"
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "space/Ships/JTSSpacecraftCollisionQuery.h"
+#include "space/Ships/JTSCruiseAssist.h"
+#include "space/UI/JTSNavigationMapModel.h"
 
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -45,6 +48,7 @@
 #include "space/Components/JTSSpacecraftPresentationComponent.h"
 #include "space/Components/JTSSpacecraftLandingSupportComponent.h"
 #include "space/Components/JTSSpacecraftSurfaceEnvelopeComponent.h"
+#include "space/Components/JTSCompressedSpaceComponent.h"
 #include "space/Core/JTSGameState.h"
 #include "space/Items/JTSItemDefinition.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
@@ -65,6 +69,74 @@
 #include "TimerManager.h"
 #include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
+
+namespace JTSCruiseAssist
+{
+	// Indexed by pawn so PIE worlds and local drivers cannot inherit one another's selection.
+	static TMap<TWeakObjectPtr<const AJTSSpacecraftActor>, TWeakObjectPtr<const AActor>> Locks;
+
+	bool Available(const AJTSSpacecraftActor* Ship)
+	{
+		if (!IsValid(Ship) || Ship->GetFlightState() != EJTSSpacecraftFlightState::Flying) return false;
+		const auto* PC = Cast<APlayerController>(Ship->GetController());
+		if (!PC || !PC->IsLocalController() || PC->GetPawn() != Ship || !Ship->GetDriverPlayerState()
+			|| PC->GetPlayerState<AJTSPlayerState>() != Ship->GetDriverPlayerState()) return false;
+		const auto* Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(Ship);
+		return Manager && Manager->IsCruisePresentationActive(Ship);
+	}
+
+	const AActor* Target(const AJTSSpacecraftActor* Ship)
+	{
+		return Locks.FindRef(Ship).Get();
+	}
+
+	void Cancel(const AJTSSpacecraftActor* Ship)
+	{
+		Locks.Remove(Ship);
+	}
+
+	void Toggle(const AJTSSpacecraftActor* Ship, const AActor* Contact)
+	{
+		if (!Available(Ship)) return;
+		if (Target(Ship) && (!Contact || Target(Ship) == Contact)) return Cancel(Ship);
+		const auto Frame = FJTSNavigationMapModel().Build(AJTSSpaceWorldManager::FindSpaceWorldManager(Ship), Ship, nullptr);
+		double Best = -2;
+		for (const auto& System : Frame.Systems)
+		{
+			if (!System.Target.IsValid() || (Contact && Contact != System.Target.Get())) continue;
+			const double Aim = FVector::DotProduct(Ship->GetActorForwardVector(), System.Direction);
+			if (Aim > Best)
+			{
+				Best = Aim;
+				Locks.Add(Ship, System.Target);
+			}
+		}
+	}
+
+	bool ManualKey(const FKey& Key)
+	{
+		return Key == EKeys::W || Key == EKeys::S || Key == EKeys::A || Key == EKeys::D
+			|| Key == EKeys::LeftShift || Key == EKeys::RightShift || Key == EKeys::SpaceBar
+			|| Key == EKeys::LeftControl || Key == EKeys::RightControl || Key == EKeys::Q || Key == EKeys::E
+			|| Key == EKeys::Up || Key == EKeys::Down || Key == EKeys::Left || Key == EKeys::Right || Key == EKeys::T;
+	}
+
+	bool CanContinue(bool bDriver, bool bFreeFlight, bool bCharted, const FJTSSpacecraftInputState& Input)
+	{
+		return bDriver && bFreeFlight && bCharted && !Input.bBoosting && !Input.bBraking
+			&& !Input.bDescentKeyHeld && !Input.bTurnAround && Input.MoveForward == 0 && Input.MoveRight == 0
+			&& Input.Lift == 0 && Input.Yaw == 0 && Input.Pitch == 0 && Input.Roll == 0;
+	}
+
+	void Steer(FVector LocalDirection, FJTSSpacecraftInputState& Input)
+	{
+		const FRotator Error = LocalDirection.Rotation();
+		auto Axis = [](double Degrees) { return FMath::Clamp(Degrees / 24.0, -1.0, 1.0); };
+		Input.Yaw = Axis(Error.Yaw);
+		Input.Pitch = Axis(Error.Pitch);
+		Input.MoveForward = FMath::SmoothStep(.985, .999, LocalDirection.X);
+	}
+}
 
 namespace
 {
@@ -223,7 +295,9 @@ AJTSSpacecraftActor::AJTSSpacecraftActor()
 	FlightCamera->PostProcessSettings.bOverride_MotionBlurMax = true;
 	FlightCamera->PostProcessSettings.MotionBlurMax = 0.0f;
 	FlightCamera->PostProcessSettings.bOverride_BloomIntensity = true;
-	FlightCamera->PostProcessSettings.BloomIntensity = 0.0f;
+	FlightCamera->PostProcessSettings.BloomIntensity = 0.34f;
+	FlightCamera->PostProcessSettings.bOverride_BloomThreshold = true;
+	FlightCamera->PostProcessSettings.BloomThreshold = 1.35f;
 	FlightCamera->PostProcessSettings.bOverride_LocalExposureHighlightContrastScale = true;
 	FlightCamera->PostProcessSettings.LocalExposureHighlightContrastScale = 1.0f;
 	FlightCamera->PostProcessSettings.bOverride_LocalExposureShadowContrastScale = true;
@@ -372,6 +446,11 @@ void AJTSSpacecraftActor::Tick(float DeltaSeconds)
 		if (AJTSSpaceWorldManager* const Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(this))
 		{
 			Manager->UpdateCelestialPresentation(this);
+			if (HasAuthority() && Manager->CompressedSpace->Star.Core)
+			{
+				if (auto* Hull = FindComponentByClass<UJTSSpacecraftDurabilityComponent>())
+					Hull->ProcessSolarSegment(GetActorLocation(), DeltaSeconds);
+			}
 		}
 	}
 	if (HasAuthority())
@@ -387,6 +466,8 @@ void AJTSSpacecraftActor::Tick(float DeltaSeconds)
 		}
 
 	}
+	if (HasAuthority() && FlightMovementComponent)
+		ReplicatedAutoBank = FlightMovementComponent->GetAutoBankRadians();
 	UpdateDisembarkInputGate();
 	UpdateFlightCamera(DeltaSeconds);
 	UpdateMouseFlightSteering(DeltaSeconds);
@@ -395,6 +476,17 @@ void AJTSSpacecraftActor::Tick(float DeltaSeconds)
 void AJTSSpacecraftActor::BeginPlay()
 {
 	Super::BeginPlay();
+	if (HasAuthority())
+	{
+		SceneRoot->TransformUpdated.AddWeakLambda(this, [this](USceneComponent*, EUpdateTransformFlags, ETeleportType Teleport)
+		{
+			if (Teleport != ETeleportType::None)
+			{
+				++FlightTeleportSerial;
+				ForceNetUpdate();
+			}
+		});
+	}
 	// Blueprints select the visual mesh, so size this after their component defaults have been applied.
 	UpdateBoardingTriggerFromSpacecraftMeshBounds();
 	UpdateFlightCollisionFromSpacecraftMeshBounds();
@@ -494,6 +586,12 @@ void AJTSSpacecraftActor::PossessedBy(AController* NewController)
 	bFlightCameraFrameInitialized = false;
 	UnregisterFlightInputMappingContext();
 	Super::PossessedBy(NewController);
+	// Flight is simulated only on the server. Unlike a predicted pawn, the owning
+	// pilot also needs ReplicatedMovement for position, steering feedback and speed.
+	if (NewController && !NewController->IsLocalController())
+	{
+		SetAutonomousProxy(false);
+	}
 	EnsureFlightInputMapping();
 	ActivateFlightCameraThirdPerson();
 	if (AJTSPlayerController* const PlayerController = Cast<AJTSPlayerController>(NewController))
@@ -504,6 +602,7 @@ void AJTSSpacecraftActor::PossessedBy(AController* NewController)
 
 void AJTSSpacecraftActor::UnPossessed()
 {
+	JTSCruiseAssist::Cancel(this);
 	bDisembarkInputArmed = false;
 	bDisembarkRequestPending = false;
 	CancelDriverRelinquishHold();
@@ -511,7 +610,7 @@ void AJTSSpacecraftActor::UnPossessed()
 	bHasSubmittedFlightInput = false;
 	FlightKeyYaw = 0.0f;
 	FlightKeyPitch = 0.0f;
-	bFlightFreeLookHeld = false;
+	bPilotFreeLook = false;
 	bFlightCameraRecentering = false;
 	bFlightCameraFrameInitialized = false;
 	UnregisterFlightInputMappingContext();
@@ -535,11 +634,12 @@ void AJTSSpacecraftActor::UnPossessed()
 
 void AJTSSpacecraftActor::OnRep_Controller()
 {
+	JTSCruiseAssist::Cancel(this);
 	bDisembarkInputArmed = false;
 	bFlightCameraFrameInitialized = false;
 	FlightKeyYaw = 0.0f;
 	FlightKeyPitch = 0.0f;
-	bFlightFreeLookHeld = false;
+	bPilotFreeLook = false;
 	bFlightCameraRecentering = false;
 	LocalFlightInput = FJTSSpacecraftInputState();
 	bHasSubmittedFlightInput = false;
@@ -555,6 +655,7 @@ void AJTSSpacecraftActor::OnRep_Controller()
 
 void AJTSSpacecraftActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	JTSCruiseAssist::Cancel(this);
 	if (HasAuthority())
 	{
 		for (FPendingStellarReveal& Pending : PendingStellarReveals)
@@ -652,9 +753,6 @@ void AJTSSpacecraftActor::SetupPlayerInputComponent(UInputComponent* PlayerInput
 	EnhancedInputComponent->BindAction(FlightRollAction, ETriggerEvent::Triggered, this, &AJTSSpacecraftActor::FlightRoll);
 	EnhancedInputComponent->BindAction(FlightRollAction, ETriggerEvent::Completed, this, &AJTSSpacecraftActor::FlightRoll);
 	EnhancedInputComponent->BindAction(FlightRollAction, ETriggerEvent::Canceled, this, &AJTSSpacecraftActor::FlightRoll);
-	EnhancedInputComponent->BindAction(FlightFreeLookAction, ETriggerEvent::Started, this, &AJTSSpacecraftActor::FlightFreeLookStarted);
-	EnhancedInputComponent->BindAction(FlightFreeLookAction, ETriggerEvent::Completed, this, &AJTSSpacecraftActor::FlightFreeLookStopped);
-	EnhancedInputComponent->BindAction(FlightFreeLookAction, ETriggerEvent::Canceled, this, &AJTSSpacecraftActor::FlightFreeLookStopped);
 	EnhancedInputComponent->BindAction(FlightRecenterCameraAction, ETriggerEvent::Started, this, &AJTSSpacecraftActor::FlightRecenterCamera);
 	EnhancedInputComponent->BindAction(FlightCameraZoomAction, ETriggerEvent::Triggered, this, &AJTSSpacecraftActor::FlightCameraZoom);
 	EnhancedInputComponent->BindAction(FlightBoostAction, ETriggerEvent::Started, this, &AJTSSpacecraftActor::FlightBoostStarted);
@@ -693,7 +791,6 @@ void AJTSSpacecraftActor::InitializeFlightInput()
 	FlightSteerYawAction = NewObject<UInputAction>(this, TEXT("FlightSteerYawAction"), RF_Transient);
 	FlightSteerPitchAction = NewObject<UInputAction>(this, TEXT("FlightSteerPitchAction"), RF_Transient);
 	FlightRollAction = NewObject<UInputAction>(this, TEXT("FlightRollAction"), RF_Transient);
-	FlightFreeLookAction = NewObject<UInputAction>(this, TEXT("FlightFreeLookAction"), RF_Transient);
 	FlightRecenterCameraAction = NewObject<UInputAction>(this, TEXT("FlightRecenterCameraAction"), RF_Transient);
 	FlightCameraZoomAction = NewObject<UInputAction>(this, TEXT("FlightCameraZoomAction"), RF_Transient);
 	FlightBoostAction = NewObject<UInputAction>(this, TEXT("FlightBoostAction"), RF_Transient);
@@ -710,7 +807,6 @@ void AJTSSpacecraftActor::InitializeFlightInput()
 	FlightSteerYawAction->ValueType = EInputActionValueType::Axis1D;
 	FlightSteerPitchAction->ValueType = EInputActionValueType::Axis1D;
 	FlightRollAction->ValueType = EInputActionValueType::Axis1D;
-	FlightFreeLookAction->ValueType = EInputActionValueType::Boolean;
 	FlightRecenterCameraAction->ValueType = EInputActionValueType::Boolean;
 	FlightCameraZoomAction->ValueType = EInputActionValueType::Axis1D;
 	FlightBoostAction->ValueType = EInputActionValueType::Boolean;
@@ -727,8 +823,6 @@ void AJTSSpacecraftActor::InitializeFlightInput()
 	FlightInputMappingContext->MapKey(FlightSteerYawAction, EKeys::Right);
 	FlightInputMappingContext->MapKey(FlightSteerPitchAction, EKeys::Up);
 	FlightInputMappingContext->MapKey(FlightRollAction, EKeys::E);
-	FlightInputMappingContext->MapKey(FlightFreeLookAction, EKeys::LeftAlt);
-	FlightInputMappingContext->MapKey(FlightFreeLookAction, EKeys::RightAlt);
 	FlightInputMappingContext->MapKey(FlightRecenterCameraAction, EKeys::MiddleMouseButton);
 	FlightInputMappingContext->MapKey(FlightCameraZoomAction, EKeys::MouseWheelAxis);
 	FlightInputMappingContext->MapKey(FlightBoostAction, EKeys::LeftShift);
@@ -808,7 +902,7 @@ void AJTSSpacecraftActor::FlightTurnAround(const FInputActionValue& Value)
 {
 	if (FlightState == EJTSSpacecraftFlightState::LandingAssist || FlightState == EJTSSpacecraftFlightState::LandingRequest) return;
 	LocalFlightInput.bTurnAround = Value.Get<bool>();
-	if (LocalFlightInput.bTurnAround && !bFlightFreeLookHeld) bFlightCameraRecentering = true;
+	if (LocalFlightInput.bTurnAround) bFlightCameraRecentering = true;
 	SubmitFlightInput();
 }
 
@@ -848,7 +942,7 @@ void AJTSSpacecraftActor::FlightSteerYaw(const FInputActionValue& Value)
 {
 	if (FlightState == EJTSSpacecraftFlightState::LandingAssist || FlightState == EJTSSpacecraftFlightState::LandingRequest) return;
 	FlightKeyYaw = Value.Get<float>();
-	if (!FMath::IsNearlyZero(FlightKeyYaw) && !bFlightFreeLookHeld) bFlightCameraRecentering = true;
+	if (!FMath::IsNearlyZero(FlightKeyYaw)) bFlightCameraRecentering = true;
 	LocalFlightInput.Yaw = FlightKeyYaw;
 	SubmitFlightInput();
 }
@@ -857,7 +951,7 @@ void AJTSSpacecraftActor::FlightSteerPitch(const FInputActionValue& Value)
 {
 	if (FlightState == EJTSSpacecraftFlightState::LandingAssist || FlightState == EJTSSpacecraftFlightState::LandingRequest) return;
 	FlightKeyPitch = Value.Get<float>();
-	if (!FMath::IsNearlyZero(FlightKeyPitch) && !bFlightFreeLookHeld) bFlightCameraRecentering = true;
+	if (!FMath::IsNearlyZero(FlightKeyPitch)) bFlightCameraRecentering = true;
 	LocalFlightInput.Pitch = FlightKeyPitch;
 	SubmitFlightInput();
 }
@@ -866,21 +960,44 @@ void AJTSSpacecraftActor::FlightRoll(const FInputActionValue& Value)
 {
 	if (FlightState == EJTSSpacecraftFlightState::LandingAssist || FlightState == EJTSSpacecraftFlightState::LandingRequest) return;
 	LocalFlightInput.Roll = Value.Get<float>();
-	if (!FMath::IsNearlyZero(LocalFlightInput.Roll) && !bFlightFreeLookHeld) bFlightCameraRecentering = true;
+	if (!FMath::IsNearlyZero(LocalFlightInput.Roll)) bFlightCameraRecentering = true;
 	SubmitFlightInput();
 }
 
-void AJTSSpacecraftActor::FlightFreeLookStarted(const FInputActionValue& Value)
+FVector AJTSSpacecraftActor::GetFlightViewPivot(const AJTSCharacter* Occupant) const
 {
-	bFlightFreeLookHeld = Value.Get<bool>();
-	bFlightCameraRecentering = false;
+	if (CabinCoupling && !CabinCoupling->IsCabinDocked() && CabinAssemblyRoot)
+	{
+		if (!Occupant) Occupant = FindBoardedCharacterForPlayerState(DriverPlayerState);
+		const auto* Seat = Occupant ? Occupant->GetRootComponent() : BoardingPoint.Get();
+		if (Seat && (Seat == CabinAssemblyRoot.Get() || Seat->IsAttachedTo(CabinAssemblyRoot.Get())))
+			return CabinAssemblyRoot->GetComponentLocation();
+	}
+	return GetActorLocation();
 }
 
-void AJTSSpacecraftActor::FlightFreeLookStopped(const FInputActionValue& Value)
+void AJTSSpacecraftActor::SetPilotFreeLook(bool bHeld)
 {
-	static_cast<void>(Value);
-	bFlightFreeLookHeld = false;
-	bFlightCameraRecentering = true;
+	if (bPilotFreeLook == bHeld || !IsLocallyControlled()) return;
+	InitializeFlightCameraFrame();
+	bPilotFreeLook = bHeld;
+	if (bHeld)
+	{
+		// Capture the visible deck roll as well as the lagged heading. During an interrupted
+		// orbit return the display is still off-axis, so keep steering along the boom.
+		FlightCameraAimRotation = FlightCamera->GetComponentQuat();
+		const auto* PC = Cast<APlayerController>(GetController());
+		if (PC && PC->PlayerCameraManager && PC->GetViewTarget() == this)
+		{
+			const FQuat Visible = PC->PlayerCameraManager->GetCameraRotation().Quaternion();
+			if (Visible.GetForwardVector().Equals(FlightCameraAimRotation.GetForwardVector(), 1.e-5))
+				FlightCameraAimRotation = Visible;
+		}
+		bFlightCameraRecentering = false;
+		MouseLookIdleSeconds = 0.f;
+		CameraHullFollow = 0.f;
+		bMouseSteeringActive = FlightState == EJTSSpacecraftFlightState::Flying;
+	}
 }
 
 void AJTSSpacecraftActor::FlightRecenterCamera(const FInputActionValue& Value)
@@ -902,10 +1019,7 @@ void AJTSSpacecraftActor::FlightLookPitch(const FInputActionValue& Value)
 
 void AJTSSpacecraftActor::FlightCameraZoom(const FInputActionValue& Value)
 {
-	if (!bFlightFreeLookHeld)
-	{
-		AdjustFlightCameraDistance(Value.Get<float>());
-	}
+	AdjustFlightCameraDistance(Value.Get<float>());
 }
 
 void AJTSSpacecraftActor::FlightBoostStarted(const FInputActionValue& Value)
@@ -1158,7 +1272,10 @@ void AJTSSpacecraftActor::InitializeFlightCameraFrame()
 	}
 
 	FlightCameraAimRotation = GetActorQuat();
-	if (const AController* const CurrentController = GetController())
+	CameraHullFollow = 1.f;
+	FlightCameraPullback = 0.f;
+	bMouseSteeringActive = false;
+	if (const AController* const CurrentController = GetController(); CurrentController && CurrentController->IsLocalController())
 	{
 		const FVector ViewForward = CurrentController->GetControlRotation().Vector().GetSafeNormal();
 		if (!ViewForward.IsNearlyZero())
@@ -1182,20 +1299,38 @@ void AJTSSpacecraftActor::ApplyFlightCameraLook(float YawDegrees, float PitchDeg
 {
 	InitializeFlightCameraFrame();
 	if (FMath::IsNearlyZero(YawDegrees) && FMath::IsNearlyZero(PitchDegrees)) return;
-	const FQuat YawDelta(FlightCameraAimRotation.GetUpVector(), FMath::DegreesToRadians(YawDegrees));
-	const FQuat PitchDelta(FlightCameraAimRotation.GetRightVector(), FMath::DegreesToRadians(-PitchDegrees));
-	const FQuat DesiredAim = (PitchDelta * YawDelta * FlightCameraAimRotation).GetNormalized();
-	const FRotator Relative = (GetActorQuat().Inverse() * DesiredAim).Rotator();
-	const float YawLimit = bFlightFreeLookHeld ? 180.0f : FMath::Clamp(FlightCoupledLookLimit, 1.0f, 89.0f);
-	const float PitchLimit = bFlightFreeLookHeld ? 85.0f : FMath::Clamp(FlightCoupledLookLimit, 1.0f, 89.0f);
-	FlightCameraAimRotation = (GetActorQuat() * FRotator(
-		FMath::Clamp(FRotator::NormalizeAxis(Relative.Pitch),
-			FMath::Max(-PitchLimit, FMath::Min(FlightCameraPitchMin, FlightCameraPitchMax)),
-			FMath::Min(PitchLimit, FMath::Max(FlightCameraPitchMin, FlightCameraPitchMax))),
-		FMath::Clamp(FRotator::NormalizeAxis(Relative.Yaw), -YawLimit, YawLimit),
-		0.0f).Quaternion()).GetNormalized();
+	if (bPilotFreeLook)
+	{
+		if (auto* PC = Cast<AJTSPlayerController>(GetController()))
+			PC->AddFlightOrbitInput(this, YawDegrees, PitchDegrees);
+		return;
+	}
+	if (JTSCruiseAssist::Target(this))
+	{
+		JTSCruiseAssist::Cancel(this);
+		SubmitFlightInput(true);
+	}
+	if (const auto* Hull = FindComponentByClass<UJTSSpacecraftDurabilityComponent>(); Hull && Hull->bDisabled) return;
+	const bool bOrbit = IsLanded();
+	// Accept the first mouse delta after a key turn without steering back to the old chase view.
+	if (!bOrbit && bFlightCameraRecentering
+		&& FlightCameraAimRotation.AngularDistance(GetActorQuat()) > FMath::DegreesToRadians(FlightMouseSteerDeadAngle + 1.f))
+		FlightCameraAimRotation = GetActorQuat();
+	MouseLookIdleSeconds = 0.f;
+	bMouseSteeringActive = !bOrbit;
+
+	// MouseY is positive upwards. Accumulate pitch in the deck frame so looking
+	// around the ship cannot roll the camera's vertical axis through the horizon.
+	const FRotator Relative = (GetActorQuat().Inverse() * FlightCameraAimRotation).Rotator();
+	const float YawLimit = bOrbit ? 180.f : FMath::Clamp(FlightCoupledLookLimit, 1.f, 89.f);
+	const float PitchLimit = bOrbit ? 85.f : FMath::Clamp(FlightCoupledLookLimit, 1.f, 89.f);
+	const double Pitch = FMath::Clamp(Relative.Pitch + PitchDegrees,
+		double(FMath::Max(-PitchLimit, FMath::Min(FlightCameraPitchMin, FlightCameraPitchMax))),
+		double(FMath::Min(PitchLimit, FMath::Max(FlightCameraPitchMin, FlightCameraPitchMax))));
+	const double Yaw = FRotator::NormalizeAxis(Relative.Yaw + YawDegrees);
+	FlightCameraAimRotation = (GetActorQuat() * FRotator(Pitch,
+		FMath::Clamp(Yaw, -double(YawLimit), double(YawLimit)), 0.).Quaternion()).GetNormalized();
 	bFlightCameraRecentering = false;
-	UpdateFlightCameraFrame(0.0f);
 }
 
 void AJTSSpacecraftActor::UpdateFlightCameraFrame(float DeltaSeconds)
@@ -1210,27 +1345,68 @@ void AJTSSpacecraftActor::UpdateFlightCameraFrame(float DeltaSeconds)
 		return;
 	}
 
-	const FQuat HullRotation = GetActorQuat();
+	const auto* LocalDriver = Cast<APlayerController>(GetController());
+	const bool bPilot = IsValid(LocalDriver) && LocalDriver->IsLocalController();
+	// Pilots track the full deck rotation. Keep the softer passive passenger chase.
+	CameraAutoBank = bPilot ? 0.f : FMath::Lerp(CameraAutoBank, ReplicatedAutoBank,
+		1.f - FMath::Exp(-28.f * FMath::Max(0.f, DeltaSeconds)));
+	const FQuat HullRotation = GetActorQuat() * FQuat(FVector::ForwardVector, -.7f * CameraAutoBank);
 	const FQuat HullDelta = (HullRotation * LastFlightCameraHullRotation.Inverse()).GetNormalized();
-	const APlayerController* const LocalDriver = Cast<APlayerController>(GetController());
-	if (!IsValid(LocalDriver) || !LocalDriver->IsLocalController()
-		|| (!bFlightFreeLookHeld && (bFlightCameraRecentering
-			|| !FMath::IsNearlyZero(FlightKeyYaw) || !FMath::IsNearlyZero(FlightKeyPitch)
-			|| !FMath::IsNearlyZero(LocalFlightInput.Roll) || LocalFlightInput.bTurnAround)))
-	{
-		FlightCameraAimRotation = (HullDelta * FlightCameraAimRotation).GetNormalized();
-	}
 	LastFlightCameraHullRotation = HullRotation;
-	if (bFlightCameraRecentering && !bFlightFreeLookHeld)
+	const auto* Hull = FindComponentByClass<UJTSSpacecraftDurabilityComponent>();
+	const bool bDisabled = Hull && Hull->bDisabled;
+	const float Dt = FMath::Max(0.f, DeltaSeconds);
+	MouseLookIdleSeconds += Dt;
+	if (bDisabled)
 	{
-		const float Alpha = 1.0f - FMath::Exp(-FMath::Max(0.1f, FlightCameraRecenterSpeed) * FMath::Max(0.0f, DeltaSeconds));
-		FlightCameraAimRotation = FQuat::Slerp(FlightCameraAimRotation, HullRotation, Alpha).GetNormalized();
-		if (FlightCameraAimRotation.AngularDistance(HullRotation) < FMath::DegreesToRadians(0.1f))
+		CameraHullFollow = 0.f;
+		bMouseSteeringActive = false;
+		bFlightCameraRecentering = true;
+	}
+	else if (bPilot && bPilotFreeLook)
+	{
+		// Keep steering at the saved inertial heading. Orbit deltas belong only to the local view.
+		CameraHullFollow = 0.f;
+		bFlightCameraRecentering = false;
+	}
+	else
+	{
+		const bool bKeys = !FMath::IsNearlyZero(FlightKeyYaw) || !FMath::IsNearlyZero(FlightKeyPitch)
+			|| !FMath::IsNearlyZero(LocalFlightInput.Roll) || LocalFlightInput.bTurnAround;
+		const float Lead = FMath::RadiansToDegrees(FMath::Acos(FVector::DotProduct(
+			FlightCameraAimRotation.GetForwardVector(), HullRotation.GetForwardVector())));
+		if (bPilot && (bKeys || JTSCruiseAssist::Target(this)
+			|| (bMouseSteeringActive && MouseLookIdleSeconds > .12f && Lead < FlightMouseSteerDeadAngle + .5f)))
+			bFlightCameraRecentering = true;
+		if (bFlightCameraRecentering || !bPilot) bMouseSteeringActive = false;
+
+		// Let the nose catch a fixed target instead of pushing the target away with each turn.
+		CameraHullFollow = bMouseSteeringActive ? 0.f : FMath::Lerp(CameraHullFollow, 1.f, 1.f - FMath::Exp(-24.f * Dt));
+		FlightCameraAimRotation = (FQuat::Slerp(FQuat::Identity, HullDelta, CameraHullFollow)
+			* FlightCameraAimRotation).GetNormalized();
+		if (bFlightCameraRecentering)
 		{
-			FlightCameraAimRotation = HullRotation;
-			bFlightCameraRecentering = false;
+			// Bound the initial swing after looking behind the ship.
+			const double Error = FlightCameraAimRotation.AngularDistance(HullRotation);
+			const double Alpha = FMath::Min(1. - FMath::Exp(-FMath::Max(.1f, FlightCameraRecenterSpeed) * Dt),
+				FMath::DegreesToRadians(150.) * Dt / FMath::Max(Error, UE_DOUBLE_SMALL_NUMBER));
+			FlightCameraAimRotation = FQuat::Slerp(FlightCameraAimRotation, HullRotation, Alpha).GetNormalized();
+			if (FlightCameraAimRotation.AngularDistance(HullRotation) < FMath::DegreesToRadians(.05f))
+			{
+				FlightCameraAimRotation = HullRotation;
+				bFlightCameraRecentering = false;
+			}
 		}
 	}
+	float Pullback = 0.f;
+	if (!bDisabled && FlightMovementComponent && FlightState == EJTSSpacecraftFlightState::Flying && Dt > 0.f)
+	{
+		const auto Stats = FlightMovementComponent->GetEffectiveStats();
+		const float Speed = GetFlightVelocity().Size() / FMath::Max(1.f, Stats.MaxMoveSpeed);
+		const float Turn = FMath::RadiansToDegrees(HullDelta.AngularDistance(FQuat::Identity)) / Dt;
+		Pullback = 26.f * FMath::SmoothStep(0.f, 1.8f, Speed) + 12.f * FMath::SmoothStep(0.f, FMath::Max(1.f, Stats.FacingTurnRate), Turn);
+	}
+	FlightCameraPullback = FMath::Lerp(FlightCameraPullback, Pullback, 1.f - FMath::Exp(-5.f * Dt));
 	const FQuat CameraRotation = FlightCameraAimRotation;
 	FlightCameraBoom->bUsePawnControlRotation = false;
 	FlightCameraBoom->SetUsingAbsoluteRotation(true);
@@ -1242,32 +1418,94 @@ void AJTSSpacecraftActor::UpdateFlightCameraFrame(float DeltaSeconds)
 	}
 }
 
+bool AJTSSpacecraftActor::ResolveWarpVisual(const UJTSCompressedSpaceComponent* Space, bool bCruiseMode)
+{
+	const FVector Position = GetActorLocation();
+	if (!bWarpSampleValid || LastWarpTeleport != FlightTeleportSerial)
+	{
+		bWarpSampleValid = true;
+		LastWarpTeleport = FlightTeleportSerial;
+		bFlightModeTransitionInitialized = false;
+		bWarpVisual = false;
+	}
+	else if (LastWarpFrame == GFrameCounter && Space && Space->NumWarpEnvelopes() > 0)
+	{
+		return bWarpVisual;
+	}
+	LastWarpFrame = GFrameCounter;
+	bWarpVisual = bCruiseMode && (!Space || Space->OutsideLocalSystems(Position, bWarpVisual));
+	return bWarpVisual;
+}
+
 void AJTSSpacecraftActor::UpdateFlightCamera(float DeltaSeconds)
 {
 	if (FlightCamera == nullptr)
 	{
 		return;
 	}
-	UpdateFlightCameraFrame(DeltaSeconds);
-
 	const AJTSSpaceWorldManager* const Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(this);
 	const bool bCruiseMode = IsValid(Manager) && Manager->IsCruisePresentationActive(this);
+	const auto* Space = IsValid(Manager) ? Manager->CompressedSpace.Get() : nullptr;
+	if (PresentationComponent)
+	{
+		PresentationComponent->UpdateSolarThermal(Space, SpacecraftMesh, FlightCamera);
+	}
+	const auto* State = GetWorld()->GetGameState<AJTSGameState>();
+	if (State && State->GetSolarHeat().IsTerminal() && FlightCameraBoom)
+	{
+		const auto& Melt = State->GetSolarHeat();
+		const double Age = Melt.SwallowSeconds(State->GetSynchronizedServerTimeSeconds());
+		if (Age >= Melt.SwallowDuration || GetNetMode() == NM_DedicatedServer) return;
+		if (!SolarImpactView.IsSet())
+		{
+			SolarImpactView = FlightCameraBoom->GetComponentQuat();
+			if (auto* PC = GetWorld()->GetFirstPlayerController(); PC && PC->IsLocalController() && PC->GetViewTarget() != this)
+				PC->SetViewTargetWithBlend(this, .35f);
+		}
+		FQuat View = SolarImpactView.GetValue();
+		if (Space && IsValid(Space->Star.Core.Get()))
+		{
+			// Stay on the exterior side of the impact even when the pilot was looking away.
+			const FVector Inward = (Space->AuthoredCenter(Space->Star.Core.Get()) - Melt.HitPoint).GetSafeNormal();
+			const FVector Forward = View.GetForwardVector();
+			const double Facing = FVector::DotProduct(Inward, Forward);
+			if (Facing < .15)
+			{
+				const FVector Tangent = (Forward - Facing * Inward).GetSafeNormal(UE_SMALL_NUMBER, View.GetRightVector());
+				const FQuat Turn = FQuat::FindBetweenNormals(Forward, (Tangent + .16 * Inward).GetSafeNormal());
+				View = FQuat::Slerp(FQuat::Identity, Turn, FMath::SmoothStep(0., 1.85, Age)) * View;
+			}
+		}
+		const double Pull = FMath::SmoothStep(0., 2.45, Age);
+		const double Tremor = 13. * FMath::Exp(-2.6 * Age);
+		FlightCameraBoom->TargetArmLength = CurrentFlightCameraArmLength * (1. + .42 * Pull);
+		FlightCameraBoom->TargetOffset = Melt.HitPoint - GetActorLocation() + View.RotateVector(
+			FVector(0., Tremor * FMath::Sin(41. * Age), Tremor * FMath::Sin(29. * Age)));
+		FlightCameraBoom->SocketOffset = FlightCameraSocketOffset * (1. - Pull);
+		FlightCameraBoom->SetWorldRotation(View);
+		return;
+	}
+	UpdateFlightCameraFrame(DeltaSeconds);
+	const bool bWarp = ResolveWarpVisual(Space, bCruiseMode);
 	const float Attack = FMath::Max(0.01f, CruiseTransitionFOVAttack);
 	const float Release = FMath::Max(0.05f, CruiseTransitionFOVRelease);
 	const float TransitionDuration = Attack + Release;
 	if (!bFlightModeTransitionInitialized)
 	{
-		bFlightCameraCruiseMode = bCruiseMode;
-		SmoothedFlightBaseFOV = FlightCamera->FieldOfView;
+		bFlightCameraCruiseMode = bWarp;
+		MediumWarpPeakStrength = MediumWarpStartStrength = 0.f;
+		MediumWaveStartRadius = MediumWaveEndRadius = 0.f;
+		FlightModeTransitionTargetKick = FlightModeTransitionTargetAxialOffset = 0.f;
+		SmoothedFlightBaseFOV = FlightCamera->FieldOfView - CurrentFlightModeFOVKick;
 		FlightModeTransitionElapsed = TransitionDuration;
 		bFlightModeTransitionInitialized = true;
 	}
-	else if (bFlightCameraCruiseMode != bCruiseMode)
+	else if (bFlightCameraCruiseMode != bWarp)
 	{
-		// If the ship skims 18 km while the first cue is still playing, withdraw it
-		// smoothly. Restarting with the opposite cue would make the camera snap.
-		const bool bReversingDuringTransition = FlightModeTransitionElapsed < TransitionDuration;
-		bFlightCameraCruiseMode = bCruiseMode;
+		// Entering a local system only withdraws the outgoing wave. Preserve legacy ungrouped braking.
+		const bool bReversingDuringTransition = FlightModeTransitionElapsed < TransitionDuration
+			|| (!bWarp && Space && Space->NumWarpEnvelopes() > 0);
+		bFlightCameraCruiseMode = bWarp;
 		FlightModeTransitionStartKick = CurrentFlightModeFOVKick;
 		FlightModeTransitionStartAxialOffset = CurrentFlightModeAxialOffset;
 		MediumWarpStartStrength = CurrentMediumWarpStrength;
@@ -1275,30 +1513,38 @@ void AJTSSpacecraftActor::UpdateFlightCamera(float DeltaSeconds)
 		bMediumWaveWithdrawing = bReversingDuringTransition;
 		MediumWarpPeakStrength = bReversingDuringTransition
 			? 0.0f
-			: (bCruiseMode ? FMath::Max(0.0f, CruiseMediumWarpStrength)
+			: (bWarp ? FMath::Max(0.0f, CruiseMediumWarpStrength)
 				: -FMath::Max(0.0f, CruiseMediumWarpStrength));
 		if (!bReversingDuringTransition)
 		{
-			MediumWaveStartRadius = bCruiseMode ? 0.05f : 0.82f;
+			MediumWaveStartRadius = bWarp ? 0.05f : 0.82f;
 		}
 		MediumWaveEndRadius = bReversingDuringTransition
-			? MediumWaveStartRadius
-			: (bCruiseMode ? 0.82f : 0.05f);
+			? (bWarp ? MediumWaveStartRadius : 0.f)
+			: (bWarp ? 0.82f : 0.05f);
 		FlightModeTransitionTargetKick = bReversingDuringTransition
 			? 0.0f
-			: (bCruiseMode ? FMath::Max(0.0f, CruiseEngageFOVKick)
+			: (bWarp ? FMath::Max(0.0f, CruiseEngageFOVKick)
 				: -FMath::Max(0.0f, CruiseBrakeFOVKick));
 		FlightModeTransitionTargetAxialOffset = bReversingDuringTransition
 			? 0.0f
-			: (bCruiseMode ? -FMath::Max(0.0f, CruiseEngageCameraPushback)
+			: (bWarp ? -FMath::Max(0.0f, CruiseEngageCameraPushback)
 				: FMath::Max(0.0f, CruiseBrakeCameraLurch));
 		FlightModeTransitionElapsed = 0.0f;
 	}
 	FlightModeTransitionElapsed = FMath::Min(TransitionDuration,
 		FlightModeTransitionElapsed + FMath::Max(0.0f, DeltaSeconds));
 
-	const bool bShouldBoostFOV = FlightMovementComponent != nullptr && FlightMovementComponent->IsBoosting();
-	const float TargetFOV = bShouldBoostFOV ? BoostFlightFOV : NormalFlightFOV;
+	// All flight-camera viewers share the speed response. Cruise assist is pilot-only.
+	const bool bShouldBoostFOV = HasAuthority() ? IsBoosting() : bReplicatedPresentationBoost;
+	float TargetFOV = bShouldBoostFOV ? BoostFlightFOV : NormalFlightFOV;
+	if (bCruiseMode && FlightMovementComponent && FlightState == EJTSSpacecraftFlightState::Flying && DriverPlayerState)
+	{
+		const auto Stats = FlightMovementComponent->GetEffectiveStats();
+		const float Cruise = FMath::Max(1.f, Stats.MaxMoveSpeed * Stats.CruiseSpeedMultiplier);
+		// GetFlightVelocity includes replicated motion on both pilot and passenger clients.
+		TargetFOV += 8.f * FMath::SmoothStep(0.f, 1.f, float(GetFlightVelocity().Size()) / Cruise);
+	}
 	SmoothedFlightBaseFOV = FMath::FInterpTo(
 		SmoothedFlightBaseFOV,
 		TargetFOV,
@@ -1322,7 +1568,13 @@ void AJTSSpacecraftActor::UpdateFlightCamera(float DeltaSeconds)
 	if (FlightCameraBoom != nullptr)
 	{
 		FlightCameraBoom->SocketOffset = FlightCameraSocketOffset
-			+ FVector(CurrentFlightModeAxialOffset, 0.0f, 0.0f);
+			+ FVector(CurrentFlightModeAxialOffset - FlightCameraPullback, 0.0f, 0.0f);
+		if (PresentationComponent && PresentationComponent->IsImpactShaking())
+		{
+			const auto* PC = GetWorld()->GetFirstPlayerController();
+			if (PC && PC->IsLocalController() && FindBoardedCharacterForPlayerState(PC->GetPlayerState<AJTSPlayerState>()))
+				FlightCameraBoom->SocketOffset += PresentationComponent->GetImpactShake(FlightCameraBoom->GetComponentQuat());
+		}
 	}
 	const float WaveTime = FMath::Clamp(FlightModeTransitionElapsed / TransitionDuration, 0.0f, 1.0f);
 	const float WavePhase = FMath::SmoothStep(0.0f, 1.0f, WaveTime);
@@ -1401,6 +1653,15 @@ void AJTSSpacecraftActor::UpdateMouseFlightSteering(float DeltaSeconds)
 	{
 		return;
 	}
+	const auto* Pilot = Cast<AJTSPlayerController>(PlayerController);
+	const bool bSelecting = Pilot && Pilot->IsAltCursorHeld();
+	if (JTSCruiseAssist::Locks.Contains(this) && (!JTSCruiseAssist::Target(this)
+		|| !JTSCruiseAssist::Available(this) || InterferenceComponent->IsControllingFlight()
+		|| (PlayerController->IsMoveInputIgnored() && !bSelecting)))
+	{
+		JTSCruiseAssist::Cancel(this);
+		SubmitFlightInput(true);
+	}
 	if (PlayerController->IsMoveInputIgnored())
 	{
 		const bool bAssistEnabled = LocalFlightInput.bFlightAssistEnabled;
@@ -1410,7 +1671,7 @@ void AJTSSpacecraftActor::UpdateMouseFlightSteering(float DeltaSeconds)
 		LocalFlightInput.SpeedLimit = CurrentSpeedLimit;
 		FlightKeyYaw = 0.0f;
 		FlightKeyPitch = 0.0f;
-		bFlightFreeLookHeld = false;
+		bPilotFreeLook = false;
 		bFlightCameraRecentering = true;
 		SubmitFlightInput();
 		return;
@@ -1433,7 +1694,7 @@ void AJTSSpacecraftActor::UpdateMouseFlightSteering(float DeltaSeconds)
 
 	float MouseYaw = 0.0f;
 	float MousePitch = 0.0f;
-	if (!bLookInputIgnored && !bFlightFreeLookHeld && !bFlightCameraRecentering
+	if (bMouseSteeringActive && !JTSCruiseAssist::Target(this) && !bLookInputIgnored && !bFlightCameraRecentering
 		&& FlightState == EJTSSpacecraftFlightState::Flying)
 	{
 		const FRotator Relative = (GetActorQuat().Inverse() * FlightCameraAimRotation).Rotator();
@@ -1441,7 +1702,9 @@ void AJTSSpacecraftActor::UpdateMouseFlightSteering(float DeltaSeconds)
 		const float Range = FMath::Max(1.0f, FlightMouseSteerFullAngle - DeadAngle);
 		auto SteeringFromAngle = [DeadAngle, Range](float Angle)
 		{
-			return FMath::Sign(Angle) * FMath::Clamp((FMath::Abs(Angle) - DeadAngle) / Range, 0.0f, 1.0f);
+			const float X = FMath::Clamp((FMath::Abs(Angle) - DeadAngle) / Range, 0.f, 1.f);
+			// Ease through the dead zone, then flatten at the authored full-turn angle.
+			return FMath::Sign(Angle) * X * (1.f + X - X * X) * FMath::SmoothStep(0.f, .06f, X);
 		};
 		MouseYaw = SteeringFromAngle(FRotator::NormalizeAxis(Relative.Yaw));
         MousePitch = SteeringFromAngle(FRotator::NormalizeAxis(Relative.Pitch));
@@ -1452,16 +1715,29 @@ void AJTSSpacecraftActor::UpdateMouseFlightSteering(float DeltaSeconds)
             const FVector To = FVector::VectorPlaneProject(FlightCameraAimRotation.GetForwardVector(), N).GetSafeNormal();
             MouseYaw = From.IsNearlyZero() || To.IsNearlyZero() ? 0 : SteeringFromAngle(FMath::RadiansToDegrees(
                 FMath::Atan2(FVector::DotProduct(FVector::CrossProduct(From, To), N), FVector::DotProduct(From, To))));
-            MousePitch = 0;
+            // Downward look cannot drive through the shell. Upward lead can fly out of it.
+            MousePitch = GetFlightPlanet() && GetFlightPlanet()->IsFragmentedGameplaySurface()
+                ? 0.f : FMath::Max(0.f, MousePitch);
         }
 	}
 	LocalFlightInput.Yaw = FMath::Clamp(FlightKeyYaw + MouseYaw, -1.0f, 1.0f);
 	LocalFlightInput.Pitch = FMath::Clamp(FlightKeyPitch + MousePitch, -1.0f, 1.0f);
+	if (!bPilotFreeLook && JTSCruiseAssist::Target(this)) bFlightCameraRecentering = true;
 	FlightInputSendElapsed += FMath::Max(0.0f, DeltaSeconds);
+	// Local authority can consume the current frame. Bound remote analog updates and keep
+	// the existing heartbeat for packet loss. Send the start and stop edges immediately.
+	const bool bSteering = LocalFlightInput.Yaw != 0.f || LocalFlightInput.Pitch != 0.f;
+	const bool bWasSteering = LastSubmittedFlightInput.Yaw != 0.f || LastSubmittedFlightInput.Pitch != 0.f;
 	if (FlightInputSendElapsed >= 0.05f)
 	{
 		FlightInputSendElapsed = 0.0f;
 		SubmitFlightInput(true);
+	}
+	else if (!JTSCruiseAssist::Target(this) && (HasAuthority() || bSteering != bWasSteering || FlightInputSendElapsed >= 1.f / 30.f)
+		&& (LastSubmittedFlightInput.Yaw != LocalFlightInput.Yaw || LastSubmittedFlightInput.Pitch != LocalFlightInput.Pitch))
+	{
+		FlightInputSendElapsed = 0.f;
+		SubmitFlightInput();
 	}
 }
 
@@ -2026,7 +2302,7 @@ float AJTSSpacecraftActor::GetPresentationMainThrottle() const
 	}
 
 	const float Forward = IsLocallyControlled()
-		? LocalFlightInput.MoveForward
+		? (JTSCruiseAssist::Target(this) ? LastSubmittedFlightInput.MoveForward : LocalFlightInput.MoveForward)
 		: ReplicatedPresentationForward;
 	const bool bBoosting = IsLocallyControlled()
 		? LocalFlightInput.bBoosting
@@ -2510,14 +2786,15 @@ bool AJTSSpacecraftActor::CanOccupyLandingTransform(const FTransform& LandingTra
 	return true;
 }
 
-bool AJTSSpacecraftActor::CanTraverseLandingSegment(const FVector& Start, const FVector& End, const FQuat& Rotation) const
+bool AJTSSpacecraftActor::CanTraverseLandingSegment(const FVector& Start, const FVector& End, const FQuat& Rotation, FHitResult* Contact) const
 {
 	if (!GetWorld() || !FlightCollision) return false;
 	const FTransform From = GetFlightCollisionTransformForSpacecraftTransform(FTransform(Rotation, Start, GetActorScale3D()));
 	const FTransform To = GetFlightCollisionTransformForSpacecraftTransform(FTransform(Rotation, End, GetActorScale3D()));
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(JTSLandingApproach), false, this);
 	JTSSpacecraftCollision::IgnoreSelfAndAttachments(Params, this);
-	FHitResult Hit;
+	FHitResult Scratch;
+	FHitResult& Hit = Contact ? *Contact : Scratch;
 	if (GetWorld()->SweepSingleByChannel(Hit, From.GetLocation(), To.GetLocation(), From.GetRotation(),
 		ECC_Visibility, FCollisionShape::MakeBox(FlightCollision->GetScaledBoxExtent()), Params)) return false;
 	FBox Bounds(ForceInit);
@@ -2534,10 +2811,10 @@ bool AJTSSpacecraftActor::CanTraverseLandingSegment(const FVector& Start, const 
 	return CanOccupyLandingTransform(FTransform(Rotation, End, GetActorScale3D()));
 }
 
-bool AJTSSpacecraftActor::CanRecoverFlightPenetration(const FVector& Delta) const
+bool AJTSSpacecraftActor::CanRecoverFlightPenetration(const FVector& Delta, FVector* BlockingNormal) const
 {
 	UWorld* const World = GetWorld();
-	if (!World || !FlightCollision || Delta.IsNearlyZero() || Delta.Size() > 25.01) return false;
+	if (!World || !FlightCollision || Delta.IsNearlyZero() || Delta.Size() > 100.01) return false;
 	bool bPenetrating = false;
 	const auto CanRecoverShape = [&](const FTransform& Pose, const FCollisionShape& Shape)
 	{
@@ -2557,7 +2834,11 @@ bool AJTSSpacecraftActor::CanRecoverFlightPenetration(const FVector& Delta) cons
 				Pose.GetRotation(), Shape) || !StartHit.bStartPenetrating) return false;
 			bPenetrating = true;
 			// Collision normals, rather than planet up, also permit backing out of a vertical rim.
-			if (FVector::DotProduct(Delta, StartHit.Normal) <= KINDA_SMALL_NUMBER) return false;
+			if (FVector::DotProduct(Delta, StartHit.Normal) <= KINDA_SMALL_NUMBER)
+			{
+				if (BlockingNormal) *BlockingNormal = StartHit.Normal;
+				return false;
+			}
 			for (const double Alpha : {0.5, 1.0})
 			{
 				FHitResult Check;
@@ -2893,6 +3174,7 @@ FVector AJTSSpacecraftActor::GetNavigationMarkerWorldLocation() const
 
 bool AJTSSpacecraftActor::CanInteract_Implementation(APawn* InteractingPawn) const
 {
+	if (const auto* State = GetWorld()->GetGameState<AJTSGameState>(); State && State->GetSolarHeat().IsTerminal()) return false;
     if (const auto* H=FindComponentByClass<UJTSSpacecraftDurabilityComponent>(); H && H->bDisabled)
         return InteractingPawn && FVector::DistSquared(InteractingPawn->GetActorLocation(),GetActorLocation())<=FMath::Square(1800.f);
 	if (!IsValid(InteractingPawn))
@@ -3219,6 +3501,20 @@ AJTSCharacter* AJTSSpacecraftActor::FindBoardedCharacterForPlayerState(const AJT
 		? Seat->Character.Get() : nullptr;
 }
 
+void AJTSSpacecraftActor::ReleaseDepartingOccupant(AJTSPlayerState* Departing)
+{
+	if (!HasAuthority() || !Departing) return;
+	RemoveOccupant(Departing);
+	if (DriverPlayerState == Departing)
+	{
+		DriverPlayerState = nullptr;
+		BoardedPlayer = nullptr;
+	}
+	Departing->SetBoarded(false);
+	OnRep_Occupants();
+	ForceNetUpdate();
+}
+
 void AJTSSpacecraftActor::RemoveOccupant(const AJTSPlayerState* InPlayerState)
 {
 	if (!HasAuthority() || InPlayerState == nullptr) return;
@@ -3230,32 +3526,64 @@ void AJTSSpacecraftActor::RemoveOccupant(const AJTSPlayerState* InPlayerState)
 
 void AJTSSpacecraftActor::SubmitFlightInput(bool bHeartbeat)
 {
+	// Synthesize only the outgoing sample. The next manual sample never inherits throttle or steering.
+	FJTSSpacecraftInputState Intent = LocalFlightInput;
+	if (const AActor* Target = JTSCruiseAssist::Target(this))
+	{
+		const auto* Pilot = Cast<AJTSPlayerController>(GetController());
+		if (Pilot && !Pilot->IsMoveInputIgnored())
+		{
+			const auto Frame = FJTSNavigationMapModel().Build(AJTSSpaceWorldManager::FindSpaceWorldManager(this), this, nullptr);
+			const bool bCharted = Frame.bAutoCruise && Frame.Systems[Frame.RouteIndex].Target.Get() == Target;
+			const bool bFreeFlight = Frame.Stage != EJTSNavigationMapStage::Surface && !InterferenceComponent->IsControllingFlight();
+			if (JTSCruiseAssist::CanContinue(Frame.DriverShip.IsValid(), bFreeFlight, bCharted, Intent))
+			{
+				JTSCruiseAssist::Steer(GetActorQuat().UnrotateVector(Frame.Systems[Frame.RouteIndex].Direction), Intent);
+				const auto* Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(this);
+				const auto* Space = Manager ? Manager->CompressedSpace.Get() : nullptr;
+				if (Space && IsValid(Space->Star.Core))
+				{
+					const FVector Position = GetActorLocation();
+					const double Throttle = JTSSolarHeat::CruiseThrottle(Space->AuthoredCenter(Space->Star.Core) - Position,
+						Space->AuthoredCenter(Target) - Position, Space->AuthoredRadius(Space->Star.Core));
+					if (Throttle <= 0.)
+					{
+						JTSCruiseAssist::Cancel(this);
+						Intent = LocalFlightInput;
+					}
+					else Intent.MoveForward *= Throttle;
+				}
+			}
+			else
+				JTSCruiseAssist::Cancel(this);
+		}
+	}
 	const FJTSSpacecraftInputState& Previous = LastSubmittedFlightInput;
 	if (!bHeartbeat && bHasSubmittedFlightInput
-		&& FMath::IsNearlyEqual(LocalFlightInput.MoveForward, Previous.MoveForward)
-		&& FMath::IsNearlyEqual(LocalFlightInput.MoveRight, Previous.MoveRight)
-		&& FMath::IsNearlyEqual(LocalFlightInput.Lift, Previous.Lift)
-		&& FMath::IsNearlyEqual(LocalFlightInput.Yaw, Previous.Yaw)
-		&& FMath::IsNearlyEqual(LocalFlightInput.Pitch, Previous.Pitch)
-		&& FMath::IsNearlyEqual(LocalFlightInput.Roll, Previous.Roll)
-		&& LocalFlightInput.bDescentKeyHeld == Previous.bDescentKeyHeld
-		&& LocalFlightInput.bTurnAround == Previous.bTurnAround
-		&& LocalFlightInput.bBoosting == Previous.bBoosting
-		&& LocalFlightInput.bBraking == Previous.bBraking
-		&& LocalFlightInput.bFlightAssistEnabled == Previous.bFlightAssistEnabled
-		&& FMath::IsNearlyEqual(LocalFlightInput.SpeedLimit, Previous.SpeedLimit))
+		&& FMath::IsNearlyEqual(Intent.MoveForward, Previous.MoveForward)
+		&& FMath::IsNearlyEqual(Intent.MoveRight, Previous.MoveRight)
+		&& FMath::IsNearlyEqual(Intent.Lift, Previous.Lift)
+		&& FMath::IsNearlyEqual(Intent.Yaw, Previous.Yaw)
+		&& FMath::IsNearlyEqual(Intent.Pitch, Previous.Pitch)
+		&& FMath::IsNearlyEqual(Intent.Roll, Previous.Roll)
+		&& Intent.bDescentKeyHeld == Previous.bDescentKeyHeld
+		&& Intent.bTurnAround == Previous.bTurnAround
+		&& Intent.bBoosting == Previous.bBoosting
+		&& Intent.bBraking == Previous.bBraking
+		&& Intent.bFlightAssistEnabled == Previous.bFlightAssistEnabled
+		&& FMath::IsNearlyEqual(Intent.SpeedLimit, Previous.SpeedLimit))
 	{
 		return;
 	}
-	LastSubmittedFlightInput = LocalFlightInput;
+	LastSubmittedFlightInput = Intent;
 	bHasSubmittedFlightInput = true;
 	if (HasAuthority())
 	{
-		ApplyFlightInputOnServer(LocalFlightInput);
+		ApplyFlightInputOnServer(Intent);
 	}
 	else
 	{
-		ServerSetFlightInput(LocalFlightInput);
+		ServerSetFlightInput(Intent);
 	}
 }
 
@@ -3451,6 +3779,7 @@ bool AJTSSpacecraftActor::TryClaimDriverSeat(APlayerController* RequestingContro
 void AJTSSpacecraftActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AJTSSpacecraftActor, FlightTeleportSerial);
 	DOREPLIFETIME(AJTSSpacecraftActor, ReplicatedStorage);
 	DOREPLIFETIME(AJTSSpacecraftActor, Occupants);
 	DOREPLIFETIME(AJTSSpacecraftActor, DriverPlayerState);
@@ -3464,6 +3793,7 @@ void AJTSSpacecraftActor::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	DOREPLIFETIME(AJTSSpacecraftActor, LandingAssistPhase);
 	DOREPLIFETIME(AJTSSpacecraftActor, ReplicatedPresentationForward);
 	DOREPLIFETIME(AJTSSpacecraftActor, ReplicatedPresentationLift);
+	DOREPLIFETIME(AJTSSpacecraftActor, ReplicatedAutoBank);
 	DOREPLIFETIME(AJTSSpacecraftActor, bReplicatedPresentationBoost);
 	DOREPLIFETIME(AJTSSpacecraftActor, bReplicatedFlightAssistEnabled);
 	DOREPLIFETIME(AJTSSpacecraftActor, ReplicatedFlightSpeedLimit);

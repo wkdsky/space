@@ -3,12 +3,23 @@
 #include "space/Components/JTSSpacecraftPresentationComponent.h"
 #include "space/Components/JTSSpacecraftLandingSupportComponent.h"
 
+#include "Camera/CameraComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Engine/World.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
+#include "space/Components/JTSCompressedSpaceComponent.h"
+#include "space/Components/JTSSolarHeat.h"
+#include "space/Components/JTSSpacecraftDurabilityComponent.h"
+#include "space/Core/JTSGameState.h"
+#include "space/Components/JTSSpacecraftFlightMovementComponent.h"
 #include "space/Ships/JTSSpacecraftActor.h"
+#include "space/Ships/JTSShipWeaponModule.h"
+#include "space/Components/JTSShipArmamentComponent.h"
 #include "space/World/JTSPlanetLandingTypes.h"
 #include "space/World/JTSSpaceWorldManager.h"
 
@@ -31,20 +42,48 @@ void UJTSSpacecraftPresentationComponent::BeginPlay()
 		ApplyGearPose(Leg, Eased);
 	}
 	EnsureHeadlights();
-	EnsureAntigravityField();
-	if (const AJTSSpaceWorldManager* const Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(this))
-	{
-		bCruiseMode = Manager->IsCruisePresentationActive(Cast<AJTSSpacecraftActor>(GetOwner()));
-	}
-	AntigravityFieldAlpha = bCruiseMode ? 1.0f : 0.0f;
 	UpdateCruiseMode(0.0f);
-	SmoothedMainThrottle = GetCommandedMainThrottle();
-	SmoothedLiftThrottle = GetCommandedLiftThrottle();
+	const auto* Hull = GetOwner()->FindComponentByClass<UJTSSpacecraftDurabilityComponent>();
+	// Initial replication can include a hit that predates this viewer.
+	if (Hull) SeenImpact = Hull->GetImpact().Serial;
+	SetPowerCut(Hull && Hull->bDisabled);
+	const bool bCut = bWarpVisual || bPowerCut;
+	SmoothedMainThrottle = bCut ? 0.f : GetCommandedMainThrottle();
+	SmoothedLiftThrottle = bCut ? 0.f : GetCommandedLiftThrottle();
 	for (FPlumeBinding& Plume : Plumes)
 	{
-		ApplyPlume(Plume, bCruiseMode ? 0.0f
-			: (Plume.bIsMainNozzle ? SmoothedMainThrottle : SmoothedLiftThrottle));
+		ApplyPlume(Plume, Plume.bIsMainNozzle ? SmoothedMainThrottle : SmoothedLiftThrottle);
 	}
+}
+
+void UJTSSpacecraftPresentationComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UNiagaraComponent* Scorch = SolarScorch.Get())
+	{
+		Scorch->DeactivateImmediate();
+		Scorch->DestroyComponent();
+	}
+	SolarScorch.Reset();
+	if (UNiagaraComponent* Breakup = SolarBreakup.Get()) Breakup->DestroyComponent();
+	SolarBreakup.Reset();
+	if (UNiagaraComponent* Damage = HullDamage.Get()) Damage->DestroyComponent();
+	HullDamage.Reset();
+	if (UNiagaraComponent* FX = ImpactFX.Get()) FX->DestroyComponent();
+	ImpactFX.Reset();
+	if (UNiagaraComponent* const Stream = WarpSlipstream.Get())
+	{
+		Stream->DeactivateImmediate();
+		Stream->DestroyComponent();
+	}
+	WarpSlipstream.Reset();
+	bSlipstreamEmitting = false;
+	if (UStaticMeshComponent* const Field = AntigravityField.Get())
+	{
+		Field->DestroyComponent();
+	}
+	AntigravityField.Reset();
+	AntigravityFieldDynamicMaterial = nullptr;
+	Super::EndPlay(EndPlayReason);
 }
 
 void UJTSSpacecraftPresentationComponent::TickComponent(
@@ -54,6 +93,7 @@ void UJTSSpacecraftPresentationComponent::TickComponent(
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	AActor* const Owner = GetOwner();
+	if (bVaporized) return;
 	if (!IsValid(Owner) || Owner->IsActorBeingDestroyed())
 	{
 		bRigReady = false;
@@ -75,6 +115,268 @@ void UJTSSpacecraftPresentationComponent::TickComponent(
 	}
 	UpdateCruiseMode(DeltaTime);
 	UpdateExhaust(DeltaTime);
+}
+
+UNiagaraComponent* UJTSSpacecraftPresentationComponent::GetHullEffect(
+	TWeakObjectPtr<UNiagaraComponent>& Binding, UNiagaraSystem* System)
+{
+	UNiagaraComponent* FX = Binding.Get();
+	if (!FX && System)
+	{
+		FX = NewObject<UNiagaraComponent>(GetOwner(), NAME_None, RF_Transient);
+		FX->SetAutoActivate(false);
+		FX->SetupAttachment(GetOwner()->GetRootComponent());
+		FX->SetVisibleInRayTracing(false);
+		FX->SetAsset(System);
+		FX->RegisterComponent();
+		Binding = FX;
+	}
+	return FX;
+}
+
+void UJTSSpacecraftPresentationComponent::UpdateHullDamage(float Damage, bool bDisabled)
+{
+	if (bVaporized || (!bDisabled && Damage < .20f))
+	{
+		if (HullDamage.IsValid() && HullDamage->IsActive()) HullDamage->DeactivateImmediate();
+		return;
+	}
+	if (UNiagaraComponent* FX = GetHullEffect(HullDamage, HullDamageSystem))
+	{
+		FX->SetVariableFloat(TEXT("User.DamageAlpha"), Damage);
+		FX->SetVariableFloat(TEXT("User.Disabled"), bDisabled ? 1.f : 0.f);
+		if (!FX->IsActive()) FX->Activate(true);
+	}
+}
+
+float UJTSSpacecraftPresentationComponent::UpdateImpact(const FJTSHullImpact& Hit, UStaticMeshComponent* Mesh)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Hit.Serial != SeenImpact)
+	{
+		SeenImpact = Hit.Serial;
+		if (SeenImpact)
+		{
+			ImpactStart = Now;
+			ImpactAge = 0.f;
+			ImpactStrength = .65f + .35f * FMath::Sqrt(FMath::Min(1.f, Hit.DamageFraction * 5.f));
+			ImpactDir = Hit.ShipLocalHitDir.GetSafeNormal();
+			ImpactPoint = Hit.LocalPoint;
+			if (ImpactPoint.IsNearlyZero())
+			{
+				// Intersect a ray from the hull centre with the physical bounds, ignoring render padding.
+				const FTransform Relative = Mesh->GetComponentTransform().GetRelativeTransform(GetOwner()->GetActorTransform());
+				const auto Box = Mesh->CalcBounds(Relative);
+				const FVector Extent = (Box.BoxExtent / FMath::Max(.001f, Mesh->BoundsScale)).ComponentMax(FVector(1.));
+				ImpactPoint = Box.Origin + ImpactDir / (ImpactDir / Extent).GetAbsMax();
+			}
+			if (UNiagaraComponent* FX = GetHullEffect(ImpactFX, ImpactSystem))
+			{
+				FX->SetRelativeLocationAndRotation(ImpactPoint, ImpactDir.Rotation());
+				FX->Activate(true);
+			}
+		}
+	}
+	if (ImpactAge >= .35f) return 0.f;
+	ImpactAge = SeenImpact ? float(Now - ImpactStart) : 1.f;
+	if (ImpactAge >= .35f)
+	{
+		if (ImpactFX.IsValid()) ImpactFX->DeactivateImmediate();
+		if (SolarOverlayMID) SolarOverlayMID->SetScalarParameterValue(TEXT("ImpactAlpha"), 0.f);
+		return 0.f;
+	}
+	return ImpactStrength * FMath::SmoothStep(0.f, .035f, ImpactAge)
+		* (1.f - FMath::SmoothStep(.046f, .35f, ImpactAge));
+}
+
+FVector UJTSSpacecraftPresentationComponent::GetImpactShake(const FQuat& View) const
+{
+	if (!IsImpactShaking()) return FVector::ZeroVector;
+	const FVector Side = View.UnrotateVector(GetOwner()->GetActorQuat().RotateVector(ImpactDir));
+	const double Gain = ImpactStrength * FMath::Square(1.f - ImpactAge / .22f);
+	const double Kick = FMath::Cos(ImpactAge * 80.);
+	return Gain * FVector(-3. * Side.X * Kick, -9. * Side.Y * Kick + 2. * FMath::Sin(106. * ImpactAge),
+		-(5. + 4. * Side.Z) * Kick);
+}
+
+void UJTSSpacecraftPresentationComponent::UpdateSolarBreakup(
+	float Heat, const FVector& AntiSun, double Now, double MeltAge)
+{
+	UNiagaraComponent* FX = GetHullEffect(SolarBreakup, SolarBreakupSystem);
+	if (!FX) return;
+
+	// Modulate only the spall emitter. The coating and scorch keep their original heat curve.
+	const double Pulse = FMath::Pow(FMath::Max(0., FMath::Sin(8.1 * Now + FMath::Sin(3.3 * Now))), 8.);
+	const float Rate = MeltAge < 0. ? .78 + 1.65 * Pulse
+		: 6. * (1. - FMath::SmoothStep(.12, .85, MeltAge));
+	FX->SetVariableFloat(TEXT("User.HeatAlpha"), Heat);
+	FX->SetVariableFloat(TEXT("User.DamageAlpha"), Rate);
+	FX->SetVariableVec3(TEXT("User.AntiSunDir"), AntiSun);
+	if (!FX->IsActive()) FX->Activate(true);
+}
+
+void UJTSSpacecraftPresentationComponent::UpdateSolarThermal(
+	const UJTSCompressedSpaceComponent* Space, UStaticMeshComponent* HullMesh, UCameraComponent* Camera)
+{
+	if (GetWorld()->GetNetMode() == NM_DedicatedServer || !HullMesh || !Camera) return;
+
+	const auto* State = GetWorld()->GetGameState<AJTSGameState>();
+	const AActor* Core = Space ? Space->Star.Core.Get() : nullptr;
+	AActor* Ship = GetOwner();
+	const bool bMelt = State && State->GetSolarHeat().IsTerminal();
+	const double Age = bMelt ? State->GetSolarHeat().SwallowSeconds(State->GetSynchronizedServerTimeSeconds()) : -1.;
+	if (Age >= .72 && !bMountsShed)
+	{
+		// Mounted equipment lives on separate actors. Shed the fittings before the frame.
+		TArray<AActor*> Mounts;
+		Ship->GetAttachedActors(Mounts, true, true);
+		bMountsShed = true;
+		for (auto* Mount : Mounts)
+			if (auto* Root = Mount->GetRootComponent()) Root->SetHiddenInGame(true, true);
+	}
+	if (Age >= .95 && !bVaporized)
+	{
+		// Leave the GPU particles alive to cool down independently of the solid silhouette.
+		TInlineComponentArray<UStaticMeshComponent*> Parts(Ship);
+		for (auto* Part : Parts) Part->SetHiddenInGame(true);
+		TInlineComponentArray<USpotLightComponent*> Beams(Ship);
+		for (auto* Beam : Beams) Beam->SetVisibility(false);
+		bVaporized = true;
+	}
+	FVector ToSun = FVector::ZeroVector;
+	double Radius = 0.;
+	if (State && State->GetSolarHeat().Band != EJTSSolarBand::Safe && IsValid(Core))
+	{
+		// Use the same unprojected coordinates as the authoritative solar segment.
+		Radius = Space->AuthoredRadius(Core);
+		ToSun = Space->AuthoredCenter(Core) - (bMelt ? State->GetSolarHeat().HitPoint : Ship->GetActorLocation());
+	}
+	const double Distance = ToSun.Size();
+	// Mounted weapons replicate independently and can arrive after envelope entry.
+	auto Coat = [&](UStaticMeshComponent* Part, bool bEnable)
+	{
+		if (!Part || !Part->GetStaticMesh()) return;
+		auto* Existing = Part->GetOverlayMaterial();
+		if (bEnable && Part->IsVisible() && !Existing)
+			Part->SetOverlayMaterial(SolarOverlayMID);
+		else if (!bEnable && Existing == SolarOverlayMID)
+			Part->SetOverlayMaterial(nullptr);
+	};
+	auto CoatMounts = [&](bool bEnable)
+	{
+		if (const auto* Arms = Ship->FindComponentByClass<UJTSShipArmamentComponent>())
+			for (auto* Module : Arms->GetModules())
+			{
+				Coat(Module->Mount, bEnable);
+				Coat(Module->Turret, bEnable);
+				Coat(Module->Gun, bEnable);
+			}
+		NextMountCheck = GetWorld()->GetTimeSeconds() + .35;
+	};
+	auto SetArmorOverlay = [&](bool bEnable)
+	{
+		if (!SolarOverlayMID) return;
+		TInlineComponentArray<UStaticMeshComponent*> Sections(Ship);
+		for (UStaticMeshComponent* Section : Sections)
+		{
+			if (Section != HullMesh && !Section->ComponentHasTag(TEXT("SolarThermal"))) continue;
+			Coat(Section, bEnable);
+		}
+	};
+	const auto* Durability = Ship->FindComponentByClass<UJTSSpacecraftDurabilityComponent>();
+	const bool bDisabled = Durability && Durability->bDisabled;
+	const bool bBreakup = (bMelt || bDisabled) && Radius > 0. && Distance <= JTSSolarHeat::Scorch * Radius;
+	if ((!bBreakup || Age >= 2.5) && SolarBreakup.IsValid() && SolarBreakup->IsActive())
+		SolarBreakup->DeactivateImmediate();
+	// Keep the camera flare through the loss of the solid hull, then hand over to Slate.
+	const float Flare = FMath::SmoothStep(0., .84, Age) * (1. - FMath::SmoothStep(1.04, 2.14, Age));
+	if (bVaporized && SolarShimmerMID)
+	{
+		SolarShimmerMID->SetScalarParameterValue(TEXT("SwallowAlpha"), Flare);
+		Camera->AddOrUpdateBlendable(SolarShimmerMID, Flare > 0.f ? 1.f : 0.f);
+		if (Flare <= 0.f) SolarShimmerMID = nullptr;
+	}
+	// Subtract before dividing so an exact 80% hull reaches the 0.20 threshold.
+	const float Damage = Durability && Durability->MaximumHull > 0.f
+		? FMath::Clamp((Durability->MaximumHull - Durability->Hull) / Durability->MaximumHull, 0.f, 1.f) : 0.f;
+	UpdateHullDamage(Damage, bDisabled);
+	const float Flash = UpdateImpact(Durability && !bMelt ? Durability->GetImpact() : FJTSHullImpact{}, HullMesh);
+
+	// Irradiance alone drives heat, including the post-process shimmer.
+	const double Flux = Radius > 0. && !bVaporized ? FMath::Square(Radius / FMath::Max(Radius, Distance)) : 0.;
+	const float Warning = FMath::SmoothStep(JTSSolarHeat::WarningFlux, JTSSolarHeat::ScorchFlux, Flux);
+	const float Scorch = FMath::SmoothStep(JTSSolarHeat::ScorchFlux, 1., Flux);
+	const float Heat = .35f * Warning + .65f * Scorch;
+	if (Heat <= 0.f && bSolarActive)
+	{
+		if (!bVaporized && SolarShimmerMID) Camera->AddOrUpdateBlendable(SolarShimmerMID, 0.f);
+		if (UNiagaraComponent* FX = SolarScorch.Get())
+		{
+			FX->SetVariableFloat(TEXT("User.HeatAlpha"), 0.f);
+			FX->DeactivateImmediate();
+		}
+		bSolarActive = false;
+	}
+	if (bVaporized || (Heat <= 0.f && Damage < .20f && !bDisabled && ImpactAge >= .35f))
+	{
+		if (bOverlayActive)
+		{
+			SetArmorOverlay(false);
+			CoatMounts(false);
+			bOverlayActive = false;
+		}
+		return;
+	}
+	const FVector SunDir = ToSun.GetSafeNormal();
+
+	if (bBreakup)
+		UpdateSolarBreakup(Heat, Ship->GetActorTransform().InverseTransformVectorNoScale(-SunDir),
+			State->GetSynchronizedServerTimeSeconds(), Age);
+
+	if (!SolarOverlayMID && SolarThermalOverlay)
+	{
+		SolarOverlayMID = UMaterialInstanceDynamic::Create(SolarThermalOverlay, this);
+		SolarOverlayMID->SetFlags(RF_Transient);
+	}
+	if (SolarOverlayMID)
+	{
+		SolarOverlayMID->SetVectorParameterValue(TEXT("SunDirWS"), FLinearColor(SunDir));
+		SolarOverlayMID->SetScalarParameterValue(TEXT("HeatAlpha"), Heat);
+		SolarOverlayMID->SetScalarParameterValue(TEXT("DamageAlpha"), Damage);
+		if (ImpactAge < .35f)
+		{
+			const FTransform Pose = Ship->GetActorTransform();
+			SolarOverlayMID->SetVectorParameterValue(TEXT("ImpactDirWS"), FLinearColor(Pose.TransformVectorNoScale(ImpactDir)));
+			SolarOverlayMID->SetVectorParameterValue(TEXT("ImpactOffsetWS"), FLinearColor(Pose.TransformVector(ImpactPoint)));
+			SolarOverlayMID->SetScalarParameterValue(TEXT("ImpactAlpha"), Flash);
+		}
+		if (!bOverlayActive) SetArmorOverlay(true);
+		if (!bOverlayActive || GetWorld()->GetTimeSeconds() >= NextMountCheck) CoatMounts(true);
+		bOverlayActive = true;
+	}
+	if (Heat <= 0.f) return;
+	if (!SolarShimmerMID && SolarHeatShimmer)
+	{
+		SolarShimmerMID = UMaterialInstanceDynamic::Create(SolarHeatShimmer, this);
+		SolarShimmerMID->SetFlags(RF_Transient);
+		// The parent defaults to zero distortion. UE blends the scalar by the camera weight.
+		SolarShimmerMID->SetScalarParameterValue(TEXT("HeatAlpha"), 1.f);
+	}
+	if (SolarShimmerMID)
+	{
+		SolarShimmerMID->SetScalarParameterValue(TEXT("SwallowAlpha"), Flare);
+		Camera->AddOrUpdateBlendable(SolarShimmerMID, Heat);
+	}
+
+	if (UNiagaraComponent* FX = GetHullEffect(SolarScorch, SolarScorchSystem))
+	{
+		FX->SetVariableFloat(TEXT("User.HeatAlpha"), Heat);
+		FX->SetVariableFloat(TEXT("User.DamageAlpha"), 0.f);
+		// Local simulation keeps the vents attached even at cruise velocity.
+		FX->SetVariableVec3(TEXT("User.AntiSunDir"), Ship->GetActorTransform().InverseTransformVectorNoScale(-SunDir));
+		if (!bSolarActive) FX->Activate(true);
+	}
+	bSolarActive = true;
 }
 
 void UJTSSpacecraftPresentationComponent::EnsureAntigravityField()
@@ -122,11 +424,11 @@ void UJTSSpacecraftPresentationComponent::EnsureAntigravityField()
 	const float MeshRadius = FMath::Max(AntigravityFieldMesh->GetBounds().BoxExtent.GetMax(), 1.0f);
 	const float Radius = HullBounds.SphereRadius * HullToRoot.GetScale3D().GetAbsMax()
 		+ FMath::Max(0.0f, AntigravityFieldPadding);
-	AntigravityFieldFullScale = FVector(Radius / MeshRadius);
 	Field->SetRelativeLocation(HullToRoot.TransformPosition(HullBounds.Origin));
 	// Keep the translucent shell stationary. Growing it through the third-person camera
 	// produces a full-screen shimmer when the camera lies near its surface.
-	Field->SetRelativeScale3D(AntigravityFieldFullScale);
+	Field->SetRelativeScale3D(AntigravityFieldScaleOverride.GetMin() > 0.0
+		? AntigravityFieldScaleOverride : FVector(Radius / MeshRadius));
 	Field->RegisterComponent();
 	AntigravityFieldDynamicMaterial = Field->CreateDynamicMaterialInstance(0, AntigravityFieldMaterial);
 	AntigravityField = Field;
@@ -134,9 +436,32 @@ void UJTSSpacecraftPresentationComponent::EnsureAntigravityField()
 
 void UJTSSpacecraftPresentationComponent::UpdateCruiseMode(float DeltaTime)
 {
-	const AJTSSpacecraftActor* const Ship = Cast<AJTSSpacecraftActor>(GetOwner());
+	AJTSSpacecraftActor* const Ship = Cast<AJTSSpacecraftActor>(GetOwner());
 	const AJTSSpaceWorldManager* const Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(this);
-	bCruiseMode = IsValid(Ship) && IsValid(Manager) && Manager->IsCruisePresentationActive(Ship);
+	if (!IsValid(Ship))
+	{
+		return;
+	}
+	const bool bCruiseMode = IsValid(Manager) && Manager->IsCruisePresentationActive(Ship);
+	bWarpVisual = Ship->ResolveWarpVisual(IsValid(Manager) ? Manager->CompressedSpace.Get() : nullptr, bCruiseMode);
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	const bool bReset = DeltaTime == 0.f || LastFieldTeleport != Ship->GetFlightTeleportSerial();
+	float SpeedRatio = 0.f;
+	if (const auto* Movement = Ship->GetFlightMovementComponent(); bWarpVisual && IsValid(Movement))
+	{
+		const auto Stats = Movement->GetEffectiveStats();
+		const float CruiseSpeed = FMath::Max(1.f, Stats.MaxMoveSpeed * Stats.CruiseSpeedMultiplier);
+		SpeedRatio = FMath::Clamp(float(Ship->GetFlightVelocity().Size()) / CruiseSpeed, 0.f, 1.f);
+	}
+	WarpSpeedAlpha = bReset ? SpeedRatio : FMath::FInterpTo(WarpSpeedAlpha, SpeedRatio, DeltaTime, 6.f);
+	if (bReset)
+	{
+		LastFieldTeleport = Ship->GetFlightTeleportSerial();
+		AntigravityFieldAlpha = bWarpVisual ? 1.f : 0.f;
+	}
 	if (!AntigravityField.IsValid())
 	{
 		EnsureAntigravityField();
@@ -144,19 +469,65 @@ void UJTSSpacecraftPresentationComponent::UpdateCruiseMode(float DeltaTime)
 
 	const float Duration = FMath::Max(0.05f, AntigravityFieldDeployDuration);
 	AntigravityFieldAlpha = FMath::FInterpConstantTo(AntigravityFieldAlpha,
-		bCruiseMode ? 1.0f : 0.0f, DeltaTime, 1.0f / Duration);
+		bWarpVisual ? 1.0f : 0.0f, DeltaTime, 1.0f / Duration);
 	if (UStaticMeshComponent* const Field = AntigravityField.Get())
 	{
 		Field->SetVisibility(AntigravityFieldAlpha > KINDA_SMALL_NUMBER);
-		Field->SetRelativeScale3D(AntigravityFieldFullScale);
 	}
 	if (IsValid(AntigravityFieldDynamicMaterial))
 	{
 		AntigravityFieldDynamicMaterial->SetScalarParameterValue(TEXT("FieldAlpha"), AntigravityFieldAlpha);
+		AntigravityFieldDynamicMaterial->SetScalarParameterValue(TEXT("WarpSpeedAlpha"), WarpSpeedAlpha);
 		// The material already contains a travelling formation front and bright rim.
 		// Drive that front instead of moving the mesh across the camera.
 		AntigravityFieldDynamicMaterial->SetScalarParameterValue(TEXT("FieldFormation"),
 			FMath::SmoothStep(0.0f, 1.0f, AntigravityFieldAlpha));
+	}
+	UpdateWarpSlipstream(bReset);
+}
+
+void UJTSSpacecraftPresentationComponent::UpdateWarpSlipstream(bool bReset)
+{
+	UNiagaraComponent* Stream = WarpSlipstream.Get();
+	if (!Stream)
+	{
+		if (!bWarpVisual || !IsValid(WarpSlipstreamSystem))
+		{
+			return;
+		}
+		AActor* const Ship = GetOwner();
+		Stream = NewObject<UNiagaraComponent>(Ship, NAME_None, RF_Transient);
+		Stream->SetAutoActivate(false);
+		Stream->SetAutoDestroy(false);
+		Stream->SetupAttachment(Ship->GetRootComponent());
+		Stream->SetRelativeTransform(FTransform::Identity);
+		Stream->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Stream->SetGenerateOverlapEvents(false);
+		Stream->SetCanEverAffectNavigation(false);
+		Stream->SetAsset(WarpSlipstreamSystem);
+		Stream->RegisterComponent();
+		WarpSlipstream = Stream;
+		bSlipstreamEmitting = false;
+	}
+	else if (bReset)
+	{
+		// Teleports must discard particles even if the previous burst was still draining.
+		Stream->DeactivateImmediate();
+		bSlipstreamEmitting = false;
+	}
+	Stream->SetVariableFloat(TEXT("User.WarpAlpha"), AntigravityFieldAlpha);
+	Stream->SetVariableFloat(TEXT("User.SpeedRatio"), WarpSpeedAlpha);
+	if (bWarpVisual != bSlipstreamEmitting)
+	{
+		bSlipstreamEmitting = bWarpVisual;
+		if (bWarpVisual)
+		{
+			Stream->Activate(true);
+		}
+		else
+		{
+			Stream->Deactivate();
+		}
 	}
 }
 
@@ -624,15 +995,44 @@ void UJTSSpacecraftPresentationComponent::UpdateGear(float DeltaTime)
 	}
 }
 
+void UJTSSpacecraftPresentationComponent::SetPowerCut(bool bCut)
+{
+	if (bCut == bPowerCut || GetNetMode() == NM_DedicatedServer) return;
+	bPowerCut = bCut;
+	if (!PoweredGlow || !UnpoweredHousing) return;
+	if (bCut)
+	{
+		for (auto* Part : TInlineComponentArray<UStaticMeshComponent*>(GetOwner()))
+		{
+			if (!Part->IsVisible()) continue;
+			for (int32 Slot = 0; Slot < Part->GetNumMaterials(); ++Slot)
+			{
+				if (Part->GetMaterial(Slot) != PoweredGlow) continue;
+				UnlitSlots.Emplace(Part, Slot);
+				Part->SetMaterial(Slot, UnpoweredHousing);
+			}
+		}
+	}
+	else
+	{
+		for (const auto& Slot : UnlitSlots)
+			if (auto* Part = Slot.Key.Get(); Part && Part->GetMaterial(Slot.Value) == UnpoweredHousing)
+				Part->SetMaterial(Slot.Value, PoweredGlow);
+		UnlitSlots.Reset();
+	}
+}
+
 void UJTSSpacecraftPresentationComponent::UpdateExhaust(float DeltaTime)
 {
+	const auto* Hull = GetOwner()->FindComponentByClass<UJTSSpacecraftDurabilityComponent>();
+	const bool bCut = Hull && Hull->bDisabled;
+	SetPowerCut(bCut);
 	const float Response = FMath::Max(0.1f, ExhaustResponse);
 	const float Blend = 1.0f - FMath::Exp(-Response * DeltaTime);
-	SmoothedMainThrottle = FMath::Lerp(SmoothedMainThrottle,
-		bCruiseMode ? 0.0f : GetCommandedMainThrottle(), Blend);
-	SmoothedLiftThrottle = FMath::Lerp(SmoothedLiftThrottle,
-		bCruiseMode ? 0.0f : GetCommandedLiftThrottle(), Blend);
-	const float ConventionalDriveAlpha = 1.0f - FMath::SmoothStep(0.0f, 1.0f, AntigravityFieldAlpha);
+	SmoothedMainThrottle = bCut ? 0.f : FMath::Lerp(SmoothedMainThrottle,
+		bWarpVisual ? 0.0f : GetCommandedMainThrottle(), Blend);
+	SmoothedLiftThrottle = bCut ? 0.f : FMath::Lerp(SmoothedLiftThrottle,
+		bWarpVisual ? 0.0f : GetCommandedLiftThrottle(), Blend);
 
 	// A little lengthwise flicker keeps a held key from looking like a frozen cone.
 	const float Flicker = 0.92f + 0.08f * FMath::Sin(GetWorld() != nullptr
@@ -642,7 +1042,7 @@ void UJTSSpacecraftPresentationComponent::UpdateExhaust(float DeltaTime)
 	for (FPlumeBinding& Plume : Plumes)
 	{
 		const float Strength = (Plume.bIsMainNozzle ? SmoothedMainThrottle : SmoothedLiftThrottle)
-			* ConventionalDriveAlpha * Flicker;
+			* Flicker;
 		ApplyPlume(Plume, Strength);
 	}
 }
@@ -664,7 +1064,7 @@ void UJTSSpacecraftPresentationComponent::ApplyPlume(FPlumeBinding& Plume, float
 			Child->SetVisibility(false);
 		}
 	};
-	if (Clamped < ExhaustVisibleThreshold)
+	if (Clamped <= 0.f || Clamped < ExhaustVisibleThreshold)
 	{
 		PlumeMesh->SetVisibility(false);
 		HideChild(Plume.Core.Get());

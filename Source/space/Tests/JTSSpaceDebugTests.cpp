@@ -3,6 +3,7 @@
 #include "Misc/ScopeExit.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
+#include "space/Planets/Mars/JTSMineSettlement.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -229,6 +230,13 @@ bool FJTSDebugVermicakeTest::RunTest(const FString& Parameters)
 	Solar.FacilityFlags = {AJTSWindrowTurner::PowerFlag};
 	Solar.bBMUpgradePrerequisite = true;
 	FindFProperty<FArrayProperty>(Debug->GetClass(), TEXT("StageShortcuts"))->ContainerPtrToValuePtr<TArray<FJTSDebugStageShortcut>>(Debug)->Add(Solar);
+    auto* Mine=World->SpawnActor<AJTSMineSettlement>();
+    Mine->RailFlag=TEXT("TestRail");
+    Mine->LeverFlag=TEXT("TestLever");
+    auto& Bed=Expedition->GetMutableSnapshot().Mine;
+    Controller->ServerRequestDebugStageShortcut(JTSReclaimDebug::Ten);
+    Controller->ServerRequestDebugStageShortcut(JTSReclaimDebug::Rail);
+    TestTrue(TEXT("Non-host cannot change reclamation"),Bed.Worms==0 && !Debug->GetReclaimState().bRail);
 	Controller->ServerRequestDebugVermicake(10);
 	TestFalse(TEXT("Non-host cannot enable power or deposit"), Solar.IsActive(*Shared) || Battery.HasFuel());
 	State->SetExpeditionHost(true);
@@ -243,6 +251,34 @@ bool FJTSDebugVermicakeTest::RunTest(const FString& Parameters)
 	auto* RemoveTen = Cast<UButton>(Widget->GetWidgetFromName(TEXT("DebugVermicake-10")));
 	auto* RemoveHundred = Cast<UButton>(Widget->GetWidgetFromName(TEXT("DebugVermicake-100")));
 	if (!TestTrue(TEXT("All four controls"), AddTen && AddHundred && RemoveTen && RemoveHundred)) return false;
+    {
+        using namespace JTSReclaimDebug;
+        auto Click=[&](FName Id)
+        {
+            auto* Button=Cast<UButton>(Widget->GetWidgetFromName(Id));
+            if (TestNotNull(*Id.ToString(),Button)) Button->OnClicked.Broadcast();
+        };
+        Click(Scent);
+        TestEqual(TEXT("Real pheromone in backpack"),Inventory->GetItemCount(EJTSItemId::WormKingPheromone),1);
+        Click(Scent);
+        TestEqual(TEXT("Remove pheromone"),Inventory->GetItemCount(EJTSItemId::WormKingPheromone),0);
+        Click(Rail);
+        TestTrue(TEXT("Rail installs lever and runs"),Shared->FacilityFlagIds.Contains(Mine->LeverFlag) &&
+            Shared->FacilityFlagIds.Contains(Mine->RailFlag) && Debug->GetReclaimState().bRail);
+        Click(Rail);
+        TestTrue(TEXT("Pause preserves lever"),!Shared->FacilityFlagIds.Contains(Mine->RailFlag) &&
+            Shared->FacilityFlagIds.Contains(Mine->LeverFlag));
+        Click(Ten); Click(More); Click(Less);
+        TestEqual(TEXT("Adjust actual soil population"),Bed.Worms,10);
+        Click(Clear);
+        Controller->ServerRequestDebugStageShortcut(Less);
+        TestEqual(TEXT("No negative population"),Bed.Worms,0);
+        for(int32 I=0;I<6;++I) { Click(PlowUp); Click(ChainUp); }
+        TestTrue(TEXT("Both rank caps and replicated blower"),Bed.Plow==4 && Shared->GetMarsBMBattery().ChainTier()==5);
+        for(int32 I=0;I<6;++I) { Click(PlowDown); Click(ChainDown); }
+        TestTrue(TEXT("No BM XP, parts or boss changes"),Bed.Plow==1 && Battery.ChainTier()==0 &&
+            Battery.Level==0 && Bed.Wallet.X==32 && !Battery.bWormKingDefeated);
+    }
 	TestFalse(TEXT("Empty inventory disables both removals"), RemoveTen->GetIsEnabled() || RemoveHundred->GetIsEnabled());
 	AddTen->OnClicked.Broadcast();
 	TestTrue(TEXT("Cold start brings the terminal online"), Solar.IsActive(*Shared) && Battery.bPowered);

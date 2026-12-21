@@ -13,6 +13,7 @@
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Planets/Mars/JTSB3Heating.h"
 #include "space/Player/JTSCharacter.h"
+#include "space/Player/JTSCharacterMovementComponent.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "TimerManager.h"
 
@@ -89,10 +90,10 @@ void MakeFloeSections(UProceduralMeshComponent& Mesh, const FJTSB3VoronoiIce::FF
             Triangles.Append({First, First+1, First+2, First+1, First+3, First+2,
                 First, First+2, First+1, First+1, First+2, First+3});
         };
-        const double Width = bDeep ? 5.5 : 1.7;
+        const double Width = bDeep ? 5.5 : 1.55;
         for (int32 Branch = 0; Branch < Count; ++Branch)
         {
-            const FVector2D Tip = (Floe.Polygon[Branch] - Floe.Center) * .96;
+            const FVector2D Tip = (Floe.Polygon[Branch] - Floe.Center) * (bDeep ? .99 : .75);
             const FVector2D Side(-Tip.Y, Tip.X);
             const FVector2D Knee = Tip * .32 + Side * (Branch % 2 == 0 ? .13 : -.14);
             const FVector2D Bend = Tip * .65 - Side * .09;
@@ -100,7 +101,11 @@ void MakeFloeSections(UProceduralMeshComponent& Mesh, const FJTSB3VoronoiIce::FF
             Cut(Knee, Bend, Width, Width * .70);
             Cut(Bend, Tip, Width * .70, .15);
             const FVector2D Fork = (Floe.Polygon[(Branch+1)%Count] - Floe.Center) * .55;
-            Cut(Knee, Fork, Width * .44, .15);
+            if (bDeep)
+            {
+                Cut(Knee, Fork, Width * .44, .15);
+                Cut(Bend, Tip * .84 + Side * .14, Width * .28, .10);
+            }
         }
         Mesh.CreateMeshSection_LinearColor(Section, Vertices, Triangles, {}, {}, {}, {}, false);
         Mesh.SetMeshSectionVisible(Section, false);
@@ -126,7 +131,12 @@ void AJTSIcePoolGrid::BuildVoronoiGeometry()
     DisplayedConditions.Init(ECondition::Intact, GetCellCount());
     for (const auto& Floe : Voronoi.Floes)
     {
-        auto* Mesh = NewObject<UProceduralMeshComponent>(this, NAME_None, RF_Transient | RF_DuplicateTransient);
+        // Character movement sends the standing base by path. Both peers build the same ordered cells.
+        const bool bGameWorld = GetWorld() && GetWorld()->IsGameWorld();
+        const FName BaseName = bGameWorld
+            ? FName(*FString::Printf(TEXT("IceFloe_%d_%d"), VoronoiSeed, FloeMeshes.Num())) : NAME_None;
+        auto* Mesh = NewObject<UProceduralMeshComponent>(this, BaseName, RF_Transient | RF_DuplicateTransient);
+        if (bGameWorld) Mesh->SetNetAddressable();
         Mesh->SetupAttachment(GetRootComponent());
         Mesh->SetRelativeLocation(FVector(Floe.Center, 0.));
         Mesh->SetCollisionProfileName(TEXT("BlockAll"));
@@ -143,6 +153,52 @@ void AJTSIcePoolGrid::BuildVoronoiGeometry()
     }
 }
 
+void AJTSIcePoolGrid::KeepSwimmersBelowFloe(int32 Index)
+{
+    // Restore collision only after clearing the underside. Otherwise penetration
+    // resolution can choose the top face and eject a treading swimmer onto the ice.
+    const auto& Polygon = Voronoi.Floes[Index].Polygon;
+    const FVector Up = GetActorUpVector();
+    const FVector Underside = GetActorLocation() - Up * FJTSB3VoronoiIce::Thickness;
+    for (TActorIterator<AJTSCharacter> It(GetWorld()); It; ++It)
+    {
+        AJTSCharacter* Player = *It;
+        if ((!HasAuthority() && !Player->IsLocallyControlled()) || !UJTSMarsPerceptionSubsystem::IsActivePlayer(Player)) continue;
+        auto* Movement = Cast<UJTSCharacterMovementComponent>(Player->GetCharacterMovement());
+        if (!Movement || Movement->IsPoolClimbing()) continue;
+        const auto* Capsule = Player->GetCapsuleComponent();
+        const double HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
+        const FVector Center = Player->GetActorLocation();
+        const FVector Feet = Center - Up * HalfHeight;
+        // The new cell state is already published. Catch a fall between water
+        // samples using the same surface threshold as an open hole.
+        if (!Movement->IsPoolSwimming() && !IsSubmergedAt(Feet)
+            && !(Movement->IsFalling() && FVector::DotProduct(Feet - GetActorLocation(), Up) < -4.)) continue;
+        const double Overlap = FVector::DotProduct(Center - Underside, Up) + HalfHeight;
+        if (Overlap <= 0.) continue;
+
+        // A capsule straddling a crack may overlap the returning floe even
+        // when its centre still belongs to the neighbouring open cell.
+        if (CellAt(Center) != Index)
+        {
+            const FVector2D Point(GetActorTransform().InverseTransformPosition(Center));
+            const double RadiusSquared = FMath::Square(Capsule->GetScaledCapsuleRadius());
+            bool bTouches = false;
+            for (int32 N = 0; N < Polygon.Num(); ++N)
+            {
+                const FVector2D Edge = FMath::ClosestPointOnSegment2D(Point, Polygon[N], Polygon[(N + 1) % Polygon.Num()]);
+                if (FVector2D::DistSquared(Edge, Point) <= RadiusSquared) { bTouches = true; break; }
+            }
+            if (!bTouches) continue;
+        }
+
+        Player->SetActorLocation(Center - Up * (Overlap + 2.), false, nullptr, ETeleportType::TeleportPhysics);
+        Movement->SetMovementMode(MOVE_Custom, UJTSCharacterMovementComponent::ColdWaterMode);
+        Movement->Velocity -= Up * FMath::Max(0., FVector::DotProduct(Movement->Velocity, Up));
+        if (HasAuthority()) Player->ForceNetUpdate();
+    }
+}
+
 void AJTSIcePoolGrid::RefreshVoronoiCell(int32 Index, bool bAnimate)
 {
     if (!FloeMeshes.IsValidIndex(Index)) return;
@@ -152,21 +208,47 @@ void AJTSIcePoolGrid::RefreshVoronoiCell(int32 Index, bool bAnimate)
     DisplayedConditions[Index] = Condition;
     const bool bBroken = Condition == ECondition::Broken;
     if (Previous == Condition && HasActorBegunPlay()) return;
+    if (!bBroken)
+    {
+        SinkingFloes.Remove(Index);
+        Mesh->SetRelativeLocationAndRotation(LocalCellCenter(Index), FRotator::ZeroRotator);
+        if (Previous == ECondition::Broken) KeepSwimmersBelowFloe(Index);
+    }
     Mesh->SetCollisionEnabled(bBroken ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
     Mesh->SetMeshSectionVisible(1, Condition == ECondition::LightCrack);
     Mesh->SetMeshSectionVisible(2, Condition == ECondition::DeepCrack);
     const int32 Material = bBroken ? 2 : static_cast<int32>(Condition);
     if (VoronoiMaterials.IsValidIndex(Material)) Mesh->SetMaterial(0, VoronoiMaterials[Material]);
-    if (bAnimate && bBroken && HasActorBegunPlay() && Previous != Condition && GetNetMode() != NM_DedicatedServer)
+    const bool bLocalFX = bAnimate && HasActorBegunPlay() && GetNetMode() != NM_DedicatedServer;
+    if (bLocalFX && Condition > Previous)
+    {
+        // Rate-limit each stage separately so a trail of fine cracks cannot mask imminent failure.
+        const bool bDeep = Condition == ECondition::DeepCrack;
+        double& NextCue = bBroken ? NextBreakCue : (bDeep ? NextDeepCrackCue : NextLightCrackCue);
+        const double Now = GetWorld()->GetTimeSeconds();
+        const APawn* Listener = UGameplayStatics::GetPlayerPawn(this, 0);
+        const FVector Location = GetCellCenter(Index);
+        if (Listener && Now >= NextCue)
+        {
+            const float Gain = 1.f - FVector::Distance(Location, Listener->GetActorLocation()) / (bBroken ? 1600.f : 750.f);
+            if (Gain > 0.f)
+            {
+                NextCue = Now + (bBroken ? .09 : bDeep ? .12 : .22);
+                if (WarningSound)
+                    UGameplayStatics::PlaySoundAtLocation(this, WarningSound, Location,
+                        Gain * (bBroken ? .95f : bDeep ? .83f : .38f), bBroken ? .72f : bDeep ? .94f : 1.40f);
+                if (bBroken && ShatterSound)
+                    UGameplayStatics::PlaySoundAtLocation(this, ShatterSound, Location, Gain * .45f);
+            }
+        }
+    }
+    if (bLocalFX && bBroken)
     {
         SinkingFloes.Add(Index, GetWorld()->GetTimeSeconds());
         if (!GetWorldTimerManager().IsTimerActive(SinkTimer))
             GetWorldTimerManager().SetTimer(SinkTimer, this, &ThisClass::AnimateSinkingFloes, 1.f/30.f, true);
-        if (ShatterSound) UGameplayStatics::PlaySoundAtLocation(this, ShatterSound, GetCellCenter(Index), .45f);
         return;
     }
-    SinkingFloes.Remove(Index);
-    Mesh->SetRelativeLocationAndRotation(LocalCellCenter(Index), FRotator::ZeroRotator);
     Mesh->SetVisibility(!bBroken);
 }
 
@@ -176,7 +258,7 @@ void AJTSIcePoolGrid::AnimateSinkingFloes()
     for (auto It = SinkingFloes.CreateIterator(); It; ++It)
     {
         const int32 Index = It.Key();
-        const double Age = Now - It.Value();
+        const double Age = (Now - It.Value()) * 1.6;
         auto* Mesh = FloeMeshes[Index].Get();
         Mesh->SetRelativeLocationAndRotation(LocalCellCenter(Index) - FVector(0,0,190*Age*Age),
             FRotator(58*Age, 17*Age, (Index%2 ? -65 : 65)*Age));
@@ -197,18 +279,6 @@ void AJTSIcePoolGrid::PublishVoronoiChanges(const TArray<int32>& Changed)
         const ECondition Before = FJTSB3VoronoiIce::ReadCondition(PackedVoronoiStates, Index);
         const ECondition Next = Voronoi.Condition(Index);
         if (Before == Next) continue;
-        if (Before == ECondition::Broken && Next != ECondition::Broken)
-        {
-            const auto Swimmers = SubmergedPlayers;
-            for (AJTSCharacter* Character : Swimmers)
-            {
-                if (!IsValid(Character) || CellAt(Character->GetActorLocation()) != Index) continue;
-                FVector Local = GetActorTransform().InverseTransformPosition(Character->GetActorLocation());
-                Local.Z = 0;
-                const FVector Landing = GetActorTransform().TransformPosition(Local);
-                if (!MoveToSurface(*Character, Landing)) Rescue(*Character, Landing);
-            }
-        }
         FJTSB3VoronoiIce::WriteCondition(PackedVoronoiStates, Index, Next);
         if (Next == ECondition::Broken)
             if (auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
@@ -222,6 +292,7 @@ void AJTSIcePoolGrid::PublishVoronoiChanges(const TArray<int32>& Changed)
 void AJTSIcePoolGrid::UpdateVoronoiPool(double Now, float Seconds)
 {
     TArray<int32> Changed;
+    Voronoi.AdvanceFractures(Seconds, Changed);
     TSet<int32> Occupied;
     TArray<TObjectPtr<AJTSCharacter>> InWater;
     for (TActorIterator<AJTSCharacter> It(GetWorld()); It; ++It)
@@ -241,7 +312,7 @@ void AJTSIcePoolGrid::UpdateVoronoiPool(double Now, float Seconds)
         if (Cell == INDEX_NONE || !Character->IsSupportedByFloor()
             || Movement->CurrentFloor.HitResult.GetActor() != this) continue;
         const bool bSprint = Character->IsActivelySprinting();
-        Voronoi.Load(Cell, Seconds * (bSprint ? 62.f : 26.f), Changed);
+        Voronoi.Load(Cell, Seconds * (bSprint ? SprintLoadPerSecond : FootLoadPerSecond), Changed);
         if (bSprint)
         {
             double& Step = NextSprintStep.FindOrAdd(Character);
@@ -306,19 +377,19 @@ void AJTSIcePoolGrid::ReportJuvenileContact(AJTSCharacter& Player)
     if (Now - Beacon.FirstContact >= 4. && Now >= Beacon.NextCue)
     {
         Beacon.NextCue = Now + 2.2;
-        MulticastJuvenileBeacon(Player.GetActorLocation());
+        MulticastAquaticCue(Player.GetActorLocation(), false);
     }
 }
 
-void AJTSIcePoolGrid::MulticastJuvenileBeacon_Implementation(FVector_NetQuantize Location)
+void AJTSIcePoolGrid::MulticastAquaticCue_Implementation(FVector_NetQuantize Location, bool bRam)
 {
     if (GetNetMode() == NM_DedicatedServer) return;
     const auto* Camera = UGameplayStatics::GetPlayerCameraManager(this, 0);
     if (!Camera || FVector::DistSquared(Location, Camera->GetCameraLocation()) > FMath::Square(2400.)) return;
-    if (JuvenileBeaconSound) UGameplayStatics::PlaySoundAtLocation(this, JuvenileBeaconSound, Location, .55f);
+    if (JuvenileBeaconSound) UGameplayStatics::PlaySoundAtLocation(this, JuvenileBeaconSound, Location, bRam ? .85f : .55f, bRam ? .72f : 1.f);
     const int32 Cell = CellAt(Location);
     if (!JuvenileRippleMesh || !JuvenileRippleMaterial
-        || (Cell != INDEX_NONE && GetCellState(Cell) != EJTSIceCellState::Broken)) return;
+        || (!bRam && Cell != INDEX_NONE && GetCellState(Cell) != EJTSIceCellState::Broken)) return;
 
     FVector Local = GetActorTransform().InverseTransformPosition(Location);
     Local.Z = 3.;

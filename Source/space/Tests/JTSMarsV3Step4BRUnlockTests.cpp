@@ -4,8 +4,15 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
+#include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "space/World/JTSPlanetAnchor.h"
+#include "space/World/JTSRoomAmbushSettlement.h"
+#include "space/UI/JTSBDeckMap.h"
 #include "Editor.h"
 #include "Engine/GameInstance.h"
+#include "Engine/NetConnection.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Engine/GameViewportClient.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
@@ -20,6 +27,11 @@
 #include "Widgets/SViewport.h"
 #include "space/Components/JTSFacilityConditionComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
+#include "space/Components/JTSHealthComponent.h"
+#include "space/Items/JTSPortableCredentialDock.h"
+#include "space/World/Facility/JTSInteriorZone.h"
+#include "space/UI/JTSExpeditionNoticeWidget.h"
+#include "Components/VerticalBox.h"
 #include "space/Core/JTSGameState.h"
 #include "space/Interaction/InteractionComponent.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
@@ -27,6 +39,7 @@
 #include "space/Player/JTSCharacter.h"
 #include "space/Player/JTSPlayerController.h"
 #include "space/Ships/JTSSpacecraftActor.h"
+#include "space/Ships/JTSShipDockActor.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Systems/JTSExpeditionSaveGame.h"
 #include "space/World/Facility/JTSAutomaticAccessDoor.h"
@@ -63,7 +76,17 @@ void Press(APlayerController* Controller, FKey Key)
 
 void SeedPartialLoadout(AJTSCharacter& Character)
 {
-    auto Device = UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::PortableCommunicator);
+    auto* Inventory = Character.GetInventoryComponent();
+    if (!Inventory->GetItemCount(EJTSItemId::PortableCommunicator))
+    {
+        Inventory->RestoreItems({}, 0);
+        for (TActorIterator<AJTSShipDockActor> Dock(Character.GetWorld()); Dock; ++Dock)
+            if (Dock->IssueStartingCommunicator(Inventory)) break;
+    }
+    FJTSItemInstance Device;
+    for (const auto& Item : Inventory->GetItemSlots())
+        if (Item.ItemId == EJTSItemId::PortableCommunicator) Device = Item;
+    if (Device.IsEmpty()) Device = UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::PortableCommunicator);
     Device.CredentialIds = {Badges[0], Badges[1]};
     Character.GetInventoryComponent()->RestoreItems({UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::WaistLamp), Device}, 0);
     Character.GetInventoryComponent()->RequestToggleWaistLamp();
@@ -125,7 +148,7 @@ void AllowDirectMapJoin(UWorld* World, ELevelTick, float)
 class FStep4ListenServer final : public IAutomationLatentCommand
 {
 public:
-    explicit FStep4ListenServer(FAutomationTestBase& InTest) : Test(InTest) {}
+    explicit FStep4ListenServer(FAutomationTestBase& InTest, bool bDriver = false) : Test(InTest), bDriverDeparture(bDriver) {}
 
     ~FStep4ListenServer() override
     {
@@ -153,6 +176,8 @@ public:
         switch (Stage)
         {
         case EStage::Connect: Connect(); break;
+        case EStage::Walkway: CheckFooting(false); break;
+        case EStage::Soil: CheckFooting(true); break;
         case EStage::Powered: CheckPowered(); break;
         case EStage::Partial: CheckPartial(); break;
         case EStage::Fallback: CheckFallback(); break;
@@ -161,13 +186,23 @@ public:
         case EStage::Retrieved: CheckRetrieved(); break;
         case EStage::Opening: CheckOpening(); break;
         case EStage::Torn: CheckTorn(); break;
+        case EStage::GuestRespawn:
+        {
+            auto* NewPeer = Cast<AJTSCharacter>(ClientPC->GetPawn());
+            if (!NewPeer || NewPeer == Peer || NewPeer->GetInventoryComponent()->GetActiveItem().InstanceId != GuestDevice) break;
+            Test.TestTrue(TEXT("Guest sees the stamped device after B1 respawn"),
+                NewPeer->GetInventoryComponent()->GetActiveItem().CredentialIds.Contains(TEXT("Test.Departure")));
+            CheckCrewDeparture();
+            Finish();
+            break;
+        }
         default: break;
         }
         return false;
     }
 
 private:
-    enum class EStage { Connect, Powered, Partial, Fallback, Ready, Granted, Retrieved, Opening, Torn, Done };
+    enum class EStage { Connect, Walkway, Soil, Powered, Partial, Fallback, Ready, Granted, Retrieved, Opening, Torn, GuestRespawn, Done };
 
     void Start()
     {
@@ -259,6 +294,12 @@ private:
         Remote = Cast<AJTSCharacter>(RemotePC->GetPawn());
         Peer = Cast<AJTSCharacter>(ClientPC->GetPawn());
         if (!Host || !Remote || !Peer || Host->IsBoarded() || Remote->IsBoarded() || Peer->IsBoarded()) return;
+        if (bDriverDeparture)
+        {
+            CheckCrewDeparture();
+            if (Stage != EStage::GuestRespawn) Finish();
+            return;
+        }
         Panel = Find<AJTSControlTerminal>(Server, TEXT("MC_BM_ControlTerminal"));
         ClientPanel = Find<AJTSControlTerminal>(Client, TEXT("MC_BM_ControlTerminal"));
         Door = Find<AJTSAutomaticAccessDoor>(Server, TEXT("MC_BR_Door"));
@@ -275,6 +316,82 @@ private:
         Expedition->SetFacilityFlag(Solar);
         Expedition->GetMutableSnapshot().MarsBMBattery.ReserveSeconds = 160.f;
         Test.TestTrue(TEXT("BM battery starts"), Expedition->TryIgniteMarsBMBattery());
+        CheckDeck(Server, Panel);
+        CheckDeck(Client, ClientPanel);
+        Host->GetInventoryComponent()->SelectQuickbarSlot(1);
+        PlaceOnFloor(false);
+    }
+
+    void CheckDeck(UWorld* World, AJTSControlTerminal* Screen)
+    {
+        auto* Hub = Find<AJTSInteriorZone>(World, TEXT("MC_Hub_Zone"));
+        if (!Test.TestNotNull(TEXT("Hub reference frame"), Hub)) return;
+        for (int32 I = 1; I <= 3; ++I)
+        {
+            const FString Id = FString::Printf(TEXT("B%d"), I);
+            const FString Stem = TEXT("MC_") + Id;
+            auto* Room = Find<AJTSInteriorZone>(World, *(Stem + TEXT("_Zone")));
+            auto* Office = Find<AJTSInteriorZone>(World, *(Stem + TEXT("_Control_Zone")));
+            auto* Gate = Find<AJTSAutomaticAccessDoor>(World, *(Stem + TEXT("_LabAccess")));
+            if (!Test.TestTrue(TEXT("Placed room, office and access reader"), Room && Office && Gate)) continue;
+            const auto* Shape = Screen->AggregationPlanOutlines.FindByPredicate(
+                [&](const auto& S) { return S.Label.ToString() == Id; });
+            if (!Test.TestTrue(TEXT("Room with entrance on shared plan"), Shape && Shape->Points.Num() == 8)) continue;
+            const auto Extent = Room->Bounds->GetScaledBoxExtent();
+            Test.TestTrue(TEXT("Unfolding preserves actual deck dimensions"),
+                FMath::IsNearlyEqual((Shape->Points[0]-Shape->Points[1]).Size(), 2.*Extent.X, .01)
+                && FMath::IsNearlyEqual((Shape->Points[1]-Shape->Points[2]).Size(), 2.*Extent.Y, .01));
+            const FVector Center = Gate->GetActorLocation() + Gate->GetActorUpVector() * 100.;
+            const FVector Travel = Gate->GetActorForwardVector() *
+                FMath::Sign((Room->GetActorLocation()-Center) | Gate->GetActorForwardVector());
+            Test.TestTrue(TEXT("Approach stays on overview"), JTSBDeckMap::FindRoom(World, Center - Travel*15.) == Hub);
+            Test.TestTrue(TEXT("Step across the reader enters room"), JTSBDeckMap::FindRoom(World, Center + Travel*15.) == Room);
+            Test.TestTrue(TEXT("Office retains parent lab map"), JTSBDeckMap::FindRoom(World, Office->GetActorLocation()) == Room);
+            Test.TestTrue(TEXT("Same chart on both sides of the reader"),
+                JTSBDeckMap::MapRoot(World, Center - Travel*15.) == Hub
+                && JTSBDeckMap::MapRoot(World, Center + Travel*15.) == Hub);
+            Test.TestTrue(TEXT("Local features align with the global chart"),
+                JTSBDeckMap::Project(*Room,Room->GetActorLocation()).Equals(Shape->LabelLocation,.01));
+            for (int Step = 0; Step <= 40; ++Step)
+                Test.TestTrue(TEXT("No gaps between reader and lab"), JTSBDeckMap::FindRoom(World,
+                    FMath::Lerp(Center+Travel*15., Room->GetActorLocation(), Step/40.)) == Room);
+        }
+    }
+
+    void PlaceOnFloor(bool bSoil)
+    {
+        auto* Nest = Find<AJTSRoomAmbushSettlement>(Server, TEXT("MC_BM_Worms"));
+        if (!Test.TestTrue(TEXT("BM ambush settlement"), Nest && Nest->Room)) { Finish(); return; }
+        auto* Room = Nest->Room.Get();
+        FJTSPlanetSurfaceHit Hit;
+        const auto Spot = Room->GetActorTransform().TransformPositionNoScale(FVector(bSoil ? 310. : 96., -1800., -630.));
+        if (!Test.TestTrue(TEXT("BM real floor projection"), AJTSInteriorZone::ProjectFloor(Room->Planet, Spot, Hit))) { Finish(); return; }
+        const FVector Feet = Hit.ImpactPoint + Room->GetActorUpVector() * (Host->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+5.);
+        Host->SetActorLocationAndRotation(Feet, Room->GetActorQuat(), false, nullptr, ETeleportType::TeleportPhysics);
+        Host->SetGameplayPlanet(Room->Planet);
+        Host->InitializePlanetFrame();
+        Host->GetCharacterMovement()->StopMovementImmediately();
+        Host->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+        Stage = bSoil ? EStage::Soil : EStage::Walkway;
+        After = Server->GetTimeSeconds() + .45;
+    }
+
+    void CheckFooting(bool bSoil)
+    {
+        auto* Nest = Find<AJTSRoomAmbushSettlement>(Server, TEXT("MC_BM_Worms"));
+        const auto& Floor = Host->GetCharacterMovement()->CurrentFloor;
+        Test.TestTrue(TEXT("Pawn settled on the expected BM surface"), Floor.IsWalkableFloor()
+            && Nest->BurrowSurfaces.Contains(Floor.HitResult.GetActor()) == bSoil);
+        Test.TestEqual(TEXT("Only the player standing on the bed can wake a worm"), Nest->CanTriggerAmbush(Host), bSoil);
+        if (!bSoil)
+        {
+            Press(HostPC, EKeys::M);
+            Test.TestFalse(TEXT("M cannot bypass synchronization"), JTSBDeckMap::IsFollowing(*Host));
+            CaptureDeck(TEXT("NoData"));
+            PlaceOnFloor(true);
+            return;
+        }
+        Host->GetInventoryComponent()->SelectQuickbarSlot(0);
         Stage = EStage::Powered;
     }
 
@@ -299,6 +416,7 @@ private:
                 && Terminal->ScreenContent->GetDrawSize() == FVector2D(1920, 1080)
                 && Terminal->ScreenContent->GetSlateWidget().IsValid()
                 && !Terminal->LeftScreenContent->IsVisible() && !Terminal->RightScreenContent->IsVisible());
+        Test.TestFalse(TEXT("Power alone does not download the deck plan"), State->FacilityFlagIds.Contains(FJTSBMBatteryState::BasePlanFlag()));
         Place(*Panel, FVector(0,-230,105), FVector(0,26,143), Server, HostPC, Host);
         if (!Test.TestTrue(TEXT("Host selects the authored terminal with normal E targeting"), InView(Host, Panel))) { Finish(); return; }
         Press(HostPC, EKeys::E);
@@ -307,11 +425,31 @@ private:
 
     void CheckPartial()
     {
-        if (ClientPanel->GetDockedItem().IsEmpty() || !Panel->CanExecuteInteraction_Implementation(Host)) return;
+        // Cradle animations start on receipt of the device on each peer.
+        if (!ClientPanel->HasAggregationOverlay() || !Panel->CanExecuteInteraction_Implementation(Host)) return;
         for (auto* Terminal : {Panel, ClientPanel})
             Test.TestTrue(TEXT("Only B1 and B2 light in the partial diagram"),
                 Terminal->HasAggregationOverlay() && ShowsMap(Terminal, true)
                 && Terminal->HasAggregationSource(0) && Terminal->HasAggregationSource(1) && !Terminal->HasAggregationSource(2));
+        for (auto* World : {Server, Client})
+        {
+            const auto* State = World->GetGameState<AJTSGameState>();
+            Test.TestTrue(TEXT("Dock syncs base plan without granting terrain or requiring all badges"),
+                State->FacilityFlagIds.Contains(FJTSBMBatteryState::BasePlanFlag())
+                && State->GetMarsBMBattery().PurchasedShopFlags == 0);
+        }
+        for (auto* World : {Server, Client})
+        {
+            int32 Notices = 0;
+            for (TObjectIterator<UJTSExpeditionNoticeWidget> It; It; ++It)
+                if (It->GetWorld() == World && It->IsInViewport())
+                    if (const auto* Rows = Cast<UVerticalBox>(It->GetWidgetFromName(TEXT("BMShopUnlocks"))))
+                    {
+                        ++Notices;
+                        Test.TestEqual(TEXT("One row per new product"), Rows->GetChildrenCount(), 6);
+                    }
+            Test.TestEqual(TEXT("Both screens receive one shop notification"), Notices, 1);
+        }
         Test.TestFalse(TEXT("Partial badges block secondary activation"), Panel->CanExecuteSecondaryInteraction(Host));
         Interaction(Host)->ServerTrySecondaryInteract(Panel);
         Press(HostPC, EKeys::F);
@@ -321,6 +459,19 @@ private:
 
     void CheckFallback()
     {
+        if (FParse::Param(FCommandLine::Get(), TEXT("JTSBDeckPreview")))
+        {
+            if (auto* Target = Panel->ScreenContent->GetRenderTarget())
+            {
+                TArray<FColor> Pixels;
+                if (Target->GameThread_GetRenderTargetResource()->ReadPixels(Pixels))
+                {
+                    for (auto& Pixel : Pixels) Pixel.A = 255;
+                    FImageUtils::SaveImageByExtension(*(FPaths::ProjectSavedDir() / TEXT("BDeck/Terminal.png")),
+                        FImageView(Pixels.GetData(), Target->SizeX, Target->SizeY));
+                }
+            }
+        }
         Test.TestFalse(TEXT("Forged partial activation cannot grant BR"), Panel->IsAggregationAuthorized());
         Test.TestFalse(TEXT("F still toggles WaistLamp on a partial diagram"), Host->GetInventoryComponent()->IsWaistLampEquipped());
         const auto& Tracking = Client->GetGameState<AJTSGameState>()->GetCredentialTracking();
@@ -391,6 +542,12 @@ private:
         const int32 Slot = Inventory->GetItemSlots().IndexOfByPredicate([](const FJTSItemInstance& Item)
             { return Item.ItemId == EJTSItemId::PortableCommunicator; });
         Inventory->SelectQuickbarSlot(Slot);
+        Test.TestFalse(TEXT("Initial deck view is global"), JTSBDeckMap::IsFollowing(*Host));
+        Press(HostPC,EKeys::M);
+        Test.TestTrue(TEXT("M follows only the local player"), JTSBDeckMap::IsFollowing(*Host)
+            && !JTSBDeckMap::IsFollowing(*Peer));
+        Press(HostPC,EKeys::M);
+        Test.TestFalse(TEXT("M returns to global"), JTSBDeckMap::IsFollowing(*Host));
         Test.TestTrue(TEXT("Retrieved communicator is still stamped"), Inventory->GetActiveItem().CredentialIds.Contains(Auth));
         Test.TestTrue(TEXT("Door powered by solar alone"), Door->Conditions->IsSatisfied()
             && !Server->GetGameState<AJTSGameState>()->FacilityFlagIds.Contains(BM));
@@ -418,18 +575,173 @@ private:
     {
         const auto* State = Client->GetGameState<AJTSGameState>();
         if (!State->FacilityFlagIds.Contains(Open)) return;
-        Test.TestTrue(TEXT("BR opens with seal torn on both peers"), Door->bOpen && ClientDoor->bOpen
-            && !Door->ExteriorSeal->IsVisible() && !ClientDoor->ExteriorSeal->IsVisible());
+        if (Preview == 0)
+            Test.TestTrue(TEXT("BR opens with seal torn on both peers"), Door->bOpen && ClientDoor->bOpen
+                && !Door->ExteriorSeal->IsVisible() && !ClientDoor->ExteriorSeal->IsVisible());
+        if (FParse::Param(FCommandLine::Get(), TEXT("JTSBDeckPreview")) && PreviewDeck()) return;
+        CheckCommunicatorRespawn();
+        CheckCrewDeparture();
         Test.TestTrue(TEXT("Save after unlocking the door"), SaveTestSlot());
         Expedition->ClearFacilityFlag(Auth);
         Expedition->ClearFacilityFlag(Open);
+        Expedition->ClearFacilityFlag(FJTSBMBatteryState::BasePlanFlag());
         Test.TestTrue(TEXT("Reload preserves authorization, door latch, and physical item ownership"),
             Expedition->LoadExpeditionSlot(4) && Expedition->GetSnapshot().FacilityFlagIds.Contains(Auth)
+            && Expedition->GetSnapshot().FacilityFlagIds.Contains(FJTSBMBatteryState::BasePlanFlag())
             && Expedition->GetSnapshot().FacilityFlagIds.Contains(Open) && Expedition->GetSnapshot().AggregationDockedItems.IsEmpty());
         Finish();
     }
 
+    void CaptureDeck(const FString& Name)
+    {
+        if (!FParse::Param(FCommandLine::Get(), TEXT("JTSBDeckPreview"))) return;
+        const FString Folder = FPaths::ProjectSavedDir() / TEXT("BDeck");
+        IFileManager::Get().MakeDirectory(*Folder, true);
+        HostPC->ConsoleCommand(TEXT("JTS.Mars.Step4.AuditScreenshotWithHUD ") + Folder / (Name + TEXT(".png")));
+    }
+
+    int32 Preview = 0;
+    bool PreviewDeck()
+    {
+        const FName Stops[] = {TEXT("Hub"), TEXT("B1"), TEXT("B2"), TEXT("B3"), TEXT("B1"), TEXT("B2"), TEXT("B3"), TEXT("Hub"), TEXT("BM"), TEXT("B2")};
+        if (Preview > 0) CaptureDeck(FString::Printf(TEXT("Map%d"), Preview-1));
+        if (Preview >= 4 && Preview < 7)
+        {
+            auto& Battery = Expedition->GetMutableSnapshot().MarsBMBattery;
+            Battery.ReserveSeconds = 1800.f;
+            const int32 First = (Preview-4)*3;
+            for (int32 I = First; I < First+3; ++I)
+            {
+                Battery.ShopCursorIndex = I;
+                Test.TestTrue(TEXT("Buy current lab module through the server shop"), Expedition->UseBMShop(Host,0,I));
+            }
+        }
+        if (Preview >= 2 && Preview <= 9)
+        {
+            const JTSBDeckMap::FViewport View(*Host,FVector2D(420,410));
+            Test.TestTrue(TEXT("Follow stays centered in labs and hub"), JTSBDeckMap::IsFollowing(*Host)
+                && View.Point(View.Player).Equals(FVector2D(210,205),.1));
+        }
+        if (Preview >= UE_ARRAY_COUNT(Stops))
+        {
+            Test.TestFalse(TEXT("Global stays selected inside a lab"),JTSBDeckMap::IsFollowing(*Host));
+            return false;
+        }
+        if (Preview == 1 || Preview == 9) Press(HostPC,EKeys::M);
+        auto* Room = JTSBDeckMap::Zone(Server, Stops[Preview]);
+        if (!Test.TestNotNull(TEXT("Chart preview stop"),Room)) return false;
+        const FVector Point = Preview == 8
+            ? Room->GetActorTransform().TransformPositionNoScale(FVector(96,-1800,-530))
+            : Room->GetActorLocation() + Room->GetActorForwardVector()*620.;
+        Host->SetActorLocationAndRotation(Point,Room->GetActorQuat(),false,nullptr,ETeleportType::TeleportPhysics);
+        Host->InitializePlanetFrame();
+        HostCamera->SetActorLocationAndRotation(Point + Room->GetActorUpVector()*55. + Room->GetActorForwardVector()*85.,Room->GetActorQuat());
+        ++Preview;
+        After = Server->GetTimeSeconds()+.42;
+        return true;
+    }
+
+    void CheckCommunicatorRespawn()
+    {
+        auto* Hall = Find<AJTSInteriorZone>(Server, TEXT("MC_B1_Zone"));
+        if (!Test.TestNotNull(TEXT("B1 death location"), Hall)) return;
+        const auto Device = Host->GetInventoryComponent()->GetActiveItem();
+        if (!Test.TestTrue(TEXT("Carrying stamped communicator"), Device.ItemId == EJTSItemId::PortableCommunicator
+            && Device.InstanceId.IsValid() && Device.CredentialIds.Contains(Auth))) return;
+        auto Respawn = [&]()
+        {
+            auto* Old = Host;
+            Host->SetActorLocation(Hall->GetActorLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+            Host->GetHealthComponent()->ApplyDamage(100000.f, nullptr, Hall, true);
+            Host = Cast<AJTSCharacter>(HostPC->GetPawn());
+            return Test.TestTrue(TEXT("Lethal B1 damage creates a new pawn at the ship"),
+                Host && Host != Old && !Host->GetHealthComponent()->IsDead() && !Hall->Contains(Host->GetActorLocation()));
+        };
+        if (!Respawn()) return;
+        auto* Inventory = Host->GetInventoryComponent();
+        const auto Held = Inventory->GetActiveItem();
+        Test.TestTrue(TEXT("Same device, slot and permits survive death"), Held.InstanceId == Device.InstanceId
+            && Held.CredentialIds == Device.CredentialIds && Inventory->GetItemCount(EJTSItemId::PortableCommunicator) == 1);
+        AJTSPortableCredentialDock* Empty = nullptr;
+        for (TActorIterator<AJTSPortableCredentialDock> It(Server); It; ++It)
+        {
+            Test.TestNotEqual(TEXT("Death never duplicates the device in the ship rack"), It->GetDockedItem().InstanceId, Device.InstanceId);
+            if (It->GetDockedItem().IsEmpty()) Empty = *It;
+        }
+        if (!Test.TestNotNull(TEXT("A real ship socket remains free"), Empty)) return;
+        if (!Test.TestTrue(TEXT("Return the device to a free socket"),
+            Empty && Empty->RecoverInventoryDevice(Inventory, Inventory->GetSelectedQuickbarSlot()))) return;
+        if (!Respawn()) return;
+        Test.TestTrue(TEXT("Death without a device leaves the original in the socket"),
+            Host->GetInventoryComponent()->GetItemCount(EJTSItemId::PortableCommunicator) == 0
+            && Empty->GetDockedItem().InstanceId == Device.InstanceId);
+    }
+
+    void CheckCrewDeparture()
+    {
+        auto* Ship = Server->GetGameState<AJTSGameState>()->GetActiveSpacecraft();
+        auto* Connection = RemotePC->GetNetConnection();
+        if (!Test.TestNotNull(TEXT("Shared ship"), Ship) || !Test.TestNotNull(TEXT("Remote connection"), Connection)) return;
+        auto* Inventory = Remote->GetInventoryComponent();
+        if (!Inventory->GetItemCount(EJTSItemId::PortableCommunicator))
+        {
+            for (TActorIterator<AJTSShipDockActor> It(Server); It; ++It)
+                if (It->GetOwner() == Ship && It->IssueStartingCommunicator(Inventory)) break;
+        }
+        const int32 Slot = Inventory->GetItemSlots().IndexOfByPredicate([](const FJTSItemInstance& Item)
+            { return Item.ItemId == EJTSItemId::PortableCommunicator; });
+        if (!Test.TestTrue(TEXT("Guest carries a device from the rack"), Slot != INDEX_NONE)) return;
+        Inventory->SelectQuickbarSlot(Slot);
+        const FName Stamp(TEXT("Test.Departure"));
+        Inventory->RecordActiveCredentials({Stamp});
+        const auto Id = Inventory->GetItemAtSlot(Slot).InstanceId;
+        if (bDriverDeparture)
+        {
+            if (!GuestDevice.IsValid())
+            {
+                GuestDevice = Id;
+                auto* Hall = Find<AJTSInteriorZone>(Server, TEXT("MC_B1_Zone"));
+                if (!Test.TestNotNull(TEXT("Guest B1 death location"), Hall)) return;
+                auto* Old = Remote;
+                Remote->SetActorLocation(Hall->GetActorLocation(), false, nullptr, ETeleportType::TeleportPhysics);
+                Remote->GetHealthComponent()->ApplyDamage(100000.f, nullptr, Hall, true);
+                Remote = Cast<AJTSCharacter>(RemotePC->GetPawn());
+                if (Test.TestTrue(TEXT("Guest keeps device on a new pawn"), Remote && Remote != Old
+                    && Remote->GetInventoryComponent()->GetActiveItem().InstanceId == GuestDevice))
+                    Stage = EStage::GuestRespawn;
+                return;
+            }
+            Remote->SetActorLocation(Ship->GetBoardingInteractionCenter(), false, nullptr, ETeleportType::TeleportPhysics);
+            if (!Test.TestTrue(TEXT("Guest pilots the shared ship"), Ship->TryBoardPlayer(Remote) && RemotePC->GetPawn() == Ship)) return;
+        }
+        // The remote PIE world reports this once when we deliberately drop its connection.
+        Test.AddExpectedError(TEXT("UEngine::BroadcastNetworkFailure: FailureType = ConnectionLost"), EAutomationExpectedErrorFlags::Contains, 1);
+        Connection->CleanUp();
+        Test.TestFalse(TEXT("Remote controller logged out"), IsValid(RemotePC));
+        if (!Test.TestTrue(TEXT("Ship remains without a driver or stale seat"), IsValid(Ship)
+            && Ship->GetDriverPlayerState() == nullptr && Ship->GetOccupants().IsEmpty())) return;
+        int32 Copies = 0;
+        for (TActorIterator<AJTSPortableCredentialDock> It(Server); It; ++It)
+        {
+            if (It->GetDockedItem().InstanceId != Id) continue;
+            ++Copies;
+            Test.TestTrue(TEXT("Recovered unit visible on this ship with its stamp"), It->GetRackSlot() >= 0
+                && It->GetOwner() && It->GetOwner()->GetOwner() == Ship && It->bAvailable
+                && It->Device->IsVisible() && It->GetDockedItem().CredentialIds.Contains(Stamp));
+        }
+        Test.TestEqual(TEXT("One physical copy returned"), Copies, 1);
+        if (!Test.TestTrue(TEXT("Save and reload after departure"), SaveTestSlot() && Expedition->LoadExpeditionSlot(4))) return;
+        const auto& Save = Expedition->GetSnapshot();
+        Test.TestEqual(TEXT("One saved copy in the ship rack"), Save.CommunicatorSlots.FilterByPredicate(
+            [Id, Stamp](const auto& Item) { return Item.InstanceId == Id && Item.CredentialIds.Contains(Stamp); }).Num(), 1);
+        for (const auto& Member : Save.Players)
+            for (const auto& Entry : Member.ItemInventory)
+                Test.TestNotEqual(TEXT("Returned device removed from saved inventory"), Entry.InstanceId, Id);
+    }
+
     FAutomationTestBase& Test;
+    bool bDriverDeparture;
+    FGuid GuestDevice;
     FString Prefix = TEXT("MarsV3Step4_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
     FString OldPrefix, OldName;
     TStrongObjectPtr<ULevelEditorPlaySettings> Settings;
@@ -478,6 +790,15 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsV3Step4ListenServer, "JTS.Mars.V3Step4.
 bool FJTSMarsV3Step4ListenServer::RunTest(const FString&)
 {
     ADD_LATENT_AUTOMATION_COMMAND(FStep4ListenServer(*this));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSDriverDeparture, "JTS.Mars.V3Step4.DriverDeparture",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FJTSDriverDeparture::RunTest(const FString&)
+{
+    ADD_LATENT_AUTOMATION_COMMAND(FStep4ListenServer(*this, true));
     return true;
 }
 

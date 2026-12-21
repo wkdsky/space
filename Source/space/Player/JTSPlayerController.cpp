@@ -13,6 +13,7 @@
 #include "space/Components/JTSStellarExchangeComponent.h"
 #include "space/Ships/JTSShipDockActor.h"
 #include "space/UI/JTSExpeditionNoticeWidget.h"
+#include "space/UI/JTSBDeckMap.h"
 
 void AJTSPlayerController::ClientPlayExpeditionSound_Implementation(USoundBase* Sound)
 { if (Sound) UGameplayStatics::PlaySound2D(this,Sound); }
@@ -20,6 +21,16 @@ void AJTSPlayerController::ClientPlayExpeditionSound_Implementation(USoundBase* 
 void AJTSPlayerController::ClientShowExpeditionNotice_Implementation(const FText& Message)
 {
 	ShowExpeditionNotice(Message);
+}
+
+void AJTSPlayerController::ClientShowBMShopUnlocks_Implementation()
+{
+	if (!IsLocalController()) return;
+	if (auto* Notice = CreateWidget<UJTSExpeditionNoticeWidget>(this))
+	{
+		Notice->SetBMShopUnlocks();
+		Notice->AddToPlayerScreen(120);
+	}
 }
 
 void AJTSPlayerController::ShowExpeditionNotice(const FText& Message, float VerticalAnchor)
@@ -53,6 +64,8 @@ void AJTSPlayerController::ShowExpeditionNotice(const FText& Message, float Vert
 #include "space/UI/JTSStellarAttachmentDialog.h"
 #include "space/Components/JTSStellarLoadoutComponent.h"
 #include "space/Ships/JTSSpacecraftActor.h"
+#include "space/Components/JTSSpacecraftDurabilityComponent.h"
+#include "space/Ships/JTSCruiseAssist.h"
 #include "space/Systems/JTSOnlineSessionSubsystem.h"
 #include "space/Systems/JTSLocalProfileSubsystem.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
@@ -64,6 +77,9 @@ void AJTSPlayerController::ShowExpeditionNotice(const FText& Message, float Vert
 #include "space/UI/JTSPrototypeHUDWidget.h"
 #include "space/UI/JTSShopWidget.h"
 #include "space/World/JTSSpaceWorldManager.h"
+#include "space/Components/JTSCompressedSpaceComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Camera/CameraComponent.h"
 #include "space/World/JTSSpaceDebugTravelManager.h"
 #include "space/World/JTSPlanetLandingManager.h"
 #include "space/Components/JTSStaminaComponent.h"
@@ -1087,7 +1103,8 @@ bool AJTSPlayerController::IsInventoryQuantityDialogOpen() const
 
 void AJTSPlayerController::OpenGameMenu()
 {
-	if (!IsLocalController() || !IsNormalGameplayPhase())
+	const auto* State = GetWorld() ? GetWorld()->GetGameState<AJTSGameState>() : nullptr;
+	if (!IsLocalController() || (!IsNormalGameplayPhase() && !(State && State->GetSolarHeat().IsTerminal())))
 	{
 		return;
 	}
@@ -1170,18 +1187,63 @@ void AJTSPlayerController::RestoreGameplayInputAfterModal()
 	}
 }
 
-void AJTSPlayerController::PawnLeavingGame()
+void AJTSPlayerController::Destroyed()
 {
-    const auto* State=GetPlayerState<AJTSPlayerState>();
-    if(HasAuthority() && State && !State->IsExpeditionHost())
-        if(auto* CrewCharacter=ResolveExpeditionCharacter()) CrewCharacter->StowCommunicatorsOnDeparture();
-    Super::PawnLeavingGame();
+	// Resolve the player before the engine unpossesses it. PawnLeavingGame only runs
+	// for one of the disconnect paths and would destroy a possessed shared ship.
+	auto* State = GetPlayerState<AJTSPlayerState>();
+	if (HasAuthority() && State && !State->IsExpeditionHost() && GetWorld() && !GetWorld()->bIsTearingDown)
+	{
+		auto* Crew = ResolveExpeditionCharacter();
+		auto* Piloted = Cast<AJTSSpacecraftActor>(GetPawn());
+		auto* Ship = Piloted ? Piloted : IsValid(Crew) ? Crew->GetBoardedSpacecraft() : nullptr;
+		if (IsValid(Crew)) Crew->StowCommunicatorsOnDeparture();
+		if (IsValid(Ship)) Ship->ReleaseDepartingOccupant(State);
+		if (Piloted)
+		{
+			UnPossess();
+			if (IsValid(Crew)) Crew->Destroy();
+		}
+	}
+	Super::Destroyed();
 }
 
 bool AJTSPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
+	if (Params.Event == IE_Pressed)
+	{
+		if (const auto* Ship = Cast<AJTSSpacecraftActor>(GetPawn()))
+		{
+			if (Params.Key == EKeys::G && !IsMoveInputIgnored())
+			{
+				JTSCruiseAssist::Toggle(Ship);
+				return true;
+			}
+			if (JTSCruiseAssist::ManualKey(Params.Key)) JTSCruiseAssist::Cancel(Ship);
+		}
+	}
 	if (Params.Key == EKeys::LeftAlt || Params.Key == EKeys::RightAlt)
 	{
+		const auto* Crew = Cast<AJTSCharacter>(GetPawn());
+		auto* Ship = Cast<AJTSSpacecraftActor>(GetPawn());
+		if (!bAltCursorHeld && (Ship || (Crew && Crew->IsBoarded())))
+		{
+			if (Ship && Params.Event == IE_Pressed && !IsLookInputIgnored() && !IsMoveInputIgnored()
+				&& !Ship->IsFlightFreeLooking())
+			{
+				Ship->SetPilotFreeLook(true);
+				// Re-grabbing during the return starts at the visible angle, never at the rear-view heading for steering.
+				OrbitFrame = OrbitView = PlayerCameraManager && GetViewTarget() == Ship
+					? PlayerCameraManager->GetCameraRotation().Quaternion() : Ship->GetFlightCamera()->GetComponentQuat();
+				OrbitAngles = FRotator::ZeroRotator;
+				OrbitShip = Ship;
+				bPilotOrbit = true;
+			}
+			if (Ship && Params.Event == IE_Released && (!FSlateApplication::IsInitialized()
+				|| !FSlateApplication::Get().GetModifierKeys().IsAltDown()))
+				Ship->SetPilotFreeLook(false);
+			return true;
+		}
 		if (Params.Event == IE_Pressed) SetAltCursorHeld(true);
 		else if (Params.Event == IE_Released && (!FSlateApplication::IsInitialized()
 			|| !FSlateApplication::Get().GetModifierKeys().IsAltDown()))
@@ -1215,6 +1277,11 @@ bool AJTSPlayerController::InputKey(const FInputKeyEventArgs& Params)
 				return true;
 			}
 		}
+		if (Params.Key == EKeys::M && Params.Event == IE_Pressed && !IsGameMenuOpen()
+			&& !IsInventoryArrangementMode() && !IsSpaceShopOpen() && !IsMoonShopOpen()
+			&& !IsStellarItemDialogOpen() && CrewPawn->GetPendingKeyAction().IsNone()
+			&& JTSBDeckMap::ToggleFollow(*CrewPawn)) return true;
+
 		if (CrewPawn->IsCommunicatorFocused())
 		{
 			if (Params.Key == EKeys::Escape)
@@ -1261,7 +1328,8 @@ bool AJTSPlayerController::InputKey(const FInputKeyEventArgs& Params)
 			CloseGameMenu();
 			return true;
 		}
-		if (IsNormalGameplayPhase())
+		const auto* State = GetWorld() ? GetWorld()->GetGameState<AJTSGameState>() : nullptr;
+		if (IsNormalGameplayPhase() || (State && State->GetSolarHeat().IsTerminal()))
 		{
 			OpenGameMenu();
 			return true;
@@ -1313,15 +1381,137 @@ void AJTSPlayerController::SetAltCursorHeld(bool bHeld)
 void AJTSPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
-	// A widget can own Alt's release, including during a drag or a focus change.
-	if (IsLocalController() && bAltCursorHeld && FSlateApplication::IsInitialized()
+	// A widget or focus change can swallow Alt-up.
+	auto* Ship = Cast<AJTSSpacecraftActor>(GetPawn());
+	if (IsLocalController() && (bAltCursorHeld || (Ship && Ship->IsFlightFreeLooking()))
+		&& FSlateApplication::IsInitialized()
 		&& (!FSlateApplication::Get().GetModifierKeys().IsAltDown() || !FSlateApplication::Get().IsActive()))
-		SetAltCursorHeld(false);
+	{
+		if (bAltCursorHeld) SetAltCursorHeld(false);
+		if (Ship) Ship->SetPilotFreeLook(false);
+	}
+}
+
+void AJTSPlayerController::AddFlightOrbitInput(AJTSSpacecraftActor* Ship, float Yaw, float Pitch)
+{
+	if (!IsLocalController() || !IsValid(Ship) || IsLookInputIgnored() || GetViewTarget() != Ship) return;
+	const auto* Crew = Cast<AJTSCharacter>(GetPawn());
+	const bool bPilot = GetPawn() == Ship;
+	if (bPilot ? !Ship->IsFlightFreeLooking() : (!Crew || Crew->GetBoardedSpacecraft() != Ship)) return;
+	if (OrbitShip.Get() != Ship || bPilotOrbit != bPilot)
+	{
+		OrbitShip = Ship;
+		bPilotOrbit = bPilot;
+		OrbitFrame = OrbitView = Ship->GetFlightCamera()->GetComponentQuat();
+		OrbitAngles = FRotator::ZeroRotator;
+	}
+	OrbitAngles.Yaw = FRotator::NormalizeAxis(OrbitAngles.Yaw + Yaw);
+	OrbitAngles.Pitch = FMath::Clamp(OrbitAngles.Pitch + Pitch, -89., 89.);
+}
+
+void AJTSPlayerController::UpdateFlightOrbit(float DeltaSeconds)
+{
+	auto* Ship = Cast<AJTSSpacecraftActor>(GetViewTarget());
+	const auto* Crew = Cast<AJTSCharacter>(GetPawn());
+	const bool bPilot = Ship && GetPawn() == Ship;
+	const auto* State = GetWorld()->GetGameState<AJTSGameState>();
+	if (!Ship || (!bPilot && (!Crew || Crew->GetBoardedSpacecraft() != Ship))
+		|| (State && State->GetSolarHeat().IsTerminal()))
+	{
+		OrbitShip.Reset();
+		return;
+	}
+	if (OrbitShip.Get() != Ship || bPilotOrbit != bPilot) OrbitShip.Reset();
+
+	// Rotate the entire boom offset so zoom, acceleration pullback, impact and FOV survive.
+	// Only modify this controller's POV, even when another local player drives the same ship.
+	const FVector Pivot = Ship->GetFlightViewPivot(Crew);
+	const bool bChase = bPilot && !Ship->IsFlightFreeLooking()
+		&& Ship->GetFlightState() == EJTSSpacecraftFlightState::Flying;
+	if (!bChase && !OrbitShip.IsValid() && Pivot == Ship->GetActorLocation()) return;
+	FMinimalViewInfo View = PlayerCameraManager->GetCameraCacheView();
+	const FQuat Base = View.Rotation.Quaternion();
+	FQuat Chase = Base;
+	if (bChase)
+	{
+		// Align the projected wing line after spring-arm lag, keeping the mouse sight line.
+		// A side-on view during boarding has no stable projected right axis.
+		const FVector Sight = Base.GetForwardVector();
+		const double Facing = FVector::DotProduct(Sight, Ship->GetActorForwardVector());
+		const auto* Hull = Ship->FindComponentByClass<UJTSSpacecraftDurabilityComponent>();
+		if (Facing > 0. && (!Hull || !Hull->bDisabled))
+		{
+			const FQuat Level = FRotationMatrix::MakeFromXY(Sight, Ship->GetActorRightVector()).ToQuat();
+			Chase = FQuat::Slerp(Base, Level, FMath::SmoothStep(0., .15, Facing));
+			View.Rotation = Chase.Rotator();
+		}
+	}
+	if (OrbitShip.IsValid())
+	{
+		const bool bReturn = bPilot && !Ship->IsFlightFreeLooking();
+		const FQuat Target = bReturn ? Chase : OrbitFrame * OrbitAngles.Quaternion();
+		const double Dt = FMath::Max(0.f, DeltaSeconds);
+		const double Error = OrbitView.AngularDistance(Target);
+		double Alpha = 1. - FMath::Exp(-(bReturn ? 12. : 32.) * Dt);
+		if (bReturn) Alpha = FMath::Min(Alpha, FMath::DegreesToRadians(420.) * Dt / FMath::Max(Error, UE_DOUBLE_SMALL_NUMBER));
+		OrbitView = FQuat::Slerp(OrbitView, Target, Alpha).GetNormalized();
+		if (OrbitView.AngularDistance(Target) < FMath::DegreesToRadians(.05))
+		{
+			OrbitView = Target;
+			if (bReturn) OrbitShip.Reset();
+		}
+		View.Rotation = OrbitView.Rotator();
+	}
+	const FVector LocalOffset = Base.UnrotateVector(View.Location - Ship->GetActorLocation());
+	View.Location = Pivot + View.Rotation.RotateVector(LocalOffset);
+	PlayerCameraManager->SetCameraCachePOV(View);
 }
 
 void AJTSPlayerController::UpdateCameraManager(float DeltaSeconds)
 {
+	// Passengers keep their character pawn. Boarding, seats and possession can replicate
+	// in any order, so reconcile the local view before sampling the camera.
+	if (IsLocalController() && PlayerCameraManager)
+	{
+		AJTSCharacter* const Crew = Cast<AJTSCharacter>(GetPawn());
+		AJTSSpacecraftActor* const Ship = Crew ? Crew->GetBoardedSpacecraft() : nullptr;
+		if (IsValid(Ship))
+		{
+			AActor* const View = GetViewTarget();
+			if (View == Ship)
+			{
+				PassengerCameraShip = Ship;
+			}
+			else if (View == Crew && Ship->IsPlayerBoarded(Crew)
+				&& AJTSSpaceWorldManager::FindSpaceWorldManager(this))
+			{
+				SetSpacecraftCameraViewTarget(Ship);
+				PassengerCameraShip = Ship;
+			}
+		}
+		else if (PassengerCameraShip.IsValid())
+		{
+			if (Crew && GetViewTarget() == PassengerCameraShip.Get())
+			{
+				RestoreCharacterCameraViewTarget(Crew);
+			}
+			PassengerCameraShip.Reset();
+		}
+	}
 	Super::UpdateCameraManager(DeltaSeconds);
+	if (IsLocalController() && PlayerCameraManager) UpdateFlightOrbit(DeltaSeconds);
+	if (IsLocalController() && PlayerCameraManager && GetWorld()->GetFirstPlayerController() == this)
+	{
+		const auto* State = GetWorld()->GetGameState<AJTSGameState>();
+		if (State && State->GetActiveSpacecraft())
+			if (const auto* Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(this))
+			{
+				int32 Width, Height;
+				GetViewportSize(Width, Height);
+				Manager->CompressedSpace->UpdateStellarView(PlayerCameraManager->GetCameraLocation(),
+					State->GetActiveSpacecraft(), PlayerCameraManager->GetFOVAngle(), Width);
+			}
+	}
 	if (IsLocalController() && GetViewTarget() == GetPawn())
 	{
 		if (auto* CrewPawn = Cast<AJTSCharacter>(GetPawn()))
@@ -1332,6 +1522,14 @@ void AJTSPlayerController::UpdateCameraManager(float DeltaSeconds)
 void AJTSPlayerController::ServerRequestDebugPlanet_Implementation(FName PlanetId, bool bSetDefault)
 {
 	if (auto* Debug = AJTSSpaceDebugTravelManager::Find(this)) Debug->Request(this, PlanetId, bSetDefault);
+}
+
+void AJTSPlayerController::ServerSetDebugNavigationCoordinate_Implementation(FName CoordinateId, bool bShow)
+{
+	const auto* Debug = AJTSSpaceDebugTravelManager::Find(this);
+	if (!Debug || !Debug->CanUse(this)) return;
+	if (auto* State = GetWorld()->GetGameState<AJTSGameState>())
+		State->SetDebugNavigationCoordinate(CoordinateId, bShow);
 }
 
 void AJTSPlayerController::ServerRequestDebugAccessPermit_Implementation(FName PermitId)

@@ -1,11 +1,13 @@
 #include "space/UI/SJTSNavigationMap.h"
+#include "space/Ships/JTSCruiseAssist.h"
+#include "space/Ships/JTSSpacecraftActor.h"
 #include "space/UI/JTSCruiseNavigationWidget.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
-#include <initializer_list>
+#include "Brushes/SlateRoundedBoxBrush.h"
 
 namespace
 {
@@ -251,12 +253,32 @@ void SJTSCruiseNavigation::SetPresentation(const FJTSNavigationMapFrame& InFrame
 {
 	if (!bInitialized)
 	{
+		GlobalBlend = InFrame.Stage == EJTSNavigationMapStage::Interstellar ? 1.f : 0.f;
 		Zoom = static_cast<float>(InFrame.Stage);
 		GroundBlend = InFrame.bGroundMap ? 1 : 0;
 		bInitialized = true;
 	}
+	if (Frame.Stage != InFrame.Stage || InFrame.SystemId != Frame.SystemId)
+	{
+		ChartHits.Reset();
+		DepartingMoons.Reset();
+		DepartureAnchor = FVector2D::ZeroVector;
+		if (InFrame.Stage == EJTSNavigationMapStage::Interstellar && Frame.SystemId == InFrame.SystemId)
+		{
+			// Even an uncharted system collapses towards its last primary, never into the ship.
+			for (const auto& Contact : Frame.Systems)
+			{
+				if (Contact.bPrimary) DepartureAnchor = Contact.LocalPosition;
+				else DepartingMoons.Add(Contact.LocalPosition);
+			}
+		}
+	}
 	Frame = InFrame;
-	if (Frame.bGroundMap) GroundFrame = Frame;
+	if (Frame.bGroundMap)
+	{
+		GroundFrame = Frame;
+		ChartHits.Reset();
+	}
 	Invalidate(EInvalidateWidgetReason::Paint);
 }
 
@@ -266,10 +288,13 @@ void SJTSCruiseNavigation::Tick(const FGeometry& Geometry, double CurrentTime, f
 	// Editor/background frame throttling can clamp DeltaTime; presentation follows Slate's real clock.
 	const double Elapsed = LastTickTime > 0 ? FMath::Max(0.0, CurrentTime - LastTickTime) : DeltaTime;
 	LastTickTime = CurrentTime;
-	const float OldZoom = Zoom, OldGround = GroundBlend;
+	const float OldZoom = Zoom, OldGround = GroundBlend, OldBlend = GlobalBlend;
+	GlobalBlend = FJTSNavigationMapModel::AdvanceZoom(GlobalBlend,
+		Frame.Stage == EJTSNavigationMapStage::Interstellar ? 1. : 0., Elapsed, Frame.TransitionSeconds);
+	if (GlobalBlend >= 1.f) DepartingMoons.Reset();
 	Zoom = FJTSNavigationMapModel::AdvanceZoom(Zoom, static_cast<double>(Frame.Stage), Elapsed, Frame.TransitionSeconds);
 	GroundBlend = FMath::FInterpConstantTo(GroundBlend, Frame.bGroundMap ? 1.0f : 0.0f, static_cast<float>(Elapsed), 2.5f);
-	if (OldZoom != Zoom || OldGround != GroundBlend) Invalidate(EInvalidateWidgetReason::Paint);
+	if (OldZoom != Zoom || OldGround != GroundBlend || OldBlend != GlobalBlend) Invalidate(EInvalidateWidgetReason::Paint);
 }
 
 int32 SJTSCruiseNavigation::OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& CullingRect,
@@ -277,11 +302,17 @@ int32 SJTSCruiseNavigation::OnPaint(const FPaintArgs& Args, const FGeometry& Geo
 {
 	const FVector2D Size = Geometry.GetLocalSize();
 	const FLinearColor Tint = Style.GetColorAndOpacityTint();
+	if (!Frame.bGroundMap)
+	{
+		Elements.PushClip(FSlateClippingZone(Geometry));
+		PaintFlight(Elements, Layer, Geometry, Tint);
+		Elements.PopClip();
+		return Layer + 27;
+	}
 	FillQuad(Elements, Layer, Geometry, FVector2D::ZeroVector, Size, PanelFill * Tint);
 	if (bFullScreenGroundMap && GroundBlend > 0)
 	{
 		Elements.PushClip(FSlateClippingZone(Geometry));
-		if (GroundBlend < 1) PaintFlight(Elements, Layer + 2, Geometry, Opacity(Tint, 1 - Ease(GroundBlend)));
 		PaintGround(Elements, Layer + 14, Geometry, Opacity(Tint, Ease(GroundBlend)));
 		Elements.PopClip();
 		return Layer + 27;
@@ -289,8 +320,8 @@ int32 SJTSCruiseNavigation::OnPaint(const FPaintArgs& Args, const FGeometry& Geo
 	StrokeRoundedRect(Elements, Layer + 1, Geometry, FVector2D(2, 2), Size - FVector2D(4, 4), 12, PanelEdge * Tint, 1.5f);
 	const auto TitleFont = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 22);
 	const auto SmallFont = FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 18);
-	const FString StageName = Frame.bGroundMap ? TEXT("地表定位") : Zoom < 0.5f ? TEXT("近地导航") : Zoom < 1.5f ? TEXT("星域导航") : TEXT("星际导航");
-	const FString Context = Frame.bGroundMap ? TEXT("视角朝上 / 地形") : Zoom < 0.5f ? Frame.PlanetName : Zoom < 1.5f ? Frame.SystemName : TEXT("EXPEDITION");
+	const FString StageName = TEXT("地表定位");
+	const FString Context = TEXT("视角朝上 / 地形");
 	DrawText(Elements, Layer + 2, Geometry, TitleFont, StageName, FVector2D(24, 16), Ink * Tint, ETextJustify::Left);
 	DrawText(Elements, Layer + 2, Geometry, SmallFont, Context, FVector2D(Size.X - 24, 20), InkDim * Tint, ETextJustify::Right);
 	for (int32 I = 0; I < 3; ++I)
@@ -300,7 +331,6 @@ int32 SJTSCruiseNavigation::OnPaint(const FPaintArgs& Args, const FGeometry& Geo
 			FVector2D((Size.X - 48) / 3, 2), Opacity(PanelEdge * Tint, 0.2f + Weight * 0.8f));
 	}
 	Elements.PushClip(FSlateClippingZone(Geometry.ToPaintGeometry(FVector2D(Size.X - 24, Size.Y - 148), FSlateLayoutTransform(FVector2D(12, 64)))));
-	if (GroundBlend < 1) PaintFlight(Elements, Layer + 3, Geometry, Opacity(Tint, 1 - Ease(GroundBlend)));
 	if (GroundBlend > 0) PaintGround(Elements, Layer + 14, Geometry, Opacity(Tint, Ease(GroundBlend)));
 	Elements.PopClip();
 	StrokeLine(Elements, Layer + 25, Geometry, FVector2D(20, Size.Y - 78), FVector2D(Size.X - 20, Size.Y - 78), Opacity(InkDim * Tint, 0.6f), 1);
@@ -312,159 +342,262 @@ int32 SJTSCruiseNavigation::OnPaint(const FPaintArgs& Args, const FGeometry& Geo
 		const FString Range = Frame.bHasShip ? FString::Printf(TEXT("飞船 %.0f m"), Frame.ShipSurfaceDistance / 100) : TEXT("飞船信号未连接");
 		DrawText(Elements, Layer + 26, Geometry, SmallFont, Range, FVector2D(Size.X - 24, Size.Y - 31), InkDim * Tint, ETextJustify::Right);
 	}
-	else
-	{
-		const FString Footer = Zoom < 0.5f ? Frame.PlanetName : Zoom < 1.5f ? Frame.SystemName + TEXT("星域") : FString::Printf(TEXT("%d 个星域"), Frame.Systems.Num());
-		DrawText(Elements, Layer + 26, Geometry, TitleFont, Footer, FVector2D(24, Size.Y - 62), Ink * Tint, ETextJustify::Left);
-		DrawText(Elements, Layer + 26, Geometry, SmallFont, Zoom < 1.5f ? TEXT("引力叠加 / 相对强度") : TEXT("主星航向 / 相对俯仰"),
-			FVector2D(24, Size.Y - 31), InkDim * Tint, ETextJustify::Left);
-		if (Zoom >= 0.5f && Zoom < 1.5f)
-			for (int32 I = 0; I < 36; ++I)
-				FillQuad(Elements, Layer + 26, Geometry, FVector2D(Size.X - 132 + I * 3, Size.Y - 29), FVector2D(3, 10),
-					FMath::Lerp(FLinearColor(0.06f, 0.25f, 0.33f), FLinearColor(0.95f, 0.65f, 0.22f), I / 35.0f) * Tint);
-	}
 	return Layer + 27;
 }
 
 void SJTSCruiseNavigation::PaintFlight(FSlateWindowElementList& Elements, int32 Layer,
 	const FGeometry& Geometry, const FLinearColor& Tint) const
 {
+	ChartHits.Reset();
 	const FVector2D Size = Geometry.GetLocalSize();
-	const FVector2D Center(Size.X * 0.5, (Size.Y - 20) * 0.5);
-	const float Reach = FMath::Min(Size.X * 0.5f - 32, (Size.Y - 148) * 0.5f);
-	const float Local = Ease(Zoom), Deep = Ease(Zoom - 1);
-	const auto Font = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 21);
-	const auto Small = FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 18);
-	const auto* Active = Frame.Systems.FindByPredicate([](const FJTSNavigationMapSystem& S) { return S.bActive; });
-	const FVector2D Destination = Center + (Active ? Active->Position : FVector2D::ZeroVector) * Reach;
-	TArray<FVector2D> BodyPositions;
-	TArray<float> BodyRadii;
-	for (const auto& Body : Frame.Bodies)
+	const FVector2D Center(Size.X * .5, (Size.Y - 54) * .5);
+	const double Radius = FMath::Min(Size.X * .41, Size.Y * .326);
+	const FLinearColor Base = FLinearColor(.006f, .016f, .033f, .94f) * Tint;
+	const FLinearColor Aqua = FLinearColor(.21f, .98f, .83f) * Tint;
+	const FLinearColor White = FLinearColor(.86f, .95f, 1.f) * Tint;
+	const FLinearColor Muted = FLinearColor(.41f, .65f, .78f) * Tint;
+	const FLinearColor Amber = FLinearColor(1.f, .63f, .22f) * Tint;
+	const auto Title = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 22);
+	const auto Font = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 19);
+	const auto Small = FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 17);
+	const auto Text = [&](int32 Z, const FSlateFontInfo& Face, const FString& Value, FVector2D P,
+		FLinearColor Color, ETextJustify::Type Align = ETextJustify::Left)
 	{
-		const FVector2D LocalPosition = Center + Body.Position * Reach;
-		const float NearRadius = Body.bFocus ? 750 : Body.Radius * Reach;
-		const float Radius = FMath::Exp(FMath::Lerp(FMath::Loge(NearRadius), FMath::Loge(Body.Radius * Reach), Local));
-		// Interpolate the visible limb, then derive the centre from the shrinking radius.
-		// Interpolating the far-below-panel centre directly makes the planet disappear midway.
-		const FVector2D FocusPosition(FMath::Lerp(Size.X * 0.5, LocalPosition.X, static_cast<double>(Local)),
-			FMath::Lerp(Size.Y - 130, LocalPosition.Y - Body.Radius * Reach, static_cast<double>(Local)) + Radius);
-		BodyPositions.Add(Body.bFocus ? FocusPosition : LocalPosition);
-		BodyPositions.Last() = FMath::Lerp(BodyPositions.Last(), Destination, Deep);
-		BodyRadii.Add(FMath::Lerp(Radius, Body.bPrimary ? 6.0f : 0.0f, Deep));
+		DrawText(Elements, Layer + Z, Geometry, Face, Value, P, Color, Align);
+	};
+	const auto Line = [&](int32 Z, FVector2D A, FVector2D B, FLinearColor Color, float Width)
+	{
+		StrokeLine(Elements, Layer + Z, Geometry, A, B, Color, Width);
+	};
+	const auto Ring = [&](int32 Z, FVector2D P, float R, FLinearColor Color, float Width)
+	{
+		StrokeCircle(Elements, Layer + Z, Geometry, P, R, Color, Width);
+	};
+	const auto Unit = [](double Degrees)
+	{
+		const double A = FMath::DegreesToRadians(Degrees);
+		return FVector2D(FMath::Sin(A), -FMath::Cos(A));
+	};
+
+	// Ship-up bearing dial. Range controls radius only, including during stage changes.
+	static const FSlateRoundedBoxBrush Back(FLinearColor::White, 18.f);
+	FSlateDrawElement::MakeBox(Elements, Layer, Geometry.ToPaintGeometry(), &Back, ESlateDrawEffect::None, Base);
+	StrokeRoundedRect(Elements, Layer + 1, Geometry, FVector2D(2), Size - FVector2D(4), 17, Opacity(Muted, .52f), 1.5f);
+	FillQuad(Elements, Layer + 1, Geometry, FVector2D(22, 19), FVector2D(5, 25), Aqua);
+	const bool bGlobal = Frame.Stage == EJTSNavigationMapStage::Interstellar;
+	const double Wide = Ease(GlobalBlend);
+	const float Reveal = bGlobal ? Wide : 1. - Wide;
+	const auto* Primary = Frame.Systems.FindByPredicate([](const auto& C) { return C.bActive && C.bPrimary; });
+	const FVector2D Anchor = Primary ? FMath::Lerp(Primary->LocalPosition, Primary->Position, Wide) : DepartureAnchor;
+	Text(10, Title, bGlobal ? FString(TEXT("星际航图")) : Frame.SystemTitle(), FVector2D(39, 13), White);
+	FString Header = bGlobal ? FString::Printf(TEXT("%d 个星域"), Frame.Systems.Num())
+		: FString::Printf(TEXT("%d 个天体"), Frame.Systems.Num());
+	if (Frame.Stage == EJTSNavigationMapStage::Surface)
+	{
+		const double Meters = FMath::Max(0.f, Frame.Altitude) / 100.;
+		Header = Meters < 1000. ? FString::Printf(TEXT("高度  %.0f m"), Meters)
+			: FString::Printf(TEXT("高度  %.2f km"), Meters / 1000.);
 	}
-	// A batched, smoothly interpolated scalar field. Contributions add even for uncharted bodies.
-	// This is a map visualization of authored gravity, never a simulation force.
-	if (Local > 0.01f && Deep < 0.99f)
+	else if (Frame.DriverShip.IsValid() && !Frame.Systems.IsEmpty())
+		Header = Frame.bAutoCruise ? TEXT("G  解除巡航") : TEXT("G  锁定    Alt  点选");
+	Text(10, Font, Header, FVector2D(Size.X - 22, 16), Frame.bAutoCruise ? Aqua : Muted, ETextJustify::Right);
+
+	// Keep the heading cone behind chart symbols and text.
+	Disc(Elements, Layer + 1, Geometry, Center, Radius, FLinearColor(.012f,.043f,.068f,.72f) * Tint);
+	Mesh(Elements, Layer + 2, Geometry,
+		{Center, Center + Unit(-6) * Radius, Center + Unit(6) * Radius},
+		{Opacity(Aqua,.025f), Opacity(Aqua,.22f), Opacity(Aqua,.22f)}, {0,1,2});
+	for (int32 Side : {-1,1})
 	{
-		constexpr int32 NX = 40, NY = 34;
-		TArray<FVector2D> Points; TArray<FLinearColor> Colors; TArray<SlateIndex> Indices;
-		for (int32 Y = 0; Y <= NY; ++Y)
-			for (int32 X = 0; X <= NX; ++X)
+		TArray<FVector2D> Arc;
+		for (int32 I = -16; I <= 16; ++I) Arc.Add(Center + Unit(Side * 90 + I) * (Radius + 7.));
+		FSlateDrawElement::MakeLines(Elements, Layer + 2, Geometry.ToPaintGeometry(), Arc,
+			ESlateDrawEffect::None, Opacity(Muted,.52f), true, 2.5f);
+	}
+	// The dial stays fixed as the range rings expand on arrival and contract on departure.
+	if (Wide > 0. && Wide < 1.)
+		Ring(2, Center, Radius * (1. - Wide), Opacity(Aqua, .55f * FMath::Sin(PI * Wide)), 2.f);
+	if (!Primary && bGlobal && Wide < 1. && !DepartureAnchor.IsNearlyZero())
+		Disc(Elements, Layer + 3, Geometry, Center + DepartureAnchor * Radius, 9.f, Opacity(Muted, 1. - Wide));
+	for (const FVector2D& Offset : DepartingMoons)
+	{
+		const FVector2D Point = Center + FMath::Lerp(Offset, Anchor, Wide) * Radius;
+		Disc(Elements, Layer + 3, Geometry, Point, 5.f, Opacity(Muted, 1. - Wide));
+	}
+	for (double Fraction : {.36, .68, 1.})
+		Ring(2, Center, Radius * Fraction, Opacity(Muted, Fraction == 1. ? .48f : .23f), 1.5f);
+	for (int32 I = 0; I < 72; ++I)
+	{
+		const FVector2D Axis = Unit(I * 5.);
+		const bool bMajor = I % 6 == 0;
+		Line(2, Center + Axis * (Radius - (bMajor ? 12 : 5)), Center + Axis * Radius,
+			Opacity(Muted, bMajor ? .85f : .42f), bMajor ? 2.4f : 1.4f);
+		if (I % 18 == 0)
+			Line(2, Center + Axis * 32., Center + Axis * (Radius - 15.), Opacity(Muted, .28f), 1.4f);
+	}
+	const FVector2D Nose = Center - FVector2D(0, Radius);
+	for (double Sign : {-1., 1.})
+	{
+		Line(3, Nose + FVector2D(Sign * 11, 7), Nose - FVector2D(0, 5), Aqua, 3);
+		Line(2, Center + FVector2D(Sign * 5, -30), Center + Unit(Sign * 6) * (Radius - 12), Opacity(Aqua,.44f), 1.5f);
+	}
+	Line(2, Center - FVector2D(0, 32), Nose + FVector2D(0, 11), Opacity(Aqua, .50f), 2.f);
+	Ring(3, Center, 30, Opacity(Aqua,.38f), 1.6f);
+	Arrow(Elements, Layer + 5, Geometry, Center, FVector2D(0,-1), 19, White);
+	for (double Side : {-1.,1.})
+	{
+		const FVector2D Wing = Center + FVector2D(14. * Side, 0);
+		Line(5, Wing - FVector2D(0, 8), Wing + FVector2D(0, 12), Muted, 3.f);
+		Line(6, Wing + FVector2D(0, 14), Wing + FVector2D(0, 18), Aqua, 4.f);
+	}
+
+	const bool bFocus = Frame.Systems.IsValidIndex(Frame.RouteIndex);
+	const auto* Focus = bFocus ? &Frame.Systems[Frame.RouteIndex] : nullptr;
+	const auto AlphaFor = [&](const FJTSNavigationMapSystem& C) { return &C == Primary ? 1.f : Reveal; };
+	TArray<int32, TInlineAllocator<8>> Order;
+	if (Focus) Order.Add(Frame.RouteIndex);
+	for (int32 I = 0; I < Frame.Systems.Num(); ++I)
+		if (Frame.RouteIndex != I) Order.Add(I);
+	TArray<FBox2D> Occupied;
+	Occupied.Emplace(Center - FVector2D(36), Center + FVector2D(36));
+	Occupied.Emplace(Nose - FVector2D(14, 7), Nose + FVector2D(14, 10));
+	// Keep exact bearings. Coincident targets share a point, with independent clickable labels.
+	TArray<FVector2D, TInlineAllocator<8>> Points;
+	for (int32 I : Order)
+	{
+		const auto& Contact = Frame.Systems[I];
+		// Only the primary bridges both charts. Secondary labels use their final slots
+		// while the corresponding dots move, so layout never chases the animation.
+		const FVector2D Offset = &Contact == Primary ? Anchor : bGlobal ? Contact.Position : Contact.LocalPosition;
+		const FVector2D P = Center + Offset * Radius;
+		Points.Add(P);
+		Occupied.Emplace(P - FVector2D(17), P + FVector2D(17));
+		if (&Contact == Focus)
+		{
+			const FVector2D Axis = Offset.GetSafeNormal();
+			for (double D = 34.; D < Offset.Size() * Radius - 16.; D += 13.)
+				Line(3, Center + Axis * D, Center + Axis * (D + 6.), Opacity(Aqua, AlphaFor(Contact)), 2.5f);
+		}
+	}
+	const auto FormatRange = [](const FJTSNavigationMapSystem& Contact)
+	{
+		if (Contact.DistanceKm < 1.) return FString::Printf(TEXT("%.0f m"), Contact.DistanceKm * 1000.);
+		return Contact.DistanceKm >= 1.e7 ? UJTSCruiseNavigationWidget::FormatAstronomicalRange(Contact.RangeCentimeters)
+			: FJTSNavigationMapModel::DistanceText(Contact.DistanceKm);
+	};
+	const auto Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+	for (int32 K = 0; K < Order.Num(); ++K)
+	{
+		const auto& Contact = Frame.Systems[Order[K]];
+		const bool bSelected = &Contact == Focus;
+		const float Alpha = AlphaFor(Contact);
+		const bool bInteractive = Alpha > .72f;
+		const bool bSun = Contact.Symbol == EJTSChartSymbol::Stellar;
+		const FVector2D P = Points[K];
+		const FVector2D Dot = &Contact == Primary ? P : bGlobal
+			? Center + Contact.Position * (Radius * (1.1 - .1 * Wide))
+			: Center + FMath::Lerp(Contact.LocalPosition, Anchor, Wide) * Radius;
+		const FLinearColor Color = Opacity(bSelected ? Aqua : bSun ? Amber : PaletteColor(Contact.Palette) * Tint, Alpha);
+		bool bShared = false, bCovered = false;
+		int32 Neighbors = 0;
+		for (int32 J = 0; J < Points.Num(); ++J)
+		{
+			if (J == K) continue;
+			const double D2 = FVector2D::DistSquared(P, Points[J]);
+			bShared |= D2 < 32 * 32;
+			// A fading contact must never obscure the primary during a scope change.
+			const auto& Other = Frame.Systems[Order[J]];
+			const bool bBridging = Primary && Reveal < 1.f && (&Contact == Primary || &Other == Primary);
+			bCovered |= (bBridging ? &Other == Primary : J < K) && D2 < 20 * 20;
+			if (J < K && D2 < 32 * 32) ++Neighbors;
+		}
+		if (!bCovered)
+		{
+			const float R = Contact.bPrimary ? 9.f : 5.f;
+			Disc(Elements, Layer + 5, Geometry, Dot, R, bSun ? Opacity(Amber, Alpha) : Color);
+			if (bSun)
 			{
-				const FVector2D P(12 + (Size.X - 24) * X / NX, 64 + (Size.Y - 148) * Y / NY);
-				double Strength = 0;
-				for (int32 I = 0; I < Frame.Bodies.Num(); ++I)
+				for (int32 I = 0; I < 8; ++I)
 				{
-					const double R = BodyRadii[I];
-					Strength += Frame.Bodies[I].Gravity * R * R / FMath::Max(R * R, FVector2D::DistSquared(P, BodyPositions[I])
-						+ FMath::Square(Frame.Bodies[I].Height * Reach * Local * (1 - Deep)));
-				}
-				const float Heat = FMath::FloorToFloat((1 - FMath::Exp(-Strength * 2.3)) * 8) / 8;
-				FLinearColor Color = Heat < 0.55f ? FMath::Lerp(FLinearColor(0.04f, 0.17f, 0.28f), FLinearColor(0.16f, 0.61f, 0.61f), Heat / 0.55f)
-					: FMath::Lerp(FLinearColor(0.16f, 0.61f, 0.61f), FLinearColor(0.97f, 0.66f, 0.22f), (Heat - 0.55f) / 0.45f);
-				Color.A = FMath::Min(0.65f, Heat * 0.85f) * Local * (1 - Deep);
-				Points.Add(P); Colors.Add(Color * Tint);
-				if (X < NX && Y < NY)
-				{
-					const SlateIndex I = Y * (NX + 1) + X;
-					Indices.Append({ I, static_cast<SlateIndex>(I + 1), static_cast<SlateIndex>(I + NX + 1),
-						static_cast<SlateIndex>(I + 1), static_cast<SlateIndex>(I + NX + 2), static_cast<SlateIndex>(I + NX + 1) });
+					const FVector2D Ray = Unit(I * 45.);
+					Line(6, Dot + Ray * 12., Dot + Ray * 17., Opacity(Amber, Alpha), 2.2f);
 				}
 			}
-		Mesh(Elements, Layer, Geometry, Points, Colors, Indices);
-	}
-	if (Local > 0)
-	{
-		const float Grid = FMath::Lerp(Local * 0.65f, 1.0f, Deep);
-		StrokeCircle(Elements, Layer, Geometry, Center, Reach * 0.92, Opacity(InkDim * Tint, Grid * 0.4f), 1);
-		StrokeEllipse(Elements, Layer, Geometry, Center, FVector2D(Reach * 0.89, Reach * 0.48), Opacity(InkDim * Tint, Grid * 0.6f), 1.3f);
-		StrokeLine(Elements, Layer, Geometry, Center - FVector2D(Reach * 0.86, 0), Center + FVector2D(Reach * 0.86, 0), Opacity(InkDim * Tint, Grid * 0.3f), 1);
-		StrokeEllipse(Elements, Layer, Geometry, Center, FVector2D(Reach * 0.32, Reach * 0.92), Opacity(InkDim * Tint, Grid * 0.25f), 1);
-	}
-	TArray<FBox2D> Labels;
-	auto Label = [&](const FString& Name, FVector2D Position, const FLinearColor& Color)
-	{
-		const FVector2D TextSize = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Name, Font);
-		const double HalfWidth = FMath::Min(TextSize.X * 0.5 + 7, (Size.X - 40) * 0.5);
-		Position.X = FMath::Clamp(Position.X, 20 + HalfWidth, Size.X - 20 - HalfWidth);
-		Position.Y = FMath::Clamp(Position.Y, 76.0, Size.Y - 114);
-		FBox2D Box;
-		for (int32 Try = 0; Try < 12; ++Try)
-		{
-			Box = FBox2D(Position - FVector2D(HalfWidth, 2), Position + FVector2D(HalfWidth, 28));
-			if (!Labels.ContainsByPredicate([&](const FBox2D& Other) { return Other.Intersect(Box); })) break;
-			Position.Y += 31;
-			if (Position.Y > Size.Y - 114) Position.Y = 76;
+			else if (Contact.Symbol == EJTSChartSymbol::JupiterBands)
+				for (int32 Y : {-3, 2}) Line(6, Dot + FVector2D(-8, Y), Dot + FVector2D(8, Y), Opacity(Base,Alpha), 1.8f);
+			if (Contact.bPrimary && !bSun)
+				StrokeEllipse(Elements, Layer + 6, Geometry, Dot, FVector2D(18, 5), Opacity(Color, Wide), 1.8f);
+			if (bSelected || bShared || !Contact.bPrimary)
+				Ring(6, Dot, bSun ? 20 : bSelected ? 15 : 10, Opacity(Color, bSelected ? 1.f : .55f), bSelected ? 2.6f : 1.5f);
+			if (bInteractive) ChartHits.Add({FBox2D(Dot - FVector2D(16), Dot + FVector2D(16)), Contact.Target});
 		}
-		Labels.Add(Box);
-		FillQuad(Elements, Layer + 6, Geometry, Box.Min, Box.GetSize(), Opacity(PanelFill * Tint, Color.A / FMath::Max(Tint.A, 0.001f)));
-		DrawText(Elements, Layer + 7, Geometry, Font, Name, Position, Color, ETextJustify::Center);
-	};
-	for (int32 I = 0; I < Frame.Bodies.Num(); ++I)
-	{
-		const auto& Body = Frame.Bodies[I];
-		if (!Body.bCharted && !(Body.bFocus && Local < 1)) continue;
-		const float Alpha = Body.bCharted ? (Body.bFocus ? 1.0f : Local) * (Body.bPrimary ? 1.0f : 1 - Deep) : 1 - Local;
-		if (Alpha < 0.01f) continue;
-		const FVector2D P = BodyPositions[I];
-		const float R = BodyRadii[I];
-		const FLinearColor Color = Opacity(PaletteColor(Body.Palette) * Tint, Alpha);
-		Disc(Elements, Layer + 2, Geometry, P, R, Opacity(FLinearColor(0.035f, 0.075f, 0.105f, 1) * Tint, Alpha));
-		StrokeCircle(Elements, Layer + 3, Geometry, P, R, Color, 1.7f);
-		if (Body.bCharted && Local > 0.8f && Deep < 1)
+		const FString Pitch = Contact.IsLevel() ? TEXT("同高")
+			: FString::Printf(TEXT("%s%.0f°"), Contact.Elevation > 0 ? TEXT("上") : TEXT("下"), FMath::Abs(Contact.Elevation));
+		const FVector2D NameSize = Measure->Measure(Contact.Name, Font);
+		const FVector2D PitchSize = Measure->Measure(Pitch, Small);
+		const FString Range = FormatRange(Contact);
+		const FVector2D RangeSize = Measure->Measure(Range, Small);
+		FVector2D Extent(FMath::Max(NameSize.X + PitchSize.X + 28, RangeSize.X + 16),
+			FMath::Max(NameSize.Y, PitchSize.Y) + RangeSize.Y + 5);
+		const double Side = (P.X < Center.X - 12. ? -1. : 1.) * (Neighbors % 2 ? -1. : 1.);
+		const FVector2D Desired = P + FVector2D(Side * (Extent.X * .5 + 28.), -Extent.Y * .5);
+		auto Box = FJTSNavigationMapModel::PlaceLabel(Size, Desired, Extent, Occupied);
+		const bool bCompact = !Box.bIsValid;
+		if (bCompact)
 		{
-			const FVector2D Foot = FMath::Lerp(Center + Body.PlanePosition * Reach, Destination, static_cast<double>(Deep));
-			const float StemAlpha = Ease((Local - 0.8f) / 0.2f) * (1 - Deep);
-			StrokeLine(Elements, Layer + 4, Geometry, Foot, P, Opacity(Color, StemAlpha * 0.65f), 1.4f);
-			StrokeCircle(Elements, Layer + 4, Geometry, Foot, 3, Opacity(Color, StemAlpha * 0.5f), 1);
+			// Keep the name selectable. Selecting it restores full detail in the first slot.
+			Extent = NameSize + FVector2D(18, 5);
+			Box = FJTSNavigationMapModel::PlaceLabel(Size, Desired, Extent, Occupied);
+			if (!Box.bIsValid) continue;
 		}
-		if (Body.bCharted && Local > 0.15f)
-			Label(Body.Name, P + FVector2D(0, R + 8), Opacity(Color, Ease((Local - 0.15f) / 0.6f)));
+		Occupied.Add(Box);
+		if (bInteractive) ChartHits.Add({Box, Contact.Target});
+		const FVector2D Edge = Box.GetClosestPointTo(P);
+		Line(4, Dot + (Edge - Dot).GetSafeNormal() * 13., Edge, Opacity(Color, .74f * Alpha), 1.7f);
+		static const FSlateRoundedBoxBrush Plate(FLinearColor::White, 6.f);
+		FSlateDrawElement::MakeBox(Elements, Layer + 7, Geometry.ToPaintGeometry(Extent, FSlateLayoutTransform(Box.Min)),
+			&Plate, ESlateDrawEffect::None, Opacity(bSelected ? FLinearColor(.014f,.125f,.139f) * Tint : Base, Alpha));
+		Line(8, Box.Min + FVector2D(2, 8), FVector2D(Box.Min.X + 2, Box.Max.Y - 8), Color, 2.5f);
+		Text(8, Font, Contact.Name, Box.Min + FVector2D(9, 2), Opacity(bSelected ? Aqua : White, Alpha));
+		if (bCompact) continue;
+		Text(8, Small, Range, Box.Min + FVector2D(9, NameSize.Y + 1), Opacity(bSelected ? White : Muted, Alpha));
+		Text(8, Small, Pitch, Box.Min + FVector2D(NameSize.X + 19, 4), Opacity(Contact.IsLevel() ? Aqua :
+			Contact.Elevation > 0 ? Muted : Amber, Alpha));
 	}
-	if (Deep > 0)
-		for (const auto& System : Frame.Systems)
-		{
-			if (System.bActive) continue; // The primary itself continuously becomes this contact.
-			const FVector2D P = Center + System.Position * Reach;
-			const FLinearColor Color = Opacity(PaletteColor(System.Palette) * Tint, Deep);
-			Disc(Elements, Layer + 3, Geometry, P, 5, Color);
-			StrokeCircle(Elements, Layer + 3, Geometry, P, 10, Opacity(Color, 0.5f), 1);
-			Label(System.Name, P + FVector2D(0, 17), Color);
-		}
-	if (Deep > 0.05f)
-		for (const auto& System : Frame.Systems)
-		{
-			const FVector2D P = Center + System.Position * Reach;
-			const float Height = FMath::Clamp(System.Elevation / 70.0f, -1.0f, 1.0f) * 32 * Deep;
-			if (FMath::Abs(Height) < 3) continue;
-			StrokeLine(Elements, Layer + 4, Geometry, P, P - FVector2D(0, Height), Opacity(PaletteColor(System.Palette) * Tint, Deep * 0.65f), 1.5f);
-			Arrow(Elements, Layer + 4, Geometry, P - FVector2D(0, Height), FVector2D(0, Height > 0 ? -1 : 1), 4, Opacity(Ink * Tint, Deep));
-		}
-	const FVector2D LocalShip = Center;
-	const FVector2D ShipPosition = FMath::Lerp(FMath::Lerp(FVector2D(Size.X * 0.5, 168), LocalShip, Local), Center, Deep);
-	if (Local < 1) PaintShipPerspective(Elements, Layer + 8, Geometry, ShipPosition, Opacity(Tint, 1 - Local));
-	const float Heading = FMath::DegreesToRadians(Frame.ShipBearing * (1 - Deep));
-	if (Local > 0) Arrow(Elements, Layer + 10, Geometry, ShipPosition, FVector2D(FMath::Sin(Heading), -FMath::Cos(Heading)), 13, Opacity(Ink * Tint, Local));
-	if (Local < 1)
+
+	const double Y = Size.Y - 108;
+	Line(9, FVector2D(22, Y), FVector2D(Size.X - 22, Y), Opacity(Muted, .4f), 1.5f);
+	if (!Focus)
 	{
-		const float Meters = FMath::Max(0.0f, Frame.Altitude) / 100;
-		const FString Altitude = Meters < 1000 ? FString::Printf(TEXT("%.0f m"), Meters) : FString::Printf(TEXT("%.2f km"), Meters / 1000);
-		DrawText(Elements, Layer + 10, Geometry, FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 56), Altitude,
-			FVector2D(Size.X * 0.5, 248), Opacity(Ink * Tint, 1 - Local), ETextJustify::Center);
+		Text(10, Title, TEXT("暂无导航坐标"), FVector2D(Center.X, Y + 33), Muted, ETextJustify::Center);
+		return;
 	}
-	if (Deep > 0.8f)
-		DrawText(Elements, Layer + 10, Geometry, Small, TEXT("△ 飞船  ·  主星 / 星域"), FVector2D(Size.X * 0.5, Size.Y - 112),
-			Opacity(InkDim * Tint, Ease((Deep - 0.8f) / 0.2f)), ETextJustify::Center);
+	const double Right = Size.X - 22.;
+	const FString Range = FormatRange(*Focus);
+	Line(9, FVector2D(144, Y + 60), FVector2D(144, Y + 87), Opacity(Muted,.45f), 1.5f);
+	Line(9, FVector2D(310, Y + 60), FVector2D(310, Y + 87), Opacity(Muted,.45f), 1.5f);
+	Text(10, Title, bGlobal ? Focus->Name + TEXT("星域") : Focus->Name, FVector2D(22, Y + 8), Aqua);
+	Text(10, Font, Range, FVector2D(Right, Y + 11), White, ETextJustify::Right);
+	const bool bDirect = Focus->TravelAlignment >= FMath::Cos(FMath::DegreesToRadians(2.f));
+	const bool bApproach = Focus->TravelAlignment > .01f;
+	const bool bAway = Focus->TravelAlignment < -.01f;
+	const FString Motion = !Focus->bMoving ? TEXT("静止") : bAway ? TEXT("远离") : !bApproach ? TEXT("横移")
+		: bDirect ? TEXT("直飞") : TEXT("接近");
+	const FString Heading = Focus->IsAligned() ? TEXT("已对准") : FMath::Abs(Focus->Elevation) > 89.9f ? TEXT("垂直")
+		: FMath::Abs(Focus->Bearing) < .5f ? TEXT("正前") : FMath::Abs(Focus->Bearing) > 179.5f ? TEXT("正后")
+		: FString::Printf(TEXT("%s %.0f°"), Focus->Bearing > 0 ? TEXT("右") : TEXT("左"), FMath::Abs(Focus->Bearing));
+	const FString Pitch = Focus->IsLevel() ? TEXT("同一水平") : FString::Printf(TEXT("%s %.1f°"),
+		Focus->Elevation > 0 ? TEXT("抬头") : TEXT("低头"), FMath::Abs(Focus->Elevation));
+	Text(10, Font, Heading, FVector2D(22, Y + 59), Focus->IsAligned() ? Aqua : White);
+	Text(10, Font, Pitch, FVector2D(164, Y + 59), Focus->IsLevel() ? Aqua : White);
+	FString Travel = Motion;
+	if (bDirect && Focus->ClosingKmPerSecond > 0.)
+	{
+		const FString Eta = FJTSNavigationMapModel::EtaText(Focus->DistanceKm, Focus->ClosingKmPerSecond);
+		const FString WithEta = Travel + TEXT("  ") + Eta;
+		if (Measure->Measure(WithEta, Font).X <= Right - 320.) Travel = WithEta;
+	}
+	Text(10, Font, Travel, FVector2D(Right, Y + 59), bAway ? Amber : bApproach ? Aqua : Muted, ETextJustify::Right);
 }
 
 void SJTSCruiseNavigation::PaintGround(FSlateWindowElementList& Elements, int32 Layer,
@@ -529,135 +662,6 @@ void SJTSCruiseNavigation::PaintGround(FSlateWindowElementList& Elements, int32 
 		DrawText(Elements, Layer + 7, Geometry, Font, TEXT("地表扫描中"), Center, InkDim * Tint, ETextJustify::Center);
 }
 
-void SJTSCruiseNavigation::PaintShipPerspective(
-		FSlateWindowElementList& OutDrawElements,
-		int32 LayerId,
-		const FGeometry& Geometry,
-		const FVector2D& Anchor,
-		const FLinearColor& Tint) const
-	{
-		const FLinearColor Hull = FLinearColor(0.90f, 0.94f, 0.98f, 1.0f) * Tint;
-		const FLinearColor Wing = FLinearColor(0.58f, 0.66f, 0.74f, 1.0f) * Tint;
-		const FLinearColor Gold = FLinearColor(0.92f, 0.72f, 0.28f, 1.0f) * Tint;
-		const FLinearColor Shade = FLinearColor(0.28f, 0.34f, 0.42f, 1.0f) * Tint;
-		auto Fill = [&](std::initializer_list<FVector2D> Offsets, const FLinearColor& Color)
-		{
-			TArray<FSlateVertex> Vertices;
-			TArray<SlateIndex> Indices;
-			Vertices.Reserve(static_cast<int32>(Offsets.size()));
-			const FSlateRenderTransform RenderTransform = Geometry.GetAccumulatedRenderTransform();
-			const FColor VertexColor = Color.ToFColor(true);
-			for (const FVector2D& Offset : Offsets)
-			{
-				const FVector2D Local = Anchor + Offset;
-				Vertices.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(
-					RenderTransform,
-					FVector2f(Local),
-					FVector2f(0.0f, 0.0f),
-					VertexColor));
-			}
-			for (int32 Index = 1; Index + 1 < Vertices.Num(); ++Index)
-			{
-				Indices.Add(0);
-				Indices.Add(static_cast<SlateIndex>(Index));
-				Indices.Add(static_cast<SlateIndex>(Index + 1));
-			}
-			FSlateDrawElement::MakeCustomVerts(
-				OutDrawElements,
-				LayerId,
-				WhiteBrush()->GetRenderingResource(),
-				Vertices,
-				Indices,
-				nullptr,
-				0,
-				0,
-				ESlateDrawEffect::None);
-		};
-		auto Stroke = [&](std::initializer_list<FVector2D> Offsets, const FLinearColor& Color, float Thickness)
-		{
-			TArray<FVector2D> Points;
-			Points.Reserve(static_cast<int32>(Offsets.size()));
-			for (const FVector2D& Offset : Offsets)
-			{
-				Points.Add(Anchor + Offset);
-			}
-			FSlateDrawElement::MakeLines(
-				OutDrawElements,
-				LayerId + 1,
-				Geometry.ToPaintGeometry(),
-				Points,
-				ESlateDrawEffect::None,
-				Color,
-				true,
-				Thickness);
-		};
-
-		Fill({
-			FVector2D(-46.0f, 16.0f),
-			FVector2D(-10.0f, -2.0f),
-			FVector2D(-8.0f, 22.0f),
-			FVector2D(-28.0f, 30.0f)
-		}, Wing);
-		Fill({
-			FVector2D(46.0f, 16.0f),
-			FVector2D(28.0f, 30.0f),
-			FVector2D(8.0f, 22.0f),
-			FVector2D(10.0f, -2.0f)
-		}, Wing);
-		Fill({
-			FVector2D(0.0f, -38.0f),
-			FVector2D(11.0f, -6.0f),
-			FVector2D(9.0f, 28.0f),
-			FVector2D(0.0f, 34.0f),
-			FVector2D(-9.0f, 28.0f),
-			FVector2D(-11.0f, -6.0f)
-		}, Hull);
-		Fill({
-			FVector2D(0.0f, -38.0f),
-			FVector2D(11.0f, -6.0f),
-			FVector2D(4.0f, 8.0f),
-			FVector2D(0.0f, -8.0f)
-		}, Shade);
-		Fill({
-			FVector2D(-5.0f, 16.0f),
-			FVector2D(-12.0f, 18.0f),
-			FVector2D(-11.0f, 32.0f),
-			FVector2D(-4.0f, 28.0f)
-		}, Shade);
-		Fill({
-			FVector2D(5.0f, 16.0f),
-			FVector2D(4.0f, 28.0f),
-			FVector2D(11.0f, 32.0f),
-			FVector2D(12.0f, 18.0f)
-		}, Shade);
-		Stroke({
-			FVector2D(0.0f, -38.0f),
-			FVector2D(11.0f, -6.0f),
-			FVector2D(9.0f, 28.0f),
-			FVector2D(0.0f, 34.0f),
-			FVector2D(-9.0f, 28.0f),
-			FVector2D(-11.0f, -6.0f),
-			FVector2D(0.0f, -38.0f)
-		}, Hull, 1.6f);
-		Stroke({
-			FVector2D(-10.0f, -2.0f),
-			FVector2D(-46.0f, 16.0f),
-			FVector2D(-28.0f, 30.0f),
-			FVector2D(-8.0f, 22.0f)
-		}, Wing, 1.5f);
-		Stroke({
-			FVector2D(10.0f, -2.0f),
-			FVector2D(46.0f, 16.0f),
-			FVector2D(28.0f, 30.0f),
-			FVector2D(8.0f, 22.0f)
-		}, Wing, 1.5f);
-		Stroke({
-			FVector2D(0.0f, -28.0f),
-			FVector2D(0.0f, 22.0f)
-		}, Gold, 2.2f);
-	}
-
-
 void SJTSCruiseNavigation::DrawText(
 		FSlateWindowElementList& OutDrawElements,
 		int32 LayerId,
@@ -686,7 +690,19 @@ void SJTSCruiseNavigation::DrawText(
 
 FReply SJTSCruiseNavigation::OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E)
 {
-    if(!Frame.bGroundMap || E.GetEffectingButton()!=EKeys::LeftMouseButton) return FReply::Unhandled();
+	if (E.GetEffectingButton() != EKeys::LeftMouseButton) return FReply::Unhandled();
+	if (!Frame.bGroundMap)
+	{
+		if (!Frame.DriverShip.IsValid()) return FReply::Unhandled();
+		const FVector2D Local = G.AbsoluteToLocal(E.GetScreenSpacePosition());
+		for (const auto& Hit : ChartHits)
+			if (Hit.Target.IsValid() && Hit.Bounds.IsInside(Local))
+			{
+				JTSCruiseAssist::Toggle(Frame.DriverShip.Get(), Hit.Target.Get());
+				return FReply::Handled();
+			}
+		return FReply::Unhandled();
+	}
     LastPointer=PointerOrigin=G.AbsoluteToLocal(E.GetScreenSpacePosition());
     return FReply::Handled().CaptureMouse(SharedThis(this));
 }

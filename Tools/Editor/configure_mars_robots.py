@@ -1,5 +1,5 @@
 ﻿"""Bind the three robot recipes to the existing encounters without rebuilding the mine."""
-import json
+import runpy
 import math
 from pathlib import Path
 import unreal as u
@@ -8,8 +8,7 @@ mars = '/Game/Space/Planets/MarsSystem/Mars'
 bp_dir = mars + '/Blueprints/Chapter'
 art = mars + '/Creatures/Robots'
 level = '/Game/Space/Maps/L_SpaceWorld'
-root = Path(__file__).resolve().parents[2]
-specs = json.loads(next((root / 'Docs/migong').glob('*/data/enemies.json')).read_text('utf8'))['spawns']
+specs = runpy.run_path(str(Path(__file__).with_name('noctis_guard_roster.py')))['spawns']()
 lib = u.EditorAssetLibrary
 tools = u.AssetToolsHelpers.get_asset_tools()
 tiers = ('Light', 'Medium', 'Heavy')
@@ -93,7 +92,7 @@ for kind, rig in zip(tiers, rigs):
 noctis = mars + '/Environment/Noctis/'
 profile.set_editor_properties(dict(beam=asset('/Engine/BasicShapes/Cube'),
                                    warning=asset(noctis + 'MI_Noctis_LED_Red'),
-                                   burning=asset(noctis + 'MI_Noctis_LED_Amber')))
+                                   burning=asset(art + '/M_Robot_Discharge')))
 save(profile)
 names = ('轻型机器人', '中型机器人', '重型机器人')
 species = ('Mars_GridBUG', 'Mars_RobotMedium', 'Mars_HeavyMiner')
@@ -161,13 +160,15 @@ for g, spec in zip(guards, specs):
     home = spec['home']
     district = (4 if home.startswith('L_') else 5 if home.startswith('R_') else 'ABCD'.index(home[0]))
     stage = int('BACK' in home) if district > 3 else (int(home[1])-1 if len(home)>1 else 5)
-    assert (get(g, 'district'), get(g, 'stage'), get(g, 'hp')) == (district, stage, spec['hp']), spec
+    assert (get(g, 'district'), get(g, 'stage')) == (district, stage), spec
+    g.set_editor_property('hp', spec['hp'])
     g.set_editor_property('model', ['small', 'medium', 'heavy'].index(spec['body']))
 models = list(get(mine, 'models'))
 assert len(models) == 3
 for model, cls in zip(models, classes):
     model.set_editor_property('guard_class', cls)
-mine.set_editor_properties(dict(enemy_class=classes[0], robot_profile=profile, guards=guards, models=models))
+mine.set_editor_properties(dict(enemy_class=classes[0], robot_profile=profile, guards=guards, models=models,
+                                burning=get(profile, 'burning')))
 
 # The shaft junction faces across the conveyor. Its local Y points back to BM.
 junction = actors['MC_NT_06_Shaft1']
@@ -191,5 +192,6 @@ for key, i in [('BeltPatrol', 0), ('BeltEscort', 1), ('Hauler', 1), ('FlankerL',
     actor = actors['MC_NT_Settlement_' + key]
     actor.set_editor_properties(dict(enemy_class=classes[i], enemy_count=1, spawn_radius=140.,
                                      maintain_population=False, spawn_anchors=[actors['MC_NT_Spawn_' + key]]))
+runpy.run_path(str(Path(__file__).with_name('author_noctis_dark_passage.py')))
 assert u.EditorLoadingAndSavingUtils.save_map(u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world(), level)
 u.log('ROBOT_SWAP_SAVED')

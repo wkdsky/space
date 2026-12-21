@@ -1189,7 +1189,7 @@ void FMarsMVPFlow::QueueHubAndWings()
         ReachTrap(B2Trap);
         Use(B2Trap);
         Test.TestTrue(TEXT("Authored insect trap starts working"), B2Trap->bActive);
-        Test.TestFalse(TEXT("B2 cold room remains locked before restart"), Cold->bAuthorized || Cold->bOpen);
+        Test.TestFalse(TEXT("B2 control room waits for the first powered button press"), Cold->bAuthorized || Cold->bOpen);
     });
     Wait(TEXT("A warmed trap is a detectable moth target in its dark section of the greenhouse"), [this]
     {
@@ -1273,6 +1273,13 @@ void FMarsMVPFlow::QueueHubAndWings()
             Test.TestTrue(TEXT("Each switch toggles its own zone immediately"), Zone->bLit != bWasLit);
         }
     });
+    Act(TEXT("Open the powered B2 control room before reading the terminal"), [this]
+    {
+        auto* Door = Find<AJTSAutomaticAccessDoor>(TEXT("MC_MVP_B2_ColdDoor"));
+        Near(Door, Door->DetectionCenter + FVector(115, 0, 0));
+        Use(Door);
+        Test.TestTrue(TEXT("The button authorizes entry before restart"), Door->bAuthorized && Door->bOpen);
+    });
     QueueTerminal(1);
     Act(TEXT("Approach the cold room and attempt vault access with exactly two real badges"), [this]
     {
@@ -1283,7 +1290,7 @@ void FMarsMVPFlow::QueueHubAndWings()
         Test.TestEqual(TEXT("Held communicator has exactly two valid wing badges"), Inventory()->GetActiveItem().CredentialIds.FilterByPredicate(
             [](FName Id) { return Id.ToString().StartsWith(TEXT("Mars_Badge_")); }).Num(), 2);
     });
-    Wait(TEXT("B2 restart opens the real cold-room door"), [this]
+    Wait(TEXT("B2 control room remains accessible on both peers after restart"), [this]
     {
         auto* Cold = Find<AJTSAutomaticAccessDoor>(TEXT("MC_MVP_B2_ColdDoor"));
         if (!bReportedTerminalState && FPlatformTime::Seconds() - StepStarted > 2)

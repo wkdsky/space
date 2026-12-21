@@ -10,7 +10,6 @@
 #include "space/Components/JTSHandScannerComponent.h"
 #include "space/Core/JTSGameState.h"
 #include "space/Modes/JTSGameplayGameModeBase.h"
-#include "space/Planets/Mars/JTSB3Heating.h"
 #include "space/Planets/Mars/JTSMarsB3Devices.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Ships/JTSSpacecraftActor.h"
@@ -32,6 +31,7 @@
 #include "Widgets/Layout/SDPIScaler.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/SBoxPanel.h"
 #include "Styling/CoreStyle.h"
@@ -352,6 +352,7 @@ void UJTSCommunicatorScreen::ReleaseSlateResources(bool Children)
     Super::ReleaseSlateResources(Children);
     HallRadar.Reset();
     SurveyZone.Reset();
+    DeckView = JTSBDeckMap::EView::Outside;
     B3TacticalPool.Reset();
     WaypointList.Reset();
     Body.Reset();
@@ -376,47 +377,19 @@ void UJTSCommunicatorScreen::Open(EPage NewPage)
     switch (Page)
     {
     case EPage::Map:
-        if (B3TacticalPool.IsValid() && !bDocked)
-        {
-            HallRadar.Reset();
-            Map->SetVisibility(ESlateVisibility::Collapsed);
-            Body->SetVisibility(EVisibility::Visible);
-            Body->SetContent(SNew(SVerticalBox)
-                + SVerticalBox::Slot().AutoHeight()[Label(TEXT("B3  /  鱼菜共生池"), 24)]
-                + SVerticalBox::Slot().FillHeight(1)
-                [SNew(SJTSB3TacticalMap).Pool(B3TacticalPool.Get()).Viewer(MapViewer.Get())]
-                + SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).AutoWrapText(true)
-                    .ColorAndOpacity(ScreenCyan)
-                    .Text_Lambda([this]
-                    {
-                        return JTSB3Progression::Has(GetWorld(), EJTSB3Module::Condenser)
-                            ? NSLOCTEXT("MarsB3", "TacticalLegend", "阀门  ·  爬梯  ·  冷凝器  ·  队员")
-                            : NSLOCTEXT("MarsB3", "MissingCondenser", "在 BM 兑换冷凝器权限后可远程复冰");
-                    })]);
-        }
-        else if (SurveyZone.IsValid() && SurveyZone->ZoneId == TEXT("B2") && !bDocked)
-        {
-            HallRadar.Reset();
-            Map->SetVisibility(ESlateVisibility::Collapsed);
-            Body->SetVisibility(EVisibility::Visible);
-            Body->SetContent(SNew(SVerticalBox)
-                + SVerticalBox::Slot().AutoHeight()[Label(TEXT("B2   /   无菌光培舱"),24)]
-                + SVerticalBox::Slot().FillHeight(1)[SNew(SJTSGreenhouseRadar).Zone(SurveyZone.Get()).Viewer(MapViewer.Get())]
-                + SVerticalBox::Slot().AutoHeight()[Label(TEXT("影螳威吓 7 秒   ·   紫外灯 5 秒 / 回充 2.5 秒"),15)]);
-        }
-        else if (SurveyZone.IsValid() && !bDocked)
+        HallRadar.Reset();
+        if (!bDocked && SurveyZone.IsValid())
         {
             Map->SetVisibility(ESlateVisibility::Collapsed);
+            Map->StopLocalSurfaceCapture();
             Body->SetVisibility(EVisibility::Visible);
-            HallRadar=SNew(SJTSHallRadar).Zone(SurveyZone.Get());
-            Body->SetContent(SNew(SVerticalBox)
-                + SVerticalBox::Slot().AutoHeight()[Label(TEXT("B1   /   样本初筛"),24)]
-                + SVerticalBox::Slot().FillHeight(1)[HallRadar.ToSharedRef()]
-                + SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).AutoWrapText(true)
-                    .Text(TAttribute<FText>::CreateSP(HallRadar.Get(), &SJTSHallRadar::Caption))]);
-
+            auto* Room = SurveyZone.Get();
+            auto* Viewer = MapViewer.Get();
+            if (Viewer)
+                Body->SetContent(SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+                    [JTSBDeckMap::Portable(*Room,*Viewer,DeckView == JTSBDeckMap::EView::Blank,HallRadar,B3TacticalPool.Get())]);
         }
-        else { HallRadar.Reset(); Body->SetContent(SNullWidget::NullWidget); }
+        else Body->SetContent(SNullWidget::NullWidget);
         break;
     case EPage::Waypoints:
         Body->SetContent(SAssignNew(WaypointList, SScrollBox));
@@ -454,36 +427,30 @@ void UJTSCommunicatorScreen::NativeTick(const FGeometry& G,float Dt)
     if (NextRefresh > 0 || !GetWorld()) return;
     NextRefresh = MapViewer.IsValid() && !MapViewer->IsLocallyControlled() ? 1.f : .2f;
     const auto* Viewer=MapViewer.Get();
-    AJTSIcePoolGrid* Pool = nullptr;
-    if (Viewer && !bDocked && !Viewer->IsBoarded() && (JTSB3Progression::Has(GetWorld(), EJTSB3Module::Terrain)
-        || JTSB3Progression::Has(GetWorld(), EJTSB3Module::Biology)))
-        for (TActorIterator<AJTSIcePoolGrid> It(GetWorld()); It; ++It)
-            if (It->ContainsTacticalLocation(Viewer->GetActorLocation()))
-            {
-                Pool = *It;
-                break;
-            }
-    if (B3TacticalPool.Get() != Pool)
-    {
-        B3TacticalPool = Pool;
-        if (Pool || Page == EPage::Map) Open(EPage::Map);
-    }
+    const auto* State=GetWorld()->GetGameState<AJTSGameState>();
     auto* Interior=Viewer && !bDocked && !Viewer->IsBoarded()
-        ? AJTSInteriorZone::FindAt(GetWorld(),Viewer->GetActorLocation()) : nullptr;
-    if (Interior && Interior->ZoneId != TEXT("B2") && !Interior->ActorHasTag(TEXT("ScreeningHall"))) Interior=nullptr;
-    if (SurveyZone.Get()!=Interior)
+        ? JTSBDeckMap::MapRoot(GetWorld(),Viewer->GetActorLocation()) : nullptr;
+    const auto View = JTSBDeckMap::Resolve(Interior ? Interior->ZoneId : NAME_None, State);
+    if (View == JTSBDeckMap::EView::Outside) Interior = nullptr;
+    auto* Pool = Interior ? B3TacticalPool.Get() : nullptr;
+    if (!Pool && View == JTSBDeckMap::EView::Overview)
+        if (auto* Area = JTSBDeckMap::Zone(GetWorld(),TEXT("B3"))) Pool = JTSBDeckMap::FindPool(Area);
+    if (SurveyZone.Get() != Interior || DeckView != View || B3TacticalPool.Get() != Pool)
     {
-        SurveyZone=Interior;
-        if (Interior || Page==EPage::Map) Open(EPage::Map);
+        const bool bEntering = Interior && !SurveyZone.IsValid();
+        SurveyZone = Interior;
+        DeckView = View;
+        B3TacticalPool = Pool;
+        if (bEntering || Page == EPage::Map) Open(EPage::Map);
     }
-    if (Interior && HallRadar && Page==EPage::Map) HallRadar->Sample(Viewer->GetActorLocation());
+    if (Interior && HallRadar && Page==EPage::Map && HallRadar->GetVisibility().IsVisible()) HallRadar->Sample(Viewer->GetActorLocation());
     if (Page == EPage::Archive && bInteractionEnabled)
     {
         for (FName Entry : GetAvailableIntel(true)) SeenIntel.Add(Entry);
     }
+    if (Interior && Page == EPage::Map) return;
     auto* PC=GetOwningPlayer();
     if(!PC) PC=GetWorld()->GetFirstPlayerController();
-    const auto* State=GetWorld()->GetGameState<AJTSGameState>();
     const auto* Observer = PC ? Cast<AJTSCharacter>(PC->GetPawn()) : nullptr;
     const bool ShowWaypoints=!bDocked || (Observer && Observer->IsBoarded()) || (PC && State && PC->GetPawn()==State->GetActiveSpacecraft());
     Map->UpdateNavigation(AJTSSpaceWorldManager::FindSpaceWorldManager(this),
@@ -601,6 +568,7 @@ TSharedRef<SWidget> UJTSCommunicatorScreen::BuildSettings()
     TWeakObjectPtr<AJTSCharacter> C=GetOwningPlayerPawn<AJTSCharacter>();
     if(C.IsValid())
     {
+        Rows->AddSlot().AutoHeight().Padding(8,3)[Label(TEXT("B 层地图    /    M 切换全局与跟随"), 20)];
         Rows->AddSlot().AutoHeight().Padding(8,3)[Label(TEXT("切换通讯器持握    /    鼠标右键"), 20)];
         Rows->AddSlot().AutoHeight().Padding(8,3)[Label(TEXT("操作屏幕    /    第一人称按住 Alt"), 20)];
         const FName Keys[]={TEXT("Interact"),TEXT("Equip"),TEXT("Reload")};

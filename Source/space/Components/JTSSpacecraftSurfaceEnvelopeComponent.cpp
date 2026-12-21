@@ -1,6 +1,8 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 #include "JTSSpacecraftSurfaceEnvelopeComponent.h"
 #include "DrawDebugHelpers.h"
+#include "GameFramework/Character.h"
+#include "space/Ships/JTSSpacecraftCollisionQuery.h"
 #include "Net/UnrealNetwork.h"
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/World/JTSPlanetAnchor.h"
@@ -114,6 +116,58 @@ bool UJTSSpacecraftSurfaceEnvelopeComponent::BuildSamples(AJTSPlanetAnchor* Plan
 	SamplePlanet = Planet;
 	if (const AActor* Surface = Planet->GetGameplaySurfaceActor()) SurfaceTransform = Surface->GetActorTransform();
 	return !Samples.IsEmpty();
+}
+
+float UJTSSpacecraftSurfaceEnvelopeComponent::ProbeObstacles(const FVector& Velocity, const FVector& Command, FVector& OutNormal) const
+{
+	const FVector Up = Frame.RadialUp;
+	const FVector Travel = FVector::VectorPlaneProject(Velocity, Up);
+	const FVector Desired = FVector::VectorPlaneProject(Command, Up);
+	const double Speed = FMath::Max(Travel.Size(), Desired.Size());
+	if (Speed < 10. || !Frame.bValid || !SamplePlanet.IsValid()) return 0.f;
+
+	const double Width = FMath::Max(100.f, FootprintRadius);
+	const double Range = FMath::Clamp(Speed * Settings.PredictionTime * .65, Width, double(Settings.MaximumSamplingRadius));
+	const double Radius = FMath::Max(40., Width * .30);
+	// Keep the lower edge just below the keel. The radial shell already covers gentle grades.
+	const FVector Origin = GetOwner()->GetActorLocation() + Up * (Radius - Frame.HullClearance - 30.);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(JTSFlightObstacle), false, GetOwner());
+	JTSSpacecraftCollision::IgnoreSelfAndAttachments(Params, GetOwner());
+	float Risk = 0.f;
+	const auto Scan = [&](const FVector& Direction)
+	{
+		if (Direction.IsNearlyZero()) return;
+		const FVector Right = FVector::CrossProduct(Up, Direction);
+		for (int32 Lane = -1; Lane <= 1; ++Lane)
+		{
+			const FVector Start = Origin + Right * (Lane * Width * .48);
+			const FVector End = Start + Direction * (Range + Width) + Right * (Lane * Width * .4);
+			FHitResult Hit;
+			// Visibility matches both hull sweeps, including query-only attachment colliders.
+			while (GetWorld()->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, ECC_Visibility,
+				FCollisionShape::MakeSphere(Radius), Params))
+			{
+				if (Cast<ACharacter>(Hit.GetActor()))
+				{
+					Params.AddIgnoredActor(Hit.GetActor());
+					continue;
+				}
+				const FVector Face = Hit.bStartPenetrating ? Hit.Normal : Hit.ImpactNormal;
+				const double Closing = -FVector::DotProduct(Face, Direction);
+				if (Closing > .12 && FVector::DotProduct(Face, Up) < .94)
+				{
+					const float Threat = 1.f - FMath::SmoothStep(0.f, float(Range), float(Hit.Distance - Width));
+					if (Threat > Risk) { Risk = Threat; OutNormal = Face; }
+				}
+				break;
+			}
+		}
+	};
+	const FVector Direction = Travel.GetSafeNormal();
+	Scan(Direction);
+	const FVector Intent = Desired.GetSafeNormal();
+	if (FVector::DotProduct(Direction, Intent) < .985) Scan(Intent);
+	return Risk;
 }
 
 bool UJTSSpacecraftSurfaceEnvelopeComponent::Evaluate(AJTSPlanetAnchor* Planet, const FVector& Position, FJTSSurfaceEnvelopeFrame& Out) const

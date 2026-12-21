@@ -8,6 +8,7 @@ class SPACE_API UJTSExpeditionNoticeWidget : public UUserWidget
 {
 	GENERATED_BODY()
 public:
+	void SetBMShopUnlocks() { bBMShopUnlocks = true; }
 	void SetMessage(const FText& Message, float InVerticalAnchor)
 	{
 		PendingMessage = Message;
@@ -20,4 +21,7 @@ private:
 	FText PendingMessage;
 	float VerticalAnchor = 1.f / 3.f;
 	float Age = 0;
+	bool bBMShopUnlocks = false;
+	UPROPERTY(Transient) TObjectPtr<class UVerticalBox> ShopRows;
+	void BuildShopRows(class UCanvasPanel* Root);
 };

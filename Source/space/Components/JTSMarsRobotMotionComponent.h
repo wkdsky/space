@@ -36,6 +36,7 @@ public:
     UJTSMarsRobotMotionComponent();
     void Initialize(const FJTSRobotSetup& InSetup);
     void Advance(float Dt);
+    void SetFleetTarget(const FVector& Point);
     void StopForSalvage();
     bool IsFleetUnit() const {return Setup.bFleet;}
     void ApplyPose(USkeletalMeshComponent& Mesh);
@@ -67,7 +68,10 @@ private:
     void CacheBones(USkeletalMeshComponent& Mesh);
     void PoseLeg(int32 Index, TArray<FTransform>& Pose, const FTransform& Frame, const FTransform& Chassis);
     FVector Previous=FVector::ZeroVector, LocalAim=FVector::ZeroVector, ShotEnd=FVector::ZeroVector;
-    FVector Travel=FVector::ZeroVector;
+    FVector Travel=FVector::ZeroVector, PreviousForward=FVector::ZeroVector;
+    FVector FleetTarget=FVector::ZeroVector;
+    float FleetRemaining=0, TurnRate=0, Bank=0;
+    bool bStepping=false;
     FVector Spread=FVector::ZeroVector;
     float Grade=0, Uphill=0, Cadence=0, Settle=1;
     int32 StopGroup=0;

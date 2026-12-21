@@ -30,6 +30,8 @@
 #include "space/Items/JTSItemDefinition.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSPortableCredentialDock.h"
+#include "space/Core/JTSGameState.h"
+#include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Planets/Mars/JTSMarsB3Devices.h"
 #include "space/Planets/Mars/JTSMarsBioDevices.h"
 #include "space/Player/JTSPlayerController.h"
@@ -143,7 +145,7 @@ bool AJTSCharacter::CaptureTerminalKey(FKey Key)
     if (Key.IsMouseButton() || Key == EKeys::MouseX || Key == EKeys::MouseY) return false;
 
     const FString KeyName = Key.GetFName().ToString();
-    if (KeyName.Len() != 1 || !FChar::IsAlpha(KeyName[0]) || Key == EKeys::I) return true;
+    if (KeyName.Len() != 1 || !FChar::IsAlpha(KeyName[0]) || Key == EKeys::I || Key == EKeys::M) return true;
     const auto* Action = FindTerminalAction(PendingKeyAction);
     for (const auto& Mapping : InputMappingContext->GetMappings())
     {
@@ -634,23 +636,30 @@ void AJTSCharacter::UpdateCommunicatorView(const APlayerController& PC)
 }
 void AJTSCharacter::StowCommunicatorsOnDeparture()
 {
-    if(!HasAuthority() || !GetWorld() || GetWorld()->bIsTearingDown || !InventoryComponent) return;
-    auto* Expedition=GetGameInstance()?GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>():nullptr;
-    for(int32 Slot=0;Slot<InventoryComponent->GetItemSlots().Num();++Slot)
+    if (!HasAuthority() || !GetWorld() || GetWorld()->bIsTearingDown || !InventoryComponent) return;
+    const auto* State = GetWorld()->GetGameState<AJTSGameState>();
+    auto* Ship = State ? State->GetActiveSpacecraft() : nullptr;
+    if (!IsValid(Ship)) Ship = GetBoardedSpacecraft();
+    if (!IsValid(Ship)) return;
+    auto* Expedition = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr;
+    for (int32 Slot = 0; Slot < InventoryComponent->GetItemSlots().Num(); ++Slot)
     {
-        const auto Item=InventoryComponent->GetItemAtSlot(Slot);
-        if(Item.ItemId!=EJTSItemId::PortableCommunicator) continue;
-        for(TActorIterator<AJTSPortableCredentialDock> Dock(GetWorld());Dock;++Dock)
+        const auto Item = InventoryComponent->GetItemAtSlot(Slot);
+        if (Item.ItemId != EJTSItemId::PortableCommunicator || Item.IsEmpty()) continue;
+        for (TActorIterator<AJTSPortableCredentialDock> Dock(GetWorld()); Dock; ++Dock)
         {
-            if(!Dock->RecoverInventoryDevice(InventoryComponent,Slot)) continue;
-            if(Expedition)
+            const int32 Index = Dock->GetRackSlot();
+            if (Index < 0 || !IsValid(Dock->GetOwner()) || Dock->GetOwner()->GetOwner() != Ship) continue;
+            if (!Dock->RecoverInventoryDevice(InventoryComponent, Slot)) continue;
+            if (Expedition)
             {
-                auto& Snapshot=Expedition->GetMutableSnapshot();
-                for(auto& Member:Snapshot.Players)
-                    for(auto& Entry:Member.ItemInventory)
-                        if(Entry.InstanceId==Item.InstanceId) Entry.Clear();
-                if(Snapshot.CommunicatorSlots.IsValidIndex(Dock->GetRackSlot()))
-                    Snapshot.CommunicatorSlots[Dock->GetRackSlot()]=Item;
+                auto& Snapshot = Expedition->GetMutableSnapshot();
+                for (auto& Member : Snapshot.Players)
+                    for (auto& Entry : Member.ItemInventory)
+                        if (Entry.InstanceId == Item.InstanceId) Entry.Clear();
+                if (Snapshot.CommunicatorSlots.IsValidIndex(Index))
+                    Snapshot.CommunicatorSlots[Index] = Dock->GetDockedItem();
+                Expedition->RequestSave();
             }
             break;
         }

@@ -1541,6 +1541,13 @@ void AJTSCharacter::GetMovementInputDirections(FVector& OutForward, FVector& Out
 void AJTSCharacter::LookYaw(const FInputActionValue& Value)
 {
 	if (Controller && Controller->IsLookInputIgnored()) return;
+	if (auto* Ship = GetBoardedSpacecraft())
+	{
+		const float Delta = Value.Get<float>() * Ship->GetFlightLookSensitivity();
+		if (auto* PC = Cast<AJTSPlayerController>(Controller))
+			PC->AddFlightOrbitInput(Ship, Delta, 0.f);
+		return;
+	}
 	const auto* LocalSubsystem=GetGameInstance()?GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>():nullptr;
 	const float UserSensitivity=LocalSubsystem && LocalSubsystem->Profile?LocalSubsystem->Profile->Sensitivity:1.f;
 	if (IsRealPlanetGameplayActive())
@@ -1562,6 +1569,13 @@ void AJTSCharacter::LookYaw(const FInputActionValue& Value)
 void AJTSCharacter::LookPitch(const FInputActionValue& Value)
 {
 	if (Controller && Controller->IsLookInputIgnored()) return;
+	if (auto* Ship = GetBoardedSpacecraft())
+	{
+		const float Delta = Value.Get<float>() * Ship->GetFlightLookSensitivity();
+		if (auto* PC = Cast<AJTSPlayerController>(Controller))
+			PC->AddFlightOrbitInput(Ship, 0.f, PC->IsLookYAxisInverted() ? -Delta : Delta);
+		return;
+	}
 	const auto* LocalSubsystem=GetGameInstance()?GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>():nullptr;
 	const float UserSensitivity=LocalSubsystem && LocalSubsystem->Profile?LocalSubsystem->Profile->Sensitivity:1.f;
 	if (IsRealPlanetGameplayActive())

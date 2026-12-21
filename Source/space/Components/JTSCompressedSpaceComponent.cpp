@@ -1,5 +1,22 @@
 #include "space/Components/JTSCompressedSpaceComponent.h"
 #include "space/World/JTSPlanetAnchor.h"
+#include "space/Components/JTSSolarHeat.h"
+
+namespace
+{
+	// Integrate a trapezoidal slope. Zero acceleration at both joins, with a broad
+	// constant relative acceleration in between instead of a spike at mid-range.
+	double TransitRamp(double T)
+	{
+		constexpr double Edge = .15;
+		if (T <= 0.) return 0.;
+		if (T >= 1.) return 1.;
+		const double Tail = FMath::Min(T, 1. - T);
+		const double Value = Tail < Edge ? Tail * Tail / (2. * Edge * (1. - Edge))
+			: (Tail - .5 * Edge) / (1. - Edge);
+		return T < .5 ? Value : 1. - Value;
+	}
+}
 #include "space/Components/JTSPlanetFragmentEnvelopeComponent.h"
 
 UJTSCompressedSpaceComponent::UJTSCompressedSpaceComponent()
@@ -37,6 +54,8 @@ void UJTSCompressedSpaceComponent::CaptureAuthoredBodies(bool bRestorePrevious)
 					RadiusSquared = FMath::Max(RadiusSquared, FVector::DistSquared(Planet->GetActorLocation() + Rotation.RotateVector(Vertex), Body.Center));
 			Body.Radius = FMath::Sqrt(RadiusSquared);
 		}
+		if (Entry.bOverrideCenter) Body.Center = Entry.CenterCm;
+		if (Entry.CoreRadiusCm > 0) Body.Radius = Entry.CoreRadiusCm;
 		Body.Location = Visual->GetActorLocation(); Body.Scale = Visual->GetActorScale3D();
 		Body.bCollisionEnabled = Visual->GetActorEnableCollision();
 		Body.Navigation = Entry.NavigationPositionKilometers;
@@ -44,10 +63,24 @@ void UJTSCompressedSpaceComponent::CaptureAuthoredBodies(bool bRestorePrevious)
 		Body.PhysicalRadius = Entry.RadiusKilometers;
 		Body.Multiplier = Entry.VisualRadiusMultiplier;
 		Body.bNearFlight = Planet || Entry.bEnableNearFlight;
+		Body.DeepSpaceStart = Body.Radius + NearAltitudeCentimeters + FMath::Max(0., Entry.LocalFlightPadding);
+		// Large discs need a longer runway. Keep the same inner handling boundary
+		// for landable bodies and reserve the whole solar warning band for local flight.
+		Body.DeepSpaceWidth = FMath::Max(1., DeepSpaceBlendWidth) + 4. * Body.Radius;
+		if (IsStellarCore(Body.Body.Get()))
+			Body.DeepSpaceStart = FMath::Max(Body.DeepSpaceStart, JTSSolarHeat::CruiseStop * Body.Radius);
 		const double SizeScale = Entry.NearFlightReferenceRadius > 0.0 ? FMath::Clamp(FMath::Pow(
 			FMath::Max(1.0, Body.Radius / Entry.NearFlightReferenceRadius),
 			FMath::Clamp(Entry.NearFlightSizeExponent, 0.0, 1.0)), 1.0, FMath::Max(1.0, Entry.NearFlightMaxSpeedMultiplier)) : 1.0;
 		Body.NearSpeed = FMath::Max(1.0, Entry.NearFlightSpeedMultiplier) * SizeScale;
+		if (!Planet && Entry.NearFlightReferenceRadius > 0. && Entry.NearFlightSizeExponent > 0.)
+		{
+			// For large scenery, aim for comparable traversal times in body radii.
+			// The local handling cap still governs small bodies and every landing.
+			const double Ratio = Body.Radius / Entry.NearFlightReferenceRadius;
+			Body.FlybyAllowance = FMath::SmoothStep(3., 9., Ratio) * FMath::Max(0., Ratio - SizeScale)
+				* FMath::Max(1., Entry.NearFlightSpeedMultiplier);
+		}
 		Body.TransitionWidth = FMath::Max3(1.0, Entry.FlightTransitionMinimumWidth,
 			Body.Radius * FMath::Max(0.01, Entry.FlightTransitionDistanceRadii));
 		Body.ApproachExponent = FMath::Clamp(Entry.FlightApproachExponent, 0.01, 12.0);
@@ -81,6 +114,18 @@ void UJTSCompressedSpaceComponent::CaptureAuthoredBodies(bool bRestorePrevious)
 				FVector::Distance(Body.Center, Center) + Body.Radius + NearAltitudeCentimeters);
 		Group.Inner = Radius + FMath::Max(NearAltitudeCentimeters * 4.0, Radius * FMath::Max(0.0, GroupLocalPaddingRadii));
 		Group.Outer = Group.Inner + Radius * FMath::Max(1.0, GroupTransitionRadii);
+	}
+	LightSamples.Reset();
+	if (const auto* Core = Find(Star.Core))
+	{
+		for (const auto& Preset : Star.Systems)
+		{
+			const int32 Index = Groups.IndexOfByPredicate([&](const auto& G) { return G.Name == Preset.Group; });
+			if (Index == INDEX_NONE) continue;
+			const auto& Primary = Captured[Groups[Index].PrimaryIndex];
+			LightSamples.Add({Index, FVector::Dist(Core->Center, Primary.Center), FVector2D(Preset.Lux, Preset.Kelvin)});
+		}
+		LightSamples.Sort([](const auto& A, const auto& B) { return A.Distance < B.Distance; });
 	}
 	for (int32 Axis = 0; Axis < 3; ++Axis)
 	{
@@ -117,6 +162,26 @@ const UJTSCompressedSpaceComponent::FCapturedBody* UJTSCompressedSpaceComponent:
 }
 
 bool UJTSCompressedSpaceComponent::ContainsBody(const AActor* Body) const { return Find(Body) != nullptr; }
+UJTSCompressedSpaceComponent::FWarpEnvelope UJTSCompressedSpaceComponent::GetWarpEnvelope(int32 Index) const
+{
+	const auto& Group = Groups[Index];
+	const auto& Primary = Captured[Group.PrimaryIndex];
+	// Only the field boundary expands. Coordinate bands, lighting and mesh scaling retain the authored group.
+	const double Inner = IsStellarCore(Primary.Body.Get()) ? FMath::Max(Group.Inner, JTSSolarHeat::CruiseStop * Primary.Radius) : Group.Inner;
+	return { Primary.Center, Inner, Group.Outer };
+}
+
+bool UJTSCompressedSpaceComponent::OutsideLocalSystems(const FVector& Position, bool bWasOutside) const
+{
+	for (int32 I = 0; I < Groups.Num(); ++I)
+	{
+		const FWarpEnvelope Envelope = GetWarpEnvelope(I);
+		if (FVector::DistSquared(Position, Envelope.Center) <= FMath::Square(bWasOutside ? Envelope.Inner : Envelope.LeaveRadius()))
+			return false;
+	}
+	return true;
+}
+
 double UJTSCompressedSpaceComponent::AuthoredRadius(const AActor* Body) const { const auto* B = Find(Body); return B ? B->Radius : 0.0; }
 FVector UJTSCompressedSpaceComponent::AuthoredCenter(const AActor* Body) const
 {
@@ -217,6 +282,29 @@ double UJTSCompressedSpaceComponent::CruiseApproachMultiplier(const FVector& Pos
 	const FVector& FlightDirection, double CruiseMultiplier, double /*NearBoundaryMultiplier*/, double Exponent) const
 {
 	const double Cruise = FMath::Max(1.0, CruiseMultiplier);
+	// Blend once, outside the local field. A distant body's broad transition or
+	// apparent angular derivative cannot throttle the open-space plateau.
+	double OpenSpace = 0.;
+	const double DeepCruise = Cruise * FMath::Max(1., DeepSpaceCruiseMultiplier);
+	if (DeepCruise > Cruise && Cruise > 1. && Exponent > 0.)
+	{
+		// Combine inverse ramp odds so crossing the bisector of two moons has no
+		// hard min cusp. A single body retains its exact ramp, and any local shell wins.
+		double ResistanceSquared = 0.;
+		OpenSpace = 1.;
+		for (const auto& Body : Captured)
+		{
+			if (!Body.bNearFlight) continue;
+			const double Distance = FVector::Distance(Position, Body.Center);
+			if (Distance >= Body.DeepSpaceStart + Body.DeepSpaceWidth) continue;
+			const double Ramp = TransitRamp((Distance - Body.DeepSpaceStart) / Body.DeepSpaceWidth);
+			if (Ramp <= UE_DOUBLE_SMALL_NUMBER) { OpenSpace = 0.; break; }
+			ResistanceSquared += FMath::Square((1. - Ramp) / Ramp);
+		}
+		if (OpenSpace > 0.) OpenSpace = 1. / (1. + FMath::Sqrt(ResistanceSquared));
+		if (OpenSpace >= 1.) return DeepCruise;
+	}
+	const FVector Direction = FlightDirection.GetSafeNormal();
 	double WeightedLogSpeed = 0.0, TotalWeight = 0.0;
 	for (const auto& Body : Captured)
 	{
@@ -226,7 +314,15 @@ double UJTSCompressedSpaceComponent::CruiseApproachMultiplier(const FVector& Pos
 		const double Clearance = Distance - Inner;
 		if (Clearance >= Body.TransitionWidth || (Exponent <= 0.0 && Clearance >= 0.0)) continue;
 		const auto* Planet = Cast<AJTSPlanetAnchor>(Body.Body.Get());
-		const double Near = FMath::Clamp(Planet ? Planet->GetNearFlightSpeedMultiplier(Body.Radius) : Body.NearSpeed, 1.0, Cruise);
+		double Near = FMath::Clamp(Planet ? Planet->GetNearFlightSpeedMultiplier(Body.Radius) : Body.NearSpeed, 1.0, Cruise);
+		if (Body.FlybyAllowance > 0. && Exponent > 0.)
+		{
+			// The closest distance of this line to the centre is constant along a
+			// straight pass. No throttle surge at closest approach or on reversal.
+			const double Miss = FVector::CrossProduct(Position - Body.Center, Direction).Size() / Body.Radius;
+			const double Share = FMath::Lerp(.65, 1., FMath::SmoothStep(0., 1., Miss));
+			Near = FMath::Min(Cruise, Near + Share * Body.FlybyAllowance);
+		}
 		const double Strength = FMath::Clamp(Planet ? Planet->GetCruiseApproachExponent(Exponent) : Body.ApproachExponent, 0.01, 12.0);
 		const double Progress = FMath::Clamp(Clearance / Body.TransitionWidth, 0.0, 1.0);
 		// Shape the curve independently of its width. Arithmetic interpolation avoids
@@ -238,7 +334,6 @@ double UJTSCompressedSpaceComponent::CruiseApproachMultiplier(const FVector& Pos
 		if (Clearance > 0.0 && !FlightDirection.IsNearlyZero()
 			&& (Body.AngularChange > 0.0 || Body.RelativeAngularChange > 0.0))
 		{
-			const FVector Direction = FlightDirection.GetSafeNormal();
 			// Preview across a fraction of the body's own scale, rather than reacting
 			// to a centimetre-wide compression derivative after reaching it.
 			const double Sample = FMath::Max(1.0, FMath::Max(Body.Radius, NearAltitudeCentimeters) * 0.15);
@@ -265,7 +360,8 @@ double UJTSCompressedSpaceComponent::CruiseApproachMultiplier(const FVector& Pos
 	}
 	// Normalization keeps the result between contributing speeds: extra bodies cannot
 	// multiply braking into a stall, or select a winner when two/three regions overlap.
-	return TotalWeight > 0.0 ? FMath::Exp(WeightedLogSpeed / TotalWeight) : Cruise;
+	const double Local = TotalWeight > 0.0 ? FMath::Exp(WeightedLogSpeed / TotalWeight) : Cruise;
+	return FMath::Lerp(Local, DeepCruise, OpenSpace);
 }
 
 double UJTSCompressedSpaceComponent::CruiseSimulationStep(const FVector& Position, const FVector& WorldVelocity, double RemainingSeconds) const
@@ -280,10 +376,15 @@ double UJTSCompressedSpaceComponent::CruiseSimulationStep(const FVector& Positio
 		const FVector Offset = Position - Body.Center;
 		const double Radius = Offset.Size();
 		const double Inner = Body.Radius + NearAltitudeCentimeters;
-		const double Outer = Inner + Body.TransitionWidth;
+		const bool bDeepSpace = DeepSpaceCruiseMultiplier > 1. && Radius > Body.DeepSpaceStart;
+		const double Outer = bDeepSpace ? Body.DeepSpaceStart + Body.DeepSpaceWidth : Inner + Body.TransitionWidth;
 		const double Along = FVector::DotProduct(Offset, Direction);
 		if (Radius <= Outer)
-			Distance = FMath::Min(Distance, FMath::Max(2.0, Body.TransitionWidth * 0.002));
+		{
+			// Sample the active ramp even on a boosted frame crossing its outer edge.
+			const double Step = bDeepSpace ? Body.DeepSpaceWidth * .005 : Body.TransitionWidth * .002;
+			Distance = FMath::Min(Distance, FMath::Max(2.0, Step));
+		}
 		else if (Along < 0.0)
 		{
 			const double Discriminant = FMath::Square(Outer) - (Offset.SizeSquared() - Along * Along);
@@ -372,6 +473,7 @@ double UJTSCompressedSpaceComponent::VisualScale(const FVector& Position, const 
 {
 	const auto* Body = Find(Actor);
 	if (!Body) return 1.0;
+	if (IsStellarCore(Actor)) return StellarScale(*Body, Position);
 	if (Groups.IsValidIndex(Body->GroupIndex)) return GroupVisualScale(Position, Groups[Body->GroupIndex]);
 	const double Distance = FVector::Distance(Position, Body->Center);
 	const double Inner = Body->Radius + NearAltitudeCentimeters;
@@ -404,6 +506,7 @@ void UJTSCompressedSpaceComponent::ApplyPresentation(const FVector& Position)
 	for (const auto& Body : Captured)
 		if (AActor* Visual = Body.Visual.Get())
 		{
+			if (IsStellarCore(Body.Body.Get())) continue;
 			const double Ratio = VisualScale(Position, Body.Body.Get());
 			// Small distant visuals are not physical surfaces. Restore authored collision
 			// only after their full-size geometry has returned before bubble entry.
@@ -419,9 +522,11 @@ void UJTSCompressedSpaceComponent::ApplyPresentation(const FVector& Position)
 
 void UJTSCompressedSpaceComponent::RestorePresentation()
 {
+	RestoreStellarView();
 	for (const auto& Body : Captured)
 		if (AActor* Visual = Body.Visual.Get())
 		{
+			if (IsStellarCore(Body.Body.Get())) continue;
 			Visual->SetActorScale3D(Body.Scale);
 			Visual->SetActorLocation(Body.Location);
 			Visual->SetActorHiddenInGame(false);

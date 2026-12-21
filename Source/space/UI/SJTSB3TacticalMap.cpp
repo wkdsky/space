@@ -2,6 +2,7 @@
 
 #include "EngineUtils.h"
 #include "space/UI/JTSRoomSurvey.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "InputCoreTypes.h"
 #include "Rendering/DrawElements.h"
@@ -19,17 +20,17 @@ const FLinearColor Cooling(1.f,.66f,.19f);
 
 struct FMapProjection
 {
-    explicit FMapProjection(FVector2D Size)
-        : Scale(FMath::Max(.01, FMath::Min((Size.X-54.)/3600., (Size.Y-42.)/4400.))),
-          Origin(Size.X*.5, Size.Y*.5 - 400.*Scale) {}
-    FVector2D Point(FVector2D Local) const { return Origin + Local*Scale; }
-    double Scale;
-    FVector2D Origin;
+    FMapProjection(const AJTSInteriorZone& Room, const AJTSIcePoolGrid& Pool, const AJTSCharacter& Viewer, FVector2D Size)
+        : View(Room,Viewer,Size), Frame(Pool.GetActorTransform()) {}
+    FVector2D Point(FVector2D Local) const { return View.Point(Frame.TransformPosition(FVector(Local,0))); }
+    JTSBDeckMap::FRoomView View;
+    FTransform Frame;
 };
 }
 
 void SJTSB3TacticalMap::Construct(const FArguments& Args)
 {
+    Room = Args._Room;
     Pool = Args._Pool;
     Viewer = Args._Viewer;
     ForceVolatile(true);
@@ -37,16 +38,17 @@ void SJTSB3TacticalMap::Construct(const FArguments& Args)
 
 bool SJTSB3TacticalMap::HasCondenserAccess() const
 {
-    return Pool.IsValid() && JTSB3Progression::Has(Pool->GetWorld(), EJTSB3Module::Terrain)
+    return Room.IsValid() && Pool.IsValid() && Viewer.IsValid()
+        && JTSBDeckMap::FindRoom(Viewer->GetWorld(),Viewer->GetActorLocation()) == Room.Get()
+        && JTSB3Progression::Has(Pool->GetWorld(), EJTSB3Module::Terrain)
         && JTSB3Progression::Has(Pool->GetWorld(), EJTSB3Module::Condenser);
 }
 
 int32 SJTSB3TacticalMap::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&,
     FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle&, bool) const
 {
-    if (!Pool.IsValid()) return Layer;
-    const FMapProjection Map(Geometry.GetLocalSize());
-    const auto* Brush = FCoreStyle::Get().GetBrush("WhiteBrush");
+    if (!Room.IsValid() || !Pool.IsValid() || !Viewer.IsValid()) return Layer;
+    const FMapProjection Map(*Room,*Pool,*Viewer,Geometry.GetLocalSize());
     const auto Line = [&](TArray<FVector2D> Points, FLinearColor Tint, float Weight = 1.4f)
     {
         FSlateDrawElement::MakeLines(Elements, Layer+2, Geometry.ToPaintGeometry(), Points,
@@ -54,8 +56,8 @@ int32 SJTSB3TacticalMap::OnPaint(const FPaintArgs&, const FGeometry& Geometry, c
     };
     const auto Rect = [&](FVector2D TopLeft, FVector2D Size, FLinearColor Tint)
     {
-        FSlateDrawElement::MakeBox(Elements, Layer, Geometry.ToPaintGeometry(FVector2f(Size),
-            FSlateLayoutTransform(FVector2f(TopLeft))), Brush, ESlateDrawEffect::None, Tint);
+        JTSRoomSurvey::Fill(Elements,Layer,Geometry,{Map.Point(TopLeft),Map.Point(TopLeft+FVector2D(Size.X,0)),
+            Map.Point(TopLeft+Size),Map.Point(TopLeft+FVector2D(0,Size.Y))},Tint);
     };
     const auto Text = [&](FVector2D Point, const FText& Value, FLinearColor Tint, int32 Size)
     {
@@ -76,24 +78,16 @@ int32 SJTSB3TacticalMap::OnPaint(const FPaintArgs&, const FGeometry& Geometry, c
     };
     const auto Fill = [&](const TArray<FVector2D>& Points, FLinearColor Tint)
     {
-        TArray<FSlateVertex> Vertices;
-        TArray<SlateIndex> Indices;
-        for (const FVector2D& Point : Points)
-            Vertices.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(Geometry.GetAccumulatedRenderTransform(),
-                FVector2f(Point), FVector2f(.5f, .5f), Tint.ToFColor(true)));
-        for (int32 I = 1; I + 1 < Points.Num(); ++I)
-            Indices.Append({0, static_cast<SlateIndex>(I), static_cast<SlateIndex>(I + 1)});
-        FSlateDrawElement::MakeCustomVerts(Elements, Layer+2, Brush->GetRenderingResource(), Vertices, Indices,
-            nullptr, 0, 0);
+        JTSRoomSurvey::Fill(Elements, Layer+2, Geometry, Points, Tint);
     };
 
     const bool bTerrain = JTSB3Progression::Has(Pool->GetWorld(), EJTSB3Module::Terrain);
     if (bTerrain)
     {
-        Rect(Map.Point({-1800,-1800}), FVector2D(3600,3600)*Map.Scale, FLinearColor(.014f,.075f,.109f));
-        Rect(Map.Point({-600,-600}), FVector2D(1200,1200)*Map.Scale, FLinearColor(.008f,.023f,.043f));
-        Rect(Map.Point({-1800,1800}), FVector2D(3600,800)*Map.Scale, FLinearColor(.046f,.097f,.108f));
-        Rect(Map.Point({-360,-360}), FVector2D(720,720)*Map.Scale, FLinearColor(.18f,.36f,.42f));
+        Rect({-1800,-1800}, FVector2D(3600,3600), FLinearColor(.014f,.075f,.109f));
+        Rect({-600,-600}, FVector2D(1200,1200), FLinearColor(.008f,.023f,.043f));
+        Rect({-1800,1800}, FVector2D(3600,800), FLinearColor(.046f,.097f,.108f));
+        Rect({-360,-360}, FVector2D(720,720), FLinearColor(.18f,.36f,.42f));
         for (double U : {-1800., -600., 600., 1800.})
         {
             const FLinearColor Tint = FMath::Abs(U) == 1800. ? Edge : Edge*.60f;
@@ -162,16 +156,12 @@ int32 SJTSB3TacticalMap::OnPaint(const FPaintArgs&, const FGeometry& Geometry, c
             }
         }
     for (TActorIterator<AJTSCharacter> It(Pool->GetWorld()); It; ++It)
-        if (*It == Viewer.Get() || (bTerrain && Pool->ContainsTacticalLocation(It->GetActorLocation())))
-        {
-            const FVector Local = Pool->GetActorTransform().InverseTransformPosition(It->GetActorLocation());
-            const FVector2D Direction = FVector2D(Pool->GetActorTransform().InverseTransformVectorNoScale(
-                It->GetActorForwardVector())).GetSafeNormal();
-            const FVector2D Point = Map.Point(FVector2D(Local));
-            const FVector2D Side(-Direction.Y, Direction.X);
-            Fill({Point+Direction*14,Point-Direction*7+Side*7,Point-Direction*7-Side*7},
-                *It == Viewer.Get() ? FLinearColor::White : FLinearColor(1.f,.78f,.35f));
-        }
+    {
+        const FVector P = It->GetActorLocation();
+        if (*It == Viewer.Get() || !bTerrain || !Pool->ContainsTacticalLocation(P)) continue;
+        const FVector2D Here = Map.View.Point(P);
+        JTSRoomSurvey::Dot(Elements, Layer+3, Geometry, Here, 10.f, FLinearColor(1.f,.78f,.35f));
+    }
     if (Hovered != INDEX_NONE && HasCondenserAccess())
     {
         const double Remaining = FMath::Max(0., FJTSB3VoronoiIce::CooldownSeconds - Pool->GetCondenserAge(Hovered));
@@ -179,13 +169,13 @@ int32 SJTSB3TacticalMap::OnPaint(const FPaintArgs&, const FGeometry& Geometry, c
             Remaining > 0 ? FText::Format(NSLOCTEXT("MarsB3", "Cooling", "冷凝器冷却 {0} 秒"), FMath::CeilToInt(Remaining))
                 : NSLOCTEXT("MarsB3", "FreezeClick", "点击启动复冰"), Cyan, 18);
     }
-    return Layer+3;
+    return Layer+6;
 }
 
 int32 SJTSB3TacticalMap::PickCondenser(const FGeometry& Geometry, const FVector2D& Pointer) const
 {
     if (!HasCondenserAccess()) return INDEX_NONE;
-    const FMapProjection Map(Geometry.GetLocalSize());
+    const FMapProjection Map(*Room,*Pool,*Viewer,Geometry.GetLocalSize());
     for (int32 Zone = 0; Zone < FJTSB3VoronoiIce::ZoneCount; ++Zone)
         if (Zone != FJTSB3VoronoiIce::OpenWaterZone
             && FVector2D::DistSquared(Pointer, Map.Point(FJTSB3VoronoiIce::ZoneCenter(Zone))) <= FMath::Square(22.))

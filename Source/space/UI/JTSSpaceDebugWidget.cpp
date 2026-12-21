@@ -2,6 +2,10 @@
 #include "Blueprint/WidgetTree.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
+#include "Components/CheckBox.h"
+#include "space/Systems/JTSCoordinateSettings.h"
+#include "space/World/JTSPlanetAnchor.h"
+#include "space/World/JTSSpaceWorldManager.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/HorizontalBox.h"
@@ -101,10 +105,39 @@ void UJTSDebugProgressionButton::UpdateSwitch(bool bOn)
 	SwitchTrack->SetPadding(bOn ? FMargin(18,2,2,2) : FMargin(2,2,18,2));
 }
 
+void UJTSDebugProgressionButton::ConfigureCoordinate(AJTSPlayerController* Controller, FName CoordinateId)
+{
+	Configure(Controller, CoordinateId);
+	bCoordinate = true;
+}
+
+void UJTSDebugProgressionButton::RefreshCoordinate(const AJTSGameState* State, bool bCanEdit)
+{
+	const bool bReset = Id.IsNone();
+	const bool bActive = State && (bReset ? !State->HasDebugNavigationOverrides() : State->HasNavigationCoordinate(Id));
+	SetIsEnabled(State && bCanEdit && (!bReset || !bActive));
+	if (bReset)
+	{
+		auto* Label = CastChecked<UTextBlock>(GetContent());
+		Label->SetText(bActive ? NSLOCTEXT("SpaceDebug", "NormalChart", "正常进度")
+			: NSLOCTEXT("SpaceDebug", "ResetChart", "恢复正常"));
+		SetButtonState(this, Label, bActive);
+		return;
+	}
+	auto* Check = CastChecked<UCheckBox>(GetContent());
+	Check->SetIsChecked(bActive);
+	SetButtonState(this, CastChecked<UTextBlock>(Check->GetContent()), bActive);
+}
+
 void UJTSDebugProgressionButton::Activate()
 {
 	if (!Player.IsValid() || !GetIsEnabled()) return;
-	if (VermicakeDelta != 0) Player->ServerRequestDebugVermicake(VermicakeDelta);
+	if (bCoordinate)
+	{
+		const auto* Check = Cast<UCheckBox>(GetContent());
+		Player->ServerSetDebugNavigationCoordinate(Id, Check && !Check->IsChecked());
+	}
+	else if (VermicakeDelta != 0) Player->ServerRequestDebugVermicake(VermicakeDelta);
 	else if (bApplyStageShortcut) Player->ServerRequestDebugStageShortcut(Id);
 	else Player->ServerRequestDebugAccessPermit(Id);
 	if (auto* Panel = GetTypedOuter<UJTSSpaceDebugWidget>()) Panel->Refresh();
@@ -228,6 +261,43 @@ void UJTSSpaceDebugWidget::BuildPanel(const AJTSSpaceDebugTravelManager& Debug)
 		Cell->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		Cell->SetPadding(FMargin(2));
 	};
+	Section(WidgetTree, Content, NSLOCTEXT("SpaceDebug", "ChartSection", "导航坐标"));
+	CoordinateButtons.Reset();
+	TMap<FName, FText> Names;
+	if (const auto* WorldManager = AJTSSpaceWorldManager::FindSpaceWorldManager(this))
+	{
+		TArray<AJTSPlanetAnchor*> Planets;
+		WorldManager->GetRegisteredPlanets(Planets);
+		for (const auto* Planet : Planets)
+		{
+			if (!IsValid(Planet)) continue;
+			Names.Add(Planet->GetPlanetId(), Planet->GetNavigationDisplayName());
+			for (const auto& Background : Planet->GetBackgroundNavigation())
+				if (!Background.CoordinateId.IsNone()) Names.Add(Background.CoordinateId, Background.DisplayName);
+		}
+	}
+	const auto AddCoordinate = [&](FName Id)
+	{
+		auto* Button = WidgetTree->ConstructWidget<UJTSDebugProgressionButton>(UJTSDebugProgressionButton::StaticClass(),
+			*FString::Printf(TEXT("DebugCoordinate_%s"), *Id.ToString()));
+		Button->ConfigureCoordinate(PC, Id);
+		if (Id.IsNone())
+			Button->SetContent(MakeLabel(WidgetTree, FText::GetEmpty()));
+		else
+		{
+			auto* Check = WidgetTree->ConstructWidget<UCheckBox>();
+			Check->SetVisibility(ESlateVisibility::HitTestInvisible);
+			Check->SetContent(MakeLabel(WidgetTree, Names.Contains(Id) ? Names[Id] : FText::FromName(Id)));
+			Button->SetContent(Check);
+		}
+		Button->SetToolTipText(NSLOCTEXT("SpaceDebug", "ChartTip", "仅模拟全队导航显示，不改变存档和任务进度"));
+		CoordinateButtons.Add(Button);
+		AddCell(Button, 3);
+	};
+	AddCoordinate(NAME_None);
+	for (FName Id : GetDefault<UJTSCoordinateSettings>()->CoordinateGatedPlanetIds)
+		if (!Id.IsNone()) AddCoordinate(Id);
+	Row = nullptr;
 	for (const auto& Entry : Debug.GetStageShortcuts())
 	{
 		const FText Title = Entry.SectionTitle.IsEmpty() ? NSLOCTEXT("SpaceDebug","StageSection","跳关") : Entry.SectionTitle;
@@ -267,6 +337,31 @@ void UJTSSpaceDebugWidget::BuildPanel(const AJTSSpaceDebugTravelManager& Debug)
 		AddCell(Button, UE_ARRAY_COUNT(AJTSPlayerController::DebugVermicakeDeltas));
 		VermicakeButtons.Add(Button);
 	}
+    {
+        using namespace JTSReclaimDebug;
+        ReclaimButtons.Reset();
+        ReclaimCount=Section(WidgetTree,Content,FText::GetEmpty());
+        Row=nullptr;
+        auto AddReclaim=[&](FName Id,const TCHAR* Text,int32 Width)
+        {
+            auto* Button=WidgetTree->ConstructWidget<UJTSDebugProgressionButton>(
+                UJTSDebugProgressionButton::StaticClass(),Id);
+            Button->Configure(PC,Id,true);
+            Button->SetContent(MakeLabel(WidgetTree,FText::FromString(Text)));
+            AddCell(Button,Width);
+            ReclaimButtons.Add(Id,Button);
+        };
+        AddReclaim(Scent,TEXT("蠕王信息素"),2);
+        AddReclaim(Rail,TEXT("BM 矿车"),2);
+        AddReclaim(Less,TEXT("虫 −1"),4);
+        AddReclaim(More,TEXT("虫 +1"),4);
+        AddReclaim(Ten,TEXT("虫 +10"),4);
+        AddReclaim(Clear,TEXT("清零"),4);
+        AddReclaim(PlowDown,TEXT("翻土机 −"),2);
+        AddReclaim(PlowUp,TEXT("翻土机 +"),2);
+        AddReclaim(ChainDown,TEXT("吹风链条 −"),2);
+        AddReclaim(ChainUp,TEXT("吹风链条 +"),2);
+    }
 	Section(WidgetTree,Content,NSLOCTEXT("SpaceDebug","PlanetSection","星球"));
 	for (const auto& Entry:Debug.GetDestinations())
 	{
@@ -304,6 +399,8 @@ void UJTSSpaceDebugWidget::Refresh()
 	const auto* Ship = State ? State->GetActiveSpacecraft() : nullptr;
 	ReturnToShipButton->SetIsEnabled(PC && Ship && Ship->IsLanded());
 	SetButtonState(ReturnToShipButton, ReturnToShipLabel, false);
+	for (const auto& Button : CoordinateButtons)
+		Button->RefreshCoordinate(State, Debug->CanUse(PC));
 	for (int32 I=0;I<PermitButtons.Num();++I)
 	{
 		const auto& Entry=Debug->GetAccessPermits()[I];PermitButtons[I]->SetIsEnabled(Debug->CanUse(PC));SetButtonState(PermitButtons[I],PermitLabels[I],State&&State->HasImportantItem(Entry.ItemId));
@@ -340,6 +437,39 @@ void UJTSSpaceDebugWidget::Refresh()
 		FText::FromString(FString::Printf(TEXT("%.2f"), Battery.PoolKg())),
 		UJTSItemDefinitionLibrary::GetItemDisplayName(ItemId), FText::AsNumber(Count)));
 	const bool bCanAdjust = Debug->CanUse(PC);
+    if (ReclaimCount)
+    {
+        using namespace JTSReclaimDebug;
+        const auto Bed=Debug->GetReclaimState();
+        const bool bScent=Inventory && Inventory->GetItemCount(EJTSItemId::WormKingPheromone)>0;
+        ReclaimCount->SetText(FText::FromString(FString::Printf(
+            TEXT("复垦区   土壤蠕虫 %d   翻土 T%d   吹风 %d/5"),Bed.Worms,Bed.Plow,Battery.ChainTier())));
+        for (const auto& Pair:ReclaimButtons)
+        {
+            const FName Id=Pair.Key;
+            auto* Button=Pair.Value.Get();
+            auto* Label=CastChecked<UTextBlock>(Button->GetContent());
+            bool Enabled=bCanAdjust && State;
+            if (Id==Scent)
+            {
+                Enabled&=Inventory!=nullptr;
+                Label->SetText(FText::FromString(bScent ? TEXT("蠕王信息素 · 已有") : TEXT("蠕王信息素 · 未获得")));
+            }
+            if (Id==Rail)
+            {
+                Enabled&=Bed.bRailAvailable;
+                Label->SetText(FText::FromString(!Bed.bRailAvailable ? TEXT("BM 矿车 · 未加载") :
+                    !Bed.bRail ? TEXT("BM 矿车 · 关") : Bed.bBreach ? TEXT("BM 矿车 · 开") : TEXT("矿车已开 · 待破墙")));
+            }
+            if (Id==Less || Id==Clear) Enabled&=Bed.Worms>0;
+            if (Id==PlowDown) Enabled&=Bed.Plow>1;
+            if (Id==PlowUp) Enabled&=Bed.Plow<4;
+            if (Id==ChainDown) Enabled&=Battery.ChainTier()>0;
+            if (Id==ChainUp) Enabled&=Battery.ChainTier()<5;
+            Button->SetIsEnabled(Enabled);
+            SetButtonState(Button,Label,(Id==Scent && bScent) || (Id==Rail && Bed.bRail));
+        }
+    }
 	for (int32 Index = 0; Index < VermicakeButtons.Num(); ++Index)
 	{
 		auto* Button = VermicakeButtons[Index].Get();

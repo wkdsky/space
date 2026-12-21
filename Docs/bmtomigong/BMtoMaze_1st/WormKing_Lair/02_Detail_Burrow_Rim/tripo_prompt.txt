@@ -1,0 +1,4 @@
+Modular Martian rock worm-burrow tunnel rim 3D game asset (Jump to Space style).
+- Style: Sharp multi-scale chiseled low-poly matte faceted rock in dark basalt-gray and oxidized Martian rust-brown.
+- Geometry: Jagged, outward-fractured angular rock blocks forming a circular/oval worm-excavated tunnel mouth with ribbed concentric gouge marks inside receding into a dark enclosed depth cap.
+- Pure natural rock only, zero metal, zero crystals, zero plants, clean game-ready topology.

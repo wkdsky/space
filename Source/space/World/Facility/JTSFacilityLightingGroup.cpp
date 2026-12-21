@@ -7,6 +7,9 @@
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
+#if WITH_EDITOR
+#include "Editor.h"
+#endif
 #include "space/Components/JTSFacilityConditionComponent.h"
 #include "space/Core/JTSGameState.h"
 
@@ -34,11 +37,7 @@ void AJTSFacilityLightingGroup::BeginPlay()
 {
     Super::BeginPlay();
     if (bAnimateCircuit && GetNetMode() != NM_DedicatedServer)
-    {
-        for (const auto& Bank : MainBanks) CacheBank(Bank);
-        CacheBank(EmergencyBank);
-        bPresentationReady = true;
-    }
+        CacheFixtures();
     GetWorld()->GameStateSetEvent.AddUObject(this, &ThisClass::BindGameState);
     BindGameState(GetWorld()->GetGameState());
 }
@@ -53,7 +52,26 @@ void AJTSFacilityLightingGroup::EndPlay(EEndPlayReason::Type Reason)
         State->OnExpeditionStateChanged.RemoveAll(this);
         State->OnMarsBMBatteryChanged.RemoveAll(this);
     }
+    RestoreFixtures();
     Super::EndPlay(Reason);
+}
+
+void AJTSFacilityLightingGroup::CacheFixtures()
+{
+    for (const auto& Bank : MainBanks) CacheBank(Bank);
+    CacheBank(EmergencyBank);
+    bPresentationReady = true;
+}
+
+void AJTSFacilityLightingGroup::RestoreFixtures()
+{
+    bPresentationReady = false;
+    for (auto& Bank : CachedBanks)
+    {
+        Bank.Standard.Restore();
+        Bank.Deferred.Restore();
+    }
+    CachedBanks.Reset();
 }
 
 void AJTSFacilityLightingGroup::BindGameState(AGameStateBase* NewState)
@@ -64,7 +82,7 @@ void AJTSFacilityLightingGroup::BindGameState(AGameStateBase* NewState)
         State->OnMarsBMBatteryChanged.RemoveAll(this);
     }
     GameState = Cast<AJTSGameState>(NewState);
-    if (auto* State = GameState.Get(); State && (!bAnimateCircuit || HasAuthority() || bUseBMBatteryLightingTiers))
+    if (auto* State = GameState.Get(); State && (!bAnimateCircuit || HasAuthority()))
     {
         State->OnExpeditionStateChanged.AddUniqueDynamic(this, &ThisClass::RefreshLights);
         if (bAnimateCircuit && bUseBMBatteryLightingTiers)
@@ -78,8 +96,7 @@ void AJTSFacilityLightingGroup::BindGameState(AGameStateBase* NewState)
             GetWorldTimerManager().ClearTimer(InitializationTimer);
             InitializationTimer = GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::InitializeCircuit);
         }
-        if (!HasAuthority() && bUseBMBatteryLightingTiers) RefreshLights();
-        else PresentCircuit();
+        PresentCircuit();
         return;
     }
     RefreshLights();
@@ -107,18 +124,8 @@ void AJTSFacilityLightingGroup::RefreshLights()
     if (bAnimateCircuit)
     {
         auto* State = GameState.Get();
-        if (!State) return;
+        if (!State || !HasAuthority()) return;
         const auto Tier = ResolveLightingTier();
-        if (!HasAuthority())
-        {
-            // The shared battery can arrive before the circuit actor's update on busy connections.
-            if (!ClientBatteryPresentation.bInitialized)
-                ClientBatteryPresentation = {true, Tier, Tier, -1.};
-            else if (ClientBatteryPresentation.Tier != Tier)
-                ClientBatteryPresentation = {true, Tier, ClientBatteryPresentation.Tier, State->GetSynchronizedServerTimeSeconds()};
-            PresentCircuit();
-            return;
-        }
         if (!CircuitState.bInitialized) return;
         if (CircuitState.Tier == Tier) return;
         CircuitState = {true, Tier, CircuitState.Tier, State->GetSynchronizedServerTimeSeconds()};
@@ -135,58 +142,75 @@ void AJTSFacilityLightingGroup::RefreshLights()
 
 void AJTSFacilityLightingGroup::CacheBank(const FJTSFacilityLightBank& Bank)
 {
-    for (const auto& Light : Bank.Lights)
-        if (IsValid(Light)) RatedIntensities.Add(Light->GetLightComponent(), Light->GetLightComponent()->Intensity);
+    auto& Cache = CachedBanks.AddDefaulted_GetRef();
+    for (ALight* Light : Bank.Lights)
+        if (IsValid(Light) && !Light->GetLightComponent()->ComponentHasTag(TEXT("JTS.Light.Exclude")))
+            (MediumPowerFixtures.Lights.Contains(Light) ? Cache.Deferred : Cache.Standard).Add(Light->GetLightComponent());
+    for (AStaticMeshActor* Emitter : Bank.Emitters)
+        if (IsValid(Emitter) && !Emitter->GetStaticMeshComponent()->ComponentHasTag(TEXT("JTS.Light.Exclude")))
+            (MediumPowerFixtures.Emitters.Contains(Emitter) ? Cache.Deferred : Cache.Standard).Add(Emitter->GetStaticMeshComponent());
 }
 
-void AJTSFacilityLightingGroup::ApplyBank(const FJTSFacilityLightBank& Bank, float Fraction, float DeferredFraction)
+FJTSLightingTierConfig AJTSFacilityLightingGroup::GetConfig(EJTSBMLightingTier Tier) const
 {
-    for (const auto& Light : Bank.Lights)
+    const auto* Preset = IndoorPreset ? IndoorPreset.Get() : GetDefault<UJTSIndoorLightingPreset>();
+    EJTSIndoorLightingTier Indoor = EJTSIndoorLightingTier::Blackout;
+    switch (Tier)
     {
-        if (!IsValid(Light)) continue;
-        auto* Component = Light->GetLightComponent();
-        const float Output = MediumPowerFixtures.Lights.Contains(Light) ? DeferredFraction : Fraction;
-        Component->SetIntensity(RatedIntensities.FindRef(Component) * Output);
-        Component->SetVisibility(Output > 0.f);
+    case EJTSBMLightingTier::Low: Indoor = EJTSIndoorLightingTier::Low; break;
+    case EJTSBMLightingTier::Medium: Indoor = EJTSIndoorLightingTier::Medium; break;
+    case EJTSBMLightingTier::Full: Indoor = EJTSIndoorLightingTier::High; break;
+    default: break;
     }
-    for (const auto& Emitter : Bank.Emitters)
-        if (IsValid(Emitter)) Emitter->GetStaticMeshComponent()->SetCustomPrimitiveDataFloat(EmissivePowerDataIndex,
-            MediumPowerFixtures.Emitters.Contains(Emitter) ? DeferredFraction : Fraction);
+    auto Config = Preset->GetTier(Indoor);
+    if (Tier == EJTSBMLightingTier::Low && !bEmergencyAtLow)
+        Config.EmergencyMultiplier = Config.EmergencyEmissive = 0.f;
+    Config.EmergencyMultiplier *= EmergencyBrightness;
+    return Config;
 }
 
 void AJTSFacilityLightingGroup::PresentCircuit()
 {
-    if (!bPresentationReady) return;
-
+    if (!bPresentationReady || CachedBanks.Num() != MainBanks.Num() + 1) return;
     const auto* State = GameState.Get();
-    const auto& Presentation = ClientBatteryPresentation.bInitialized
-        && (!CircuitState.bInitialized || ClientBatteryPresentation.Tier != CircuitState.Tier)
-        ? ClientBatteryPresentation : CircuitState;
-    const bool bTransition = Presentation.bInitialized && Presentation.TransitionServerTime >= 0. && State;
-    const double Elapsed = bTransition ? State->GetSynchronizedServerTimeSeconds() - Presentation.TransitionServerTime : 0.;
-    const bool bPowered = Presentation.Tier != EJTSBMLightingTier::Off;
-    const bool bStarting = Presentation.PreviousTier == EJTSBMLightingTier::Off;
+    const bool bTimed = CircuitState.bInitialized && CircuitState.TransitionServerTime >= 0. && State;
+    const float Age = bTimed ? float(State->GetSynchronizedServerTimeSeconds() - CircuitState.TransitionServerTime) : 0.f;
+    const auto From = GetConfig(CircuitState.PreviousTier);
+    const auto To = GetConfig(CircuitState.Tier);
+    const bool bStarting = CircuitState.PreviousTier == EJTSBMLightingTier::Off;
     bool bInProgress = false;
-    const auto FadeIn = [Elapsed, &bInProgress](float Delay, float Rise)
+    const auto Progress = [&](float Delay)
     {
-        if (Elapsed >= Delay + Rise) return 1.f;
+        if (!bTimed || Age >= Delay + To.Seconds) return 1.f;
         bInProgress = true;
-        if (Elapsed <= Delay) return 0.f;
-        return FMath::SmoothStep(0.f, 1.f, float((Elapsed - Delay) / Rise));
+        return To.Progress(Age - Delay);
     };
-
-    const FVector2f Target = GetBrightness(Presentation.Tier);
-    const FVector2f Previous = GetBrightness(Presentation.PreviousTier);
-    const float TierBlend = bPowered && bTransition && !bStarting ? FadeIn(0.f, .35f) : 1.f;
-    for (const auto& Bank : MainBanks)
+    const auto Main = [this](const FJTSLightingTierConfig& Config, EJTSBMLightingTier Tier, bool bDeferred)
     {
-        FVector2f Output = Target;
-        if (bPowered && bTransition)
-            Output = bStarting ? Target * FadeIn(Bank.StartupDelay, MainRiseSeconds) : FMath::Lerp(Previous, Target, TierBlend);
-        ApplyBank(Bank, Output.X, Output.Y);
+        auto Output = FJTSIndoorOutput::From(Config, EJTSLamp::Main);
+        const auto Levels = GetBrightness(Tier);
+        // Preserve map-authored staging. A custom preset replaces the standard bank rating.
+        const float Rating = bDeferred ? Levels.Y : Levels.X;
+        Output.Power = IndoorPreset && Levels.X > 0.f ? Config.Multiplier * Rating / Levels.X : Rating;
+        if (Output.Power <= 0.f) Output.Emission = 0.f;
+        return Output;
+    };
+    const auto Start = Main(From, CircuitState.PreviousTier, false);
+    const auto End = Main(To, CircuitState.Tier, false);
+    const auto LateStart = Main(From, CircuitState.PreviousTier, true);
+    const auto LateEnd = Main(To, CircuitState.Tier, true);
+    for (int32 Index = 0; Index < MainBanks.Num(); ++Index)
+    {
+        const float T = Progress(bStarting ? MainBanks[Index].StartupDelay : 0.f);
+        CachedBanks[Index].Standard.Apply(EJTSLamp::Main, FJTSIndoorOutput::Blend(Start, End, T));
+        CachedBanks[Index].Deferred.Apply(EJTSLamp::Main, FJTSIndoorOutput::Blend(LateStart, LateEnd, T));
     }
-    const float Backup = bPowered ? 0.f : (bTransition ? FadeIn(BlackoutSeconds, EmergencyRiseSeconds) : 1.f);
-    ApplyBank(EmergencyBank, Backup * EmergencyBrightness, Backup * EmergencyBrightness);
+    // The backup relay opens before the first staggered bank energizes.
+    const float EmergencyAlpha = bStarting && To.EmergencyMultiplier == 0.f ? 1.f : Progress(0.f);
+    CachedBanks.Last().Standard.Apply(EJTSLamp::Emergency, FJTSIndoorOutput::Blend(
+        FJTSIndoorOutput::From(From, EJTSLamp::Emergency), FJTSIndoorOutput::From(To, EJTSLamp::Emergency), EmergencyAlpha));
+
+    if (!GetWorld()->IsGameWorld()) return;
 
     auto& Timers = GetWorldTimerManager();
     if (!bInProgress) Timers.ClearTimer(TransitionTimer);
@@ -200,3 +224,34 @@ void AJTSFacilityLightingGroup::GetLifetimeReplicatedProps(TArray<FLifetimePrope
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AJTSFacilityLightingGroup, CircuitState);
 }
+
+void AJTSFacilityLightingGroup::PreviewLighting()
+{
+#if WITH_EDITOR
+    if (!bAnimateCircuit || !GetWorld() || GetWorld()->WorldType != EWorldType::Editor || (GEditor && GEditor->PlayWorld)) return;
+    RestoreLighting();
+    CacheFixtures();
+    const auto SavedState = CircuitState;
+    CircuitState = {true, PreviewTier, PreviewTier, -1.};
+    PresentCircuit();
+    CircuitState = SavedState;
+    FJTSIndoorFixtures::WatchPreview(this, [this] { RestoreLighting(); });
+#endif
+}
+
+void AJTSFacilityLightingGroup::RestoreLighting()
+{
+#if WITH_EDITOR
+    if (GetWorld() && GetWorld()->IsGameWorld()) return;
+    RestoreFixtures();
+    FJTSIndoorFixtures::EndPreview(this);
+#endif
+}
+
+#if WITH_EDITOR
+void AJTSFacilityLightingGroup::Destroyed()
+{
+    RestoreLighting();
+    Super::Destroyed();
+}
+#endif

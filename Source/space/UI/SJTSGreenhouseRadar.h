@@ -33,7 +33,7 @@ public:
             if (auto* Rack = Cast<AJTSB2StorageRack>(*It)) Racks.Add(Rack);
         }
     }
-    FVector2D ComputeDesiredSize(float) const override { return FVector2D(420,370); }
+    FVector2D ComputeDesiredSize(float) const override { return FVector2D(420,410); }
     static FVector2D Button(FVector2D Size, int I)
     {
         return FVector2D(I%2 ? Size.X-26. : 26., Size.Y*(.875-.25*(I/2)));
@@ -62,23 +62,25 @@ public:
         const auto B = State->GetMarsBMBattery();
         const FVector2D Size = G.GetLocalSize();
         const FVector Extent = Room->Bounds->GetScaledBoxExtent();
-        const double Scale = FMath::Max(.001,FMath::Min((Size.X-115)/(Extent.X*2),Size.Y/(Extent.Y*2)));
-        const auto XY = [&](FVector P)
+        const JTSBDeckMap::FRoomView Map(*Room,*Viewer,Size);
+        const auto XY = [&](FVector P) { return Map.Point(P); };
+        const auto DeckBox = [&](FVector2D Center, FVector2D Half, FLinearColor Tint)
         {
-            const auto Local = Room->GetActorTransform().InverseTransformPositionNoScale(P);
-            return Size*.5 + FVector2D(Local.X,-Local.Y)*Scale;
+            const FVector2D D(Half.X,-Half.Y);
+            JTSRoomSurvey::Fill(Out,Layer,G,{Map.Local(Center-Half), Map.Local(Center+D),
+                Map.Local(Center+Half),Map.Local(Center-D)},Tint);
         };
-        const auto Box = [&](FVector2D Center,FVector2D Half,FLinearColor Color)
+        const auto Box = [&](FVector2D Center,FVector2D Half,FLinearColor Color, int32 Offset = 1)
         {
-            FSlateDrawElement::MakeBox(Out,Layer+1,G.ToPaintGeometry(FVector2f(Half*2),
+            FSlateDrawElement::MakeBox(Out,Layer+Offset,G.ToPaintGeometry(FVector2f(Half*2),
                 FSlateLayoutTransform(FVector2f(Center-Half))),FCoreStyle::Get().GetBrush("WhiteBrush"),ESlateDrawEffect::None,Color);
         };
         const FLinearColor Ink(.03f,.14f,.19f), Cyan(.16f,.76f,.87f), Gold(1,.66f,.13f);
         if (B.Owns(4))
         {
-            Box(Size*.5,FVector2D(Extent.X,Extent.Y)*Scale,Ink);
-            Box(Size*.5,FVector2D(1000,2800)*Scale,FLinearColor(.07f,.26f,.32f));
-            for (int Sign : {-1,1}) Box(Size*.5+FVector2D(0,Sign*(Extent.Y-400)*Scale),FVector2D(340,400)*Scale,Cyan);
+            DeckBox(FVector2D::ZeroVector,FVector2D(Extent.X,Extent.Y),Ink);
+            DeckBox(FVector2D::ZeroVector,FVector2D(1000,2800),FLinearColor(.07f,.26f,.32f));
+            for (int Sign : {-1,1}) DeckBox(FVector2D(0,Sign*(Extent.Y-400)),FVector2D(340,400),Cyan);
             for (auto Ref : Equipment) if (auto* A=Ref.Get())
             {
                 auto* Trap = Cast<AJTSInsectTrap>(A);
@@ -91,7 +93,8 @@ public:
             {
                 const auto Half = Ref->GetRackExtent();
                 const bool Horizontal = FMath::Abs(Ref->GetActorForwardVector() | Room->GetActorForwardVector()) > .5;
-                Box(XY(Ref->Rack->GetActorLocation()), (Horizontal ? FVector2D(Half.X,Half.Y) : FVector2D(Half.Y,Half.X))*Scale,
+                DeckBox(FVector2D(Room->GetActorTransform().InverseTransformPositionNoScale(Ref->Rack->GetActorLocation())),
+                    Horizontal ? FVector2D(Half.X,Half.Y) : FVector2D(Half.Y,Half.X),
                     Ref->bExtended ? Gold : FLinearColor(.36f,.57f,.77f));
             }
         }
@@ -108,20 +111,19 @@ public:
                 if (Threat && B.Owns(5)) for (auto Ref : Lights) if (Ref.IsValid() && Ref->Contains(Pos)) Alert.Add(Ref->ZoneIndex);
                 JTSRoomSurvey::Dot(Out, Layer+2, G, XY(Pos), Threat ? 14.f : 10.f, FLinearColor::Red);
             }
-        JTSRoomSurvey::Dot(Out, Layer+3, G, XY(Viewer->GetActorLocation()), 11.f, FLinearColor::White);
+        if (!B.Owns(5) || JTSBDeckMap::FindRoom(Viewer->GetWorld(),Viewer->GetActorLocation()) != Room.Get()) return Layer+4;
         for (auto Ref : Lights) if (const auto* L=Ref.Get())
         {
             const int I = L->ZoneIndex;
-            if (!B.Owns(5)) continue;
             const auto P = Button(Size,I);
             const double Remaining = L->UVReadyAt - State->GetServerWorldTimeSeconds();
             Box(P,FVector2D(23,19), Alert.Contains(I) && Blink ? FLinearColor::Red :
-                L->UVActive() ? FLinearColor(.38f,.16f,.95f) : Remaining>0 ? FLinearColor(.22f,.24f,.25f) : Ink);
+                L->UVActive() ? FLinearColor(.38f,.16f,.95f) : Remaining>0 ? FLinearColor(.22f,.24f,.25f) : FLinearColor(.009f,.05f,.08f), 3);
             const auto Label = FString::Printf(TEXT("%c%d"),I%2 ? 'R':'L',I/2+1);
-            FSlateDrawElement::MakeText(Out,Layer+2,G.ToPaintGeometry(FVector2f(45,32),FSlateLayoutTransform(FVector2f(P-FVector2D(14,12)))),
+            FSlateDrawElement::MakeText(Out,Layer+4,G.ToPaintGeometry(FVector2f(45,32),FSlateLayoutTransform(FVector2f(P-FVector2D(14,12)))),
                 FText::FromString(Label),FCoreStyle::GetDefaultFontStyle("Bold",15),ESlateDrawEffect::None,Alert.Contains(I) ? Gold : Cyan);
         }
-        return Layer+3;
+        return Layer+6;
     }
 private:
     TWeakObjectPtr<AJTSInteriorZone> Room;

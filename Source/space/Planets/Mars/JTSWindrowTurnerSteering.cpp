@@ -155,7 +155,7 @@ bool AJTSSoilBed::ConsumeExcavationCell(const FVector& Location, double Now, dou
     return true;
 }
 
-bool AJTSWindrowTurner::CanMoveChassis(const AJTSCharacter& Player, const FTransform& Start, const FTransform& Destination) const
+bool AJTSWindrowTurner::CanMoveChassis(const AJTSCharacter* Player, const FTransform& Start, const FTransform& Destination) const
 {
     const auto* Room = ResolveSteeringRoom(Start.GetLocation());
     if (!Room) return false;
@@ -168,7 +168,7 @@ bool AJTSWindrowTurner::CanMoveChassis(const AJTSCharacter& Player, const FTrans
     }
 
     FCollisionQueryParams Query(SCENE_QUERY_STAT(WindrowChassis), false, this);
-    Query.AddIgnoredActor(&Player);
+    if (Player) Query.AddIgnoredActor(Player);
     TInlineComponentArray<UBoxComponent*> Boxes(this);
     const FTransform ChassisTransform = GetActorTransform();
     bool bHasBounds = false;

@@ -17,6 +17,8 @@ class AJTSSpacecraftActor;
 class APlayerController;
 class AActor;
 
+DECLARE_MULTICAST_DELEGATE_FourParams(FJTSOnSolarMelt, AJTSSpacecraftActor*, const FString&, double, const FVector&);
+
 /**
  * Flow-layer entry point for persistent SpaceWorld gameplay.
  *
@@ -31,6 +33,9 @@ class SPACE_API AJTSSpaceWorldGameMode : public AJTSGameplayGameModeBase
 
 public:
 	AJTSSpaceWorldGameMode();
+	FJTSOnSolarMelt OnSolarMelt;
+	void HandleSolarMelt(AJTSSpacecraftActor* Ship, const FString& ExpeditionId, double ServerTime, const FVector& HitPoint);
+
 
 	/** Called by AJTSCharacter when health reaches zero. Only a landed associated spacecraft permits respawn. */
 	void HandlePlayerCharacterDeath(AJTSCharacter* Character);
@@ -42,6 +47,7 @@ protected:
 	virtual void HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer) override;
 
 private:
+	void FinishSolarExpedition(AJTSSpacecraftActor* Ship);
 	AJTSSpaceWorldManager* FindOrCreateSpaceWorldManager();
 	AJTSPlanetLandingManager* FindOrCreatePlanetLandingManager();
 	void StartInitialLandingSequence(APlayerController* PlayerController);

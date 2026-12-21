@@ -5,6 +5,12 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SphereComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
+#include "space/Components/JTSMarsRobotStrokes.h"
+#include "space/Items/JTSItemDefinition.h"
+#include "space/Items/JTSItemDefinitionLibrary.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/GameStateBase.h"
 #include "Materials/MaterialInterface.h"
@@ -13,6 +19,29 @@
 #include "space/Components/JTSMarsRobotCombatComponent.h"
 #include "space/Components/JTSPlanetSurfaceSteeringComponent.h"
 #include "space/World/JTSPlanetAnchor.h"
+#include "space/World/Facility/JTSInteriorZone.h"
+
+namespace
+{
+    void RobotReport(AActor* Bot,EJTSRobotTier Tier,const FVector& Point,bool bSlam)
+    {
+        FVector Listener;
+        if (!UGameplayStatics::GetClosestListenerLocation(Bot,Point,3000,false,Listener)) return;
+        const bool bHeavy=Tier==EJTSRobotTier::Heavy;
+        const auto Id=bHeavy ? EJTSItemId::RailSniper :
+            Tier==EJTSRobotTier::Light ? EJTSItemId::RailPistol : EJTSItemId::HeavyMachineGun;
+        if (const auto* Item=UJTSItemDefinitionLibrary::GetItemDefinition(Bot,Id))
+        {
+            const float Volume=FMath::Square(1.f-float(FVector::Distance(Point,Listener))/3000.f);
+            if (auto* Sound=Item->RangedFireSound.LoadSynchronous())
+                UGameplayStatics::PlaySoundAtLocation(Bot,Sound,Point,Volume*(bHeavy ? .52f : .21f),
+                    (bSlam ? .48f : bHeavy ? .8f : 1.13f)*FMath::FRandRange(.95f,1.05f));
+            if (bSlam)
+                if (auto* Hit=Item->RangedImpactSound.LoadSynchronous())
+                    UGameplayStatics::PlaySoundAtLocation(Bot,Hit,Point,Volume*.8f,.52f);
+        }
+    }
+}
 
 UJTSMarsRobotMotionComponent::UJTSMarsRobotMotionComponent()
 {
@@ -91,8 +120,9 @@ void UJTSMarsRobotMotionComponent::Bind()
         Parts->RegisterComponent();
         return Parts;
     };
-    auto* HeavyMaterial=P.ShockMaterial ? P.ShockMaterial.Get() : Setup.Warning.Get();
+    auto* HeavyMaterial=P.ShockMaterial ? P.ShockMaterial.Get() : Setup.Burning.Get();
     Effects=MakeSegments(Setup.Tier==EJTSRobotTier::Heavy ? HeavyMaterial : Setup.Burning.Get());
+    Effects->SetNumCustomDataFloats(3);
     Warning=MakeSegments(Setup.Warning);
 }
 
@@ -123,26 +153,68 @@ float UJTSMarsRobotMotionComponent::DamageScale() const
         Setup.Config().ExposedMultiplier : 1.f;
 }
 
+// The settlement owns the route at 10 Hz. Move the visible unit between its samples.
+void UJTSMarsRobotMotionComponent::SetFleetTarget(const FVector& Point)
+{
+    if (!Setup.bFleet || !GetOwner()->HasAuthority()) return;
+    FleetTarget=Point;
+    FleetRemaining=.1f;
+}
+
 void UJTSMarsRobotMotionComponent::Advance(float Dt)
 {
     if (!bBound || !IsValid(Setup.Planet) || Dt<=0) return;
     const float Now=Clock();
     if (Combat && GetOwner()->HasAuthority()) Combat->Simulate(*this,Now,Dt);
+    if (FleetRemaining>0)
+    {
+        AActor* Unit=GetOwner();
+        const FVector Start=Unit->GetActorLocation();
+        const FVector Next=FMath::Lerp(Start,FleetTarget,FMath::Min(1.f,Dt/FleetRemaining));
+        const FVector Up=AJTSInteriorZone::GetGameplayUp(*Setup.Planet,Next);
+        const FVector Forward=Unit->GetActorForwardVector();
+        const FVector Facing=(Next-Start).GetSafeNormal(UE_SMALL_NUMBER,Forward);
+        const double Angle=FMath::RadiansToDegrees(FMath::Atan2(Up.Dot(Forward.Cross(Facing)),Forward.Dot(Facing)));
+        const double Limit=Setup.Config().Gait(Setup.Tier).TurnDegreesPerSecond*Dt;
+        Unit->SetActorLocationAndRotation(Next,FRotationMatrix::MakeFromZX(Up,
+            Forward.RotateAngleAxis(FMath::Clamp(Angle,-Limit,Limit),Up)).ToQuat());
+        Unit->GetRootComponent()->ComponentVelocity=(Next-Start)/Dt;
+        FleetRemaining-=Dt;
+    }
     const float PreviousSweep=Weapon.Sweep;
     Weapon=FJTSRobotWeaponPose::Sample(Setup.Config(),State,Now);
     if (State.Action==EJTSRobotAction::Ranged || State.Action==EJTSRobotAction::Stow)
-        Weapon.Sweep=FMath::FInterpTo(PreviousSweep,0.f,Dt,14.f);
+        Weapon.Sweep=PreviousSweep*FMath::Exp(-14.f*Dt);
+    else if (State.Action==EJTSRobotAction::Sweep && State.bBlade)
+    {
+        // If a new attack interrupts the return, wind from the current carriage angle.
+        // Converge to the exact arc start before the first damaging frame.
+        const auto& P=Setup.Config();
+        const float Left=P.Sweep.Windup-(Now-State.Started);
+        if (Left>0)
+            Weapon.Sweep=FMath::Lerp(PreviousSweep,-.5f*P.SweepDegrees,1-FMath::Square(Left/(Left+Dt)));
+    }
     UpdateStride(Dt,Now);
     auto* Creature=CastChecked<AJTSPlanetSurfaceCreature>(GetOwner());
     const auto& G=Setup.Config().Gait(Setup.Tier);
     Creature->CombatBody->SetRelativeLocation(FVector(0,0,G.HitExtent.Z+Lift));
     if (GetNetMode()==NM_DedicatedServer) return;
-    LocalAim=FMath::VInterpTo(LocalAim,State.Aim,Dt,24.f);
+    if (State.Action==EJTSRobotAction::Slam)
+    {
+        const auto& Slam=Setup.Config().Slam;
+        const float SinceContact=Now-State.Started-Slam.Windup-.3f*Slam.Active;
+        if (SinceContact>=0 && SinceContact<Dt)
+            RobotReport(Creature,Setup.Tier,Creature->GetActorTransform().TransformPosition(JTSRobot::ImpactOffset(G)),true);
+    }
+    LocalAim=LocalAim.IsNearlyZero() || State.Aim.IsNearlyZero() ? FVector(State.Aim) :
+        FMath::VInterpTo(LocalAim,FVector(State.Aim),Dt,24.f);
     if (Effects) UpdateEffects(Now);
 }
 
 void UJTSMarsRobotMotionComponent::Shot_Implementation(FVector_NetQuantize10 LocalEnd)
 {
+    if (GetNetMode()==NM_DedicatedServer) return;
+    RobotReport(GetOwner(),Setup.Tier,GetOwner()->GetActorLocation(),false);
     ShotEnd=LocalEnd;
     ShotUntil=Clock()+.085f;
 }
@@ -153,45 +225,52 @@ void UJTSMarsRobotMotionComponent::UpdateEffects(float Now)
     const auto& G=P.Gait(Setup.Tier);
     const auto Phase=GetPhase();
     const auto Action=State.Action;
-    const FVector Size=Setup.Beam->GetBounds().BoxExtent*2;
-    // Reuse instances for continuous beams and arc segments, including on listen servers.
-    int32 Bright=0,Dim=0;
+    const FVector Size=(Setup.Beam->GetBounds().BoxExtent*2).ComponentMax(FVector(1));
+    const bool bHeavy=Setup.Tier==EJTSRobotTier::Heavy;
+    const FLinearColor Tint=bHeavy ? FLinearColor(1,.018f,.045f) :
+        Setup.Tier==EJTSRobotTier::Light ? FLinearColor(.025f,.6f,1) : FLinearColor(1,.30f,.018f);
+    FJTSRobotStrokes Bright{*Effects,Size,Tint}, Dim{*Warning,Size,Tint};
     auto Line=[&](FVector A,FVector B,float Width,bool bWarning=false)
     {
-        auto* Batch=bWarning ? Warning.Get() : Effects.Get();
-        int32& Count=bWarning ? Dim : Bright;
-        const FVector Scale((B-A).Size()/FMath::Max(1.,Size.X),Width/FMath::Max(1.,Size.Y),Width/FMath::Max(1.,Size.Z));
-        const FTransform T((B-A).Rotation(),(A+B)*.5,Scale);
-        if (Count<Batch->GetInstanceCount()) Batch->UpdateInstanceTransform(Count,T,false,true);
-        else Batch->AddInstance(T);
-        ++Count;
+        (bWarning ? Dim : Bright).Line(A,B,Width,Tint*6);
     };
-    if (State.bLaser)
-        Line(FVector(0,G.HitExtent.Y*.8,G.HitExtent.Z+Lift),LocalAim,2.5f);
-    if (Now<ShotUntil)
+    if (State.bLaser && !LocalAim.IsNearlyZero())
+        Bright.Laser(JTSRobot::Muzzle(Setup,Tilt,Lift,LocalAim,true),LocalAim,bHeavy,Now);
+    if (Now<ShotUntil && Action==EJTSRobotAction::Ranged && !State.bBlade)
     {
-        Line(FVector(0,Setup.Tier==EJTSRobotTier::Light ? 0 : -G.HitExtent.Y*.6,G.HitExtent.Z+Lift),ShotEnd,2);
-        if (Setup.Tier==EJTSRobotTier::Heavy) Line(FVector(0,G.HitExtent.Y*.6,G.HitExtent.Z+Lift),ShotEnd,3);
+        const float T=FMath::Clamp(1-(ShotUntil-Now)/.085f,0.f,1.f);
+        for (int32 I=0;I<(bHeavy ? 2 : 1);++I)
+            Bright.Shot(JTSRobot::Muzzle(Setup,Tilt,Lift,ShotEnd,false,I),ShotEnd,bHeavy,T);
     }
     const bool bWarn=Phase==EJTSRobotPhase::Windup;
     const bool bSwing=Action==EJTSRobotAction::HammerSwing;
     const bool bBlade=Action==EJTSRobotAction::Sweep || Action==EJTSRobotAction::Reverse;
-    const bool bHeavy=Setup.Tier==EJTSRobotTier::Heavy;
     // Same bind-space offsets and transform order as EvaluatePose. Sampling here avoids
     // reading the previous frame's skeletal mesh sockets on the game thread.
-    auto WeaponPoint=[&](FVector Point)
+    auto WeaponPoint=[&](FVector Point,float Trail=0.f)
     {
         const int32* Pitch=Indices.Find(TEXT("J_Pitch"));
         const FVector Bearing=Pitch ? Rest[*Pitch].GetLocation() : (bHeavy ? FVector(0,25.8,71.5) : FVector(-.3,-25.8,73.6));
         const FVector Pivot=BodyIndex!=INDEX_NONE ? Rest[BodyIndex].GetLocation() : FVector(0,0,bHeavy ? 47.4 : 48.2);
         Point.X-=Weapon.Extension;
-        const FVector Rotated=Bearing+FVector(0,Weapon.Slide,0)+(Point-Bearing).RotateAngleAxis(Weapon.Flip,FVector::RightVector);
+        const FVector Rotated=Bearing+FVector(0,Weapon.Slide,0)+(Point-Bearing).RotateAngleAxis(Weapon.Flip-Trail,FVector::RightVector);
         const FVector Ring=Rotated.RotateAngleAxis(Weapon.Sweep,FVector::UpVector);
         return G.RigTransform.TransformPosition(Pivot+Tilt.RotateVector(Ring-Pivot))+FVector(0,0,Lift);
     };
+    if (Weapon.Flip>0 && Weapon.Flip<180 &&
+        (Action==EJTSRobotAction::DrawHammer || (Action==EJTSRobotAction::Sweep && !State.bBlade)))
+    {
+        const FVector End=bHeavy ? FVector(-35.1,32.6,71.5) : FVector(-48.5,-32.8,73.6);
+        const float Step=FMath::Min(Weapon.Flip,84.f)/12;
+        for (int32 I=0;I<12;++I)
+            Bright.Line(WeaponPoint(End,I*Step),WeaponPoint(End,(I+1)*Step),
+                (1-I/12.f)*(bHeavy ? 9 : 5),Tint*(12-I));
+    }
     if (State.bHammer || Action==EJTSRobotAction::DrawHammer)
     {
-        const float Width=1.3f+.64f*FMath::Sin(Now*9);
+        const float Charge=Action==EJTSRobotAction::Slam && bWarn ?
+            FMath::Clamp((Now-State.Started)/FMath::Max(.01f,P.Slam.Windup),0.f,1.f) : 0;
+        const float Width=1.3f+.64f*FMath::Sin(Now*9)+Charge*Charge*4;
         for (int32 Sign:{-1,1})
         {
             const FVector Points[]={{-35.6,29.6,71.5+Sign*8},{-35.6,33.6,71.5+Sign*4},
@@ -199,16 +278,34 @@ void UJTSMarsRobotMotionComponent::UpdateEffects(float Now)
             for (int32 I=1;I<4;++I) Line(WeaponPoint(Points[I-1]),WeaponPoint(Points[I]),Width);
         }
     }
-    if (Action==EJTSRobotAction::Slam && (bWarn || Phase==EJTSRobotPhase::Active))
+    if (Action==EJTSRobotAction::Slam)
     {
         const FVector Center=JTSRobot::ImpactOffset(G)+FVector(0,0,6);
-        const float Radius=bWarn ? P.ShockRadius : JTSRobot::ShockReach(P,Now-State.Started);
-        FVector Last=Center+FVector(Radius,0,0);
-        for (int32 I=1;I<=32;++I)
+        const float Age=Now-State.Started;
+        const float SinceContact=Age-P.Slam.Windup-.3f*P.Slam.Active;
+        const bool bTelegraph=SinceContact<0;
+        const float Radius=bTelegraph ? P.ShockRadius : JTSRobot::ShockReach(P,Age);
+        const float Fade=1-FMath::SmoothStep(0.f,.18f,Age-P.Slam.Windup-P.Slam.Active);
+        if (SinceContact>=0 && SinceContact<.42f)
         {
-            const FVector End=Center+FVector(Radius,0,0).RotateAngleAxis(I*11.25,FVector::UpVector);
-            Line(Last,End,bWarn ? 4 : 14,bWarn);
-            Last=End;
+            Bright.Burst(Center,FVector::UpVector,165,SinceContact/.42f,26);
+            const float Flash=FMath::Max(0.f,1-SinceContact/.13f);
+            Bright.Line(Center,Center+FVector(0,0,55*Flash),62*Flash,Tint*12+FLinearColor::White*5);
+        }
+        if (Fade>0 && Radius>0)
+        {
+            FVector Last=Center+FVector(Radius,0,0);
+            for (int32 I=1;I<=40;++I)
+            {
+                const FVector End=Center+FVector(Radius,0,0).RotateAngleAxis(I*9,FVector::UpVector);
+                if (bTelegraph) Line(Last,End,3+FMath::Sin(24*Age),true);
+                else
+                {
+                    Bright.Line(Last,End,18*Fade,Tint*(2*Fade));
+                    Bright.Line(Last,End,5*Fade,(Tint*9+FLinearColor::White*2)*Fade);
+                }
+                Last=End;
+            }
         }
     }
     else if (bBlade || bSwing)
@@ -218,13 +315,13 @@ void UJTSMarsRobotMotionComponent::UpdateEffects(float Now)
         const float Degrees=bSwing ? P.HammerDegrees : P.SweepDegrees;
         const float Radius=bSwing ? P.HammerSwingRange : P.SweepRange;
         const float Sense=Action==EJTSRobotAction::Reverse ? -1.f : 1.f;
-        const float Progress=FMath::Clamp(Elapsed/FMath::Max(.001f,Move.Active),0.f,1.f);
+        const float Progress=JTSRobot::SweepProgress(Elapsed/FMath::Max(.001f,Move.Active));
         const float Fade=1-FMath::Clamp((Elapsed-Move.Active)/FMath::Max(.001f,.32f*Move.Recovery),0.f,1.f);
         if (Fade>0)
         {
             const FVector Tip=WeaponPoint(bSwing ? FVector(-35.1,32.6,71.5) : FVector(-48.5,-32.8,73.6));
             const FVector Center(0,0,bWarn ? 6 : Tip.Z);
-            const float Start=bWarn ? -.5f*Degrees : Sense*(Progress-.5f)*Degrees;
+            const float Start=bWarn ? (bBlade ? State.StrikeYaw : 0)-.5f*Degrees : Sense*(Progress-.5f)*Degrees;
             const float Span=bWarn ? Degrees : -Sense*FMath::Min(.55f,Progress)*Degrees;
             FVector PreviousEdge=Center,PreviousInner=Center,PreviousBase=Tip;
             for (int32 I=0;I<=36;++I)
@@ -253,6 +350,6 @@ void UJTSMarsRobotMotionComponent::UpdateEffects(float Now)
         const FVector Center(0,0,bWarn ? 5 : G.HitExtent.Z*.6);
         Line(Center,Center+FRotator(0,State.StrikeYaw,0).Vector()*(Action==EJTSRobotAction::Kick ? P.KickRange : P.PokeRange),8,bWarn);
     }
-    while (Effects->GetInstanceCount()>Bright) Effects->RemoveInstance(Effects->GetInstanceCount()-1);
-    while (Warning->GetInstanceCount()>Dim) Warning->RemoveInstance(Warning->GetInstanceCount()-1);
+    Bright.Finish();
+    Dim.Finish();
 }

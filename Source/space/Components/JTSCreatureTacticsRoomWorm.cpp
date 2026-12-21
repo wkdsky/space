@@ -4,6 +4,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -36,7 +37,7 @@ bool UJTSCreatureTacticsComponent::ConfigureRoomWorm(AJTSInteriorZone* Room, con
     AJTSRoomAmbushSettlement* Settlement)
 {
     auto* Creature = Cast<AJTSPlanetSurfaceCreature>(GetOwner());
-    if (!Creature || !Creature->HasAuthority() || !IsValid(Room) || Tactic != EJTSCreatureTactic::BurrowBite) return false;
+    if (bIsTamed || !Creature || !Creature->HasAuthority() || !IsValid(Room) || Tactic != EJTSCreatureTactic::BurrowBite) return false;
     const bool bHatchling = EggExit != nullptr;
     Creature->LifeStage = bHatchling ? EJTSCreatureLifeStage::Juvenile : EJTSCreatureLifeStage::Adult;
     RoomWormMode = bHatchling ? EJTSRoomWormMode::Hatchling : EJTSRoomWormMode::Ambush;
@@ -57,8 +58,9 @@ bool UJTSCreatureTacticsComponent::ConfigureRoomWorm(AJTSInteriorZone* Room, con
 bool UJTSCreatureTacticsComponent::StartRoomAmbush(AJTSCharacter* Target, const UStaticMeshComponent& Surface)
 {
     auto* Creature = Cast<AJTSPlanetSurfaceCreature>(GetOwner());
-    if (!Creature || !Creature->HasAuthority() || !Creature->IsAlive() || RoomWormMode != EJTSRoomWormMode::Ambush
-        || Posture != EJTSCreaturePosture::Rest || !UJTSMarsPerceptionSubsystem::IsActivePlayer(Target)) return false;
+    if (bIsTamed || !Creature || !Creature->HasAuthority() || !Creature->IsAlive() || RoomWormMode != EJTSRoomWormMode::Ambush
+        || Posture != EJTSCreaturePosture::Rest || !UJTSMarsPerceptionSubsystem::IsActivePlayer(Target)
+        || (WormSettlement.IsValid() && !WormSettlement->CanTriggerAmbush(Target))) return false;
     BurrowTarget = Target;
     EmergencePoint = Creature->GetActorLocation();
     FVector Min, Max;
@@ -154,6 +156,13 @@ void UJTSCreatureTacticsComponent::UpdateRoomWorm(AJTSPlanetSurfaceCreature& Cre
     if (Posture == EJTSCreaturePosture::Warning)
     {
         if (Now < StateUntil) return;
+        if (WormSettlement.IsValid() && !WormSettlement->CanTriggerAmbush(BurrowTarget.Get()))
+        {
+            BurrowTarget.Reset();
+            Creature.SetState(EJTSForagerState::Burrow, 0);
+            SetPosture(EJTSCreaturePosture::Rest, 0);
+            return;
+        }
         Creature.SetState(EJTSForagerState::Emerge, RiseSeconds);
         SetPosture(EJTSCreaturePosture::Attack, RiseSeconds);
     }
@@ -293,6 +302,8 @@ void UJTSCreatureTacticsComponent::UpdateRoomWormPose()
     const FVector Offset(52. * Lunge - 16. * Windup, 10. * Wave, -240. * (1. - Rise + Dive) + 9. * FMath::Abs(Wave));
     const bool bRestingHatchling = bHatchling && Creature->State == EJTSForagerState::Idle;
     const FRotator Rotation(20. * Windup - 41. * Lunge - 40. * Dive - (bRestingHatchling ? 52. : 52. * Crawl), 6. * Wave, 5. * Wave);
+    if (AdultWormMesh && WormTransition)
+        Creature->Mesh->SetRelativeLocationAndRotation(BodyOffset + Offset, Rotation);
     if (Visual)
     {
         Visual->SetRelativeLocationAndRotation(BodyOffset + Offset, Rotation);

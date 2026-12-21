@@ -24,6 +24,7 @@ class SPACE_API AJTSSoilBed : public AActor
 
 public:
     AJTSSoilBed();
+    bool bReclaim=false;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Soil") TObjectPtr<UBoxComponent> Bounds;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Soil") TObjectPtr<UStaticMeshComponent> SoilMesh;
     bool ConsumeExcavationCell(const FVector& Location, double Now, double RecoverySeconds,
@@ -108,7 +109,9 @@ public:
     void ResetWheelPresentation();
     FVector GetPushDirection() const;
     bool CanSteer() const;
-    bool CanMoveChassis(const AJTSCharacter& Player, const FTransform& Start, const FTransform& Destination) const;
+    bool CanMoveChassis(const AJTSCharacter& Player, const FTransform& Start, const FTransform& Destination) const
+    { return CanMoveChassis(&Player, Start, Destination); }
+    bool CanMoveChassis(const AJTSCharacter* Player, const FTransform& Start, const FTransform& Destination) const;
     void RecordSteeredStep(AJTSCharacter& Player, double Step, const FTransform& Pose);
     FVector GetTrackUp() const { return TrackUp.IsNearlyZero() ? GetActorUpVector() : TrackUp; }
     double GetPushTravelRemaining(const AJTSCharacter& Player) const;

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "Engine/NetSerialization.h"
 #include "JTSMarsRobotTypes.generated.h"
 
 class AJTSPlanetAnchor;
@@ -25,6 +26,9 @@ struct SPACE_API FJTSRobotGait
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FVector2D StrideCm = FVector2D(45,65);
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FVector2D Cadence = FVector2D(4.5,5.5);
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FVector2D Speed = FVector2D(580,680);
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="0.1")) float DriveScale = .75f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="0.05")) float AccelerationTime = .32f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="1")) float TurnDegreesPerSecond = 285.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) float Lift = 15;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) float SlideCm = 0;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) float PitchLimit = 25;
@@ -36,7 +40,7 @@ struct SPACE_API FJTSRobotGait
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FVector HitExtent = FVector(43,38,44);
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<USkeletalMesh> Rig;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FTransform RigTransform = FTransform::Identity;
-    float TravelSpeed() const { return FMath::Max(1.f, float((Speed.X+Speed.Y)*.5)); }
+    float TravelSpeed() const { return FMath::Max(1.f, float((Speed.X+Speed.Y)*.5)*DriveScale); }
 };
 
 USTRUCT(BlueprintType)
@@ -164,6 +168,8 @@ namespace JTSRobot
     SPACE_API float ChassisHeight(const FJTSRobotGait& Gait, float Slope, float Crouch, float DrillFloor);
     SPACE_API FJTSRobotLegSolution Solve(const FVector& Hip, const FVector& Bend, const FVector& Goal, double A, double B);
     SPACE_API FVector Launch(const FVector& Away, const FVector& Up, float Gravity, float Distance);
+    // The weapon, its trail and swept hit interval share one angular clock.
+    inline float SweepProgress(float T) { return FMath::SmoothStep(0.f,1.f,T); }
     SPACE_API bool InSweep(float Yaw, float Start, float End, float HalfWidth);
     SPACE_API FVector ImpactOffset(const FJTSRobotGait& Gait);
     SPACE_API float ShockReach(const UJTSMarsRobotProfile& Profile,float Age);

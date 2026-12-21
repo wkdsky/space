@@ -2,6 +2,8 @@
 
 #include "space/Components/JTSSpacecraftFlightMovementComponent.h"
 #include "space/Components/JTSSpacecraftDurabilityComponent.h"
+#include "space/Components/JTSSolarHeat.h"
+#include "space/Core/JTSGameState.h"
 #include "space/Ships/JTSSpacecraftCollisionQuery.h"
 
 #include "CollisionQueryParams.h"
@@ -92,26 +94,55 @@ void UJTSSpacecraftFlightMovementComponent::TickComponent(float DeltaTime, ELeve
 		return;
 	}
 
-    if (const auto* Hull=GetOwner()->FindComponentByClass<UJTSSpacecraftDurabilityComponent>(); Hull && Hull->bDisabled)
-    {
-        FHitResult DriftHit;
-        SafeMoveUpdatedComponent(Velocity*DeltaTime,UpdatedComponent->GetComponentQuat(),true,DriftHit);
-        return;
-    }
+	const FVector Start = GetOwner()->GetActorLocation();
+	auto* Hull = GetOwner()->FindComponentByClass<UJTSSpacecraftDurabilityComponent>();
+	if (Hull && Hull->bDisabled)
+	{
+		LocalTurnRate = FVector::ZeroVector;
+		BankRadians = 0.0f;
+		const auto* State = GetWorld()->GetGameState<AJTSGameState>();
+		if (State && State->GetSolarHeat().IsTerminal()) return;
+
+		FQuat Rotation = UpdatedComponent->GetComponentQuat();
+		const auto* Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(this);
+		const auto* Space = Manager ? Manager->CompressedSpace.Get() : nullptr;
+		const auto* Core = Space ? Space->Star.Core.Get() : nullptr;
+		const FVector Acceleration = IsValid(Core)
+			? JTSSolarHeat::WreckAcceleration(Space->AuthoredCenter(Core) - Start, Space->AuthoredRadius(Core), Velocity)
+			: FVector::ZeroVector;
+		// Sample at the start only. A fast incoming chord must keep its original endpoints.
+		if (!Acceleration.IsZero())
+		{
+			Velocity += Acceleration * DeltaTime;
+			SolarTumbleSeconds += DeltaTime;
+			const double T = SolarTumbleSeconds;
+			const FRotator Rate(3.2 * FMath::Sin(.48 * T), 2.8 * FMath::Cos(.37 * T),
+				6.5 + 2.2 * FMath::Sin(.63 * T));
+			Rotation = (Rotation * (Rate * (FMath::SmoothStep(0., 2., T) * DeltaTime)).Quaternion()).GetNormalized();
+			UpdateComponentVelocity();
+		}
+		else SolarTumbleSeconds = 0.;
+		FHitResult DriftHit;
+		SafeMoveUpdatedComponent(Velocity * DeltaTime, Rotation, true, DriftHit);
+		Hull->ProcessSolarSegment(Start, DeltaTime);
+		SubmitExteriorAltitude(DeltaTime);
+		return;
+	}
+	SolarTumbleSeconds = 0.;
 	auto* Interference = GetOwner()->FindComponentByClass<UJTSSpacecraftInterferenceComponent>();
 	if (Interference && Interference->UpdateFlight(DeltaTime, this))
 	{
-		// Submit the real trajectory to travel state, celestial presentation and HUD below.
+		if (Hull) Hull->ProcessSolarSegment(Start, DeltaTime);
 	}
 	else if (bAssistedLanding)
 	{
 		TickAssistedLanding(DeltaTime);
+		if (Hull) Hull->ProcessSolarSegment(Start, DeltaTime);
 	}
 	else
 	{
-		TickFlight(DeltaTime);
+		TickFlight(DeltaTime, Hull);
 	}
-
 	SubmitExteriorAltitude(DeltaTime);
 }
 
@@ -192,6 +223,8 @@ void UJTSSpacecraftFlightMovementComponent::ClearInput()
 	TurnAroundTargetForward = FVector::ZeroVector;
 	TurnAroundDeckUp = FVector::ZeroVector;
 	CurrentFacingTurnSpeedRadians = 0.0f;
+	LocalTurnRate = FVector::ZeroVector;
+	BankRadians = 0.0f;
 	bBraking = false;
 	SetBoostState(false);
 }
@@ -359,6 +392,8 @@ void UJTSSpacecraftFlightMovementComponent::SetTargetPlanet(AJTSPlanetAnchor* Ne
 		return;
 	}
 
+	LevelStrength = AvoidanceLift = 0.f;
+	bApproachingSurface = false;
 	TargetPlanet = NewTargetPlanet;
 	if (auto* Ship = Cast<AJTSSpacecraftActor>(GetPawnOwner()); Ship && Ship->HasAuthority())
 		Ship->GetSurfaceEnvelopeComponent()->Reset();
@@ -459,14 +494,16 @@ void UJTSSpacecraftFlightMovementComponent::TickAssistedLanding(float DeltaTime)
 	}
 }
 
-void UJTSSpacecraftFlightMovementComponent::TickFlight(float DeltaTime)
+void UJTSSpacecraftFlightMovementComponent::TickFlight(float DeltaTime, UJTSSpacecraftDurabilityComponent* Hull)
 {
 	const auto* Ship = Cast<AJTSSpacecraftActor>(GetPawnOwner());
 	const auto* Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(this);
 	if (!EffectiveStats.bInstantVelocityResponse || EffectiveStats.CruiseApproachExponent <= 0
 		|| !Manager || !Manager->CompressedSpace->IsConfigured() || !Manager->IsCruisePresentationActive(Ship))
 	{
+		const FVector Start = GetOwner()->GetActorLocation();
 		TickFlightStep(DeltaTime);
+		if (Hull) Hull->ProcessSolarSegment(Start, DeltaTime);
 		return;
 	}
 	double Remaining = DeltaTime;
@@ -475,12 +512,15 @@ void UJTSSpacecraftFlightMovementComponent::TickFlight(float DeltaTime)
 		const FVector Command = BuildTargetVelocity(GetReferenceUp());
 		const FVector DriveVelocity = Command * ResolveFlightSpeedMultiplier(Command);
 		const double Seconds = Manager->CompressedSpace->CruiseSimulationStep(Ship->GetActorLocation(), DriveVelocity, Remaining);
+		const FVector Start = Ship->GetActorLocation();
 		TickFlightStep(Seconds);
 		Remaining -= Seconds;
+		if (Hull) Hull->ProcessSolarSegment(Start, Seconds, Remaining);
 		// Preserve the crossing-frame rule: never spend leftover cruise time inside near space.
 		if (!Manager->IsCruisePresentationActive(Ship)
-			|| Ship->GetInterferenceComponent()->IsControllingFlight()) break;
+			|| Ship->GetInterferenceComponent()->IsControllingFlight() || (Hull && Hull->bDisabled)) break;
 	}
+	if (Hull && Remaining > 0.) Hull->ProcessSolarSegment(Ship->GetActorLocation(), Remaining);
 }
 
 void UJTSSpacecraftFlightMovementComponent::TickFlightStep(float DeltaTime)
@@ -517,7 +557,15 @@ void UJTSSpacecraftFlightMovementComponent::TickFlightStep(float DeltaTime)
 	}
 	else if (bBraking || bFlightAssistEnabled)
 	{
-		Velocity = FMath::VInterpConstantTo(Velocity, TargetVelocity, DeltaTime, FMath::Max(1.0f, Rate));
+		// Normalize by nominal drive speed so the time response survives changes of space scale.
+		const bool bReverse = FVector::DotProduct(Velocity, TargetVelocity) < 0.;
+		const bool bSlowing = TargetVelocity.SizeSquared() < Velocity.SizeSquared();
+		const float Nominal = FMath::Max(1.f, EffectiveStats.MaxMoveSpeed);
+		const float Response = (bBraking ? 7.f * EffectiveStats.BrakeStrength
+			: bReverse ? 5.f * FMath::Max(EffectiveStats.Deceleration, EffectiveStats.BrakeStrength)
+			: bSlowing ? 5.f * EffectiveStats.Deceleration : 3.f * Rate) / Nominal;
+		Velocity = FMath::Lerp(Velocity, TargetVelocity, 1.f - FMath::Exp(-FMath::Max(0.f, Response) * DeltaTime));
+		if (Velocity.Equals(TargetVelocity, 0.5 * StartSpeedMultiplier)) Velocity = TargetVelocity;
 	}
 	else if (!TargetVelocity.IsNearlyZero())
 	{
@@ -530,11 +578,15 @@ void UJTSSpacecraftFlightMovementComponent::TickFlightStep(float DeltaTime)
 		Velocity = Velocity.GetClampedToMaxSize(FMath::Max(ExistingSpeed, MaximumSpeed));
 	}
 	ApplyPlanetGravity(DeltaTime);
-	if (ApplySurfaceEnvelope(DeltaTime)) return;
+	if (ApplySurfaceEnvelope(DeltaTime, NearTargetVelocity)) return;
 
 	FHitResult Hit;
-	FQuat Rotation = UpdateRotation(DeltaTime);
+	float NextBank = 0.f;
+	const FQuat RequestedRotation = UpdateRotation(DeltaTime, StartSpeedMultiplier, NextBank);
+	FQuat Rotation = RequestedRotation;
 	FVector Delta = Velocity * DeltaTime;
+	const FVector IncomingVelocity = Velocity;
+	FHitResult HullContact;
 	bool bEnteredNearBubble = false;
 	bool bRefreshCruiseVelocity = false;
 	if (auto* Ship = Cast<AJTSSpacecraftActor>(GetPawnOwner()))
@@ -561,32 +613,14 @@ void UJTSSpacecraftFlightMovementComponent::TickFlightStep(float DeltaTime)
 		// The authored movement proxy may be narrower than the visible hull. Guard both.
 		if (!Ship->CanOccupyLandingTransform(Ship->GetActorTransform()))
 		{
-			// A time-zero sweep cannot resolve an existing overlap. Check both hulls before
-			// committing a small, fixed-attitude step out, including reverse pilot thrust.
-			const float RecoveryStep = FMath::Min(25.0f, FMath::Max(1.0f, SurfaceClearanceRecoverySpeed) * DeltaTime);
-			FVector Recovery = Delta.GetClampedToMaxSize(RecoveryStep);
-			bool bCanRecover = Ship->CanRecoverFlightPenetration(Recovery);
-			if (!bCanRecover && TargetPlanet.IsValid())
-			{
-				// Forward intent into a slope must not cancel the shell's upward recovery.
-				const auto Frame = Ship->GetSurfaceEnvelopeComponent()->GetFrame();
-				const FVector Up = Frame.bValid ? Frame.RadialUp : TargetPlanet->GetRadialUpVector(Start);
-				Recovery = Up * RecoveryStep;
-				bCanRecover = Ship->CanRecoverFlightPenetration(Recovery);
-			}
-			if (bCanRecover)
-			{
-				MoveUpdatedComponent(Recovery, Ship->GetActorQuat(), false, nullptr, ETeleportType::None);
-				Velocity = Recovery / FMath::Max(DeltaTime, SMALL_NUMBER);
-			}
-			else Velocity = FVector::ZeroVector;
+			RecoverHullOverlap(*Ship, Delta, DeltaTime);
 			return;
 		}
 		else
 		{
 			if (!Ship->CanOccupyLandingTransform(FTransform(Rotation, Start, Ship->GetActorScale3D())))
 				Rotation = Ship->GetActorQuat();
-			if (!Ship->CanTraverseLandingSegment(Start, Start + Delta, Rotation))
+			if (!Ship->CanTraverseLandingSegment(Start, Start + Delta, Rotation, &HullContact))
 			{
 				bRefreshCruiseVelocity = false;
 				float Safe = 0, Blocked = 1;
@@ -596,6 +630,8 @@ void UJTSSpacecraftFlightMovementComponent::TickFlightStep(float DeltaTime)
 					if (Ship->CanTraverseLandingSegment(Start, Start + Delta * Alpha, Rotation)) Safe = Alpha;
 					else Blocked = Alpha;
 				}
+				// A clipped step should not pin the nose to a wall while thrust is held.
+				const FVector Remaining = Delta * (1.f - Safe);
 				Delta *= Safe;
 				if (bTakeoffClearance && Safe < 0.01f)
 				{
@@ -615,11 +651,41 @@ void UJTSSpacecraftFlightMovementComponent::TickFlightStep(float DeltaTime)
 						}
 					}
 				}
+				else if (!bTakeoffClearance && Shell->GetFrame().bValid && TargetPlanet.IsValid()
+					&& !TargetPlanet->IsFragmentedGameplaySurface() && VerticalInput >= -MovementDeadZone)
+				{
+					const FVector Up = Shell->GetFrame().RadialUp;
+					const FVector Face = HullContact.ImpactNormal.GetSafeNormal(UE_SMALL_NUMBER, Shell->GetFrame().Normal);
+					const FVector Slide = FVector::VectorPlaneProject(Remaining, Face);
+					const double Lift = FMath::Max(double(SurfaceClearanceRecoverySpeed), .6 * EffectiveStats.LiftSpeed) * DeltaTime;
+					const FVector Escape = Up * Lift + Face * (.2 * Lift);
+					for (const FVector Step : {Slide + Escape, Escape, Up * Lift})
+					{
+						if (Ship->CanTraverseLandingSegment(Start + Delta, Start + Delta + Step, Rotation))
+						{
+							Delta += Step;
+							break;
+						}
+					}
+				}
 				Velocity = Delta / FMath::Max(DeltaTime, SMALL_NUMBER);
 			}
 		}
 	}
 	MoveWithCollisionSweep(Delta, Rotation, Hit);
+	// A blocked attitude must not leave a fictitious bank to unwind on the next step.
+	if (UpdatedComponent->GetComponentQuat().Equals(RequestedRotation, 1.e-6)) BankRadians = NextBank;
+	// The clearance sweep can clip the movement before the final sweep reaches the obstacle.
+	const FHitResult& Contact = HullContact.IsValidBlockingHit() ? HullContact : Hit;
+	if (Contact.IsValidBlockingHit())
+	{
+		const double Now = GetWorld()->GetTimeSeconds();
+		const double ClosingSpeed = -FVector::DotProduct(IncomingVelocity, Contact.ImpactNormal);
+		if (Now - LastHullContactTime > .25 && ClosingSpeed > 300.)
+			if (auto* Hull = GetOwner()->FindComponentByClass<UJTSSpacecraftDurabilityComponent>())
+				Hull->RecordCollision(Contact);
+		LastHullContactTime = Now;
+	}
 	if (bEnteredNearBubble) Velocity = NearTargetVelocity * ResolveFlightSpeedMultiplier(NearTargetVelocity);
 	if (Hit.IsValidBlockingHit())
 	{
@@ -632,6 +698,38 @@ void UJTSSpacecraftFlightMovementComponent::TickFlightStep(float DeltaTime)
 		// not momentarily undershoot the envelope and then rebound on the next frame.
 		Velocity = NearTargetVelocity * ResolveFlightSpeedMultiplier(NearTargetVelocity);
 	}
+}
+
+void UJTSSpacecraftFlightMovementComponent::RecoverHullOverlap(const AJTSSpacecraftActor& Ship, const FVector& Delta, float DeltaTime)
+{
+	const auto Frame = Ship.GetSurfaceEnvelopeComponent()->GetFrame();
+	const bool bTerrain = Frame.bValid && TargetPlanet.IsValid() && !TargetPlanet->IsFragmentedGameplaySurface();
+	const double Speed = FMath::Max(1.f, SurfaceClearanceRecoverySpeed);
+	const double Limit = FMath::Min(100., (bTerrain ? FMath::Max(Speed, .55 * EffectiveStats.LiftSpeed) : Speed) * DeltaTime);
+	FVector Step = Delta.GetClampedToMaxSize(Limit);
+	if (bTerrain && Step.IsNearlyZero()) Step = Frame.Normal * Limit;
+	FVector Face = FVector::ZeroVector;
+	for (int32 Attempt = 0; Attempt < 4; ++Attempt)
+	{
+		if (Ship.CanRecoverFlightPenetration(Step, &Face))
+		{
+			// Both proxy and exterior validated this fixed-attitude move, including secondary blockers.
+			MoveUpdatedComponent(Step, Ship.GetActorQuat(), false, nullptr, ETeleportType::None);
+			Velocity = Step / FMath::Max(DeltaTime, SMALL_NUMBER);
+			return;
+		}
+		if (!TargetPlanet.IsValid()) break;
+		const FVector Up = Frame.bValid ? Frame.Normal : TargetPlanet->GetRadialUpVector(Ship.GetActorLocation());
+		if (bTerrain && !Face.IsNearlyZero())
+		{
+			// Retain lateral steering while accumulating separating normals in a corner.
+			Step = (FVector::VectorPlaneProject(Step, Face) + (Face + Up) * Limit).GetClampedToMaxSize(Limit);
+		}
+		else Step = Up * Limit;
+		if (Attempt == 2) Step *= .5;
+	}
+	// No authorised translation. Never build up thrust into an unresolved contact.
+	Velocity = FVector::ZeroVector;
 }
 
 void UJTSSpacecraftFlightMovementComponent::RefreshSurfaceProximity(float DeltaTime)
@@ -786,16 +884,26 @@ bool UJTSSpacecraftFlightMovementComponent::IsAtEnvelopeBoundary() const
     return Frame.bValid && FVector::DotProduct(Ship->GetActorLocation() - Frame.Location, Frame.RadialUp) <= 1.0;
 }
 
-bool UJTSSpacecraftFlightMovementComponent::ApplySurfaceEnvelope(float DeltaTime)
+bool UJTSSpacecraftFlightMovementComponent::ApplySurfaceEnvelope(float DeltaTime, const FVector& Command)
 {
     auto* Ship = Cast<AJTSSpacecraftActor>(GetPawnOwner());
     if (!Ship) return false;
     auto* Envelope = Ship->GetSurfaceEnvelopeComponent();
     auto* Planet = TargetPlanet.Get();
+    const bool bPlanet = IsValid(Planet) && !Planet->IsFragmentedGameplaySurface();
+    const float Climb = bPlanet && VerticalInput >= -MovementDeadZone && MoveInput.Y > MovementDeadZone
+        ? FMath::SmoothStep(.08f, .7f, float(SteeringInput.Y)) : 0.f;
+    const bool bDepart = VerticalInput > MovementDeadZone || Climb > 0.f;
     Envelope->Refresh(Planet, Ship->GetActorLocation(), Velocity,
         bHasSurfaceProximity ? CachedSurfaceAltitude : BIG_NUMBER, DeltaTime,
-        (VerticalInput > MovementDeadZone || bEnvelopeEscape) && !bTakeoffClearance, bTakeoffClearance);
+        (bDepart || bEnvelopeEscape) && !bTakeoffClearance, bTakeoffClearance);
     const auto Frame = Envelope->GetFrame();
+    LevelStrength = 0.f;
+    if (!Frame.bValid || !bPlanet || bTakeoffClearance)
+    {
+        bApproachingSurface = false;
+        AvoidanceLift = 0.f;
+    }
     if (!Frame.bValid)
     {
         // Without a departure surface there is no authorised horizontal path out of the crater.
@@ -846,22 +954,72 @@ bool UJTSSpacecraftFlightMovementComponent::ApplySurfaceEnvelope(float DeltaTime
     }
     if (bEnvelopeEscape && !bTakeoffClearance && Height >= Settings.HoverOffset) bEnvelopeEscape = false;
     const bool bFollowing = Envelope->IsFollowing();
-    // Follow a single tangent field. Pilot pitch/camera error never fights terrain pitch.
+    const bool bAssist = bPlanet && !bTakeoffClearance && !bEnvelopeEscape;
+    const float RadialSpeed = FVector::DotProduct(Velocity, Up);
+    const float Response = (1 - FMath::Exp(-Settings.HeightResponse * DeltaTime)) / FMath::Max(DeltaTime, SMALL_NUMBER);
+    if (bAssist)
+    {
+        // Increase lead for a fast dive. Keep the capture latched as the nose levels and
+        // the closing speed falls, so W does not strand the ship just outside the shell.
+        if (bDepart || bFollowing || MoveInput.IsNearlyZero()) bApproachingSurface = false;
+        else if (RadialSpeed < -150.f && Height < Settings.ActivationAltitude * .85f) bApproachingSurface = true;
+        const float Band = bApproachingSurface ? Settings.ActivationAltitude * .85f : Settings.FollowingExitHeight * 3.5f;
+        LevelStrength = 1.f - FMath::SmoothStep(Settings.FollowingEnterHeight, Band, Height);
+        if (bDepart) LevelStrength *= 1.f - FMath::SmoothStep(0.f, Settings.FollowingExitHeight, Height);
+        if (!bFollowing && VerticalInput >= -MovementDeadZone && !bDepart)
+        {
+            const float Sink = bApproachingSurface ? FMath::Min(.65f * EffectiveStats.LiftSpeed, Height * 1.8f) : 0.f;
+            const float SafeSpeed = FMath::Max(-Height * 2.f, FMath::Lerp(RadialSpeed, -Sink, LevelStrength));
+            Velocity += Up * (SafeSpeed - RadialSpeed);
+        }
+    }
     if (bFollowing)
     {
-        const float RadialSpeed = FVector::DotProduct(Velocity, Up);
         FVector Tangent = FVector::VectorPlaneProject(Velocity, Up);
         const float TangentSpeed = Tangent.Size();
         Tangent = FVector::VectorPlaneProject(Tangent, Frame.Normal).GetSafeNormal() * TangentSpeed;
         Velocity = Tangent;
         if (FMath::Abs(VerticalInput) > MovementDeadZone || bTakeoffClearance)
             Velocity += Up * (RadialSpeed - FVector::DotProduct(Tangent, Up));
+        else if (Climb > 0.f)
+        {
+            const float Lift = Climb * EffectiveStats.LiftSpeed * .75f;
+            Velocity += Up * FMath::Lerp(RadialSpeed - float(Tangent.Dot(Up)), Lift, LevelStrength);
+        }
         else
         {
-            const float Response = (1 - FMath::Exp(-Settings.HeightResponse * DeltaTime)) / FMath::Max(DeltaTime, SMALL_NUMBER);
-            Velocity += Up * FMath::Clamp((Settings.HoverOffset - Height) * Response, -EffectiveStats.LiftSpeed, SurfaceClearanceRecoverySpeed);
+            const float Error = Settings.HoverOffset - Height;
+            const float Rate = bAssist && Error < 0.f
+                ? FMath::Lerp(Response, 1.8f, FMath::SmoothStep(Settings.HoverOffset, Settings.FollowingEnterHeight, Height))
+                : Response;
+            Velocity += Up * FMath::Clamp(Error * Rate, -EffectiveStats.LiftSpeed, SurfaceClearanceRecoverySpeed);
         }
     }
+    if (bAssist && VerticalInput >= -MovementDeadZone && !bBraking)
+    {
+        FVector Face = FVector::ZeroVector;
+        const float Risk = Envelope->ProbeObstacles(Velocity, Command, Face);
+        // Redirect closing momentum along the face. At a head-on wall give the pilot
+        // a consistent lateral route even when the normal has no lateral component.
+        const FVector Side = FVector::VectorPlaneProject(Face, Up).GetSafeNormal();
+        const double Closing = FMath::Max(0., -FVector::DotProduct(Velocity, Side));
+        const FVector Along = FVector::CrossProduct(Side, Up);
+        const double Drift = FVector::DotProduct(Velocity, Along);
+        // A changing radial can flip the sign of tiny tangential velocities every frame.
+        // Prefer the right at normal incidence, yielding to a definite leftward course.
+        const double Sign = Drift < -.12 * Closing ? -1. : 1.;
+        const double Bypass = Sign * FMath::Max(0., .32 * Closing - Sign * Drift);
+        Velocity += Risk * (Side * Closing + Along * Bypass);
+        AvoidanceLift = FMath::Lerp(AvoidanceLift, Risk, 1.f - FMath::Exp(-(Risk > AvoidanceLift ? 12.f : 4.f) * DeltaTime));
+        if (AvoidanceLift > .001f)
+        {
+            const float Lift = FMath::Max(AvoidanceLift, Risk * .6f) * EffectiveStats.LiftSpeed;
+            const float V = FVector::DotProduct(Velocity, Up);
+            const float Target = Lift + FMath::Min(0.f, V) * (1.f - AvoidanceLift);
+            Velocity += Up * FMath::Max(0.f, Target - V);
+        }
+    }
+    else AvoidanceLift = 0.f;
     // Planet handling can multiply normal lift above the landing capture limit.
     // Holding descent at the terrain envelope must slow into capture, otherwise
     // every retry rejects the same full-throttle command as TooFast forever.
@@ -902,61 +1060,88 @@ FVector UJTSSpacecraftFlightMovementComponent::GetReferenceUp() const
 	return SafeReferenceUp.IsNearlyZero() ? FVector::UpVector : SafeReferenceUp;
 }
 
-FQuat UJTSSpacecraftFlightMovementComponent::UpdateRotation(float DeltaTime)
+FQuat UJTSSpacecraftFlightMovementComponent::GetUnbankedRotation() const
 {
-    if (!IsValid(UpdatedComponent)) return FQuat::Identity;
-    const FQuat Current = UpdatedComponent->GetComponentQuat();
-    const auto* Ship = Cast<AJTSSpacecraftActor>(GetPawnOwner());
-    const auto* Envelope = Ship ? Ship->GetSurfaceEnvelopeComponent() : nullptr;
-    FQuat Desired = BuildFreeFlightDesiredRotation(Current);
-    if (Envelope && (Envelope->IsFollowing() || bTakeoffClearance) && Envelope->GetFrame().bValid)
-    {
-        const FVector Normal = Envelope->GetFrame().Normal;
-        FVector Forward = FVector::VectorPlaneProject(Current.GetForwardVector(), Normal).GetSafeNormal();
-        if (Forward.IsNearlyZero()) Forward = FVector::VectorPlaneProject(Current.GetUpVector(), Normal).GetSafeNormal();
-        if (bTurnAroundLatched) Forward = FVector::VectorPlaneProject(TurnAroundTargetForward, Normal).GetSafeNormal();
-        else Forward = FQuat(Normal, SteeringInput.X * FMath::DegreesToRadians(12.0f)).RotateVector(Forward);
-        if (!Forward.IsNearlyZero()) Desired = FRotationMatrix::MakeFromXZ(Forward, Normal).ToQuat();
-    }
-    return InterpolateTowardRotation(DeltaTime, Current, Desired);
+	// Only strip the bank we applied. A pilot's roll (including inverted flight) defines the deck.
+	return UpdatedComponent->GetComponentQuat() * FQuat(FVector::ForwardVector, -BankRadians);
 }
 
-FQuat UJTSSpacecraftFlightMovementComponent::BuildFreeFlightDesiredRotation(
-	const FQuat& CurrentRotation) const
+FQuat UJTSSpacecraftFlightMovementComponent::UpdateRotation(float DeltaTime, float SpeedMultiplier, float& NextBank)
 {
-	const float DeadZone = FMath::Clamp(MovementDeadZone, 0.0f, 1.0f);
-	const bool bYawing = FMath::Abs(SteeringInput.X) > DeadZone;
-	const bool bPitching = FMath::Abs(SteeringInput.Y) > DeadZone;
-	const bool bRolling = FMath::Abs(RollInput) > DeadZone;
-	const bool bTurningAround = bTurnAround && bTurnAroundLatched
-		&& !TurnAroundTargetForward.IsNearlyZero()
-		&& !TurnAroundDeckUp.IsNearlyZero();
-	if (!bYawing && !bPitching && !bRolling && !bTurningAround)
+	const FQuat Current = UpdatedComponent->GetComponentQuat();
+	const auto* Ship = Cast<AJTSSpacecraftActor>(GetPawnOwner());
+	const auto* Envelope = Ship ? Ship->GetSurfaceEnvelopeComponent() : nullptr;
+	const bool bSurface = Envelope && (bTakeoffClearance
+		|| (Envelope->IsFollowing() && TargetPlanet.IsValid() && TargetPlanet->IsFragmentedGameplaySurface()));
+	if (bSurface || bTurnAroundLatched)
 	{
-		return CurrentRotation;
-	}
-
-	// Turnaround keeps the deck where it is and swaps nose with tail inside that plane.
-	if (bTurningAround)
-	{
-		const FVector DeckUp = TurnAroundDeckUp.GetSafeNormal();
-		FVector DesiredForward = FVector::VectorPlaneProject(TurnAroundTargetForward, DeckUp).GetSafeNormal();
-		if (DesiredForward.IsNearlyZero() || FVector::CrossProduct(DesiredForward, DeckUp).IsNearlyZero())
+		LocalTurnRate = FVector::ZeroVector;
+		FQuat Desired = bTurnAroundLatched
+			? FRotationMatrix::MakeFromXZ(TurnAroundTargetForward, TurnAroundDeckUp).ToQuat() : Current;
+		if (bSurface && Envelope->GetFrame().bValid)
 		{
-			return CurrentRotation;
+			const FVector Normal = Envelope->GetFrame().Normal;
+			FVector Forward = FVector::VectorPlaneProject(Current.GetForwardVector(), Normal).GetSafeNormal();
+			if (Forward.IsNearlyZero()) Forward = FVector::VectorPlaneProject(Current.GetUpVector(), Normal).GetSafeNormal();
+			if (bTurnAroundLatched) Forward = FVector::VectorPlaneProject(TurnAroundTargetForward, Normal).GetSafeNormal();
+			else Forward = FQuat(Normal, SteeringInput.X * FMath::DegreesToRadians(12.0f)).RotateVector(Forward);
+			if (!Forward.IsNearlyZero()) Desired = FRotationMatrix::MakeFromXZ(Forward, Normal).ToQuat();
 		}
-		return FRotationMatrix::MakeFromXZ(DesiredForward, DeckUp).ToQuat();
+		return InterpolateTowardRotation(DeltaTime, Current, Desired);
 	}
 
-	// Increment around the hull's own axes. No inertial "up" is imposed in free space, so
-	// inverted flight and continuous loops remain possible without a pole singularity.
-	const float Step = FMath::DegreesToRadians(12.0f);
-	const FQuat Yaw(CurrentRotation.GetUpVector(), bYawing ? SteeringInput.X * Step : 0.0f);
-	const float RequestedPitch = bPitching ? -SteeringInput.Y * Step : 0.0f;
-	const FQuat Pitch(CurrentRotation.GetRightVector(),
-		RequestedPitch);
-	const FQuat Roll(CurrentRotation.GetForwardVector(), bRolling ? RollInput * Step : 0.0f);
-	return (Roll * Pitch * Yaw * CurrentRotation).GetNormalized();
+	CurrentFacingTurnSpeedRadians = 0.f;
+	const float Rated = FMath::Max(0.f, EffectiveStats.FacingTurnRate);
+	const float MaxRate = FMath::DegreesToRadians(Rated * (bBoosting ? FMath::Max(0.f, EffectiveStats.BoostTurnMultiplier) : 1.f));
+	const bool bManualRoll = FMath::Abs(RollInput) > MovementDeadZone;
+	const FVector Input(bManualRoll ? RollInput : 0.f, -SteeringInput.Y * (1.f - LevelStrength), SteeringInput.X);
+	const FVector TargetRate = Input.GetClampedToMaxSize(1.) * MaxRate;
+
+	// Integrate the exponential analytically so substeps and low frame rates travel the same arc.
+	const float Accel = EffectiveStats.FacingTurnAcceleration;
+	const double Attack = Accel > 0.f && Rated > 0.f ? 6. * Accel / Rated : 0.;
+	FVector Arc = TargetRate * DeltaTime;
+	for (int32 Axis = 0; Axis < 3; ++Axis)
+	{
+		const double From = LocalTurnRate[Axis], To = TargetRate[Axis];
+		const bool bStopping = From * To < 0. || FMath::Abs(To) < FMath::Abs(From);
+		const double K = Attack * (bStopping ? 2.5 : 1.);
+		if (K > 0. && MaxRate > 0.f)
+		{
+			const double Decay = FMath::Exp(-K * DeltaTime);
+			Arc[Axis] += (From - To) * (1. - Decay) / K;
+			LocalTurnRate[Axis] = To + (From - To) * Decay;
+			if (FMath::Abs(LocalTurnRate[Axis] - To) < 0.0005) LocalTurnRate[Axis] = To;
+		}
+		else LocalTurnRate[Axis] = To;
+	}
+
+	// Q/E takes over the current attitude. Never unwind against manual roll.
+	const bool bRolling = bManualRoll || !FMath::IsNearlyZero(LocalTurnRate.X);
+	const FQuat Deck = bRolling ? Current : GetUnbankedRotation();
+	if (!bRolling && MaxRate > 0.f)
+	{
+		const float Speed = Velocity.Size() / FMath::Max(1.f, EffectiveStats.MaxMoveSpeed * SpeedMultiplier);
+		const float Yaw = LocalTurnRate.Z / MaxRate;
+		const float Lean = FMath::Clamp(9.f * Yaw + 6.f * float(MoveInput.X), -11.f, 11.f);
+		const float TargetBank = -FMath::DegreesToRadians(Lean) * FMath::Clamp(Speed, 0.f, 1.f);
+		NextBank = FMath::Lerp(BankRadians, TargetBank, 1.f - FMath::Exp(-8.f * DeltaTime));
+		if (FMath::Abs(NextBank) < 1.e-5f && TargetBank == 0.f) NextBank = 0.f;
+	}
+	FQuat Attitude = Deck * FQuat::MakeFromRotationVector(Arc);
+	if (LevelStrength > 0.f && !bRolling && Envelope)
+	{
+		const FVector Normal = Envelope->GetFrame().Normal;
+		FVector Heading = FVector::VectorPlaneProject(Attitude.GetForwardVector(), Normal).GetSafeNormal();
+		if (Heading.IsNearlyZero()) Heading = Attitude.GetUpVector();
+		const float Pitch = FMath::Max(0.f, VerticalInput) * 7.f
+			+ SteeringInput.Y * (SteeringInput.Y > 0. ? 18.f : 2.f) + 10.f * AvoidanceLift;
+		const FQuat Level = FRotationMatrix::MakeFromXZ(Heading, Normal).ToQuat() * FRotator(Pitch, 0., 0.).Quaternion();
+		const double Limit = MaxRate * DeltaTime / FMath::Max(Attitude.AngularDistance(Level), UE_DOUBLE_SMALL_NUMBER);
+		const double Alpha = 1. - FMath::Exp(-Envelope->Settings.NormalResponse * LevelStrength * DeltaTime);
+		Attitude = FQuat::Slerp(Attitude, Level, FMath::Min(Alpha, Limit));
+	}
+	return (Attitude * FQuat(FVector::ForwardVector, NextBank)).GetNormalized();
 }
 
 FQuat UJTSSpacecraftFlightMovementComponent::InterpolateTowardRotation(
@@ -1165,12 +1350,13 @@ FVector UJTSSpacecraftFlightMovementComponent::BuildTargetVelocity(const FVector
 		return FVector::ZeroVector;
 	}
 	const FVector HullForward = OwningPawn->GetActorForwardVector().GetSafeNormal();
-	const FVector HullRight = OwningPawn->GetActorRightVector().GetSafeNormal();
+	const FQuat Deck = UpdatedComponent ? GetUnbankedRotation() : OwningPawn->GetActorQuat();
+	const FVector HullRight = Deck.GetRightVector();
 	const float DeadZone = FMath::Clamp(MovementDeadZone, 0.0f, 1.0f);
 	const float ForwardThrottle = FMath::Clamp(MoveInput.Y, -1.0f, 1.0f);
 	const float AssistAlpha = GetSurfaceFlightAssistAlpha();
 	const float SurfaceAxisAlpha = FMath::SmoothStep(0.0f, 0.4f, AssistAlpha);
-	const FVector LiftDirection = FMath::Lerp(OwningPawn->GetActorUpVector(), ReferenceUp, SurfaceAxisAlpha).GetSafeNormal();
+	const FVector LiftDirection = FMath::Lerp(Deck.GetUpVector(), ReferenceUp, SurfaceAxisAlpha).GetSafeNormal();
 
 	const float MoveSpeed = EffectiveStats.MaxMoveSpeed
 		* (bBoosting && ForwardThrottle > DeadZone ? FMath::Max(1.0f, EffectiveStats.BoostMultiplier) : 1.0f);

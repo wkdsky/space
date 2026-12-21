@@ -1,4 +1,5 @@
 #include "space/Systems/JTSExpeditionSubsystem.h"
+#include "space/Player/JTSPlayerController.h"
 
 #include "GameFramework/GameModeBase.h"
 #include "space/Components/JTSDiscoveryComponent.h"
@@ -24,9 +25,11 @@ void UJTSExpeditionSubsystem::AdvanceMarsBMBattery()
         MarsBMLastUpdate = Now;
         MarsBMRandom.GenerateNewSeed();
         auto& Saved = Snapshot.MarsBMBattery;
-        for (int32 I = 0; I < 10; ++I)
+        for (int32 I = 0; I < Saved.ProductCount; ++I)
             if (Snapshot.FacilityFlagIds.Contains(Saved.ModuleFlag(I))) Saved.PurchasedShopFlags |= 1 << I;
         Saved.bWormKingDefeated |= Saved.Owns(9);
+        if (!Saved.IsListed(Saved.ShopCursorIndex, Snapshot.FacilityFlagIds.Contains(Saved.BasePlanFlag())))
+            Saved.ShopCursorIndex = 0;
     }
     const float Elapsed = float(FMath::Max(0., Now - MarsBMLastUpdate));
     auto& Battery = Snapshot.MarsBMBattery;
@@ -169,6 +172,9 @@ void UJTSExpeditionSubsystem::RevealWormKey()
 {
     if (!GetWorld() || GetWorld()->GetNetMode() == NM_Client || Snapshot.MarsBMBattery.bWormKingDefeated) return;
     Snapshot.MarsBMBattery.bWormKingDefeated = true;
+    for (auto It=GetWorld()->GetPlayerControllerIterator(); It; ++It)
+        if (auto* PC=Cast<AJTSPlayerController>(It->Get()))
+            PC->ClientShowExpeditionNotice(FText::FromString(TEXT("蠕王信息密钥已上架 BM 商店 · 携带蠕王信息素兑换")));
     SyncProgression();
     RequestSave();
 }
@@ -179,16 +185,17 @@ bool UJTSExpeditionSubsystem::UseBMShop(AJTSCharacter* Character, int32 Action, 
         || !UJTSMarsPerceptionSubsystem::IsActivePlayer(Character) || Character->GetWorld() != GetWorld()) return false;
     AdvanceMarsBMBattery();
     auto& B = Snapshot.MarsBMBattery;
-    if (Action < -1 || Action > 1 || Seen != B.ShopCursorIndex) return false;
+    const bool bHasPlan = Snapshot.FacilityFlagIds.Contains(B.BasePlanFlag());
+    if (!B.IsListed(Seen, bHasPlan) || Action < -1 || Action > 1 || Seen != B.ShopCursorIndex) return false;
     if (Action)
-        B.ShopCursorIndex = (Seen + B.ShopCount() + Action) % B.ShopCount();
+        B.ShopCursorIndex = B.NextProduct(Seen, Action, bHasPlan);
     else
     {
         auto* Inventory = Character->GetInventoryComponent();
         constexpr auto Scent = EJTSItemId::WormKingPheromone;
-        if (!B.PurchaseError(Seen, Inventory && Inventory->GetItemCount(Scent) > 0).IsEmpty()) return false;
+        if (!B.PurchaseError(Seen, Inventory && Inventory->GetItemCount(Scent) > 0, bHasPlan).IsEmpty()) return false;
         if (Seen == 9 && !Inventory->TryRemoveItem(Scent, 1)) return false;
-        B.Purchase(Seen, true);
+        if (!B.Purchase(Seen, true, bHasPlan)) return false;
         Snapshot.FacilityFlagIds.Add(B.ModuleFlag(Seen));
         if (!B.bPowered) Snapshot.FacilityFlagIds.Remove(UJTSMarsPerceptionSubsystem::UndergroundPowerFlag);
         if (Seen == 0 || Seen == 6)

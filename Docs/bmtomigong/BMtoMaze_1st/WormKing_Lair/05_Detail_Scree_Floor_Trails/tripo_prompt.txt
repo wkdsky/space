@@ -1,0 +1,3 @@
+Martian cavern wall-base scree slope and disturbed combat floor detail reference (Jump to Space style).
+- Style: Refined low-poly matte faceted rock blocks transitioning into matte dusty Martian rust-brown gravel floor.
+- Geometry: Natural fallen angular rock scree skirt softening the wall-to-floor seam, meeting a completely flat navigable crushed-rock floor embossed with subtle concentric burrow eruption rings and curved worm-drag tracks.

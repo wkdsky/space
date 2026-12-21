@@ -50,6 +50,7 @@ void UJTSCreatureTacticsComponent::BeginPlay()
         RefreshPresentation();
         return;
     }
+    if (Tactic == EJTSCreatureTactic::BurrowBite && AdultWormMesh && WormTransition) { RefreshPresentation(); return; }
     if (!BodyMesh && (Tactic == EJTSCreatureTactic::FeignWreck || Tactic == EJTSCreatureTactic::HeavyMiner)
         && GetNetMode() != NM_DedicatedServer)
         GridBUGMaterial = C->Mesh->CreateDynamicMaterialInstance(0);
@@ -182,16 +183,17 @@ void UJTSCreatureTacticsComponent::RefreshPresentation()
     if (Tactic == EJTSCreatureTactic::BurrowBite)
     {
         const bool bDead = C->State == EJTSForagerState::Dead || C->Health->IsDead();
-        const bool bExposed = Posture == EJTSCreaturePosture::Attack || bDead
+        const bool bExposed = bIsTamed || (AdultWormMesh && WormProgress() > 0.) || Posture == EJTSCreaturePosture::Attack || bDead
             || (RoomWormMode != EJTSRoomWormMode::None && Posture == EJTSCreaturePosture::Retreat);
         auto& Timers = GetWorld()->GetTimerManager();
-        if (bExposed && !bDead && (RoomWormMode != EJTSRoomWormMode::None || GetNetMode() != NM_DedicatedServer))
+        if (bExposed && !bDead && (!bIsTamed || WormProgress() < 1.) && (RoomWormMode != EJTSRoomWormMode::None || GetNetMode() != NM_DedicatedServer))
         {
             if (!Timers.IsTimerActive(BurrowPoseTimer))
                 Timers.SetTimer(BurrowPoseTimer, this, &ThisClass::UpdateBurrowPose, 1.f / 30.f, true);
             UpdateBurrowPose();
         }
         else Timers.ClearTimer(BurrowPoseTimer);
+        if (AdultWormMesh && WormTransition && !Timers.IsTimerActive(BurrowPoseTimer)) UpdateThermalWorm();
         C->SetActorEnableCollision(bExposed);
         if (bDead && BurrowHitBox) BurrowHitBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         if (BurrowWarning)
@@ -328,6 +330,7 @@ bool UJTSCreatureTacticsComponent::Update(AJTSPlanetAnchor* P,float Dt)
         UpdateMite(*C, *P, Dt);
         return true;
     }
+    if (bIsTamed || (AdultWormMesh && WormProgress() > 0.)) return true;
     if (!bInitialized)
     {
         Home = C->GetActorLocation();
@@ -458,6 +461,8 @@ void UJTSCreatureTacticsComponent::GetLifetimeReplicatedProps(TArray<FLifetimePr
     DOREPLIFETIME(UJTSCreatureTacticsComponent, ObscuredPlayer);
     DOREPLIFETIME(UJTSCreatureTacticsComponent, BurrowAttackStarted);
     DOREPLIFETIME(UJTSCreatureTacticsComponent, RoomWormMode);
+    DOREPLIFETIME(UJTSCreatureTacticsComponent, bIsTamed);
+    DOREPLIFETIME(UJTSCreatureTacticsComponent, WormTransitionStart);
     DOREPLIFETIME(UJTSCreatureTacticsComponent, RoomBurrowPlanes);
     DOREPLIFETIME(UJTSCreatureTacticsComponent, RoomWormBiteAt);
     DOREPLIFETIME(UJTSCreatureTacticsComponent, RoomWormDiveAt);

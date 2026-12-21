@@ -95,6 +95,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Ship|Boarding")
 	bool TryDisembarkPlayer(APawn* InteractingPawn);
 	bool TryDisembarkPlayerForController(APlayerController* PlayerController);
+	void ReleaseDepartingOccupant(AJTSPlayerState* Departing);
 
 	UFUNCTION(BlueprintPure, Category = "Ship|Boarding")
 	bool IsPlayerBoarded(const APawn* InteractingPawn) const;
@@ -200,7 +201,11 @@ public:
 	float GetFlightSpeedLimit() const;
 
 	UFUNCTION(BlueprintPure, Category = "Ship|Camera")
-	bool IsFlightFreeLooking() const { return bFlightFreeLookHeld; }
+	bool IsFlightFreeLooking() const { return bPilotFreeLook; }
+
+	void SetPilotFreeLook(bool bHeld);
+	float GetFlightLookSensitivity() const { return FlightCameraLookSensitivity; }
+	FVector GetFlightViewPivot(const AJTSCharacter* Occupant) const;
 
 	UJTSSpacecraftFlightMovementComponent* GetFlightMovement() const;
 
@@ -280,9 +285,9 @@ public:
 
 	/** Tests the flight collision hull at a candidate landing transform without moving the ship. */
 	bool CanOccupyLandingTransform(const FTransform& LandingTransform) const;
-	bool CanTraverseLandingSegment(const FVector& Start, const FVector& End, const FQuat& Rotation) const;
+	bool CanTraverseLandingSegment(const FVector& Start, const FVector& End, const FQuat& Rotation, FHitResult* Contact = nullptr) const;
 	/** Fixed-attitude, bounded recovery must reduce existing overlaps and hit no new obstacles. */
-	bool CanRecoverFlightPenetration(const FVector& Delta) const;
+	bool CanRecoverFlightPenetration(const FVector& Delta, FVector* BlockingNormal = nullptr) const;
 
 	UFUNCTION(BlueprintPure, Category = "Ship|Landing")
 	UJTSSpacecraftLandingSupportComponent* GetLandingSupportComponent() const { return LandingSupportComponent; }
@@ -428,6 +433,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Ship|Flight")
 	FOnShipBoostStateChanged OnBoostStateChanged;
 
+	bool ResolveWarpVisual(const class UJTSCompressedSpaceComponent* Space, bool bCruiseMode);
+	uint8 GetFlightTeleportSerial() const { return FlightTeleportSerial; }
+
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Tick(float DeltaSeconds) override;
@@ -462,6 +470,7 @@ private:
 	friend class FJTSBoardingRegression;
 	friend class FJTSLandedHeadlightsRegression;
 	friend class FJTSHullCameraRegression;
+	friend class FJTSFreeFlightResponse;
 	friend class FJTSThirdPersonFlightRegression;
 	friend class FJTSSurfaceAttitudeRegression;
 	friend class FJTSNosePitchGuardRegression;
@@ -483,8 +492,6 @@ private:
 	void FlightSteerYaw(const FInputActionValue& Value);
 	void FlightSteerPitch(const FInputActionValue& Value);
 	void FlightRoll(const FInputActionValue& Value);
-	void FlightFreeLookStarted(const FInputActionValue& Value);
-	void FlightFreeLookStopped(const FInputActionValue& Value);
 	void FlightRecenterCamera(const FInputActionValue& Value);
 	void FlightLookYaw(const FInputActionValue& Value);
 	void FlightLookPitch(const FInputActionValue& Value);
@@ -709,10 +716,10 @@ private:
 
 	/** Camera lead before mouse steering reaches full turn input. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Ship|Camera|Input", meta = (AllowPrivateAccess = "true", ClampMin = "1.0", UIMin = "10.0", UIMax = "60.0"))
-	float FlightMouseSteerFullAngle = 32.0f;
+	float FlightMouseSteerFullAngle = 19.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Ship|Camera|Input", meta = (AllowPrivateAccess = "true", ClampMin = "0.0", UIMin = "0.0", UIMax = "10.0"))
-	float FlightMouseSteerDeadAngle = 2.0f;
+	float FlightMouseSteerDeadAngle = 0.65f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Ship|Camera|Input", meta = (AllowPrivateAccess = "true", ClampMin = "1.0", UIMin = "30.0", UIMax = "85.0"))
 	float FlightCoupledLookLimit = 65.0f;
@@ -818,9 +825,6 @@ private:
 	TObjectPtr<UInputAction> FlightRollAction;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> FlightFreeLookAction;
-
-	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> FlightRecenterCameraAction;
 
 	UPROPERTY(Transient)
@@ -883,6 +887,9 @@ private:
 	UPROPERTY(Replicated, Transient)
 	float ReplicatedPresentationLift = 0.0f;
 
+	UPROPERTY(Replicated)
+	float ReplicatedAutoBank = 0.f;
+
 	UPROPERTY(Replicated, Transient)
 	bool bReplicatedPresentationBoost = false;
 
@@ -921,15 +928,26 @@ private:
 	float BaseFlightCameraFringeIntensity = 0.0f;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> CruiseMediumDistortionInstance;
+	TOptional<FQuat> SolarImpactView;
 	FQuat FlightCameraAimRotation = FQuat::Identity;
 	FQuat LastFlightCameraHullRotation = FQuat::Identity;
+	float CameraAutoBank = 0.f;
+	float CameraHullFollow = 1.f;
+	float FlightCameraPullback = 0.f;
+	float MouseLookIdleSeconds = 0.f;
+	bool bMouseSteeringActive = false;
 	float FlightKeyYaw = 0.0f;
 	float FlightKeyPitch = 0.0f;
 	float FlightInputSendElapsed = 0.0f;
 	double LastFlightInputTimeSeconds = 0.0;
-	bool bFlightFreeLookHeld = false;
+	bool bPilotFreeLook = false;
 	bool bFlightCameraRecentering = false;
 	bool bFlightModeTransitionInitialized = false;
+	UPROPERTY(Replicated) uint8 FlightTeleportSerial = 0;
+	uint8 LastWarpTeleport = 0;
+	bool bWarpVisual = false;
+	bool bWarpSampleValid = false;
+	uint64 LastWarpFrame = MAX_uint64;
 	bool bFlightCameraCruiseMode = false;
 	bool bMediumWaveWithdrawing = false;
 	bool bBaseFlightCameraFringeOverride = false;

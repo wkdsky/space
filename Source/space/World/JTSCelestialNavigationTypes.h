@@ -38,6 +38,8 @@ struct SPACE_API FJTSCelestialBackgroundNavigation
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bShowOnStarChart = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bShowScreenMarker = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0", Units = "cm")) float MarkerDistanceCentimeters = 0.0f;
+	/** Optional coordinate of this background, independent of its host planet. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FName CoordinateId = NAME_None;
 };
 
 /** Read-only presentation snapshot. A background never becomes a gameplay planet. */

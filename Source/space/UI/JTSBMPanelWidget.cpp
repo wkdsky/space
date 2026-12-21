@@ -4,6 +4,7 @@
 #include "space/Components/JTSDiscoveryComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "space/Core/JTSBMRecyclerState.h"
+#include "space/Core/JTSGameState.h"
 #include "space/Planets/Mars/JTSB3Heating.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateNoResource.h"
@@ -376,14 +377,19 @@ TSharedRef<SWidget> UJTSBMPanelWidget::BuildStats()
 void UJTSBMPanelWidget::Refresh(const FJTSBMBatteryState& Battery, bool bSolarPower, bool bWarningPhase)
 {
     if (Labels.IsEmpty()) return;
+    const auto* State = GetWorld() ? GetWorld()->GetGameState<AJTSGameState>() : nullptr;
+    const bool bHasPlan = State && State->FacilityFlagIds.Contains(Battery.BasePlanFlag());
     if (Panel == EJTSBMPanel::B3Exchange)
     {
-        const int I = Battery.ShopCursorIndex;
+        const int I = Battery.IsListed(Battery.ShopCursorIndex, bHasPlan) ? Battery.ShopCursorIndex : 0;
+        int32 OwnedCount = 0;
+        for (int32 Index = 0; Index < Battery.ProductCount; ++Index)
+            OwnedCount += Battery.IsListed(Index, bHasPlan) && Battery.Owns(Index);
         const auto* Pawn = UGameplayStatics::GetPlayerPawn(this,0);
         const auto* Inv = Pawn ? Pawn->FindComponentByClass<UJTSInventoryComponent>() : nullptr;
-        const auto Error = Battery.PurchaseError(I,Inv && Inv->GetItemCount(EJTSItemId::WormKingPheromone) > 0);
+        const auto Error = Battery.PurchaseError(I,Inv && Inv->GetItemCount(EJTSItemId::WormKingPheromone) > 0, bHasPlan);
         auto After = Battery;
-        const bool Affordable = After.Purchase(I,true);
+        const bool Affordable = After.Purchase(I,true,bHasPlan);
         const bool Low = After.ReserveRatio() < .35f;
         const bool Owned = Battery.Owns(I);
         const bool Short = Battery.PoolKg() < Battery.Price(I);
@@ -392,8 +398,8 @@ void UJTSBMPanelWidget::Refresh(const FJTSBMBatteryState& Battery, bool bSolarPo
         Labels[0]->SetText(FText::FromString(FString::Printf(TEXT("物资 %.2f kg    电量 %d%%    续航 +%s"),
             Battery.PoolKg(), Percent(Battery.ReserveRatio()), *Battery.FormatTime(Battery.OverflowRuntime()).ToString())));
         Labels[1]->SetText(FText::FromString(FString::Printf(TEXT("已购 %d / %d       %s       %02d / %02d"),
-            int32(FMath::CountBits64(uint64(Battery.PurchasedShopFlags))), Battery.ShopCount(),
-            Battery.bWormKingDefeated ? TEXT("◆ 蠕王信息钥已开放") : TEXT("通讯器模块"), I+1, Battery.ShopCount())));
+            OwnedCount, Battery.ShopCount(bHasPlan),
+            Battery.bWormKingDefeated ? TEXT("◆ 蠕王信息密钥已开放") : TEXT("通讯器模块"), Battery.ShopPosition(I,bHasPlan), Battery.ShopCount(bHasPlan))));
         Labels[1]->SetColorAndOpacity(Battery.bWormKingDefeated ? Yellow : Cyan);
         Labels[2]->SetText(Battery.Product(I));
         Labels[3]->SetColorAndOpacity(Short && !Owned ? Muted : Yellow);
@@ -427,8 +433,9 @@ void UJTSBMPanelWidget::Refresh(const FJTSBMBatteryState& Battery, bool bSolarPo
         else if (Battery.CanIgnite()) Status = NSLOCTEXT("BM", "Ready", "已手动关闭 · [E] 恢复供电");
         FString Rows, Modules;
         for (int I=0; I<5; ++I) Rows += I < Battery.ChainTier() ? TEXT("■ ") : TEXT("□ ");
-        for (int I=0; I<Battery.ShopCount(); ++I)
+        for (int I=0; I<Battery.ProductCount; ++I)
         {
+            if (!Battery.IsListed(I,bHasPlan)) continue;
             if (I%3==0) Modules += I==9 ? TEXT("    ◆ 信息钥 ") : FString::Printf(TEXT("    B%d "), 1+I/3);
             Modules += Battery.Owns(I) ? TEXT("■") : TEXT("□");
         }

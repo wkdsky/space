@@ -913,7 +913,7 @@ private:
             && Mesh->GetStaticMesh()->GetNumLODs() == 2 && Mesh->GetStaticMesh()->GetNumTriangles(0) == 68628
             && Mesh->GetStaticMesh()->GetNumTriangles(1) == 25999
             && Surface->GetFName() == TEXT("StaticMeshActor_4")
-            && Surface->GetActorLocation().Equals(FVector(12277952.050, 12377575.337, 12202869.859), .001)
+            && Surface->GetActorLocation().Equals(FVector(44000000.0, -25000000.0, 8200000.0), .001)
             && Surface->GetActorLocation().Equals(Anchor->GetPlanetCenter(), .001)
             && Surface->GetActorRotation().Equals(FRotator::ZeroRotator, .001)
             && Surface->GetActorScale3D().Equals(FVector::OneVector, .001)

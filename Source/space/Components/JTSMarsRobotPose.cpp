@@ -16,18 +16,20 @@ FJTSRobotWeaponPose FJTSRobotWeaponPose::Sample(const UJTSMarsRobotProfile& P,co
     const float Wind=Fraction(Age,Move.Windup);
     const float Active=Fraction(Age-Move.Windup,Move.Active);
     const float Recover=Fraction(Age-Move.Windup-Move.Active,Move.Recovery);
+    const float Load=FMath::SmoothStep(0.f,1.f,Wind);
+    const float Cut=JTSRobot::SweepProgress(Active);
     if (S.bBlade || S.bHammer) Pose.Flip=180;
     if (S.Action==ERobotPoseAction::Sweep || S.Action==ERobotPoseAction::Reverse)
     {
         const bool bReturn=S.Action==ERobotPoseAction::Reverse;
-        Pose.Flip=180*(S.bBlade || bReturn ? 1.f : Wind);
+        Pose.Flip=180*(S.bBlade || bReturn ? 1.f : Load);
         // Hold the far end until the combo decision. Return to neutral during the next idle.
-        Pose.Sweep=(bReturn ? -1 : 1)*P.SweepDegrees*(Active-.5f*(bReturn ? 1.f : Wind));
+        Pose.Sweep=(bReturn ? -1 : 1)*P.SweepDegrees*(Cut-.5f*(bReturn ? 1.f : Load));
         Pose.Slide=S.bBlade ? 0.f : P.Medium.SlideCm*FMath::Sin(PI*Wind);
     }
     else if (S.Action==ERobotPoseAction::Stow)
     {
-        Pose.Flip=180*(1-Wind);
+        Pose.Flip=180*(1-Load);
         Pose.Slide=P.Medium.SlideCm*FMath::Sin(PI*Wind);
     }
     else if (S.Action==ERobotPoseAction::DrawHammer || S.Action==ERobotPoseAction::StowHammer)
@@ -41,16 +43,18 @@ FJTSRobotWeaponPose FJTSRobotWeaponPose::Sample(const UJTSMarsRobotProfile& P,co
         const float Ready=FMath::SmoothStep(0.f,1.f,Wind), Hold=1-FMath::SmoothStep(0.f,1.f,Recover);
         Pose.Slide=P.Heavy.SlideCm*FMath::SmoothStep(0.f,.35f,Wind)*(1-FMath::SmoothStep(.6f,1.f,Recover));
         Pose.Extension=P.HammerStroke*.66f*Ready*Hold;
-        Pose.Flip=180+(-8*Ready+12*Active)*Hold;
+        Pose.Flip=180+(-8*Ready+12*Cut)*Hold;
         // Offset of the striking face from the ring center in bind-space cm.
         const float Offset=FMath::RadiansToDegrees(FMath::Atan2(32.6f+Pose.Slide,
             (27.55f+Pose.Extension)*FMath::Cos(FMath::DegreesToRadians(Pose.Flip-180))));
-        Pose.Sweep=(P.HammerDegrees*(Active-.5f*Ready)-Offset*Ready)*Hold;
+        Pose.Sweep=(P.HammerDegrees*(Cut-.5f*Ready)-Offset*Ready)*Hold;
     }
     else if (S.Action==ERobotPoseAction::Slam)
     {
         const float Pull=FMath::SmoothStep(.15f,.95f,Recover);
-        const float Down=FMath::SmoothStep(0.f,.3f,Active), Raise=FMath::SmoothStep(.25f,1.f,Wind);
+        // Begin the fall before contact. The ground strike remains at 30% of the active window.
+        const float Drop=Fraction(Age-.96f*Move.Windup,.04f*Move.Windup+.3f*Move.Active);
+        const float Down=Drop*Drop*Drop, Raise=FMath::SmoothStep(.22f,.78f,Wind);
         Pose.Sweep=-43*Raise*(1-Pull);
         Pose.Flip=180+(-66*Raise*(1-Down)+77*Down)*(1-Pull);
         Pose.Slide=P.Heavy.SlideCm*FMath::SmoothStep(0.f,.25f,Wind)*(1-FMath::SmoothStep(.85f,1.f,Recover));
@@ -59,7 +63,7 @@ FJTSRobotWeaponPose FJTSRobotWeaponPose::Sample(const UJTSMarsRobotProfile& P,co
     }
     else if (S.Action==ERobotPoseAction::Poke || S.Action==ERobotPoseAction::Kick)
     {
-        Pose.LegRaise=Wind*(1-Recover);
+        Pose.LegRaise=Load*(1-FMath::SmoothStep(.25f,1.f,Recover));
         Pose.LegReach=FMath::SmoothStep(0.f,.45f,Active)*(1-FMath::SmoothStep(0.f,.8f,Recover));
     }
     return Pose;
@@ -119,10 +123,16 @@ void UJTSMarsRobotMotionComponent::UpdateStride(float Dt,float Now)
     Previous=Origin;
     const float Old=Speed;
     Speed=FMath::Min(float(Delta.Size()/Dt),float(G.Speed.Y));
-    const bool bMoving=Speed>3, bHeavy=Setup.Tier==EJTSRobotTier::Heavy;
-    const float Alpha=FMath::Clamp(Speed/G.TravelSpeed(),0.f,1.f);
+    const FVector Forward=Owner->GetActorForwardVector();
+    TurnRate=PreviousForward.IsNearlyZero() || Spread.IsNearlyZero() ? 0.f :
+        FMath::Clamp(float(FMath::Atan2(Up.Dot(PreviousForward.Cross(Forward)),PreviousForward.Dot(Forward))/Dt),
+            -FMath::DegreesToRadians(G.TurnDegreesPerSecond),FMath::DegreesToRadians(G.TurnDegreesPerSecond));
+    PreviousForward=Forward;
+    const float PaceSpeed=Speed+FMath::Abs(TurnRate)*Spread.Size2D();
+    const bool bMoving=PaceSpeed>3, bHeavy=Setup.Tier==EJTSRobotTier::Heavy;
+    const float Alpha=FMath::Clamp(PaceSpeed/G.TravelSpeed(),0.f,1.f);
     const int32 Groups=bHeavy ? 4 : 2;
-    if (bMoving) Travel=Delta.GetSafeNormal();
+    if (Speed>3) Travel=Delta.GetSafeNormal();
     const FVector Heading=Travel.IsNearlyZero() ? Owner->GetActorForwardVector() : Travel;
     const FTransform Frame=G.RigTransform*Actor;
     const bool bFirst=Spread.IsNearlyZero();
@@ -147,15 +157,16 @@ void UJTSMarsRobotMotionComponent::UpdateStride(float Dt,float Now)
     Grade=FMath::Clamp(Grade+(bStairs ? Ramp : -Ramp),0.f,1.f);
     if (bMoving)
     {
-        const double Pace=FMath::GetMappedRangeValueClamped(G.Speed,FVector2D(0,1),double(Speed));
+        const double Pace=FMath::Sqrt(Alpha);
         const double Safe=FMath::Max(1.,FMath::Min3(Spread.X,Spread.Y,FMath::Lerp(G.StrideCm.X,G.StrideCm.Y,Alpha))*(1-.55*Grade));
-        Cadence=FMath::Max(FMath::Lerp(G.Cadence.X,G.Cadence.Y,Pace),Speed*(1.-1./Groups)/Safe);
+        // Slow shuffles and pivots need short, low steps. Limit the stance travel to leg reach.
+        Cadence=FMath::Max(FMath::Lerp(G.Cadence.X*.28,G.Cadence.Y,Pace),PaceSpeed*(1.-1./Groups)/Safe);
         Cycle=FMath::Frac(Cycle+Dt*Cadence);
         Settle=0;
     }
     else
     {
-        if (Old>3)
+        if (bStepping)
         {
             StopGroup=FMath::FloorToInt(Cycle*Groups);
             for (int32 I=0;I<4;++I)
@@ -167,6 +178,7 @@ void UJTSMarsRobotMotionComponent::UpdateStride(float Dt,float Now)
         }
         Settle=FMath::Min(P.SettleTime,Settle+Dt);
     }
+    bStepping=bMoving;
     if (Owner->HasAuthority()) State.Cycle=uint8(Cycle*256);
     else if (bMoving)
     {
@@ -181,9 +193,23 @@ void UJTSMarsRobotMotionComponent::UpdateStride(float Dt,float Now)
         const float Rise=(Ahead.ImpactPoint-Origin).Dot(Up);
         if (FMath::Abs(Rise)<=P.MaxStep*Steps+3) Slope=FMath::RadiansToDegrees(FMath::Atan2(Rise,Run));
     }
-    Lean=bMoving ? FMath::Max(FMath::Clamp((Speed-Old)/FMath::Max(1.f,Dt*1100),0.f,1.f),Lean-Dt*3) : 0;
-    const auto Body=JTSRobot::Tilt(Setup.Tier,G,Slope*Heading.Dot(Owner->GetActorForwardVector()),Cycle,Alpha,Lean);
-    const float Blend=!bMoving && Settle>=P.SettleTime ? 1.f : FMath::Min(1.f,Dt*16);
+    // Transfer weight along the actual acceleration, including braking and backing away.
+    const float Drive=FMath::Clamp((Speed-Old)*G.AccelerationTime/(Dt*G.TravelSpeed()),-1.f,1.f);
+    const float Response=1-FMath::Exp(-Dt*(bHeavy ? 9.f : 14.f));
+    Lean=FMath::Lerp(Lean,float(Drive*Heading.Dot(Forward)),Response);
+    Bank=FMath::Lerp(Bank,float(Drive*Heading.Dot(Up.Cross(Forward)))+TurnRate*Alpha*.16f,Response);
+    if (!bMoving && Settle>=P.SettleTime) Lean=Bank=0;
+    auto Body=JTSRobot::Tilt(Setup.Tier,G,Slope*Heading.Dot(Forward),Cycle,Alpha,0);
+    const float Brace=Weapon.LegRaise*(1-.65f*Weapon.LegReach);
+    Body.Pitch=FMath::Clamp(Body.Pitch-(bHeavy ? 2.2f : 4.5f)*Lean+(State.Leg<2 ? 1 : -1)*Brace*2.f,
+        -double(G.PitchLimit),double(G.PitchLimit));
+    Body.Roll+=Bank*(bHeavy ? 1.6f : 3.f)+(State.Leg%2 ? -1 : 1)*Brace*3.f;
+    // Counterbalance the mass travelling around the rail. The contact frame of a
+    // vertical slam must stay level so the hammer face meets the marked floor point.
+    if (State.Action!=ERobotPoseAction::Slam)
+        Body.Roll-=FMath::Sin(FMath::DegreesToRadians(Weapon.Sweep))*(bHeavy ? 2.6f : 1.8f);
+    const bool bAtRest=!bMoving && Settle>=P.SettleTime && FMath::Abs(Weapon.Sweep)<.1f && Brace<=0;
+    const float Blend=bAtRest ? 1.f : 1-FMath::Exp(-Dt*16.f);
     Tilt=FQuat::Slerp(Tilt,Body.Quaternion(),Blend).GetNormalized();
     const float Scale=FMath::Max(.01f,float(G.RigTransform.GetScale3D().Z));
     float Floor=-14;
@@ -201,12 +227,37 @@ void UJTSMarsRobotMotionComponent::UpdateStride(float Dt,float Now)
         if (AJTSInteriorZone::ProjectGameplayGround(Setup.Planet,Actor.TransformPosition(FVector(Tip.X,Tip.Y,0)),Under))
             Floor+=FMath::Max(0.,(Under.ImpactPoint-Origin).Dot(Up));
     }
-    const float Hop=Setup.Tier==EJTSRobotTier::Light && Slope<-3 ? 8*Alpha*FMath::Abs(FMath::Sin(2*PI*Cycle)) : 0;
-    const float Desired=JTSRobot::ChassisHeight(G,Slope,Weapon.Crouch*Scale,Floor)+Hop;
+    // Compression peaks just after touchdown, then relaxes before the next transfer.
+    const float Contact=FMath::Frac(Cycle*Groups);
+    const float Compression=Alpha*(bHeavy ? 3.6f : 1.8f)*FMath::Square(FMath::Max(0.f,1.f-FMath::Abs(Contact-.17f)*3.f));
+    const float Desired=JTSRobot::ChassisHeight(G,Slope,Weapon.Crouch*Scale,Floor)-Compression;
     Lift=FMath::Max(Floor,Weapon.Crouch>0 && !bStairs ? Desired :
         FMath::FInterpTo(Lift-Vertical,Desired,Dt,bStairs ? 8.f : 22.f));
     if (BodyIndex==INDEX_NONE) return;
     for (int32 I=0;I<4;++I) UpdateFoot(I,bMoving,Up);
+    if (bMoving)
+    {
+        // Balance the footprint with the airborne group. Only share the correction
+        // across the other legs if the swing runs out of room on a riser or tight turn.
+        FVector Excess=FVector::ZeroVector;
+        for (const auto& F:Feet) Excess+=F.Offset;
+        Excess-=Excess.GetClampedToMaxSize(4.); // one cm of free weight transfer
+        int32 Airborne=4/Groups;
+        for (int32 I=0;I<4;++I)
+        {
+            auto& F=Feet[I];
+            if (F.Swing<0) continue;
+            const FVector Center=Stance(I);
+            const FVector Half=Center.GetAbs()*.52;
+            const FVector Before=F.Offset;
+            const FVector Correction=Excess/FMath::Max(1,Airborne);
+            --Airborne;
+            F.Offset=(Before-Correction).ComponentMax(Center-Half).ComponentMin(Center+Half);
+            Excess+=F.Offset-Before;
+        }
+        if (!Excess.IsNearlyZero())
+            for (auto& F:Feet) F.Offset-=Excess*.25;
+    }
     PlantFeet(Frame,Up,Floor,bMoving);
 }
 
@@ -225,22 +276,33 @@ void UJTSMarsRobotMotionComponent::UpdateFoot(int32 Index,bool bWalking,const FV
     if (bWalking)
     {
         const float Local=FMath::Frac(1+Cycle-Phase), Half=(1-Span)/Cadence*.5f;
-        float Distance;
+        const FVector Radial=Frame.TransformVectorNoScale(Center);
+        const FVector Neutral=Frame.GetLocation()+Radial;
+        const FVector FootVelocity=Travel*Speed+Up.Cross(Radial)*TurnRate;
         Swing=JTSRobot::Swing(Setup.Tier,Index,Cycle);
         if (Swing>=0)
         {
             const float Remaining=(Span-Local)/Cadence;
-            const float U=FMath::Lerp(Swing,FMath::SmoothStep(0.f,1.f,Swing),.18f);
-            Distance=Speed*FMath::Lerp(-Local/Cadence-Half,Remaining+Half,U);
-            const FVector Target=Frame.GetLocation()+Frame.TransformVectorNoScale(Center)+Travel*(Speed*(Remaining+Half));
+            const FVector Target=Neutral+Travel*(Speed*(Remaining+Half))+
+                Radial.RotateAngleAxis(FMath::RadiansToDegrees(TurnRate*(Remaining+Half)),Up)-Radial;
             FJTSPlanetSurfaceHit Ground;
             const FVector Landing=AJTSInteriorZone::ProjectGameplayGround(Setup.Planet,Target,Ground) ? Ground.ImpactPoint : Target;
-            if (F.Swing<0 || Swing<F.Swing) F.Departure=F.bInitialized ? F.Planted : Frame.GetLocation();
+            if (!F.bInitialized || F.Swing<0 || Swing<F.Swing) F.Departure=F.bInitialized ? F.Planted : Neutral;
             F.Arc=FMath::Lerp(F.Departure,Landing,FMath::SmoothStep(0.f,1.f,Swing));
-            F.Lift=FMath::Sin(PI*Swing)*G.Lift;
+            Delta=Frame.InverseTransformVectorNoScale(F.Arc-Neutral);
+            const float Height=FMath::Clamp(float(FootVelocity.Size()/G.TravelSpeed()),.18f,1.f);
+            const float Arc=4.f*Swing*(1.f-Swing);
+            F.Lift=Arc*Arc*G.Lift*FMath::Max(Grade,Height*(Groups==4 ? .42f : .66f));
         }
-        else Distance=Speed*(Half-(Local-Span)/Cadence);
-        Delta=Frame.InverseTransformVectorNoScale(Travel*Distance);
+        else
+        {
+            // Keep the support foot fixed in world space until lift-off. Reacquire after
+            // landing, a network correction or a change of stair footprint.
+            const FVector Anchor=F.Planted-Neutral;
+            const FVector Predicted=FootVelocity*(Half-(Local-Span)/Cadence);
+            const bool bLocked=F.bInitialized && F.Swing<0 && FVector::VectorPlaneProject(Anchor,Up).Size()<Spread.Size2D();
+            Delta=Frame.InverseTransformVectorNoScale(bLocked ? Anchor : Predicted);
+        }
     }
     else if (Settle<P.SettleTime)
     {

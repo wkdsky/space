@@ -18,6 +18,10 @@
 #include "GameFramework/WorldSettings.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSCreatureTacticsComponent.h"
+#include "space/Components/JTSThermalWormAnimInstance.h"
+#include "space/Planets/Mars/JTSMineSettlement.h"
+#include "Animation/AnimSequence.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "space/Components/JTSDiscoveryComponent.h"
 #include "space/Components/JTSHandScannerComponent.h"
 #include "space/Components/JTSHealthComponent.h"
@@ -605,6 +609,69 @@ bool FJTSMarsB4FuelCell::RunTest(const FString&)
     TestEqual(TEXT("Exhausted fuel returns power to zero"), Terminal->GetExternalSpeedMultiplier(), 0.f);
     Cell->Interact_Implementation(Player);
     TestTrue(TEXT("The next cake restores power"), Terminal->GetExternalSpeedMultiplier() > 0.f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsThermalWorm, "JTS.Mars.ThermalWorm.Transition",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FJTSMarsThermalWorm::RunTest(const FString&)
+{
+    FSoilWorld Test;
+    UClass* Class = LoadClass<AJTSPlanetSurfaceCreature>(nullptr,
+        TEXT("/Game/Space/Planets/MarsSystem/Mars/RefAssets/BP_Mars_Earthworm.BP_Mars_Earthworm_C"));
+    if (!TestNotNull(TEXT("Worm class"), Class)) return false;
+    for (bool bYoung : { false, true })
+    {
+        const FVector Ground = Test.Point(bYoung ? 250 : -250, 0, 0);
+        auto* Worm = Test.World->SpawnActorDeferred<AJTSPlanetSurfaceCreature>(Class, FTransform(Ground),
+            nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+        Worm->FinishSpawning(FTransform(Ground));
+        auto* T = Worm->FindComponentByClass<UJTSCreatureTacticsComponent>();
+        if (!TestTrue(TEXT("Room worm configured"), T && T->ConfigureRoomWorm(
+            AJTSInteriorZone::FindAt(Test.World, Ground), bYoung ? &Ground : nullptr))) return false;
+        auto* Mesh = Worm->FindComponentByClass<USkeletalMeshComponent>();
+        auto* Asset = Mesh->GetSkeletalMeshAsset();
+        TestTrue(TEXT("Stage-specific mesh"), Asset && Asset == (bYoung ? T->YoungWormMesh.Get() : T->AdultWormMesh.Get()));
+        auto* Anim = Cast<UJTSThermalWormAnimInstance>(Mesh->GetAnimInstance());
+        if (!TestNotNull(TEXT("Transition animation instance"), Anim)) return false;
+        Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+        T->SetWormTamed(true);
+        Test.Advance(1.3f);
+        TestTrue(TEXT("Tamed on server"), T->bIsTamed && Anim->ClosedFraction == 1.f);
+        const auto Head = [Mesh]() { return Mesh->GetSocketTransform(TEXT("Head_Root_Tuck"), RTS_Component).GetLocation(); };
+        TestTrue(TEXT("Closed head tucked ten centimetres"), FMath::IsNearlyEqual(Head().X, 14.5, .5));
+        auto* Seams = Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(Mesh->GetMaterialIndex(TEXT("M_Worm_ThermalSeams"))));
+        if (!TestNotNull(TEXT("Heat material instance"), Seams)) return false;
+        TestTrue(TEXT("Cooled seams"), Seams->K2_GetScalarParameterValue(TEXT("HeatAlpha")) < .01f);
+        auto* Freight = Test.World->SpawnActor<AJTSMineStation>();
+        Freight->Action = EJTSMineAction::Worm;
+        Freight->SetActorLocation(Ground);
+        Freight->SetWormBody(Asset, T->WormTransition);
+        auto* Body = Freight->WormBody.Get();
+        if (!TestTrue(TEXT("Follower keeps age-specific mesh"), Body && Body->GetSkeletalMeshAsset() == Asset)) return false;
+        Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+        Test.Advance(.2f);
+        const auto Spine = [Body]() {
+            return Body->GetSocketTransform(TEXT("Spine_01"), RTS_Component).GetLocation()
+                - Body->GetSocketTransform(TEXT("Spine_11"), RTS_Component).GetLocation();
+        };
+        const auto Rest = Spine();
+        for (int I = 0; I < 16; ++I)
+        {
+            Freight->AddActorWorldOffset(FVector(9, 0, 0));
+            Test.Advance(StepSeconds);
+        }
+        TestTrue(TEXT("Moving follower flexes spine"), FVector::Dist(Rest, Spine()) > 1.);
+        Freight->Destroy();
+        T->SetWormTamed(false);
+        Test.Advance(.45f);
+        TestTrue(TEXT("Head cleared collar"), FMath::IsNearlyEqual(Head().X, 24.5, .5));
+        Test.Advance(.85f);
+        TestTrue(TEXT("Hot open pose restored"), !T->bIsTamed && Anim->ClosedFraction == 0.f
+            && Seams->K2_GetScalarParameterValue(TEXT("HeatAlpha")) > .99f);
+        TestTrue(TEXT("No transformation mesh swap"), Mesh->GetSkeletalMeshAsset() == Asset);
+    }
     return true;
 }
 

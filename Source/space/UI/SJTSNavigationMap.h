@@ -36,7 +36,13 @@ public:
 private:
 	FJTSNavigationMapFrame Frame;
 	FJTSNavigationMapFrame GroundFrame;
+	struct FChartHit { FBox2D Bounds; TWeakObjectPtr<const AActor> Target; };
+	mutable TArray<FChartHit> ChartHits;
 	float Zoom = 2.0f;
+	// Independent of the near-surface altimeter, so a fast crossing never waits for that stage.
+	float GlobalBlend = 1.f;
+	TArray<FVector2D, TInlineAllocator<8>> DepartingMoons;
+	FVector2D DepartureAnchor = FVector2D::ZeroVector;
 	float GroundBlend = 0.0f;
 	bool bInitialized = false;
 	bool bFullScreenGroundMap = false;
@@ -50,8 +56,6 @@ private:
 	FVector2D GetGroundMarkerOffset(const FVector2D& Position, const FVector2D& Size, double Edge) const;
 	void PaintFlight(FSlateWindowElementList& Elements, int32 Layer, const FGeometry& Geometry, const FLinearColor& Tint) const;
 	void PaintGround(FSlateWindowElementList& Elements, int32 Layer, const FGeometry& Geometry, const FLinearColor& Tint) const;
-	void PaintShipPerspective(FSlateWindowElementList& OutDrawElements, int32 LayerId, const FGeometry& Geometry,
-		const FVector2D& Anchor, const FLinearColor& Tint) const;
 	void DrawText(FSlateWindowElementList& Elements, int32 Layer, const FGeometry& Geometry, const FSlateFontInfo& Font,
 		const FString& Text, const FVector2D& Position, const FLinearColor& Color, ETextJustify::Type Justify) const;
 };

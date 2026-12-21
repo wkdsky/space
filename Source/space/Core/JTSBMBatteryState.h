@@ -70,13 +70,18 @@ struct SPACE_API FJTSBMBatteryState
 
     float PoolKg() const { return ReserveSeconds / 15.f; }
     float OverflowRuntime() const { return FMath::Max(0.f, ReserveSeconds - CapacitySeconds()) / DrainPerSecond(); }
-    int32 ShopCount() const { return bWormKingDefeated ? 10 : 9; }
-    bool Owns(int32 Index) const { return Index >= 0 && Index < 10 && (PurchasedShopFlags & (1 << Index)); }
+    static FName BasePlanFlag() { return TEXT("Mars_B_BasePlan"); }
+    static constexpr int32 ProductCount = 10;
+    bool IsListed(int32 Index, bool bHasPlan) const;
+    int32 ShopCount(bool bHasPlan) const;
+    int32 ShopPosition(int32 Index, bool bHasPlan) const;
+    int32 NextProduct(int32 Index, int32 Direction, bool bHasPlan) const;
+    bool Owns(int32 Index) const { return Index >= 0 && Index < ProductCount && (PurchasedShopFlags & (1 << Index)); }
     static int32 Price(int32 Index);
     static FName ModuleFlag(int32 Index);
     static FText Product(int32 Index);
-    FText PurchaseError(int32 Index, bool bHasScent) const;
-    bool Purchase(int32 Index, bool bHasScent);
+    FText PurchaseError(int32 Index, bool bHasScent, bool bHasPlan) const;
+    bool Purchase(int32 Index, bool bHasScent, bool bHasPlan);
     int32 ChainTier() const { return GetStacks(EJTSBMUpgrade::BlowerChain); }
     float ChainMultiplier() const;
     float SurgeChance(int32 Count) const;

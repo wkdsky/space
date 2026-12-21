@@ -111,7 +111,7 @@ struct FMarsPowerView
             && bZoneLit == bPower
             && !Zones.ContainsByPredicate([](auto* Zone) { return Zone->bLit != Zone->Light->IsVisible(); })
             && !Traps.ContainsByPredicate([=](auto* Trap) { return Trap->bActive != bAux || Trap->Light->IsVisible() != bAux; })
-            && ColdDoor->bAuthorized == bAux && ColdLamp->IsVisible() == bAux
+            && ColdDoor->bAuthorized == (bPower && ColdDoor->GetWorld()->GetGameState<AJTSGameState>()->FacilityFlagIds.Contains(ColdDoor->UnlockedFlag)) && ColdLamp->IsVisible() == bAux
             && Fog->bFogCleared == bAux
             && !Fog->SporeFogVolumes.ContainsByPredicate([=](const auto& FogVolume)
                 { return !FogVolume || FogVolume->GetComponent()->IsVisible() == bAux; });
@@ -314,6 +314,11 @@ private:
             Test.TestTrue(TEXT("Powered switch toggles its ceiling zone"),
                 Switch->Zone && Switch->Zone->bLit != bLit);
         }
+        auto* Door = ServerView.ColdDoor;
+        Near(*Door, Door->DetectionCenter + FVector(115, 0, 0));
+        Test.TestFalse(TEXT("B2 entry waits for a button press"), Door->bAuthorized);
+        Door->Interact_Implementation(Host);
+        Test.TestTrue(TEXT("BM power permits B2 entry without a restart"), Door->bAuthorized && Door->bOpen);
         SetCharge(EJTSBMCapacityStage::Full, .803f);
         Stage = EStage::StepDown;
     }

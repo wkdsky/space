@@ -1,5 +1,6 @@
 #include "space/UI/JTSNavigationMapModel.h"
 #include "EngineUtils.h"
+#include "space/Ships/JTSCruiseAssist.h"
 #include "space/Components/JTSInteriorStateComponent.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSSurfaceWaypoint.h"
@@ -7,6 +8,8 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "space/Components/JTSCompressedSpaceComponent.h"
+#include "space/Components/JTSNavigationStageComponent.h"
+#include "space/Core/JTSGameState.h"
 #include "space/Components/JTSPlanetGravityComponent.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Ships/JTSSpacecraftActor.h"
@@ -23,6 +26,7 @@ namespace
 		const AActor* Actor = nullptr;
 		FVector Center = FVector::ZeroVector;
 		FName Group;
+		bool bGrouped = false;
 		double Radius = 1.0;
 		double Gravity = 0.0;
 	};
@@ -31,6 +35,7 @@ namespace
 		FName Id;
 		TArray<int32> Members;
 		int32 Primary = INDEX_NONE;
+		bool bKnown = false;
 		double Extent = 1.0;
 		double Range = 0.0;
 	};
@@ -42,6 +47,61 @@ namespace
 			East = FVector::VectorPlaneProject(Planet->GetActorQuat().GetRightVector(), Up).GetSafeNormal();
 		North = FVector::CrossProduct(Up, East).GetSafeNormal();
 	}
+}
+
+FString FJTSNavigationMapModel::DistanceText(double Km)
+{
+	if (Km >= 1000000) return FString::Printf(TEXT("%.0f 万 km"), Km / 10000);
+	if (Km >= 10000) return FString::Printf(TEXT("%.1f 万 km"), Km / 10000);
+	if (Km < 10) return FString::Printf(TEXT("%.1f km"), Km);
+	return FString::Printf(TEXT("%.0f km"), Km);
+}
+
+FString FJTSNavigationMapModel::EtaText(double Km, double ClosingKmPerSecond)
+{
+	if (ClosingKmPerSecond <= 0 || !FMath::IsFinite(Km / ClosingKmPerSecond)) return TEXT("--");
+	const double Seconds = Km / ClosingKmPerSecond;
+	if (Seconds >= 3600) return FString::Printf(TEXT("%.1f h"), Seconds / 3600);
+	const int32 Time = FMath::CeilToInt(Seconds);
+	return FString::Printf(TEXT("%02d:%02d"), Time / 60, Time % 60);
+}
+
+FBox2D FJTSNavigationMapModel::PlaceLabel(FVector2D Size, FVector2D Desired, FVector2D Extent, const TArray<FBox2D>& Occupied)
+{
+	// Search the nearest free rectangle, including both sides of every obstacle.
+	const FVector2D Lo(20, 70), Hi = Size - FVector2D(20, 122) - Extent;
+	FBox2D Best(ForceInit);
+	if (Hi.X < Lo.X || Hi.Y < Lo.Y) return Best;
+	const FVector2D At = Desired - FVector2D(Extent.X * .5, 0);
+	TArray<double, TInlineAllocator<48>> X{ FMath::Clamp(At.X, Lo.X, Hi.X), Lo.X, Hi.X };
+	TArray<double, TInlineAllocator<48>> Y{ FMath::Clamp(At.Y, Lo.Y, Hi.Y), Lo.Y, Hi.Y };
+	for (const auto& Box : Occupied)
+	{
+		X.Add(Box.Min.X - Extent.X - 4); X.Add(Box.Max.X + 4);
+		Y.Add(Box.Min.Y - Extent.Y - 4); Y.Add(Box.Max.Y + 4);
+	}
+	double Score = TNumericLimits<double>::Max();
+	for (double Left : X)
+		for (double Top : Y)
+		{
+			if (Left < Lo.X || Left > Hi.X || Top < Lo.Y || Top > Hi.Y) continue;
+			const FVector2D Pos(Left, Top);
+			// On a crowded dial, pack towards the edges to leave room for later labels.
+			// Cap the bias at half a label so the leader stays near the actual bearing.
+			double Cost = FVector2D::DistSquared(Pos, At);
+			if (Occupied.Num() >= 8)
+			{
+				const double GapX = FMath::Min(Left - Lo.X, Hi.X - Left);
+				const double GapY = FMath::Min(Top - Lo.Y, Hi.Y - Top);
+				Cost += Extent.X * (FMath::Min(GapX, Extent.X * .5) + FMath::Min(GapY, Extent.X * .5));
+			}
+			if (Cost >= Score) continue;
+			const FBox2D Candidate(Pos, Pos + Extent);
+			if (Occupied.ContainsByPredicate([&](const FBox2D& Other) { return Other.Intersect(Candidate); })) continue;
+			Best = Candidate;
+			Score = Cost;
+		}
+	return Best;
 }
 
 FVector2D FJTSNavigationTerrainPatch::Project(const FVector& WorldPosition, const FVector& PlanetCenter) const
@@ -74,6 +134,18 @@ double FJTSNavigationMapModel::AdvanceZoom(double Current, double Target, double
 	if (!FMath::IsFinite(Current) || !FMath::IsFinite(Target)) return 2.0;
 	const double Step = FMath::Max(0.0, DeltaSeconds) / FMath::Max(0.2, TransitionSeconds);
 	return FMath::Clamp(Current + FMath::Clamp(Target - Current, -Step, Step), 0.0, 2.0);
+}
+
+void FJTSNavigationMapSystem::SetRelativeCourse(const FVector& WorldDirection, const FQuat& Hull, const FVector& FlightVelocity)
+{
+	Direction = WorldDirection.GetSafeNormal();
+	const FVector Local = Hull.UnrotateVector(Direction);
+	Bearing = Local.SizeSquared2D() < 1.e-10 ? 0.f : FMath::RadiansToDegrees(FMath::Atan2(Local.Y, Local.X));
+	Elevation = FMath::RadiansToDegrees(FMath::Atan2(Local.Z, Local.Size2D()));
+	AimError = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Local.X, -1., 1.)));
+	bMoving = FlightVelocity.SizeSquared() > 1.; // Ignore sub-centimetre drift.
+	TravelAlignment = bMoving ? FVector::DotProduct(Direction, FlightVelocity.GetSafeNormal()) : 0.f;
+	Position = FJTSNavigationMapModel::SystemDialPosition(Bearing, RangeCentimeters);
 }
 
 FVector2D FJTSNavigationMapModel::SystemDialPosition(float BearingDegrees, float RangeCentimeters)
@@ -181,7 +253,7 @@ FJTSNavigationMapFrame FJTSNavigationMapModel::Build(const AJTSSpaceWorldManager
 	TArray<FMapGroup> Groups;
 	for (const auto& Source : UJTSCelestialNavigationLibrary::GatherBodies(Manager, Ship))
 	{
-		// Uncharted nearby bodies normally remain a local focus. A locked discovery is hidden entirely.
+		// Discovery controls long-range access. Local sensors use physical membership.
 		FMapBody Body;
 		Body.Source = Source;
 		Body.Actor = Source.Planet ? static_cast<const AActor*>(Source.Planet) : Source.VisualActor.Get();
@@ -190,15 +262,19 @@ FJTSNavigationMapFrame FJTSNavigationMapModel::Build(const AJTSSpaceWorldManager
 		Body.Gravity = Source.Planet && Source.Planet->IsGravityEnabled() ? Source.Planet->GetGravityStrength() : 0.0;
 		Body.Group = Body.Actor ? Body.Actor->GetFName() : NAME_None;
 		if (bCompressed)
-			for (const auto& Entry : Space->Bodies)
+			for (int32 Index = 0; Index < Space->Bodies.Num(); ++Index)
+			{
+				const auto& Entry = Space->Bodies[Index];
 				if (Entry.Actor == Body.Actor || Entry.Actor == Source.VisualActor)
 				{
+					Body.bGrouped = !Entry.PresentationGroup.IsNone() || Space->IsStellarCore(Body.Actor);
 					Body.Center = Entry.NavigationPositionKilometers;
 					Body.Radius = FMath::Max(0.001, Entry.RadiusKilometers);
 					Body.Gravity = Source.Planet ? Body.Gravity : Entry.NavigationSurfaceGravity;
 					if (!Entry.PresentationGroup.IsNone()) Body.Group = Entry.PresentationGroup;
 					break;
 				}
+			}
 		int32 GroupIndex = Groups.IndexOfByPredicate([&](const FMapGroup& G) { return G.Id == Body.Group; });
 		if (GroupIndex == INDEX_NONE) { GroupIndex = Groups.AddDefaulted(); Groups[GroupIndex].Id = Body.Group; }
 		auto& Group = Groups[GroupIndex];
@@ -213,9 +289,11 @@ FJTSNavigationMapFrame FJTSNavigationMapModel::Build(const AJTSSpaceWorldManager
 	{
 		auto& Group = Groups[I];
 		const auto& Primary = Bodies[Group.Primary];
+		Group.bKnown = bCompressed && Space->IsStellarCore(Primary.Actor);
 		Group.Extent = Primary.Radius * FMath::Max(2.0f, Settings.MinimumSystemRadii);
 		for (int32 Member : Group.Members)
 		{
+			Group.bKnown |= Bodies[Member].Source.bShowOnStarChart;
 			Group.Extent = FMath::Max(Group.Extent, (FVector::Distance(Primary.Center, Bodies[Member].Center)
 				+ Bodies[Member].Radius) * FMath::Max(1.2f, Settings.SystemExtentMultiplier));
 			if ((bNear && Bodies[Member].Actor == NearBody) || (Frame.bGroundMap && Bodies[Member].Actor == GroundPlanet)) NearGroup = I;
@@ -227,58 +305,127 @@ FJTSNavigationMapFrame FJTSNavigationMapModel::Build(const AJTSSpaceWorldManager
 	}
 	if (NearGroup != INDEX_NONE) Active = NearGroup;
 	else if (Active == INDEX_NONE || Groups[Active].Range / Groups[Active].Extent > BestScore * (1.0 + Settings.StageHysteresis)) Active = Nearest;
+	// Use the same replicated boundary for the HUD and the transient models built by G / steering.
+	// Before the first server sample we can still classify from the ship's local position.
+	const auto* State = Manager->GetWorld()->GetGameState<AJTSGameState>();
+	const auto* Stage = bCompressed && State && State->GetActiveSpacecraft() == Ship
+		? Manager->FindComponentByClass<UJTSNavigationStageComponent>() : nullptr;
+	const int32 Shared = Stage && !Stage->SystemId.IsNone() && !Frame.bGroundMap
+		? Groups.IndexOfByPredicate([&](const FMapGroup& G) { return G.Id == Stage->SystemId; }) : INDEX_NONE;
+	if (Shared != INDEX_NONE) Active = Shared;
 	const auto& Group = Groups[Active];
 	const auto& Primary = Bodies[Group.Primary];
 	ActiveSystem = Group.Id;
 	Frame.SystemId = Group.Id;
-	Frame.SystemName = Primary.Source.DisplayName.ToString();
-	Frame.Stage = FJTSNavigationStageRules::Classify(Frame.bGroundMap || bNear,Group.Range,Group.Extent,PreviousStage,Settings.StageHysteresis);
+	Frame.Stage = Shared != INDEX_NONE ? Stage->Stage : FJTSNavigationStageRules::Classify(
+		Frame.bGroundMap || (bNear && !(bCompressed && Space->IsStellarCore(NearBody))),
+		Group.Range, Group.Extent, PreviousStage, Settings.StageHysteresis);
+	const bool bLocal = Frame.Stage != EJTSNavigationMapStage::Interstellar;
+	if (bLocal && (Primary.bGrouped || Group.bKnown))
+		Frame.SystemName = Primary.Source.DisplayName.ToString();
 	PreviousStage = Frame.Stage;
 	// The observer is always the origin. Full hull orientation preserves yaw, pitch and roll.
 	const double MapExtent = Group.Extent / FMath::Max(1.2f, Settings.SystemExtentMultiplier) * 1.35;
 	if (!Frame.bGroundMap) Frame.ShipPosition = FVector2D::ZeroVector;
-	Frame.ShipBearing = 0.0f;
 	const bool bFocusInGroup = Group.Members.ContainsByPredicate([&](int32 I) { return Bodies[I].Actor == FocusBody.Get(); });
 	if (!bFocusInGroup) FocusBody = Primary.Actor;
-	for (int32 Member : Group.Members)
+	if (bLocal)
 	{
-		const auto& Body = Bodies[Member];
-        if (Body.Source.Planet && !Body.Source.Planet->IsNavigationDiscovered()) continue;
-		auto& Contact = Frame.Bodies.AddDefaulted_GetRef();
-		Contact.Id = Body.Actor->GetFName();
-		Contact.Name = Body.Source.DisplayName.ToString();
-		const FVector Radar = ProjectSystemContact(Body.Center - Observer, Ship->GetActorQuat(), MapExtent);
-		Contact.PlanePosition = FVector2D(Radar.Y, -Radar.X * 0.55);
-		Contact.Height = Radar.Z;
-		Contact.Position = Contact.PlanePosition - FVector2D(0, Radar.Z * 0.65);
-		Contact.Radius = FMath::Clamp(static_cast<float>(FMath::Sqrt(Body.Radius / MapExtent) * 0.4),
-			Member == Group.Primary ? 0.26f : 0.035f, 0.34f);
-		Contact.Gravity = FMath::Max(0.0, Body.Gravity / 980.0);
-		Contact.Palette = Body.Source.PaletteIndex;
-		Contact.bCharted = Body.Source.bShowOnStarChart;
-		Contact.bPrimary = Member == Group.Primary;
-		Contact.bFocus = Body.Actor == FocusBody.Get();
-		if (Contact.bFocus && !Frame.bGroundMap)
+		for (int32 Member : Group.Members)
 		{
-			Frame.PlanetName = Contact.Name;
-			Frame.Altitude = Body.Source.Planet ? Manager->GetNavigationSurfaceRangeCentimeters(Ship, Body.Source.Planet) : Body.Source.RangeCentimeters;
+			const auto& Body = Bodies[Member];
+			auto& Contact = Frame.Bodies.AddDefaulted_GetRef();
+			Contact.bCharted = Body.bGrouped || Body.Source.bShowOnStarChart;
+			if (Contact.bCharted)
+			{
+				Contact.Id = Body.Actor->GetFName();
+				Contact.Name = Body.Source.DisplayName.ToString();
+			}
+			const FVector Radar = ProjectSystemContact(Body.Center - Observer, Ship->GetActorQuat(), MapExtent);
+			Contact.PlanePosition = FVector2D(Radar.Y, -Radar.X * 0.55);
+			Contact.Height = Radar.Z;
+			Contact.Position = Contact.PlanePosition - FVector2D(0, Radar.Z * 0.65);
+			Contact.Radius = FMath::Clamp(static_cast<float>(FMath::Sqrt(Body.Radius / MapExtent) * 0.4),
+				Member == Group.Primary ? 0.26f : 0.035f, 0.34f);
+			Contact.Gravity = FMath::Max(0.0, Body.Gravity / 980.0);
+			Contact.Palette = Body.Source.PaletteIndex;
+			Contact.bPrimary = Member == Group.Primary;
+			Contact.bOrbit = Contact.bCharted && !Contact.bPrimary && (Primary.bGrouped || Primary.Source.bShowOnStarChart);
+			const bool bPhysicalFocus = Body.Actor == FocusBody.Get();
+			Contact.bFocus = bPhysicalFocus && Contact.bCharted;
+			if (bPhysicalFocus && !Frame.bGroundMap)
+			{
+				Frame.PlanetName = Contact.Name;
+				Frame.Altitude = Body.Source.Planet ? Manager->GetNavigationSurfaceRangeCentimeters(Ship, Body.Source.Planet) : Body.Source.RangeCentimeters;
+			}
 		}
 	}
-	for (const auto& OtherGroup : Groups)
+	const AActor* Lock = JTSCruiseAssist::Target(Ship);
+	if (!Frame.bGroundMap && JTSCruiseAssist::Available(Ship)) Frame.DriverShip = Ship;
+	const FVector FlightVelocity = Ship->GetFlightVelocity();
+	const FVector Velocity = bCompressed ? Space->NavigationVelocity(ShipLocation, FlightVelocity) : FlightVelocity;
+	double BestAim = -2.;
+	const auto AddContact = [&](const FMapGroup& OtherGroup, int32 Index)
 	{
-		const auto& Star = Bodies[OtherGroup.Primary];
-        if (!OtherGroup.Members.ContainsByPredicate([&](int32 I) { const auto& S=Bodies[I].Source; return S.bShowOnStarChart && (!S.Planet || S.Planet->IsNavigationDiscovered()); })) continue;
-		const FVector Direction = (Star.Center - Observer).GetSafeNormal();
-		const float Bearing = FMath::RadiansToDegrees(FMath::Atan2(FVector::DotProduct(Direction, Ship->GetActorRightVector()),
-			FVector::DotProduct(Direction, Ship->GetActorForwardVector())));
+		const auto& Named = Bodies[Index];
+		if (!IsValid(Named.Actor)) return;
+		// Match steering in authored space, including close passes in a compressed system.
+		const FVector Aim = bCompressed && Space->ContainsBody(Named.Actor)
+			? Space->AuthoredCenter(Named.Actor) : Named.Source.Center;
+		if (Aim.Equals(ShipLocation, UE_SMALL_NUMBER)) return;
 		auto& System = Frame.Systems.AddDefaulted_GetRef();
 		System.Id = OtherGroup.Id;
-		System.Name = Star.Source.DisplayName.ToString();
-		System.RangeCentimeters = FMath::Max(0.0, OtherGroup.Range - Star.Radius) * 100000.0;
-		System.Position = SystemDialPosition(Bearing, System.RangeCentimeters);
-		System.Elevation = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(FVector::DotProduct(Direction, Ship->GetActorUpVector()), -1.0, 1.0)));
-		System.Palette = Star.Source.PaletteIndex;
+		System.Name = Named.Source.DisplayName.ToString();
+		System.Target = Named.Actor;
+		System.Palette = Named.Source.PaletteIndex;
 		System.bActive = OtherGroup.Id == Group.Id;
+		System.bPrimary = Index == OtherGroup.Primary;
+		const FVector Delta = Named.Center - Observer;
+		// The cruise range accounts for the authored surface radius in compressed space.
+		System.RangeCentimeters = FMath::Max(0.f, Named.Source.RangeCentimeters);
+		System.DistanceKm = System.RangeCentimeters / 100000.;
+		System.SetRelativeCourse(Aim - ShipLocation, Ship->GetActorQuat(), FlightVelocity);
+		System.ClosingKmPerSecond = FVector::DotProduct(Delta.GetSafeNormal(), Velocity) / 100000.;
+
+		// Separate close moons without changing their angular position or steering vector.
+		const double Fraction = FMath::Clamp(System.DistanceKm / OtherGroup.Extent, 0., 1.);
+		System.LocalPosition = System.Position.GetSafeNormal() * (.30 + .54 * FMath::Sqrt(Fraction));
+		if (bCompressed && Space->IsStellarCore(Named.Actor))
+			System.Symbol = EJTSChartSymbol::Stellar;
+		else if (System.bPrimary && !Named.Source.Planet)
+		{
+			for (int32 Member : OtherGroup.Members)
+			{
+				const auto* Host = Bodies[Member].Source.Planet.Get();
+				if (Host && Host->GetBackgroundNavigation().ContainsByPredicate([&](const auto& Entry)
+					{ return Entry.Actor == Named.Actor && Entry.CoordinateId == TEXT("Jupiter"); }))
+				{
+					System.Symbol = EJTSChartSymbol::JupiterBands;
+					break;
+				}
+			}
+		}
+
+		const double Alignment = FVector::DotProduct(Ship->GetActorForwardVector(), System.Direction);
+		if (Lock ? Named.Actor == Lock : Alignment > BestAim)
+		{
+			Frame.RouteIndex = Frame.Systems.Num() - 1;
+			Frame.bAutoCruise = Lock != nullptr;
+			BestAim = Alignment;
+		}
+	};
+	if (bLocal)
+	{
+		// A local return is not a permanent coordinate grant.
+		for (int32 Member : Group.Members)
+			if (Bodies[Member].bGrouped || Bodies[Member].Source.bShowOnStarChart)
+				AddContact(Group, Member);
+	}
+	else
+	{
+		// A known satellite unlocks its parent system. Name, vector, range and lock all use the primary.
+		for (const auto& OtherGroup : Groups)
+			if (OtherGroup.bKnown) AddContact(OtherGroup, OtherGroup.Primary);
 	}
 	return Frame;
 }

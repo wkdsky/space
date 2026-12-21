@@ -1,0 +1,6 @@
+Colossal single-phase sci-fi alien Worm King mini-boss 3D game model (Jump to Space style).
+- Style: Clean stylized low-poly matte faceted 3D game asset with crisp planar bevels and matte roughness, paired with emissive amber weak points.
+- Silhouette & Anatomy: Massive thick segmented alien worm reared upright in an imposing S-curve stance, flowing smoothly into ONE single continuous, unbranched, unsplit horizontal segmented tail tapering to a single pointed tip behind the body.
+- Head & Crown: Angular basalt-gray and oxidized Martian-rust faceted rock-armor crown crest, glowing amber eyes, flared cobra-like armored spiny neck hood, and a wide gaping multi-jawed radial maw lined with sharp ivory teeth.
+- Body & Weak Points: Matte dark slate-teal and muted bronze overlapping faceted armored body rings, with two symmetrical rows of large bulging glowing translucent golden-amber bio-sacs along the dorsal spine, upper flanks, and tail base.
+- Topology & Materials: Single watertight mesh, clean silhouette with no loose floating geometry, matte chitin/rock albedo with separate emissive material mask for eyes and amber bio-sacs, pure shadowless neutral lighting.

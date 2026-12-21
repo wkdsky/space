@@ -152,6 +152,7 @@ void AJTSWindrowTurner::EndPlay(EEndPlayReason::Type Reason)
 
 bool AJTSWindrowTurner::HasPower() const
 {
+    if (Bed && Bed->bReclaim) return true;
     const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
     return Perception && Perception->HasFacilityFlag(PowerFlag);
 }

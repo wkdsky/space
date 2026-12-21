@@ -81,6 +81,8 @@ public:
 	/** Queries the server's cached terrain neighbourhood at a position; clients use replicated GetFrame. */
 	UFUNCTION(BlueprintPure, Category = "Ship|Surface Flight")
 	bool Evaluate(AJTSPlanetAnchor* Planet, const FVector& Position, FJTSSurfaceEnvelopeFrame& OutFrame) const;
+	/** Server only. Returns closing risk in [0,1] and the most urgent blocking face. */
+	float ProbeObstacles(const FVector& Velocity, const FVector& Command, FVector& OutNormal) const;
 	void Reset();
 	/** Highest sampled terrain plus full hull clearance, used before leaving a crater vertically. */
 	bool GetTakeoffClearanceRadius(double& OutRadius) const;

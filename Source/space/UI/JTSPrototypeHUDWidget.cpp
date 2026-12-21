@@ -29,6 +29,7 @@
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/ProgressBar.h"
 #include "Components/SizeBox.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
@@ -46,6 +47,7 @@
 #include "Brushes/SlateColorBrush.h"
 #include "space/Components/JTSCarryComponent.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSPlanetGravityComponent.h"
 #include "space/Components/JTSCharacterVitalsComponent.h"
 #include "space/Planets/Mars/JTSWormInfestation.h"
 #include "space/Components/JTSStaminaComponent.h"
@@ -103,6 +105,7 @@
 
 namespace
 {
+	constexpr float NavigationInset = UJTSSpaceDebugWidget::TabWidth + 10.f;
 	constexpr float RevealTime = .60f;
 	constexpr float RevealSwitchTime = .28f;
 	const FLinearColor RevealColor(.46f, 1.f, .91f);
@@ -315,7 +318,6 @@ void UJTSPrototypeHUDWidget::NativeConstruct()
 	BindGameState();
 	BindPlayerHealth();
 	BindPlayerStamina();
-	BindSpacecraftResources();
 	RefreshAvatarSelection();
 	RefreshEarthCollectionDurationText();
 
@@ -514,6 +516,7 @@ void UJTSPrototypeHUDWidget::NativeOnMouseCaptureLost(const FCaptureLostEvent& C
 
 void UJTSPrototypeHUDWidget::NativeDestruct()
 {
+	if (CruiseNavigationWidget) CruiseNavigationWidget->StopLocalSurfaceCapture();
 	UnbindPlayerHealth();
 	UnbindPlayerStamina();
 	UnbindSpacecraftResources();
@@ -527,39 +530,35 @@ void UJTSPrototypeHUDWidget::NativeDestruct()
 	Super::NativeDestruct();
 }
 
-void UJTSPrototypeHUDWidget::RefreshRoomRadar(AJTSCharacter* Viewer, float DeltaSeconds)
+void UJTSPrototypeHUDWidget::RefreshRoomRadar(AJTSCharacter* Viewer, AJTSInteriorZone* Room, float DeltaSeconds)
 {
 	if (!RoomRadar) return;
-	const bool bHeld = Viewer && Viewer->HasCommunicatorInHand();
+	if (!Room && !RadarViewer.IsValid() && RoomRadar->GetVisibility() == ESlateVisibility::Collapsed) return;
+	using JTSBDeckMap::EView;
+	const EView View = JTSBDeckMap::Resolve(Room ? Room->ZoneId : NAME_None, BoundGameState.Get());
+	if (View == EView::Outside)
+	{
+		Room = nullptr;
+		Viewer = nullptr;
+	}
+
+	// Only entering/leaving the deck or receiving its plan replaces this widget.
 	RadarSampleDelay -= DeltaSeconds;
-	if (bHeld && Viewer == RadarViewer.Get() && RadarSampleDelay > 0.f) return;
-	if (!bHeld && !RadarViewer.IsValid() && RoomRadar->GetVisibility() == ESlateVisibility::Collapsed) return;
+	const bool bChanged = RadarRoom.Get() != Room || RadarViewer.Get() != Viewer || RadarView != View;
+	if (!bChanged && RadarSampleDelay > 0.f) return;
 	RadarSampleDelay = .2f;
-	auto* Room = bHeld ? AJTSInteriorZone::FindAt(GetWorld(), Viewer->GetActorLocation()) : nullptr;
-	const FName Id = Room ? Room->ZoneId : NAME_None;
-	const int32 Product = Id == TEXT("B1") ? 0 : Id == TEXT("B2") ? 3 : Id == TEXT("B3") ? 6 : INDEX_NONE;
-	const auto Battery = BoundGameState.IsValid() ? BoundGameState->GetMarsBMBattery() : FJTSBMBatteryState();
-	if (Product == INDEX_NONE || !(Battery.Owns(Product) || Battery.Owns(Product+1) || Battery.Owns(Product+2))) Room = nullptr;
-	if (RadarRoom.Get() != Room || RadarViewer.Get() != Viewer || (!Room && RoomRadar->GetVisibility() != ESlateVisibility::Collapsed))
+	if (bChanged || RoomRadar->IsVisible() != (Room != nullptr))
 	{
 		HallRadar.Reset();
-		RadarViewer = bHeld ? Viewer : nullptr;
+		RadarViewer = Viewer;
 		RadarRoom = Room;
+		RadarView = View;
 		TSharedPtr<SWidget> Map;
-		if (Room && Product == 0)
+		if (Room && Viewer)
 		{
-			HallRadar = SNew(SJTSHallRadar).Zone(Room);
-			Map = HallRadar;
-		}
-		else if (Room && Product == 3) Map = SNew(SJTSGreenhouseRadar).Zone(Room).Viewer(Viewer);
-		else if (Room && Product == 6)
-		{
-			for (TActorIterator<AJTSIcePoolGrid> It(GetWorld()); It; ++It)
-				if (Room->Contains(It->GetActorLocation()))
-				{
-					Map = SNew(SJTSB3TacticalMap).Pool(*It).Viewer(Viewer);
-					break;
-				}
+			const auto* PoolRoom = JTSBDeckMap::Zone(GetWorld(),TEXT("B3"));
+			auto* Pool = PoolRoom ? JTSBDeckMap::FindPool(PoolRoom) : nullptr;
+			Map = JTSBDeckMap::Portable(*Room, *Viewer, View == EView::Blank, HallRadar, Pool);
 		}
 		if (Map)
 			RoomRadar->SetContent(SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
@@ -567,9 +566,8 @@ void UJTSPrototypeHUDWidget::RefreshRoomRadar(AJTSCharacter* Viewer, float Delta
 				[ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[ Map.ToSharedRef() ] ]);
 		else RoomRadar->SetContent(SNullWidget::NullWidget);
 		RoomRadar->SetVisibility(Map ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
-		ApplyLayerVisibility(RightSidebarPanel, !Map && Viewer != nullptr);
 	}
-	if (HallRadar && bHeld) HallRadar->Sample(Viewer->GetActorLocation());
+	if (HallRadar && Viewer && HallRadar->GetVisibility().IsVisible()) HallRadar->Sample(Viewer->GetActorLocation());
 }
 
 void UJTSPrototypeHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -599,10 +597,9 @@ void UJTSPrototypeHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDel
 	const AJTSSpaceWorldManager* const SpaceWorldManager = AJTSSpaceWorldManager::FindSpaceWorldManager(this);
 	const bool bSpaceWorldSurfaceActive = IsValid(SpaceWorldManager) && SpaceWorldManager->IsSurfaceGameplayReady();
 	const bool bSurface = bEarthCollectionActive || bMoonExplorationActive || bSpaceWorldSurfaceActive;
-	RefreshRoomRadar(bSurface && !bGameMenuOpen ? CurrentCharacter : nullptr, InDeltaTime);
+	RefreshFlightNavigation(bSurface, InDeltaTime);
 	if (bSurface)
 	{
-		ApplyLayerVisibility(GameplayLayer, !CurrentCharacter || !CurrentCharacter->IsFirstPersonView() || !CurrentCharacter->IsCommunicatorFocused());
 		RefreshGameplayHud();
 		if (bEarthCollectionActive || bSpaceWorldSurfaceActive)
 		{
@@ -636,7 +633,6 @@ void UJTSPrototypeHUDWidget::NativeTick(const FGeometry& MyGeometry, float InDel
 	}
 	else
 	{
-		RefreshFlightNavigation();
 		if (!bEarthCollectionActive && !bSpaceWorldSurfaceActive)
 		{
 			SetBoardingProgressVisible(false);
@@ -813,13 +809,13 @@ void UJTSPrototypeHUDWidget::BuildWidgetTree()
 			18.0f,
 			FLinearColor(0.70f, 0.92f, 1.0f, 1.0f),
 			ETextJustify::Right);
-		AddCanvasChild(GameplayLayer, FlightTelemetryText, FAnchors(1.0f, 0.0f), FVector2D(-28.0f, 388.0f), FVector2D(300.0f, 120.0f), FVector2D(1.0f, 0.0f));
+		AddCanvasChild(GameplayLayer, FlightTelemetryText, FAnchors(0.0f, 0.0f), FVector2D(28.0f, 332.0f), FVector2D(300.0f, 120.0f));
 
 		CelestialMarkerWidget = WidgetTree->ConstructWidget<UJTSCelestialMarkerWidget>(UJTSCelestialMarkerWidget::StaticClass(), TEXT("CelestialMarkers"));
 		AddCanvasChild(GameplayLayer, CelestialMarkerWidget, FAnchors(0, 0, 1, 1), FVector2D::ZeroVector, FVector2D::ZeroVector);
-		CelestialMarkerWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+		CelestialMarkerWidget->SetVisibility(ESlateVisibility::Collapsed);
 		CruiseNavigationWidget = WidgetTree->ConstructWidget<UJTSCruiseNavigationWidget>(UJTSCruiseNavigationWidget::StaticClass(), TEXT("CruiseNavigation"));
-		AddCanvasChild(GameplayLayer, CruiseNavigationWidget, FAnchors(1.0f, 0.0f), FVector2D(-18.0f, 14.0f), FVector2D(520.0f, 560.0f), FVector2D(1.0f, 0.0f));
+		AddCanvasChild(GameplayLayer, CruiseNavigationWidget, FAnchors(1.0f, 0.0f), FVector2D(-NavigationInset, 14.0f), FVector2D(520.0f, 560.0f), FVector2D(1.0f, 0.0f));
 		CruiseNavigationWidget->SetRenderTransformPivot(FVector2D(1.0f, 0.0f));
 		CruiseNavigationWidget->SetRenderScale(FVector2D(0.5f, 0.5f));
 		ApplyLayerVisibility(CruiseNavigationWidget, false);
@@ -830,7 +826,7 @@ void UJTSPrototypeHUDWidget::BuildWidgetTree()
 			18.0f,
 			FLinearColor(0.90f, 0.96f, 1.0f, 1.0f),
 			ETextJustify::Center);
-		AddCanvasChild(GameplayLayer, FlightSpeedText, FAnchors(0.5f, 0.0f), FVector2D(0.0f, 18.0f), FVector2D(300.0f, 32.0f), FVector2D(0.5f, 0.0f));
+		AddCanvasChild(GameplayLayer, FlightSpeedText, FAnchors(0.5f, 0.0f), FVector2D(0.0f, 2.0f), FVector2D(300.0f, 32.0f), FVector2D(0.5f, 0.0f));
 		ApplyLayerVisibility(FlightSpeedText, false);
 
 		FlightNavPanel = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("FlightNavPanel"));
@@ -903,8 +899,8 @@ void UJTSPrototypeHUDWidget::BuildWidgetTree()
 
 			FlightControlsPanel = MakeBorder(WidgetTree, TEXT("FlightControlsPanel"),
 				FLinearColor(0.025f, 0.045f, 0.075f, 0.78f), 9.0f);
-			AddCanvasChild(GameplayLayer, FlightControlsPanel, FAnchors(1.0f, 0.0f),
-				FVector2D(-18.0f, 308.0f), FVector2D(430.0f, 174.0f), FVector2D(1.0f, 0.0f));
+			AddCanvasChild(GameplayLayer, FlightControlsPanel, FAnchors(0.0f, 0.0f),
+				FVector2D(28.0f, 332.0f), FVector2D(460.0f, 180.0f));
 			UVerticalBox* const ControlsContent = WidgetTree->ConstructWidget<UVerticalBox>(
 				UVerticalBox::StaticClass(), TEXT("FlightControlsContent"));
 			FlightControlsPanel->SetContent(ControlsContent);
@@ -920,7 +916,9 @@ void UJTSPrototypeHUDWidget::BuildWidgetTree()
 				UVerticalBox::StaticClass(), TEXT("FlightControlsSecondary"));
 			if (UHorizontalBoxSlot* const ColumnSlot = Columns->AddChildToHorizontalBox(PrimaryColumn))
 			{
-				ColumnSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+				// Let the widest key combination determine where the second column starts.
+				ColumnSlot->SetSize(FSlateChildSize(ESlateSizeRule::Automatic));
+				ColumnSlot->SetPadding(FMargin(0.f, 0.f, 16.f, 0.f));
 			}
 			if (UHorizontalBoxSlot* const ColumnSlot = Columns->AddChildToHorizontalBox(SecondaryColumn))
 			{
@@ -1157,15 +1155,13 @@ void UJTSPrototypeHUDWidget::BuildWidgetTree()
 
 		RoomRadar = WidgetTree->ConstructWidget<UNativeWidgetHost>(UNativeWidgetHost::StaticClass(), TEXT("RoomRadar"));
 		RoomRadar->SetVisibility(ESlateVisibility::Collapsed);
-		AddCanvasChild(RootCanvas, RoomRadar, FAnchors(1.f,0.f), FVector2D(-28.,70.), FVector2D(310.,305.), FVector2D(1.,0.));
+		AddCanvasChild(GameplayLayer, RoomRadar, FAnchors(1.f,0.f), FVector2D(-NavigationInset,14.), FVector2D(310.,305.), FVector2D(1.,0.));
 		RightSidebarPanel = MakeBorder(WidgetTree, TEXT("RightSidebarPanel"), FLinearColor(0.02f, 0.03f, 0.07f, 0.88f), 6.0f);
-		AddCanvasChild(
-			GameplayLayer,
-			RightSidebarPanel,
-			FAnchors(1.0f, 0.0f),
-			FVector2D(-28.0f, 90.0f),
-			FVector2D(278.0f, 350.0f),
-			FVector2D(1.0f, 0.0f));
+		if (auto* SidebarSlot = AddCanvasChild(GameplayLayer, RightSidebarPanel, FAnchors(1.f, 0.f),
+			FVector2D(-NavigationInset, 14.), FVector2D::ZeroVector, FVector2D(1., 0.)))
+		{
+			SidebarSlot->SetAutoSize(true);
+		}
 		UVerticalBox* const RightSidebarBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("RightSidebarBox"));
 		if (RightSidebarPanel != nullptr && RightSidebarBox != nullptr)
 		{
@@ -1407,6 +1403,8 @@ void UJTSPrototypeHUDWidget::BuildWidgetTree()
 	ApplyLayerVisibility(LaunchingLayer, false);
 	ApplyLayerVisibility(ResultLayer, false);
 	ApplyLayerVisibility(PauseMenuLayer, false);
+	ApplyLayerVisibility(RightSidebarPanel, false);
+	ApplyLayerVisibility(ShipResourcesPanel, false);
 	ApplyLayerVisibility(FuelToMoonPanel, false);
 	ApplyLayerVisibility(InventoryPanel, false);
 	ApplyLayerVisibility(StellarRow, false);
@@ -1752,41 +1750,15 @@ void UJTSPrototypeHUDWidget::RefreshPhaseView(EJTSGameplayPhase NewGameplayPhase
 	// layers stay disabled so they cannot compete with replicated lobby state.
 	ApplyLayerVisibility(StartMenuLayer, false);
 	ApplyLayerVisibility(SettingsLayer, false);
-	ApplyLayerVisibility(GameplayLayer, bGameplaySurface || bSpaceFlight);
+	RefreshFlightNavigation(bGameplaySurface, 0.f);
 	ApplyLayerVisibility(LaunchingLayer, NewGameplayPhase == EJTSGameplayPhase::Launching);
 	ApplyLayerVisibility(ResultLayer, NewGameplayPhase == EJTSGameplayPhase::EarthCaptureFailure || NewGameplayPhase == EJTSGameplayPhase::MoonArrivalSuccess);
-	ApplyLayerVisibility(FuelToMoonPanel, bEarthCollection);
 	ApplyLayerVisibility(TimeText, bEarthCollection);
-	ApplyLayerVisibility(FlightTelemetryText, bSpaceFlight);
-	ApplyLayerVisibility(PlayerCardPanel, bGameplaySurface);
-	RefreshPlayerVitalsRow();
-	ApplyLayerVisibility(InventoryPanel, bGameplaySurface);
-	ApplyLayerVisibility(StellarRow, bGameplaySurface);
-	ApplyLayerVisibility(RightSidebarPanel, bGameplaySurface && (!RoomRadar || RoomRadar->GetVisibility() == ESlateVisibility::Collapsed));
-	if (RightSidebarPanel != nullptr)
-	{
-		if (UCanvasPanelSlot* const SidebarSlot = Cast<UCanvasPanelSlot>(RightSidebarPanel->Slot))
-		{
-			SidebarSlot->SetSize(FVector2D(278.0f, bEarthCollection ? 350.0f : 244.0f));
-		}
-	}
-	ApplyLayerVisibility(ShipResourcesPanel, bGameplaySurface);
 	ApplyLayerVisibility(InteractionPromptText, bGameplaySurface && !bGameMenuOpen);
 	ApplyLayerVisibility(EquipmentHintText, bGameplaySurface && !bGameMenuOpen);
 	ApplyLayerVisibility(CrosshairText, false);
 	ApplyLayerVisibility(GameplayHelpText, false);
-	if (!bSpaceFlight)
-	{
-		SetFlightNavigationVisible(false);
-	}
-	if (!bGameplaySurface)
-	{
-		SetBoardingProgressVisible(false);
-	}
-	if (!bMoonExploration || bGameMenuOpen)
-	{
-		SetSpacecraftNavigationVisibility(false, false);
-	}
+	if (!bGameplaySurface) SetBoardingProgressVisible(false);
 	if (NewGameplayPhase == EJTSGameplayPhase::WaitingToStart)
 	{
 		RefreshEarthCollectionDurationText();
@@ -1820,17 +1792,8 @@ void UJTSPrototypeHUDWidget::SetFlightNavigationVisible(bool bVisible)
 	{
 		CelestialMarkerWidget->SetVisibility(bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
-	ApplyLayerVisibility(CruiseNavigationWidget, bVisible);
-	if (RightSidebarPanel)
-		if (auto* SidebarSlot = Cast<UCanvasPanelSlot>(RightSidebarPanel->Slot))
-			SidebarSlot->SetPosition(FVector2D(-28.0f, bVisible ? 310.0f : 90.0f));
-	ApplyLayerVisibility(FlightSpeedText, bVisible);
 	ApplyLayerVisibility(FlightNavPanel, false);
 	ApplyLayerVisibility(FlightTelemetryText, false);
-	if (!bVisible)
-	{
-		ApplyLayerVisibility(FlightControlsPanel, false);
-	}
 }
 
 AJTSSpacecraftActor* UJTSPrototypeHUDWidget::ResolveFlightSpacecraft() const
@@ -1857,29 +1820,94 @@ bool UJTSPrototypeHUDWidget::IsLocalFlightDriver(const AJTSSpacecraftActor* Spac
 		&& Cast<AJTSSpacecraftActor>(PlayerController->GetPawn()) == Spacecraft;
 }
 
-void UJTSPrototypeHUDWidget::RefreshFlightNavigation()
+void UJTSPrototypeHUDWidget::RefreshFlightNavigation(bool bSurface, float DeltaSeconds)
 {
-	AJTSSpacecraftActor* Spacecraft = ResolveFlightSpacecraft();
-	const AJTSSpaceWorldManager* const Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(this);
 	AJTSCharacter* const Character = FindPlayerCharacter();
-	const bool bOnFoot = IsValid(Character) && !Character->IsBoarded();
-	const bool bShow = IsValid(Manager) && IsValid(Spacecraft) && !bGameMenuOpen && !bOnFoot;
-	SetFlightNavigationVisible(bShow);
-	const bool bDriver = IsLocalFlightDriver(Spacecraft);
-	ApplyLayerVisibility(FlightControlsPanel, bShow && bDriver);
-	ApplyLayerVisibility(FlightLandedExitRow, bShow && bDriver && Spacecraft->IsLanded());
-	ApplyLayerVisibility(FlightSpeedText, bShow && !bOnFoot && IsValid(Spacecraft) && !Spacecraft->IsLanded());
-	if (!bShow || !CruiseNavigationWidget) return;
-	CruiseNavigationWidget->UpdateNavigation(Manager, Spacecraft, Character);
+	AJTSSpacecraftActor* const Craft = ResolveFlightSpacecraft();
+	const auto* Manager = AJTSSpaceWorldManager::FindSpaceWorldManager(this);
+	const bool bBoarded = IsValid(Craft);
+	const bool bGameplay = bSurface || CachedGameplayPhase == EJTSGameplayPhase::SpaceFlight || bBoarded;
+	const bool bFocused = Character && Character->IsCommunicatorFocusedInFirstPerson();
+	ApplyLayerVisibility(GameplayLayer, bGameplay && !bFocused);
+
+	// Surface readiness may replicate after the phase and possession on a joining client.
+	const bool bPersonal = bSurface && IsValid(Character);
+	if (PlayerCardPanel && (PlayerCardPanel->IsVisible() != bPersonal || InventoryPanel->IsVisible() != bPersonal))
+	{
+		ApplyLayerVisibility(PlayerCardPanel, bPersonal);
+		ApplyLayerVisibility(InventoryPanel, bPersonal);
+		ApplyLayerVisibility(StellarRow, bPersonal);
+		RefreshPlayerVitalsRow();
+	}
+
+	// World phase and the shared ship cannot grant access to another player's HUD.
+	const bool bAccess = !bGameMenuOpen && !bFocused && (bSurface || bBoarded)
+		&& !(BoundGameState.IsValid() && BoundGameState->GetSolarHeat().IsTerminal())
+		&& FJTSExpeditionOverlay::CanShowShipInfo(GetOwningPlayerPawn());
+	const bool bHandheld = bAccess && !bBoarded && Character;
+	auto* Room = bHandheld ? JTSBDeckMap::MapRoot(GetWorld(), Character->GetActorLocation()) : nullptr;
+	RefreshRoomRadar(bHandheld ? Character : nullptr, Room, DeltaSeconds);
+
+	const bool bFlight = bAccess && bBoarded && IsValid(Manager);
+	const bool bGround = bHandheld && !Room && IsValid(Manager) && IsValid(Manager->GetCurrentPlanet());
+	const bool bDriver = bFlight && IsLocalFlightDriver(Craft);
+	SetFlightNavigationVisible(bFlight);
+	ApplyLayerVisibility(FlightControlsPanel, bDriver);
+	ApplyLayerVisibility(FlightLandedExitRow, bDriver && Craft->IsLanded());
+	ApplyLayerVisibility(FlightSpeedText, bFlight && !Craft->IsLanded());
+	ApplyLayerVisibility(CruiseNavigationWidget, bFlight || bGround);
+	if (bFlight || bGround)
+	{
+		const float MapScale = bFlight && !Craft->IsLanded() ? .64f : .5f;
+		if (CruiseNavigationWidget->GetRenderTransform().Scale.X != MapScale)
+			CruiseNavigationWidget->SetRenderScale(FVector2D(MapScale));
+		CruiseNavigationWidget->UpdateNavigation(Manager, bFlight ? Craft : FindSpacecraft(), Character);
+	}
+	else if (CruiseNavigationWidget) CruiseNavigationWidget->StopLocalSurfaceCapture();
+
+	ApplyLayerVisibility(RightSidebarPanel, bAccess);
+	ApplyLayerVisibility(ShipResourcesPanel, bAccess);
+	ApplyLayerVisibility(FuelToMoonPanel, bAccess && CachedGameplayPhase == EJTSGameplayPhase::EarthCollection);
+	if (CachedGameplayPhase == EJTSGameplayPhase::EarthCollection && TimeText)
+	{
+		if (auto* ClockSlot = Cast<UCanvasPanelSlot>(TimeText->Slot))
+			ClockSlot->SetPosition(FVector2D(0., bAccess ? 108. : 28.));
+	}
+	if (bAccess)
+	{
+		BindSpacecraftResources();
+		RefreshFuelToMoonHud();
+		if (auto* SidebarSlot = Cast<UCanvasPanelSlot>(RightSidebarPanel->Slot))
+		{
+			const UWidget* Map = RoomRadar->IsVisible() ? static_cast<UWidget*>(RoomRadar.Get()) : CruiseNavigationWidget.Get();
+			double Top = 14.;
+			if (Map->IsVisible())
+			{
+				const auto* MapSlot = CastChecked<UCanvasPanelSlot>(Map->Slot);
+				Top = MapSlot->GetPosition().Y + MapSlot->GetSize().Y * Map->GetRenderTransform().Scale.Y + 10.;
+			}
+			SidebarSlot->SetPosition(FVector2D(-NavigationInset, Top));
+		}
+	}
+	else if (BoundSpacecraftResources.IsValid()) UnbindSpacecraftResources();
+	if (bHandheld && !RoomRadar->IsVisible()) RefreshSpacecraftNavigation(FindSpacecraft());
+	else SetSpacecraftNavigationVisibility(false, false);
+	if (!bFlight) return;
+
 	if (CelestialMarkerWidget)
 	{
-		const auto Bodies = UJTSCelestialNavigationLibrary::GatherBodies(Manager, Spacecraft);
+		auto Bodies = UJTSCelestialNavigationLibrary::GatherBodies(Manager, Craft);
+		// Retain all geometry for occlusion, but never label a contact outside this scope.
+		for (auto& Body : Bodies)
+			if (Body.bShowScreenMarker)
+				Body.bShowScreenMarker = CruiseNavigationWidget->IsFlightContact(
+					Body.Planet ? static_cast<const AActor*>(Body.Planet.Get()) : Body.VisualActor.Get());
 		CelestialMarkerWidget->UpdateMarkers(GetOwningPlayer(), Bodies,
-			!bOnFoot && IsValid(Spacecraft) && Manager->IsCruisePresentationActive(Spacecraft));
+			Manager->IsCruisePresentationActive(Craft));
 	}
-	if (FlightSpeedText && IsValid(Spacecraft))
+	if (FlightSpeedText)
 		FlightSpeedText->SetText(FText::FromString(FString::Printf(TEXT("NAV  %s"),
-			*UJTSCruiseNavigationWidget::FormatNavigationSpeed(Manager->GetNavigationSpeedCentimetersPerSecond(Spacecraft)))));
+			*UJTSCruiseNavigationWidget::FormatNavigationSpeed(Manager->GetNavigationSpeedCentimetersPerSecond(Craft)))));
 }
 
 void UJTSPrototypeHUDWidget::RefreshFlightHud()
@@ -1894,23 +1922,7 @@ void UJTSPrototypeHUDWidget::RefreshFlightHud()
 	}
 
 	AJTSSpacecraftActor* const Spacecraft = ResolveFlightSpacecraft();
-	const bool bLegacySpaceFlight = BoundGameState.IsValid() && BoundGameState->IsSpaceFlight();
-	if (!IsValid(Spacecraft))
-	{
-		SetFlightNavigationVisible(false);
-		if (!bLegacySpaceFlight)
-		{
-			ApplyLayerVisibility(FlightTelemetryText, false);
-			return;
-		}
-
-		ApplyLayerVisibility(FlightTelemetryText, true);
-		FlightTelemetryText->SetText(FText::FromString(TEXT("FLIGHT SYSTEM\nACQUIRING SPACECRAFT")));
-		return;
-	}
-
-	ApplyLayerVisibility(FlightTelemetryText, true);
-	RefreshFlightNavigation();
+	if (!IsValid(Spacecraft) || bGameMenuOpen) return;
 	ApplyLayerVisibility(GameplayHelpText, false);
 	if (const auto* Interference = Spacecraft->GetInterferenceComponent(); Interference->IsControllingFlight())
 	{
@@ -2198,12 +2210,6 @@ void UJTSPrototypeHUDWidget::RefreshGameplayHud()
 	}
 	ApplyLayerVisibility(GameplayHelpText, false);
 
-	AJTSSpacecraftActor* const Spacecraft = FindSpacecraft();
-	BindSpacecraftResources();
-	RefreshSpacecraftNavigation(Spacecraft);
-
-	RefreshFuelToMoonHud();
-
 	if (AvatarBlock != nullptr)
 	{
 		if (const AJTSPlayerState* const PlayerState = GetOwningPlayer() != nullptr ? GetOwningPlayer()->GetPlayerState<AJTSPlayerState>() : nullptr)
@@ -2243,17 +2249,8 @@ void UJTSPrototypeHUDWidget::RefreshEarthCollectionDurationText()
 
 void UJTSPrototypeHUDWidget::RefreshFuelToMoonHud()
 {
-	const bool bEarthCollectionActive = BoundGameState.IsValid() && BoundGameState->IsEarthCollectionActive();
-	const float RequiredFuel = BoundGameState.IsValid()
-		? BoundGameState->GetEarthLaunchFuelRequirement()
-		: 0.0f;
-	const bool bShowFuelPanel = bEarthCollectionActive;
-	ApplyLayerVisibility(FuelToMoonPanel, bShowFuelPanel);
-	if (!bShowFuelPanel)
-	{
-		return;
-	}
-
+	if (!FuelToMoonPanel || !FuelToMoonPanel->IsVisible() || !BoundGameState.IsValid()) return;
+	const float RequiredFuel = BoundGameState->GetEarthLaunchFuelRequirement();
 	const AJTSSpacecraftActor* const Spacecraft = FindSpacecraft();
 	const int32 CurrentFuel = IsValid(Spacecraft) ? Spacecraft->GetFuelCount() : 0;
 	const float Progress = RequiredFuel > 0.0f
@@ -2457,6 +2454,14 @@ bool UJTSPrototypeHUDWidget::ProjectWorldToViewportWidget(
 int32 UJTSPrototypeHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Clip,
 	FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const
 {
+	if (const auto* State = GetWorld() ? GetWorld()->GetGameState<AJTSGameState>() : nullptr;
+		State && State->GetSolarHeat().IsTerminal())
+	{
+		const int32 EndingLayer = FJTSExpeditionOverlay::Paint(this, Geometry, Elements, Layer);
+		return bGameMenuOpen ? Super::NativePaint(Args, Geometry, Clip, Elements, EndingLayer + 1, Style, bEnabled)
+			: EndingLayer;
+	}
+
 	const int32 LastLayer = FJTSExpeditionOverlay::Paint(this, Geometry, Elements,
 		Super::NativePaint(Args, Geometry, Clip, Elements, Layer, Style, bEnabled));
 	const auto* Controller = Cast<AJTSPlayerController>(GetOwningPlayer());
@@ -2817,29 +2822,14 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 void UJTSPrototypeHUDWidget::RefreshSpacecraftNavigation(AJTSSpacecraftActor* Spacecraft)
 {
 	const AJTSMoonSurfaceController* const SurfaceController = AJTSMoonSurfaceController::FindMoonSurfaceController(this);
-	const IJTSMoonSurfaceGameplaySettings* const MoonSettings = IsValid(SurfaceController)
-		? SurfaceController->GetMoonSettings()
-		: nullptr;
 	AJTSCharacter* const PlayerCharacter = FindPlayerCharacter();
 	APlayerController* const PlayerController = GetOwningPlayer();
-	if (!IsValid(SurfaceController)
-		|| !SurfaceController->IsSurfaceGameplayInitialized()
-		|| MoonSettings == nullptr
-		|| !IsValid(Spacecraft)
-		|| !SurfaceController->OwnsSurfaceActor(Spacecraft)
-		|| !IsValid(PlayerCharacter)
-		|| !SurfaceController->OwnsSurfaceActor(PlayerCharacter)
-		|| !IsValid(PlayerController)
-		|| bGameMenuOpen
-		|| PlayerCharacter->IsBoarded()
-		|| (GetWorld() != nullptr && GetWorld()->IsPaused()))
-	{
-		SetSpacecraftNavigationVisibility(false, false);
-		return;
-	}
-
-	AJTSPlanetAnchor* const Planet = SurfaceController->GetOwningPlanet();
-	if (!IsValid(Planet))
+	const auto* Gravity = PlayerCharacter ? PlayerCharacter->FindComponentByClass<UJTSPlanetGravityComponent>() : nullptr;
+	const auto* Planet = Gravity ? Gravity->GetPlanetAnchor() : nullptr;
+	if (!Planet && IsValid(SurfaceController)) Planet = SurfaceController->GetOwningPlanet();
+	if (!IsValid(PlayerController) || !IsValid(PlayerCharacter) || !PlayerCharacter->HasCommunicatorInHand()
+		|| !IsValid(Spacecraft) || !IsValid(Planet) || GetWorld()->IsPaused()
+		|| (Spacecraft->GetLandedPlanet() && Spacecraft->GetLandedPlanet() != Planet))
 	{
 		SetSpacecraftNavigationVisibility(false, false);
 		return;
@@ -2848,12 +2838,8 @@ void UJTSPrototypeHUDWidget::RefreshSpacecraftNavigation(AJTSSpacecraftActor* Sp
 	const FVector PlayerLocation = PlayerCharacter->GetActorLocation();
 	const FVector ShipLocation = Spacecraft->GetActorLocation();
 	const float SurfaceDistance = Planet->ApproximateSurfaceArcDistance(PlayerLocation, ShipLocation);
-	if (SurfaceDistance < MoonSettings->GetSpacecraftMarkerShowDistance())
-	{
-		SetSpacecraftNavigationVisibility(false, false);
-		return;
-	}
-
+	const auto* MoonSettings = IsValid(SurfaceController) && SurfaceController->GetOwningPlanet() == Planet
+		? SurfaceController->GetMoonSettings() : nullptr;
 	const FVector NavigationAnchor = Spacecraft->GetNavigationMarkerWorldLocation();
 	const int32 DistanceMeters = FMath::Max(0, FMath::RoundToInt(SurfaceDistance / 100.0f));
 
@@ -2872,15 +2858,19 @@ void UJTSPrototypeHUDWidget::RefreshSpacecraftNavigation(AJTSSpacecraftActor* Sp
 	const float ForwardDot = FVector::DotProduct(ToNavigationAnchor.GetSafeNormal(), CameraMatrix.GetUnitAxis(EAxis::X));
 	FVector2D ProjectedLocation;
 	const bool bProjected = ProjectWorldToViewportWidget(NavigationAnchor, ProjectedLocation);
-	const float BaseSafeInset = MoonSettings->GetSpacecraftMarkerScreenSafeMargin();
+	const float BaseSafeInset = MoonSettings ? MoonSettings->GetSpacecraftMarkerScreenSafeMargin() : 32.f;
+	// Reserve the right column and the hull strip for both projected and off-screen labels.
+	const double RightLimit = ViewportSize.X - NavigationInset - (RoomRadar->IsVisible() ? 322. : 292.);
 	const float HysteresisInset = bSpacecraftWasOnScreen ? -12.0f : 12.0f;
 	const float SafeInset = FMath::Max(16.0f, BaseSafeInset + HysteresisInset);
 	const bool bOnScreen = bProjected
 		&& ForwardDot > 0.0f
 		&& ProjectedLocation.X >= SafeInset
-		&& ProjectedLocation.X <= ViewportSize.X - SafeInset
-		&& ProjectedLocation.Y >= SafeInset
-		&& ProjectedLocation.Y <= ViewportSize.Y - SafeInset;
+		&& ProjectedLocation.X <= RightLimit - 75.
+		&& ProjectedLocation.Y >= 100.
+		&& (ProjectedLocation.Y >= 204. || FMath::Abs(ProjectedLocation.X - ViewportSize.X * .5) > 230.)
+		&& (ProjectedLocation.X >= 390. || ProjectedLocation.Y >= 420.)
+		&& ProjectedLocation.Y <= ViewportSize.Y - 250.;
 	if (bOnScreen)
 	{
 		if (SpacecraftWorldMarkerSlot != nullptr)
@@ -2916,14 +2906,19 @@ void UJTSPrototypeHUDWidget::RefreshSpacecraftNavigation(AJTSSpacecraftActor* Sp
 	}
 	EdgeDirection.Normalize();
 
-	const float SafeMargin = MoonSettings->GetSpacecraftMarkerScreenSafeMargin();
+	const float SafeMargin = BaseSafeInset;
 	const FVector2D AvailableHalfExtent(
 		FMath::Max(1.0f, ViewportCenter.X - SafeMargin - 58.0f),
 		FMath::Max(1.0f, ViewportCenter.Y - SafeMargin - 181.0f));
 	const float EdgeScale = 1.0f / FMath::Max(
 		FMath::Abs(EdgeDirection.X) / AvailableHalfExtent.X,
 		FMath::Abs(EdgeDirection.Y) / AvailableHalfExtent.Y);
-	const FVector2D EdgePosition = ViewportCenter + EdgeDirection * EdgeScale;
+	FVector2D EdgePosition = ViewportCenter + EdgeDirection * EdgeScale;
+	EdgePosition.X = FMath::Min(EdgePosition.X, RightLimit - 58.);
+	// The communicator hint sits above the quickbar at the bottom center.
+	if (FMath::Abs(EdgePosition.X - ViewportCenter.X) < 280.)
+		EdgePosition.Y = FMath::Min(EdgePosition.Y, ViewportSize.Y - 300.);
+	if (EdgePosition.X < 370.) EdgePosition.Y = FMath::Max(EdgePosition.Y, 360.);
 	if (SpacecraftEdgeIndicatorSlot != nullptr)
 	{
 		SpacecraftEdgeIndicatorSlot->SetPosition(EdgePosition);
@@ -3299,6 +3294,9 @@ void UJTSPrototypeHUDWidget::HandleGameMenuQuitClicked()
 
 AJTSSpacecraftActor* UJTSPrototypeHUDWidget::FindSpacecraft() const
 {
+	if (auto* Craft = ResolveFlightSpacecraft()) return Craft;
+	if (BoundGameState.IsValid() && IsValid(BoundGameState->GetActiveSpacecraft()))
+		return BoundGameState->GetActiveSpacecraft();
 	if (CachedSpacecraft.IsValid())
 	{
 		return CachedSpacecraft.Get();

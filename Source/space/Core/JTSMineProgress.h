@@ -74,6 +74,7 @@ struct FJTSMineProgress
     UPROPERTY() int32 Worms=0;
     UPROPERTY() int32 Harvest=0;
     UPROPERTY() int32 Plow=1;
-    UPROPERTY() float Growing=0;
+    UPROPERTY() TArray<float> SoilActivity;
+    UPROPERTY() TArray<float> SoilStock;
 };
 

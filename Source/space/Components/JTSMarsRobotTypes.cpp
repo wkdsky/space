@@ -9,6 +9,9 @@ UJTSMarsRobotProfile::UJTSMarsRobotProfile()
     Medium.StrideCm = {100,130};
     Medium.Cadence = {2.2,2.8};
     Medium.Speed = {360,420};
+    Medium.DriveScale = .85f;
+    Medium.AccelerationTime = .46f;
+    Medium.TurnDegreesPerSecond = 205.f;
     Medium.Lift = 30;
     Medium.SlideCm = -12.7f;
     Medium.RigTransform.SetScale3D(FVector(1.4));
@@ -22,6 +25,9 @@ UJTSMarsRobotProfile::UJTSMarsRobotProfile()
     Heavy.StrideCm = {160,200};
     Heavy.Cadence = {.8,1.1};
     Heavy.Speed = {180,230};
+    Heavy.DriveScale = 1.f;
+    Heavy.AccelerationTime = .65f;
+    Heavy.TurnDegreesPerSecond = 135.f;
     Heavy.Lift = 45;
     Heavy.SlideCm = 14.f;
     Heavy.RigTransform.SetScale3D(FVector(2.1));

@@ -9,6 +9,10 @@
 #include "space/Player/JTSCharacter.h"
 #include "space/Player/JTSPlayerController.h"
 #include "space/Player/JTSPlayerState.h"
+#include "Kismet/GameplayStatics.h"
+#include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSSpacecraftDurabilityComponent.h"
+#include "space/Components/JTSSpacecraftFlightMovementComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Components/JTSShipDockComponent.h"
 #include "space/Items/JTSItemDefinition.h"
@@ -49,6 +53,18 @@ void AJTSSpaceWorldGameMode::BeginPlay()
 	StartedLandingSequences.Empty();
 	InitializedSurfacePlanets.Empty();
 	const auto* EntryExpedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
+	if (auto* State = GetGameState<AJTSGameState>(); State && EntryExpedition && EntryExpedition->HasActiveExpedition())
+	{
+		const auto& Snapshot = EntryExpedition->GetSnapshot();
+		State->SetExpeditionId(Snapshot.ExpeditionId);
+		// Restoring an ending never starts a new landing, emits the hook or writes the slot again.
+		if (Snapshot.SolarHeat.IsTerminal())
+		{
+			State->PublishSolarHeat(Snapshot.SolarHeat.Band, Snapshot.SolarHeat.ServerTime, Snapshot.SolarHeat.HitPoint, true);
+			FinishSolarExpedition(nullptr);
+			return;
+		}
+	}
 	const FString EntryMap = EntryExpedition ? EntryExpedition->GetSnapshot().CurrentMapPackage : FString();
 	const FString EntryPlanetId = EntryExpedition ? EntryExpedition->GetSnapshot().CurrentPlanetId : FString();
 
@@ -118,6 +134,55 @@ void AJTSSpaceWorldGameMode::BeginPlay()
 	}
 }
 
+void AJTSSpaceWorldGameMode::HandleSolarMelt(AJTSSpacecraftActor* Ship, const FString& ExpeditionId,
+	double ServerTime, const FVector& HitPoint)
+{
+	auto* State = GetGameState<AJTSGameState>();
+	if (!HasAuthority() || !State || !IsValid(Ship) || Ship != State->GetActiveSpacecraft()
+		|| State->GetExpeditionId() != ExpeditionId || State->GetSolarHeat().IsTerminal()) return;
+
+	// Latch before damage callbacks, including the case where inertial drift carried a wreck into the core.
+	State->PublishSolarHeat(EJTSSolarBand::Melt, ServerTime, HitPoint);
+	// Pin even a through-going chord to its first contact for the replicated final frame.
+	Ship->SetActorLocation(HitPoint, false, nullptr, ETeleportType::TeleportPhysics);
+	Ship->GetFlightMovementComponent()->StopMovementImmediately();
+	if (auto* Hull = Ship->FindComponentByClass<UJTSSpacecraftDurabilityComponent>())
+	{
+		if (Hull->Hull > 0.f) UGameplayStatics::ApplyDamage(Ship, Hull->Hull, nullptr, nullptr, nullptr);
+		if (Hull->Hull > 0.f) Hull->RestoreHull(0.f);
+		Hull->EstimatedSurvivalSeconds = 0.f;
+		Ship->ForceNetUpdate();
+	}
+	FinishSolarExpedition(Ship);
+	OnSolarMelt.Broadcast(Ship, ExpeditionId, ServerTime, HitPoint);
+	UE_LOG(LogTemp, Log, TEXT("OnSolarMelt Ship=%s ExpeditionId=%s ServerTime=%.6f HitPoint=%s"),
+		*GetNameSafe(Ship), *ExpeditionId, ServerTime, *HitPoint.ToString());
+	if (auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
+		Expedition && Expedition->HasActiveExpedition() && Expedition->GetSnapshot().ExpeditionId == ExpeditionId)
+	{
+		if (!Expedition->SaveNow()) Expedition->RequestSave();
+	}
+}
+
+void AJTSSpaceWorldGameMode::FinishSolarExpedition(AJTSSpacecraftActor* Ship)
+{
+	GetGameState<AJTSGameState>()->SetGameplayPhase(EJTSGameplayPhase::SolarMelt);
+	for (auto* Player : GetActivePlayerStates())
+	{
+		// The driver's possessed pawn is the ship. Remote crew may still be on the surface.
+		auto* Character = Cast<AJTSCharacter>(Player->GetPawn());
+		if (Ship)
+			for (const auto& Seat : Ship->GetOccupants())
+				if (Seat.PlayerState == Player && Seat.Character) { Character = Seat.Character.Get(); break; }
+		Player->SetExpeditionStatus(EJTSPlayerExpeditionStatus::Dead);
+		Player->ForceNetUpdate();
+		// Set terminal health without firing ordinary inventory-drop / landed-respawn handlers.
+		if (IsValid(Character)) Character->GetHealthComponent()->RestoreAuthoritativeHealth(0.f);
+	}
+	if (auto* Online = GetGameInstance()->GetSubsystem<UJTSOnlineSessionSubsystem>())
+		Online->UpdateExpeditionPhase(EJTSGameplayPhase::SolarMelt);
+}
+
 void AJTSSpaceWorldGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (AJTSPlanetLandingManager* const LandingManager = PlanetLandingManager.Get())
@@ -156,6 +221,7 @@ void AJTSSpaceWorldGameMode::HandleStartingNewPlayer_Implementation(APlayerContr
 
 void AJTSSpaceWorldGameMode::HandlePlayerCharacterDeath(AJTSCharacter* Character)
 {
+	if (const auto* State = GetGameState<AJTSGameState>(); State && State->GetSolarHeat().IsTerminal()) return;
 	if (GetWorld() == nullptr || GetWorld()->GetNetMode() == NM_Client)
 	{
 		return;
@@ -228,6 +294,7 @@ AJTSPlanetLandingManager* AJTSSpaceWorldGameMode::FindOrCreatePlanetLandingManag
 
 void AJTSSpaceWorldGameMode::StartInitialLandingSequence(APlayerController* PlayerController)
 {
+	if (const auto* State = GetGameState<AJTSGameState>(); State && State->GetSolarHeat().IsTerminal()) return;
 	if (!IsValid(PlayerController) || StartedLandingSequences.Contains(PlayerController))
 	{
 		return;
@@ -329,6 +396,7 @@ void AJTSSpaceWorldGameMode::InitializeSurfaceExpeditionCrew(
 
 bool AJTSSpaceWorldGameMode::DebugTravelExpedition(AJTSPlayerController* Requester, AJTSPlanetAnchor* Planet)
 {
+	if (const auto* State = GetGameState<AJTSGameState>(); State && State->GetSolarHeat().IsTerminal()) return false;
 	if (!HasAuthority() || !IsHostController(Requester) || !Planet || !FindSurfaceGameplayDefinition(Planet)) return false;
 	auto* Landing = PlanetLandingManager.Get();
 	if (!Landing || !Landing->TransferExpedition(Requester, Planet)) return false;

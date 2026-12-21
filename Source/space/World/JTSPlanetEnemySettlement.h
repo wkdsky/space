@@ -9,7 +9,7 @@ class AJTSPlanetAnchor;
 class USphereComponent;
 
 /** Level-authored settlement recipe. The active surface controller supplies its Planet at runtime. */
-UCLASS(Blueprintable)
+UCLASS(Blueprintable, Config=Game)
 class SPACE_API AJTSPlanetEnemySettlement : public AActor
 {
 	GENERATED_BODY()
@@ -28,6 +28,7 @@ public:
 	void SetInitialPopulation(int32 Count) { EnemyCount = FMath::Clamp(Count, 0, 512); }
 
 protected:
+	UPROPERTY(Config) TArray<FName> DisabledPopulationFlags;
 	virtual AActor* SpawnSettlementEnemy(const FTransform& Pose, const FVector& Ground);
 	virtual FVector GetSettlementLocation() const { return GetActorLocation(); }
 	virtual void OnConstruction(const FTransform& Transform) override;

@@ -44,14 +44,16 @@ public:
     bool HasRoute() const {return !Route.IsEmpty();}
     void Simulate(UJTSMarsRobotMotionComponent& Motion,float Now,float Dt);
     bool IsEngaged() const {return Target.IsValid() || bCommitted;}
-    TFunction<void(const FVector&,const FVector&)> OnBeam;
+    AActor* GetCombatTarget() const {return Target.Get();}
 private:
-    bool Clear(const FVector& Start,AJTSCharacter* Player) const;
+    TWeakObjectPtr<class AJTSMineSettlement> Mine;
+    float NextMineSearch=0;
+    bool Clear(const FVector& Start,AActor* Player) const;
     void Steer(const FJTSRobotSetup& Setup,const FVector& Direction,const FVector& Facing,float Dt);
     void Hit(UJTSMarsRobotMotionComponent& Motion,float PreviousAge,float Age);
     TArray<TWeakObjectPtr<AJTSCharacter>> Candidates;
-    TWeakObjectPtr<AJTSCharacter> Target;
-    TSet<TWeakObjectPtr<AJTSCharacter>> Struck;
+    TWeakObjectPtr<AActor> Target;
+    TSet<TWeakObjectPtr<AActor>> Struck;
     TArray<FVector> Route;
     FVector StationFacing=FVector::ZeroVector;
     int32 Waypoint=0;

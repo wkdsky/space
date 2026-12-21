@@ -144,6 +144,7 @@ private:
 	static TArray<FJTSResourceAmount> ToResourceArray(const TMap<EJTSResourceType, int32>& Storage);
 	static TMap<EJTSResourceType, int32> ToResourceMap(const TArray<FJTSResourceAmount>& Storage);
 
+	bool bSolarResultSaved = false;
 	FJTSExpeditionSnapshot Snapshot;
 	FString JoinCode;
 	FString JoinPasswordHash;

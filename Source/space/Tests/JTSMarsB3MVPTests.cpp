@@ -10,6 +10,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
+#include "space/Characters/JTSPlanetSurfaceCreature.h"
+#include "space/Components/JTSCreatureTacticsComponent.h"
+#include "space/World/JTSPlanetAnchor.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Components/JTSWallClimbComponent.h"
@@ -58,6 +61,19 @@ bool FJTSMarsB3VoronoiTest::RunTest(const FString&)
         TestTrue(TEXT("35% load follows shared-edge length"), FMath::IsNearlyEqual(
             100.f - Ice.Integrity[Edge.Neighbor], 24.5f * Edge.Length / SharedLength, .001f));
 
+    Ice.Reset();
+    Ice.Load(Main, 66.f, Changed);
+    Ice.AdvanceFractures(.5f, Changed);
+    TestTrue(TEXT("Deep crack gives a brief escape window"), Ice.Condition(Main) == ECondition::DeepCrack);
+    Ice.ResetUnoccupiedFloes({});
+    Ice.AdvanceFractures(.1f, Changed);
+    TestTrue(TEXT("Stepping off does not cancel a committed break"), Ice.Condition(Main) == ECondition::Broken);
+    Ice.Reset();
+    Ice.Load(Main, 66.f, Changed);
+    Ice.StartFreeze(Floe.Zone, 10.);
+    Ice.AdvanceFreeze(13.1, Changed);
+    Ice.AdvanceFractures(1.f, Changed);
+    TestTrue(TEXT("Refreezing cancels a pending fracture"), Ice.Condition(Main) == ECondition::Intact);
     Ice.Reset();
     const int32 Adjacent = Floe.Edges[0].Neighbor;
     Ice.Integrity[Main] = 1.f;
@@ -165,10 +181,18 @@ bool FJTSMarsB3AuthorityTest::RunTest(const FString&)
     Move->Velocity = FVector(500.,0.,0.);
     TestTrue(TEXT("500 cm/s fixture is supported by the ice"), Move->CurrentFloor.HitResult.GetActor() == Pool);
     TestFalse(TEXT("Normal walking speed does not express sprint intent"), Player->IsActivelySprinting());
-    for (int32 Step = 0; Step < 10; ++Step)
-        Pool->UpdateVoronoiPool(World->GetTimeSeconds()+Step*.1, .1f);
-    TestTrue(TEXT("500 cm/s walking removes exactly 26 integrity in one second"),
-        FMath::IsNearlyEqual(Pool->Voronoi.Integrity[WalkCell], 74.f, .02f));
+    for (int32 Step = 1; Step <= 21; ++Step)
+    {
+        Pool->UpdateVoronoiPool(World->GetTimeSeconds() + Step * .1, .1f);
+        if (Step == 2) TestTrue(TEXT("A passing foot cracks fresh ice within 0.2 s"),
+            Pool->GetCellState(WalkCell) == EJTSIceCellState::Cracked);
+        if (Step == 15 || Step == 20) TestTrue(TEXT("Deep warning precedes collapse"),
+            Pool->GetCellState(WalkCell) == EJTSIceCellState::Thin);
+    }
+    TestTrue(TEXT("One player breaks a fresh floe at 2.1 s"), Pool->GetCellState(WalkCell) == EJTSIceCellState::Broken);
+    Pool->InitializeCellState();
+    Pool->OnRep_Cells();
+    Move->FindFloor(Player->GetActorLocation(), Move->CurrentFloor, false);
 
     UFunction* SprintIntent = Player->FindFunction(TEXT("ServerSetSprintIntent"));
     if (!TestNotNull(TEXT("Sprint intent RPC is available"), SprintIntent)) return false;
@@ -177,13 +201,55 @@ bool FJTSMarsB3AuthorityTest::RunTest(const FString&)
     Move->Velocity = FVector(800., 0., 0.);
     TestTrue(TEXT("800 cm/s sprint fixture has active server sprint intent"), Player->IsActivelySprinting());
     Pool->UpdateVoronoiPool(World->GetTimeSeconds() + 1., .1f);
-    TestTrue(TEXT("First sprint step removes 18 plus 62 per second"),
-        FMath::IsNearlyEqual(Pool->Voronoi.Integrity[WalkCell], 49.8f, .02f));
+    TestTrue(TEXT("First sprint step removes 18 plus 80 per second"),
+        FMath::IsNearlyEqual(Pool->Voronoi.Integrity[WalkCell], 74.f, .02f));
     Pool->UpdateVoronoiPool(World->GetTimeSeconds() + 1.1, .1f);
-    TestTrue(TEXT("Sprint between steps removes 62 per second"),
-        FMath::IsNearlyEqual(Pool->Voronoi.Integrity[WalkCell], 43.6f, .02f));
+    TestTrue(TEXT("Sprint between steps removes 80 per second"),
+        FMath::IsNearlyEqual(Pool->Voronoi.Integrity[WalkCell], 66.f, .02f));
     bSprintRequested = false;
     Player->ProcessEvent(SprintIntent, &bSprintRequested);
+
+    auto* Planet = World->SpawnActor<AJTSPlanetAnchor>(FVector(0,0,-2000), FRotator::ZeroRotator);
+    auto* Fish = World->SpawnActor<AJTSPlanetSurfaceCreature>(BreakLocation - FVector(0,0,125), FRotator::ZeroRotator, Spawn);
+    auto* Hunter = Fish->FindComponentByClass<UJTSCreatureTacticsComponent>();
+    Hunter->Tactic = EJTSCreatureTactic::IcePatrol;
+    Hunter->bAquaticPatrol = true;
+    const auto Hunt = [&](int32 Steps)
+    {
+        for (int32 I = 0; I < Steps; ++I)
+        {
+            Advance(.05f);
+            Hunter->Update(Planet, .05f);
+        }
+    };
+    Hunter->Update(Planet, .05f);
+    TestTrue(TEXT("A moving player attracts pursuit without a ram"), Hunter->Posture == EJTSCreaturePosture::Attack);
+    Move->Velocity = FVector::ZeroVector;
+    Hunt(6);
+    TestTrue(TEXT("Stopping on ice triggers a warning"), Hunter->Posture == EJTSCreaturePosture::Warning);
+    Put(BreakLocation - FVector(0,0,110));
+    Hunt(11);
+    TestTrue(TEXT("Submerging cancels the ram and pursuit"), Hunter->Posture == EJTSCreaturePosture::Rest
+        && Pool->GetCellState(WalkCell) != EJTSIceCellState::Broken);
+
+    Pool->InitializeCellState();
+    Pool->OnRep_Cells();
+    Put(BreakLocation + FVector(0,0,Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+2.));
+    Move->SetMovementMode(MOVE_Walking);
+    Move->FindFloor(Player->GetActorLocation(), Move->CurrentFloor, false);
+    // Keep the crack light so that foot pressure alone cannot account for the break.
+    const float NormalLoad = Pool->FootLoadPerSecond;
+    Pool->FootLoadPerSecond = 0.f;
+    Pool->DamageCell(WalkCell, 9.f);
+    TestTrue(TEXT("Light crack before impact"), Pool->GetCellState(WalkCell) == EJTSIceCellState::Cracked);
+    Hunt(21);
+    TestTrue(TEXT("One ram shatters lightly cracked ice and sends the adult away"),
+        Pool->GetCellState(WalkCell) == EJTSIceCellState::Broken && Hunter->Posture == EJTSCreaturePosture::Retreat);
+    Fish->Destroy();
+    Planet->Destroy();
+    Pool->FootLoadPerSecond = NormalLoad;
+    Pool->InitializeCellState();
+    Pool->OnRep_Cells();
 
     auto* WetValve = World->SpawnActor<AJTSB3HeatingValve>(FVector(-1100,1975,80), FRotator::ZeroRotator, Spawn);
     Put(FVector(-1100,1905,150));
@@ -265,8 +331,12 @@ bool FJTSMarsB3AuthorityTest::RunTest(const FString&)
     Expedition->SetFacilityFlag(TEXT("Mars_Power"));
     auto& Battery = Expedition->GetMutableSnapshot().MarsBMBattery;
     Battery.ReserveSeconds = 38*15;
+    Battery.ShopCursorIndex = 7;
+    Button->Module = EJTSB3Module::Terrain;
+    Button->Press(Player,7);
+    TestTrue(TEXT("Server denies a forged terrain page before terminal sync"), !Battery.Owns(7) && Battery.PoolKg()==38.f);
+    Expedition->SetFacilityFlag(Battery.BasePlanFlag());
     Battery.ShopCursorIndex = 8;
-    Button->Module = EJTSB3Module::Terrain; // physical OK
     Button->Press(Player,8);
     TestEqual(TEXT("Cryo purchase rejects missing map without debit"), Battery.PoolKg(), 38.f);
     for (const EJTSB3Module Module : {EJTSB3Module::Biology, EJTSB3Module::Terrain, EJTSB3Module::Condenser})
@@ -284,6 +354,39 @@ bool FJTSMarsB3AuthorityTest::RunTest(const FString&)
     TestTrue(TEXT("Server accepts an eligible condenser activation"), Pool->ActivateCondenser(0, *Player));
     TestFalse(TEXT("Server enforces cooldown"), Pool->ActivateCondenser(0, *Player));
 
+    // The freezing wave seals a hole above a swimmer, including while the
+    // broken mesh is still sinking. It cannot serve as a self or team rescue.
+    const int32 SealCell = Pool->CellAt(FVector(-1200,-1200,0));
+    const FVector SealCenter = Pool->GetCellCenter(SealCell);
+    TestTrue(TEXT("Open a hole for the condenser"), Pool->DamageCell(SealCell, 100.f));
+    Put(SealCenter - FVector(0,0,38.));
+    Move->SetMovementMode(MOVE_Custom, UJTSCharacterMovementComponent::ColdWaterMode);
+    Pool->UpdateVoronoiPool(World->GetTimeSeconds(), 0.f);
+    TestTrue(TEXT("The swimmer is in the hole"), Pool->GetSubmergedPlayers().Contains(Player));
+    TestFalse(TEXT("The ice edge cannot rescue a swimmer"), Pool->CanRescue(Player, Player, SealCenter, SealCell));
+    TestFalse(TEXT("A safe-surface search cannot lift the swimmer"), Pool->Rescue(*Player, SealCenter));
+    TestFalse(TEXT("The legacy pull cannot place a swimmer on the ice"), Pool->MoveToSurface(*Player, SealCenter));
+    Pool->UpdateVoronoiPool(World->GetTimeSeconds() + FJTSB3VoronoiIce::FreezeSeconds + .1, 0.f);
+    const double Ceiling = -FJTSB3VoronoiIce::Thickness - Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+    TestTrue(TEXT("The restored floe blocks the swimmer from above"),
+        Pool->GetCellState(SealCell) == EJTSIceCellState::Thick && Pool->GetCellCollision(SealCell)->IsCollisionEnabled()
+        && Pool->GetSubmergedPlayers().Contains(Player) && Player->GetActorLocation().Z <= Ceiling
+        && FVector::DistSquared2D(Player->GetActorLocation(), SealCenter) < 1.);
+    Move->bRunPhysicsWithNoController = true;
+    for (int32 N = 0; N < 24; ++N)
+    {
+        Player->AddMovementInput(FVector::UpVector, 1.f, true);
+        Advance(.025f);
+    }
+    TestTrue(TEXT("Holding up cannot swim through solid ice"),
+        Move->CustomMovementMode == UJTSCharacterMovementComponent::ColdWaterMode
+        && Player->GetActorLocation().Z <= Ceiling + 1. && Pool->GetSubmergedPlayers().Contains(Player));
+    Move->bRunPhysicsWithNoController = false;
+
+    TestTrue(TEXT("Swimming between the two ladder shafts stays in cold water"), Pool->IsSubmergedAt(FVector(0,1985,-310)));
+    TestTrue(TEXT("Diving behind a ladder keeps vertical swim controls"), Pool->IsSubmergedAt(FVector(-1100,2200,-330)));
+    TestFalse(TEXT("The entry platform stays dry"), Pool->IsSubmergedAt(FVector(-1100,2260,90)));
+    TestFalse(TEXT("Water does not extend beyond the pool sides"), Pool->IsSubmergedAt(FVector(-2200,1985,-310)));
     const FVector Well(-1100,2050,-139);
     Put(Well);
     Advance(.25f);
@@ -293,7 +396,7 @@ bool FJTSMarsB3AuthorityTest::RunTest(const FString&)
         Pool->ReportJuvenileContact(*Player);
         Advance(.25f);
     }
-    TestTrue(TEXT("Sustained juvenile contacts attract adults"), Pool->HasJuvenileBeacon(*Player));
+    TestTrue(TEXT("Sustained juvenile contacts signal a school in water"), Pool->HasJuvenileBeacon(*Player));
     auto* WellDeck = World->SpawnActor<AStaticMeshActor>(FVector(-1100,2330,67.5), FRotator::ZeroRotator, Spawn);
     auto* DeckMesh = WellDeck->GetStaticMeshComponent();
     DeckMesh->SetMobility(EComponentMobility::Movable);

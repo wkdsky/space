@@ -342,7 +342,7 @@ def fish_blueprint(age):
     tactics = defaults.get_editor_property('creature_tactics')
     tactics.set_editor_properties(dict(tactic=u.JTSCreatureTactic.ICE_PATROL, aquatic_patrol=True, passive=False,
         body_mesh=asset('SM_B3_IceGill_'+age),body_material=None,body_size=V(1,1,1),body_offset=V(),
-        detect_radius=1800. if juvenile else 760.,attack_speed=280. if juvenile else 185.,
+        detect_radius=1800. if juvenile else 1000.,attack_speed=280. if juvenile else 460.,
         damage=3.5 if juvenile else 32.,
         underwater_impact_shake=u.load_class(None,'/Script/space.JTSGroundTremorShake') if not juvenile else None))
     u.BlueprintEditorLibrary.compile_blueprint(bp)
@@ -352,7 +352,10 @@ def fish_blueprint(age):
 
 fish = {age:fish_blueprint(age) for age in ('Adult','Juvenile')}
 groups = [
-    ('Adult',(-1260,-1380,-211),[(-1260,-1380,-211),(1260,1380,-211)]),
+    ('Adult',(-1260,-1380,-211),[(-1260,-1380,-211),(1260,1380,-211),
+        (1260,-1380,-211),(-1260,1380,-211),(-400,-1450,-211),(400,-1450,-211),
+        (-400,1450,-211),(400,1450,-211),(-1450,-400,-211),(-1450,400,-211),
+        (1450,-400,-211),(1450,400,-211)]),
     ('Juvenile',(-1270,1030,-119),[(-1270,1030,-119),(-1205,1100,-149),(-1380,940,-101),(-1120,970,-155)]),
     ('Juvenile',(1375,-1110,-142),[(1375,-1110,-142),(1310,-1020,-108),(1490,-1170,-118)]),
     ('Juvenile',(870,1520,-120),[(870,1520,-120),(950,1590,-98),(785,1470,-128)]),
@@ -413,4 +416,4 @@ zone.get_editor_property('bounds').set_box_extent(V(2745,3645,755))
 put(zone,(0,0,390))
 ACTORS.clear_actor_selection_set()
 assert LEVEL.save_current_level()
-u.log('B3 room, reusable geometry, four valve links, ten juveniles and two adults, and three BM offers saved')
+u.log('B3 room, reusable geometry, four valve links, ten juveniles and twelve adults, and three BM offers saved')

@@ -42,6 +42,7 @@ public:
     bool StartFreeze(int32 Zone, double Now);
     void AdvanceFreeze(double Now, TArray<int32>& Changed);
     void Load(int32 Cell, float Amount, TArray<int32>& Changed);
+    void AdvanceFractures(float Seconds, TArray<int32>& Changed);
     void Stand(int32 Cell, float Seconds, TArray<int32>& Changed);
     void ResetUnoccupiedFloes(const TSet<int32>& Occupied);
     ECondition Condition(int32 Cell) const;
@@ -55,6 +56,7 @@ public:
 private:
     void ApplyShock(int32 Cell, float Amount, TArray<int32>& Changed, TArray<int32>& Cascade);
     TArray<float> UnstableSeconds;
+    TArray<float> FractureAge;
     TArray<float> FreezeOffsets;
     TBitArray<> PassedWavefront;
 };

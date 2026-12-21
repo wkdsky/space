@@ -54,6 +54,8 @@ public:
     UPROPERTY(EditAnywhere, ReplicatedUsing=OnRep_Cells, Category="Ice Pool|Voronoi") int32 VoronoiSeed = 20481;
     UPROPERTY(EditAnywhere, Category="Ice Pool|Voronoi") TArray<TObjectPtr<UMaterialInterface>> VoronoiMaterials;
     UPROPERTY(EditAnywhere, Category="Ice Pool|Voronoi") TArray<FVector2D> EscapeWells;
+    UPROPERTY(EditAnywhere, Category="Ice Pool|Voronoi", meta=(ClampMin="0")) float FootLoadPerSecond = 44.f;
+    UPROPERTY(EditAnywhere, Category="Ice Pool|Voronoi", meta=(ClampMin="0")) float SprintLoadPerSecond = 80.f;
     UPROPERTY(EditAnywhere, Category="Ice Pool|Voronoi") TObjectPtr<USoundBase> ShatterSound;
     UPROPERTY(EditAnywhere, Category="Ice Pool|Voronoi") TObjectPtr<USoundBase> JuvenileBeaconSound;
     UPROPERTY(EditAnywhere, Category="Ice Pool|Voronoi") TObjectPtr<UStaticMesh> JuvenileRippleMesh;
@@ -80,10 +82,10 @@ public:
     bool Rescue(AJTSCharacter& Target, const FVector& Near);
     bool ApplyPatrolBite(AJTSCharacter& Target, float Damage, AActor& Source);
     bool MoveToSurface(AJTSCharacter& Target, const FVector& Surface);
-    bool ClimbOutAtIceEdge(AJTSCharacter& Target, const FVector& Near) const;
     bool ContainsTacticalLocation(const FVector& Point) const;
     bool ActivateCondenser(int32 Zone, AJTSCharacter& Operator);
     double GetCondenserAge(int32 Zone) const;
+    UFUNCTION(NetMulticast, Unreliable) void MulticastAquaticCue(FVector_NetQuantize Location, bool bRam);
     void ReportJuvenileContact(AJTSCharacter& Player);
     bool HasJuvenileBeacon(const AJTSCharacter& Player) const;
     const TArray<TObjectPtr<AJTSCharacter>>& GetSubmergedPlayers() const { return SubmergedPlayers; }
@@ -133,6 +135,9 @@ private:
     };
     TMap<TWeakObjectPtr<AJTSCharacter>, FJuvenileBeacon> JuvenileBeacons;
     FTimerHandle SinkTimer;
+    double NextLightCrackCue = 0.;
+    double NextDeepCrackCue = 0.;
+    double NextBreakCue = 0.;
 
     UFUNCTION() void OnRep_Cells();
     void RebuildCellGeometry();
@@ -146,6 +151,7 @@ private:
     void UpdatePool();
     void UpdatePickups(double Now);
     void BuildVoronoiGeometry();
+    void KeepSwimmersBelowFloe(int32 Index);
     void RefreshVoronoiCell(int32 Index, bool bAnimate = true);
     void AnimateSinkingFloes();
     void PublishVoronoiChanges(const TArray<int32>& Changed);
@@ -153,7 +159,6 @@ private:
 #if WITH_DEV_AUTOMATION_TESTS
     friend class FJTSMarsB3AuthorityTest;
 #endif
-    UFUNCTION(NetMulticast, Unreliable) void MulticastJuvenileBeacon(FVector_NetQuantize Location);
     bool IsSafeRescuer(const AJTSCharacter& Character) const;
     bool FindSafeSurface(const FVector& Near, const AJTSCharacter* Target, FVector& Out) const;
 };

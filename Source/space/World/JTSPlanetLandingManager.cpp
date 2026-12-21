@@ -621,11 +621,11 @@ bool AJTSPlanetLandingManager::RespawnPlayerAtLandedSpacecraft(APlayerController
 	bool bWaistLampEquipped = false;
 	if (APawn* const ExistingPawn = PlayerController->GetPawn())
 	{
-		if (const auto* Inventory = ExistingPawn->FindComponentByClass<UJTSInventoryComponent>())
+		if (auto* Inventory = ExistingPawn->FindComponentByClass<UJTSInventoryComponent>())
 		{
-			CarriedItems = Inventory->GetItemSlots();
 			SelectedSlot = Inventory->GetSelectedQuickbarSlot();
 			bWaistLampEquipped = Inventory->IsWaistLampEquipped();
+			CarriedItems = Inventory->TakeRespawnItems();
 			bHadInventory = true;
 		}
 		PlayerController->UnPossess();

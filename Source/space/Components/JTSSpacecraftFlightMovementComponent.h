@@ -9,6 +9,7 @@
 #include "JTSSpacecraftFlightMovementComponent.generated.h"
 
 class AJTSPlanetAnchor;
+class AJTSSpacecraftActor;
 struct FJTSSurfaceEnvelopeFrame;
 
 /** Tuning values shared by the third-person flight model and future spacecraft upgrades. */
@@ -104,6 +105,7 @@ public:
 	void SetBoosting(bool bNewBoosting);
 	void SetBraking(bool bNewBraking);
 	void ClearInput();
+	float GetAutoBankRadians() const { return BankRadians; }
 	/** External narrative movement still uses the complete hull's normal collision sweep. */
 	void MoveInterferenceStep(const FVector& Delta, const FQuat& Rotation, float DeltaTime);
 
@@ -296,14 +298,15 @@ protected:
 
 private:
 	void TickAssistedLanding(float DeltaTime);
-	void TickFlight(float DeltaTime);
+	void TickFlight(float DeltaTime, class UJTSSpacecraftDurabilityComponent* Hull);
 	void TickFlightStep(float DeltaTime);
 	void RefreshSurfaceProximity(float DeltaTime);
 	void UpdateReferenceFrame();
 	void ApplyPlanetGravity(float DeltaTime);
-	bool ApplySurfaceEnvelope(float DeltaTime);
-	FQuat UpdateRotation(float DeltaTime);
-	FQuat BuildFreeFlightDesiredRotation(const FQuat& CurrentRotation) const;
+	bool ApplySurfaceEnvelope(float DeltaTime, const FVector& Command);
+	void RecoverHullOverlap(const AJTSSpacecraftActor& Ship, const FVector& Delta, float DeltaTime);
+	FQuat UpdateRotation(float DeltaTime, float SpeedMultiplier, float& NextBank);
+	FQuat GetUnbankedRotation() const;
 	FQuat InterpolateTowardRotation(float DeltaTime, const FQuat& CurrentRotation, const FQuat& DesiredRotation);
 	void SubmitExteriorAltitude(float DeltaTime);
 	void CompleteAssistedLanding();
@@ -329,10 +332,17 @@ private:
 	/** Deck normal captured when T was pressed. The turnaround yaws about this axis. */
 	FVector TurnAroundDeckUp = FVector::ZeroVector;
 	bool bTurnAroundLatched = false;
+	double LastHullContactTime = -1.;
 	FVector CurrentReferenceUp = FVector::UpVector;
 	FVector InertialReferenceUp = FVector::UpVector;
 	FVector CachedSurfaceProbeLocation = FVector::ZeroVector;
+	FVector LocalTurnRate = FVector::ZeroVector; // radians/s about forward, right and up
+	float BankRadians = 0.0f;
+	float LevelStrength = 0.f;
+	float AvoidanceLift = 0.f;
+	bool bApproachingSurface = false;
 	float CurrentFacingTurnSpeedRadians = 0.0f;
+	double SolarTumbleSeconds = 0.;
 	float SurfaceFlightAssistAlpha = 0.0f;
 	float CachedSurfaceAltitude = 0.0f;
 	float SurfaceProximityProbeElapsed = 0.0f;

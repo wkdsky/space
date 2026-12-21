@@ -126,6 +126,7 @@ void FJTSB3VoronoiIce::Reset()
 {
     Integrity.Init(100.f, Floes.Num());
     UnstableSeconds.Init(0.f, Floes.Num());
+    FractureAge.Init(-1.f, Floes.Num());
     ActivatedAt.Init(-CooldownSeconds, ZoneCount);
     PassedWavefront.Init(true, Floes.Num());
 }
@@ -153,7 +154,7 @@ FJTSB3VoronoiIce::ECondition FJTSB3VoronoiIce::Condition(int32 Cell) const
 {
     if (!Integrity.IsValidIndex(Cell) || Integrity[Cell] <= 0.f) return ECondition::Broken;
     if (Integrity[Cell] <= 35.f) return ECondition::DeepCrack;
-    return Integrity[Cell] <= 70.f ? ECondition::LightCrack : ECondition::Intact;
+    return Integrity[Cell] <= 92.f ? ECondition::LightCrack : ECondition::Intact;
 }
 
 FJTSB3VoronoiIce::ECondition FJTSB3VoronoiIce::ReadCondition(const TArray<uint8>& Packed, int32 Cell)
@@ -185,7 +186,11 @@ void FJTSB3VoronoiIce::ApplyShock(int32 Cell, float Amount, TArray<int32>& Chang
     Integrity[Cell] = FMath::Max(0.f, Integrity[Cell] - Amount);
     const ECondition After = Condition(Cell);
     if (Before != After) Changed.AddUnique(Cell);
-    if (After == ECondition::Broken) Cascade.Add(Cell);
+    if (After == ECondition::Broken)
+    {
+        FractureAge[Cell] = -1.f;
+        Cascade.Add(Cell);
+    }
 }
 
 void FJTSB3VoronoiIce::Load(int32 Cell, float Amount, TArray<int32>& Changed)
@@ -193,6 +198,8 @@ void FJTSB3VoronoiIce::Load(int32 Cell, float Amount, TArray<int32>& Changed)
     if (!Integrity.IsValidIndex(Cell) || Integrity[Cell] <= 0.f || !FMath::IsFinite(Amount) || Amount <= 0.f) return;
     TArray<int32> Cascade;
     ApplyShock(Cell, Amount, Changed, Cascade);
+    // A direct load commits a deep crack. Transmitted stress alone cannot start a timed chain reaction.
+    if (Condition(Cell) == ECondition::DeepCrack && FractureAge[Cell] < 0.f) FractureAge[Cell] = 0.f;
     float Shared = 0.f;
     for (const FEdge& Edge : Floes[Cell].Edges)
         if (Integrity[Edge.Neighbor] > 0.f) Shared += Edge.Length;
@@ -202,6 +209,17 @@ void FJTSB3VoronoiIce::Load(int32 Cell, float Amount, TArray<int32>& Changed)
     for (int32 N = 0; N < Cascade.Num(); ++N)
         for (const FEdge& Edge : Floes[Cascade[N]].Edges)
             ApplyShock(Edge.Neighbor, 25.f, Changed, Cascade);
+}
+
+void FJTSB3VoronoiIce::AdvanceFractures(float Seconds, TArray<int32>& Changed)
+{
+    for (int32 Cell = 0; Cell < FractureAge.Num(); ++Cell)
+    {
+        if (FractureAge[Cell] < 0.f) continue;
+        FractureAge[Cell] += Seconds;
+        if (FractureAge[Cell] + UE_KINDA_SMALL_NUMBER >= .6f)
+            Load(Cell, Integrity[Cell], Changed);
+    }
 }
 
 void FJTSB3VoronoiIce::Stand(int32 Cell, float Seconds, TArray<int32>& Changed)
@@ -242,6 +260,7 @@ void FJTSB3VoronoiIce::AdvanceFreeze(double Now, TArray<int32>& Changed)
         PassedWavefront[Cell] = true;
         if (Integrity[Cell] >= 100.f) continue;
         Integrity[Cell] = 100.f;
+        FractureAge[Cell] = -1.f;
         UnstableSeconds[Cell] = 0.f;
         Changed.AddUnique(Cell);
     }

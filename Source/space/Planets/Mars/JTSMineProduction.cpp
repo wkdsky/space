@@ -62,9 +62,6 @@ void AJTSMineSettlement::Produce(FJTSMineProgress& S)
 void AJTSMineSettlement::StepFactory(float Dt)
 {
     auto& S=State();
-    if(S.Worms>0) S.Growing+=Dt;
-    if(S.Plow==3 && S.Growing>=15)
-    { S.Growing=0; S.Wallet.X+=S.Worms;S.Harvest+=S.Worms; }
     if((S.Batch+=Dt)>=5){S.Batch-=5;Produce(S);}
     for(int I=0;I<4;++I)
     {
@@ -82,7 +79,7 @@ void AJTSMineSettlement::StepFactory(float Dt)
                 for(int J=0;J<2;++J)
                 {
                     auto& W=S.Waves.AddDefaulted_GetRef();
-                    W.Path=-I-1; W.Model=J; W.HP=38; W.Speed=440; W.Distance=J*240;
+                    W.Path=-I-1; W.Model=I+J; W.HP=W.Model==2 ? 84 : 38; W.Speed=440; W.Distance=J*240;
                     Mobile.AddDefaulted();
                 }
             }
@@ -139,6 +136,12 @@ FVector AJTSMineSettlement::WavePoint(const FJTSMineWave& W) const
 void AJTSMineSettlement::StepWaves(float Dt)
 {
     auto& S=State();
+    const auto* Profile=RobotProfile ? RobotProfile.Get() : GetDefault<UJTSMarsRobotProfile>();
+    // Match patrol pace to the slowest surviving member, including restored pairs.
+    float Pace[2]={BIG_NUMBER,BIG_NUMBER};
+    for (const auto& W:S.Waves)
+        if (W.Path<0 && W.Path>=-2 && W.HP>0)
+            Pace[-1-W.Path]=FMath::Min(Pace[-1-W.Path],Profile->Gait(static_cast<EJTSRobotTier>(W.Model)).TravelSpeed());
     for(int I=S.Waves.Num()-1;I>=0;--I)
     {
         auto& W=S.Waves[I];
@@ -150,12 +153,11 @@ void AJTSMineSettlement::StepWaves(float Dt)
             const FVector Actual=Mobile[I].Actor.IsValid()?Mobile[I].Actor->GetActorLocation():WavePoint(W);
             bool Blocked=false;
             for(auto& B:S.Fleet)
-                if(B.HP>0 && B.Route>=0 && FVector::Dist(FleetPoint(B),Actual)<760 && W.HP>0)
+                if(B.HP>0 && B.Route>=0 && B.Distance>=0 && FVector::Dist(FleetPoint(B),Actual)<760 && W.HP>0)
                 {
                     B.HP-=Dt*4;Blocked=true;break;
                 }
-            const auto* Profile=RobotProfile ? RobotProfile.Get() : GetDefault<UJTSMarsRobotProfile>();
-            const float Speed=Profile->Gait(static_cast<EJTSRobotTier>(W.Model)).TravelSpeed();
+            const float Speed=W.Path<0 && W.Path>=-2 ? Pace[-1-W.Path] : Profile->Gait(static_cast<EJTSRobotTier>(W.Model)).TravelSpeed();
             if(Blocked || Engaged || W.HP<=0) W.Hold=0;
             else if(W.Path<0)W.Distance=FMath::Fmod(W.Distance+Dt*Speed,Patrols[-1-W.Path].Length());
             else if(W.Distance>=Responses[W.Path].Length())
@@ -179,13 +181,42 @@ FVector AJTSMineSettlement::FleetPoint(const FJTSMineUnit& B) const
 void AJTSMineSettlement::StepFleet(float Dt)
 {
     auto& S=State();
+    // Negative distance is the remaining approach to road zero, preserved in
+    // the expedition snapshot. Both banks share one reversible centre aisle.
+    const FVector Hub=Roads[0].Points[0];
+    const FVector Axis=GetActorForwardVector();
+    auto Approach=[&](int Index)
+    {
+        const FVector Park=Berths[Index];
+        FJTSMineRoute Path;
+        Path.Points={Park,Hub+Axis*FVector::DotProduct(Park-Hub,Axis),Hub};
+        Path.Measure();
+        return Path;
+    };
+    const auto* Profile=RobotProfile ? RobotProfile.Get() : GetDefault<UJTSMarsRobotProfile>();
+    bool AisleBusy=S.Fleet.ContainsByPredicate([](const FJTSMineUnit& Unit)
+        {return Unit.Route>=0 && Unit.Distance<0;});
     for(int I=0;I<S.Fleet.Num();++I)
     {
         auto& B=S.Fleet[I];
         auto& M=Models[B.Model];
-        const float Speed=100*FMath::Lerp(M.Speed.X,M.Speed.Y,B.Tech.X*.5);
+        const float Speed=100*FMath::Lerp(M.Speed.X,M.Speed.Y,B.Tech.X*.5)*Profile->Gait(static_cast<EJTSRobotTier>(B.Model)).DriveScale;
         const float Damage=FMath::Lerp(M.Power.X,M.Power.Y,B.Tech.Y*.5);
         const float Hull=FMath::Lerp(M.Hull.X,M.Hull.Y,B.Tech.Y*.5);
+        if(B.Route>=0 && B.Distance<0)
+        {
+            const auto Path=Approach(I);
+            B.Distance=FMath::Clamp(B.Distance+(B.Returning?-Speed:Speed)*Dt,-Path.Length(),0.f);
+            MoveFleetUnit(I,B.Model,Path.At(Path.Length()+B.Distance));
+            if(B.Returning && B.Distance<=-Path.Length())
+            {
+                B.Route=-1;
+                B.Distance=0;
+                B.Returning=false;
+                if(B.Repair) B.Wait=6;
+            }
+            continue;
+        }
         FVector Pos=B.Route<0?Berths[I]:FleetPoint(B);
         MoveFleetUnit(I,B.Model,Pos);
         FJTSMineWave* Threat=nullptr;
@@ -196,7 +227,7 @@ void AJTSMineSettlement::StepFleet(float Dt)
             const auto* Active=Mobile[K].Actor.Get();
             if(FVector::Dist(Pos,Active ? Active->GetActorLocation() : WavePoint(W))<760) {Threat=&W; break;}
         }
-        if(B.HP<=0){B.Repair=true;B.Returning=true;}
+        if(B.HP<=0 && B.Route>=0){B.Repair=true;B.Returning=true;}
         if(B.Wait>0)
         {
             if(Threat && !B.Repair) Threat->HP-=Damage*Dt;
@@ -214,10 +245,10 @@ void AJTSMineSettlement::StepFleet(float Dt)
             if(B.Inside>0){B.Inside=FMath::Max(0.f,B.Inside-Dt*Speed);continue;}
             B.Post=-1;
             B.Distance=FMath::Max(B.Distance-Speed*Dt,0.f);
-            if(B.Distance<=0)
+            if(B.Distance<=0 && !AisleBusy)
             {
-                B.Route=-1;B.Returning=false;
-                if(B.Repair)B.Wait=6;
+                AisleBusy=true;
+                B.Distance=-KINDA_SMALL_NUMBER;
             }
             continue;
         }
@@ -229,8 +260,16 @@ void AJTSMineSettlement::StepFleet(float Dt)
             const auto Diff=B.Installing-B.Tech;
             B.Wait=8+4*(Diff.X+Diff.Y+Diff.Z);continue;
         }
-        if(B.Route<0)B.Route=B.Target;
-        if(B.Route<0)continue;
+        if(B.Route<0)
+        {
+            if(B.Target>=0 && !AisleBusy)
+            {
+                B.Route=B.Target;
+                B.Distance=-Approach(I).Length();
+                AisleBusy=true;
+            }
+            continue;
+        }
         auto& F=S.Plants[B.Route];
         const float End=Roads[B.Route].Length();
         if(Holding)

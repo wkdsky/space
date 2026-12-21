@@ -119,7 +119,7 @@ def observation_shaft():
     cavity = Assembly('T3_Cavern')
     samples = 52
     contours = ((1050, 910), (1145, 860), (1320, 821), (1530, 790), (1725, 856),
-                (1970, 795), (2180, 731), (2420, 770), (2645, 709), (2794, 628), (2800, 335))
+                (1970, 795), (2180, 731), (2420, 770), (2610, 709), (2674, 628), (2742, 335))
     vertices = []
     for row, (height, radius) in enumerate(contours):
         for i in range(samples):

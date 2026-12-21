@@ -108,6 +108,7 @@ public:
 	float GetNavigationMarkerRangeKilometers() const { return NavigationMarkerRangeKilometers; }
 	/** A UI discovery requirement; never changes physical travel or landing. */
 	bool IsNavigationDiscovered() const;
+	bool IsNavigationCoordinateDiscovered(FName CoordinateId) const;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Planet|Navigation") FName NavigationRequiredImportantItem;
 	double GetCruiseApproachExponent(double Fallback) const { return CruiseApproachExponentOverride > 0.0f ? CruiseApproachExponentOverride : Fallback; }
 	float GetCruiseApproachExpansionDegreesPerSecond() const { return CruiseApproachExpansionDegreesPerSecond; }

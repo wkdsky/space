@@ -68,6 +68,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Gameplay")
 	bool IsWaitingToStart() const;
 	UFUNCTION(BlueprintPure) double GetLaunchDeadline() const { return LaunchDeadline; }
+	const FJTSSolarHeatState& GetSolarHeat() const { return SolarHeat; }
+	void PublishSolarHeat(EJTSSolarBand Band, double ServerTime, const FVector& HitPoint = FVector::ZeroVector, bool bRestored = false);
 	void SetLaunchDeadline(double Value);
 
 	/** Replicated lobby admission state. A closed lobby remains visible to its current players. */
@@ -126,6 +128,14 @@ public:
 	void SetCredentialTracking(const FJTSCredentialTracking& Tracking);
 	const FJTSCredentialTracking& GetCredentialTracking() const { return CredentialTracking; }
 	UPROPERTY(ReplicatedUsing=OnRep_ExpeditionState, BlueprintReadOnly) TArray<FName> LoadedCoordinateIds;
+	// Chart simulation is shared for this world only. Never modify credentials or the expedition save.
+	bool HasNavigationCoordinate(FName Id) const;
+	bool HasDebugNavigationOverrides() const { return !DebugChartShown.IsEmpty() || !DebugChartHidden.IsEmpty(); }
+	void SetDebugNavigationCoordinate(FName Id, bool bShow);
+private:
+	UPROPERTY(Transient, Replicated) TArray<FName> DebugChartShown;
+	UPROPERTY(Transient, Replicated) TArray<FName> DebugChartHidden;
+public:
 	UPROPERTY(ReplicatedUsing=OnRep_ExpeditionState, BlueprintReadOnly) TArray<FName> FacilityFlagIds;
 	UPROPERTY(ReplicatedUsing=OnRep_ExpeditionState, BlueprintReadOnly) TArray<FName> BlockedEntranceIds;
 	UPROPERTY(ReplicatedUsing=OnRep_ExpeditionState, BlueprintReadOnly) TArray<FName> DefeatedEncounterIds;
@@ -147,6 +157,8 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
+	UPROPERTY(ReplicatedUsing=OnRep_SolarHeat) FJTSSolarHeatState SolarHeat;
+	UFUNCTION() void OnRep_SolarHeat(const FJTSSolarHeatState& Previous);
 	UPROPERTY(ReplicatedUsing=OnRep_MarsBMBattery) FJTSBMBatterySample MarsBMBattery;
 	UFUNCTION() void OnRep_MarsBMBattery();
 	UPROPERTY(Replicated) FJTSCredentialTracking CredentialTracking;

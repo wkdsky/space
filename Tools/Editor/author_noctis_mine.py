@@ -1,5 +1,5 @@
 """Assemble the replacement Noctis route on the existing Mars anchor."""
-import json, math
+import json, math, runpy
 from pathlib import Path
 import unreal as u
 root=Path(__file__).resolve().parents[2]
@@ -206,7 +206,7 @@ if 'NM_Settlement' not in old:
     for r in net['reclaim']:
         responses.append(graph(r['path'],'ABCD'.index(r['from']),'ABCD'.index(r['to'])))
     guards=[]
-    for g in data('enemies')['spawns']:
+    for g in runpy.run_path(str(Path(__file__).with_name('noctis_guard_roster.py')))['spawns']():
         h=g['home']
         if h.startswith(('L_','R_')):d=4+int(h[0]=='R');stage=int('BACK' in h)
         else:d='ABCD'.index(h[0]);stage=int(h[1])-1 if len(h)>1 else 5
@@ -260,9 +260,9 @@ if 'NM_Settlement' not in old:
     panel('Pin','SOCKET',0,(-306,2.6,.94),'安装矿车拉杆',amber)
     panel('Print','EXCHANGE',0,(-25,-16.95,1.27),'兑换蠕虫指纹',blue,(.2,.62,.64),basis=base)
     for i in range(12):
-        a=panel('Worm%d'%i,'WORM',i,(-304+i%4*1.55,-2+i//4*.94,.41),'蠕虫',None,(1,1,1),model('Agitated'))
+        a=panel('Worm%d'%i,'WORM',i,(-304+i%4*1.55,-2+i//4*.94,.41),'蠕虫',None,(1,1,1),cube)
         a.set_replicate_movement(True)
-        a.set_editor_properties(dict(active_material=None,active_geometry=model('Docile')))
+        a.set_editor_properties(dict(active_material=None,active_geometry=None))
     panel('Plow','PLOW',0,(-119,3,.83),'农机',blue)
     panel('Crop','HARVEST',0,(-119,5,.83),'耕作',green)
     for i,s in enumerate('ABCD'):
@@ -277,7 +277,7 @@ if 'NM_Settlement' not in old:
     panel('Select','SELECT',0,(-102,-5,4.94),'切换指派对象',blue)
     panel('Recall','ASSIGN',-1,(-102,5,4.94),'召回',blue)
     panel('Split','SPLIT',0,(-102,8,4.94),'调节产线',blue)
-    guide=[(-222,8,.4),(-222,-2.4,.4)]+[[x,y,z+.4] for x,y,z in cfg['bypass'][:-2]]
+    guide=[(-218.55,8,.4),(-218.55,-2.4,.4)]+[[x,y,z+.4] for x,y,z in cfg['bypass'][:-2]]
     owner.set_editor_properties(dict(planet=planet,enemy_class=swarm.get_editor_property('drone_class'),enemy_count=0,guards=guards,
         platforms=platforms,fall_depth=-2550,fall_return=position((-113,0,1.12)),
         models=models,robot_profile=asset('/Game/Space/Planets/MarsSystem/Mars/Creatures/Robots/DA_MarsRobots'),
@@ -289,7 +289,7 @@ if 'NM_Settlement' not in old:
         berths=[position((-95+j%4*1.7,-6+j//4*5.7,.08)) for j in range(12)],
         breach='Mars_BM_Breach_Open',king='MarsSoilWormKing',final_boss='MarsNoctisFabricator',key_flag=keys[0],reader_flags=keys[1:],
         access_flag=gate,lever_flag='Mars_Mine_Lever',rail_flag='Mars_Mine_Rail',print_flag='Mars_Worm_Fingerprint',
-        block=cube,warning=red,burning=amber))
+        block=cube,warning=red,burning=asset('/Game/Space/Planets/MarsSystem/Mars/Creatures/Robots/M_Robot_Discharge')))
     for i,p in enumerate([(-109,-36,.2),(-124,1,6),None,(-98,0,9),(1,0,-33),(3,0,-2),(22,0,14),(40,-55,24),(40,55,24)],8):
         if p is None:continue
         a=spawn(u.PointLight,'Light%d'%i,p)
@@ -395,9 +395,9 @@ threshold=original('MC_WormKing_Threshold',cross)
 nest=zone('Nest',(-270,-19.45,5.4),(29,28,12.1),[old['MC_WormKing_Cavern'],soil]+
     [old['MC_WormKing_HardPad_'+str(j)] for j in range(1,6)],12,old['MC_WormKing_Nest'])
 nest.set_editor_property('circular_radius',1360)
-zone('Conveyor',(-267,3,2),(102,24,8),[walk,belt,entry,old['MC_NT_10_CaveIn']],9)
-zone('Refuge',(-303,-11,2),(10,18.5,7.5),[walk,junction,belt,threshold],10)
-zone('Neck',(-290,-13,2),(20,11,8),[soil,threshold,junction],11)
+zone('Conveyor',(-266.4,3,2),(103.2,24,8),[walk,belt,entry,old['MC_NT_10_CaveIn'],drift],9)
+zone('Refuge',(-307.6,-11,2),(19.2,18.5,7.5),[walk,junction,belt,threshold,drift],10)
+zone('Neck',(-290,-13,2),(20,11,8),[soil,threshold,junction,drift],11)
 for n in ['MC_BM_TransferZone','MC_BM_Zone']:
     a=old[n]
     a.set_editor_property('floor_actors',list(dict.fromkeys([f for f in a.get_editor_property('floor_actors') if f and f!=drift]+[entry,walk])))
@@ -438,5 +438,9 @@ for suffix,kind,p in [('BeltPatrol','RobotLight',(-276,-4,.25)),('BeltEscort','R
         spawn_anchors=[point],maintain_population=False,suppression_flag='Mars_Tunnel_Worms_Cleared' if kind=='Worm' else 'None'))
 u.log('NM_REFIT_READY')
 
+import runpy
+runpy.run_path(str(root/'Tools/Editor/author_noctis_reclaim.py'))
+runpy.run_path(str(root/'Tools/Editor/author_noctis_rail.py'))
 
+runpy.run_path(str(Path(__file__).with_name('author_noctis_dark_passage.py')))
 assert u.EditorLoadingAndSavingUtils.save_map(u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world(),'/Game/Space/Maps/L_SpaceWorld')

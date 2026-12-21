@@ -1,5 +1,16 @@
 #include "space/Planets/Mars/JTSMineSettlement.h"
 #include "Engine/World.h"
+#include "Engine/GameInstance.h"
+#include "EngineUtils.h"
+#include "Components/BoxComponent.h"
+#include "space/Planets/Mars/JTSMarsB4Devices.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Animation/AnimSequence.h"
+#include "TimerManager.h"
+#include "space/Characters/JTSPlanetSurfaceCreature.h"
+#include "space/Components/JTSCreatureTacticsComponent.h"
+#include "space/Player/JTSPlayerController.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Player/JTSCharacter.h"
@@ -21,11 +32,131 @@ bool AJTSMineSettlement::Pay(FIntVector Price,bool Commit)
     if(Commit){State().Wallet=W;State().Product=P;}
     return true;
 }
+void AJTSMineSettlement::DropScent(const AActor& Boss)
+{
+    if (!HasAuthority() || !Planet || !Expedition.IsValid()) return;
+    const FVector Origin=Boss.GetActorLocation();
+    const FVector Up=AJTSInteriorZone::GetGameplayUp(*Planet,Origin);
+    for (AJTSMineStation* P : Stations)
+    {
+        if (!P || P->Action!=EJTSMineAction::Scent) continue;
+        P->SetReplicateMovement(true);
+        const FVector Side=FVector::VectorPlaneProject(P->GetActorLocation()-Origin,Up).GetSafeNormal();
+        for (int Angle : {0,90,-90,180})
+        {
+            FJTSPlanetSurfaceHit Hit;
+            const FVector Target=Origin+Side.RotateAngleAxis(Angle,Up)*260.;
+            if (!AJTSInteriorZone::ProjectFloor(Planet,Target,Hit) || FVector::Dist(Hit.ImpactPoint,Target)>120) continue;
+            P->SetActorLocation(Hit.ImpactPoint+Up*65);
+            break;
+        }
+    }
+    UpdateStations();
+}
+
+void AJTSMineSettlement::FindExposedWorms()
+{
+    if (!Flag(PrintFlag) || !Players.ContainsByPredicate([](const AJTSCharacter* C){return C->HasCommunicatorInHand();})) return;
+    auto* Slot=Cargo.FindByPredicate([](const FJTSMineCargo& X){return X.Mode==FJTSMineCargo::Unused;});
+    if (!Slot) return;
+    for (TActorIterator<AJTSPlanetSurfaceCreature> It(GetWorld()); It; ++It)
+    {
+        const FVector Pos=It->GetActorLocation();
+        if (!It->IsAlive() || !Nearest(Pos,420)) continue;
+        auto* T=It->FindComponentByClass<UJTSCreatureTacticsComponent>();
+        if (!T || T->bIsTamed || !T->IsExposedRoomWorm()) continue;
+        for (auto* C : Players)
+        {
+            if (!C->HasCommunicatorInHand() || FVector::DistSquared(Pos,C->GetActorLocation())>FMath::Square(420.)) continue;
+            FCollisionQueryParams Query(SCENE_QUERY_STAT(WormSignal),false,C);
+            Query.AddIgnoredActor(*It);
+            if (GetWorld()->LineTraceTestByChannel(C->GetPawnViewLocation(),Pos+It->GetActorUpVector()*48,ECC_Visibility,Query)) continue;
+            T->SetWormTamed(true);
+            if (!T->bIsTamed) break;
+            Slot->Source=*It;
+            Slot->Mode=FJTSMineCargo::Closing;
+            Slot->Delay=1.2f;
+            return;
+        }
+    }
+}
+
+namespace
+{
+    FTransform LeverPose(const AActor& Base,float Pull,float Lift=0)
+    {
+        const auto Rotation=Base.GetActorQuat()*FQuat(FVector::RightVector,FMath::DegreesToRadians(26.-58.*Pull));
+        return FTransform(Rotation,Base.GetActorLocation()+Base.GetActorUpVector()*36+Rotation.GetUpVector()*Lift);
+    }
+}
+
+void AJTSMineSettlement::ToggleDebugRail()
+{
+    if (!HasAuthority() || !GetGameInstance() || LeverFlag.IsNone() || RailFlag.IsNone()) return;
+    auto* E=GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
+    if (!E) return;
+    GetWorldTimerManager().ClearTimer(HandleTimer);
+    LeverHolder.Reset();
+    if (E->GetSnapshot().FacilityFlagIds.Contains(RailFlag))
+    {
+        GetWorldTimerManager().ClearTimer(RailTimer);
+        E->ClearFacilityFlag(RailFlag);
+    }
+    else E->GrantProgression({LeverFlag,RailFlag},{});
+    if (Expedition.IsValid()) SyncHandle();
+}
+
+void AJTSMineSettlement::SyncHandle()
+{
+    if(!Handle.IsValid() || !Pedestal.IsValid() || GetWorldTimerManager().IsTimerActive(HandleTimer)) return;
+    auto* H=Handle.Get();
+    if(LeverHolder.IsValid() && !LeverHolder->IsBoarded() && !LeverHolder->GetHealthComponent()->IsDead()) return;
+    LeverHolder.Reset();
+    if(H->GetAttachParentActor() && H->GetAttachParentActor()!=Planet)
+        H->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+    const auto Pose=Flag(LeverFlag)?LeverPose(*Pedestal.Get(),Flag(RailFlag)?1:0):HandleHome;
+    if(!H->GetActorTransform().Equals(Pose,.01)) H->SetActorTransform(Pose);
+}
+
+void AJTSMineSettlement::MoveHandle()
+{
+    if(!Handle.IsValid() || !Pedestal.IsValid() || !Expedition.IsValid())
+    {
+        GetWorldTimerManager().ClearTimer(HandleTimer);
+        return;
+    }
+    const float T=FMath::Clamp(float((GetWorld()->GetTimeSeconds()-HandleStart)/(Pulling?.72:1.05)),0.f,1.f);
+    FTransform Pose;
+    if(Pulling) Pose=LeverPose(*Pedestal.Get(),FMath::SmoothStep(0.f,1.f,T));
+    else if(T<.65f) Pose.Blend(InsertFrom,LeverPose(*Pedestal.Get(),0,42),FMath::SmoothStep(0.f,.65f,T));
+    else Pose=LeverPose(*Pedestal.Get(),0,42*(1-FMath::SmoothStep(.65f,1.f,T)));
+    Handle->SetActorTransform(Pose);
+    if(T>=1)
+    {
+        GetWorldTimerManager().ClearTimer(HandleTimer);
+        Expedition->SetFacilityFlag(Pulling?RailFlag:LeverFlag);
+        Expedition->RequestSave();
+        UpdateStations();
+    }
+}
+
 void AJTSMineSettlement::UpdateStations()
 {
     using A=EJTSMineAction;
     auto& S=State();
+    // A station can be used after a new expedition replaces the snapshot
+    // and before the first settlement timer callback.
+    Initialize(S);
+    if(S.Guards.Num()!=Guards.Num())
+    {
+        S.Guards.Reset();
+        for(const auto& G:Guards) S.Guards.Add(G.HP);
+    }
     if (Defeated(King)) Expedition->RevealWormKey();
+    if (Carrier.IsValid() && (!Carrier->GetInventoryComponent() || !Carrier->GetInventoryComponent()->GetItemCount(EJTSItemId::WormKingPheromone)))
+        Carrier.Reset();
+    SyncHandle();
+    const bool MovingHandle=GetWorldTimerManager().IsTimerActive(HandleTimer);
     for(AJTSMineStation* P:Stations)
     {
         if(!P) continue;
@@ -44,11 +175,16 @@ void AJTSMineSettlement::UpdateStations()
             if(!Can) Text=On?TEXT("已授权"):!Flag(KeyFlag)?TEXT("需要共享密钥"):TEXT("先清除控制平台守军");
             break;
         case A::Indicator: On=Flag(ReaderFlags[I]);break;
-        case A::Lever: Show=Can=Defeated(King) && !Flag(LeverFlag);break;
+        case A::Lever:
+            Show=Defeated(King) || Flag(LeverFlag);
+            Can=Show && !LeverHolder.IsValid() && !MovingHandle && !Flag(LeverFlag);
+            break;
         case A::Scent: Show=Can=Defeated(King) && !Flag(PrintFlag) && !Carrier.IsValid();break;
         case A::Socket:
-            On=Flag(RailFlag); Can=Flag(LeverFlag) && !On;
-            if(!Can) Text=On?TEXT("已运行"):TEXT("需要蠕王巢穴的拉杆");
+            On=Flag(RailFlag);
+            Can=!On && !MovingHandle && (Flag(LeverFlag) || LeverHolder.IsValid());
+            Text=On?TEXT("已运行"):MovingHandle?(Pulling?TEXT("启动中"):TEXT("插入中")):
+                Flag(LeverFlag)?TEXT("拉下拉杆，启动矿车"):LeverHolder.IsValid()?TEXT("插入拉杆"):TEXT("需要蠕王巢穴的拉杆");
             break;
         case A::Exchange:
             Show=Can=false;
@@ -56,19 +192,20 @@ void AJTSMineSettlement::UpdateStations()
         case A::Worm:
         {
             auto M=Cargo[I].Mode;
-            Show=Flag(Breach) && M!=FJTSMineCargo::Rest;
-            On=M!=FJTSMineCargo::Angry;
-            Can=M==FJTSMineCargo::Calm || M==FJTSMineCargo::Delivered;
-            Text=!On?TEXT("面向蠕虫出示通讯器"):Can?TEXT("跟随"):M==FJTSMineCargo::Shelter?TEXT("清除平台守军"):TEXT("运输中");
+            Show=Flag(Breach) && M!=FJTSMineCargo::Unused && M!=FJTSMineCargo::Closing && M!=FJTSMineCargo::Rest;
+            On=Show;
+            Can=M==FJTSMineCargo::Calm || M==FJTSMineCargo::Delivered || M==FJTSMineCargo::Follow || M==FJTSMineCargo::Guide;
+            Text=(M==FJTSMineCargo::Follow || (M==FJTSMineCargo::Guide && Cargo[I].Handler.IsValid()))?TEXT("停下"):Can?TEXT("跟随"):(M==FJTSMineCargo::Burrowing || M==FJTSMineCargo::Planting)?TEXT("钻入土壤"):TEXT("运输中");
             break;
         }
         case A::Harvest:
-            Can=S.Worms>0 && S.Growing>=8;
-            Text=FString::Printf(TEXT("田内 %d · 已收获 %d"),S.Worms,S.Harvest);
+            Can=true;
+            Text=FString::Printf(TEXT("投入 1 蠕窝 → 1 零件 · 累计 %d"),S.Harvest);
             break;
         case A::Plow:
-            Can=S.Plow<3 && Pay({2,0,0},false);
-            Text=FString::Printf(TEXT("T%d · %s"),S.Plow,S.Plow==3?TEXT("自动耕作"):TEXT("升级需 2 零件"));break;
+            Can=S.Plow<4 && Pay({2,0,0},false);
+            Text=FString::Printf(TEXT("T%d · %s"),S.Plow,S.Plow>=4?TEXT("连续巡航"):
+                S.Plow==3?TEXT("连续巡航 · 2 零件"):S.Plow==2?TEXT("提速 / 休息 3 秒 · 2 零件"):TEXT("自动慢行 / 休息 8 秒 · 2 零件"));break;
         case A::Manufacture:
             Can=S.Fleet.Num()<12 && Pay(Models[I].Price,false);
             Text=FString::Printf(TEXT("%d/12 · 件%d 轴%d 板%d · 钢%d 机件%d"),S.Fleet.Num(),S.Wallet.X,S.Wallet.Y,S.Wallet.Z,S.Product.X,S.Product.Y);break;
@@ -80,7 +217,11 @@ void AJTSMineSettlement::UpdateStations()
         case A::Select: Can=!S.Fleet.IsEmpty(); Text=Selected<0?TEXT("全队"):FString::Printf(TEXT("机体 %d"),Selected+1);break;
         case A::Assign:
             for(int J=0;J<S.Fleet.Num();++J)
-                if((Selected<0||Selected==J) && S.Fleet[J].Wait<=0 && S.Fleet[J].Target!=I) Can=true;
+                if(Selected<0||Selected==J)
+                {
+                    if(S.Fleet[J].Wait<=0 && S.Fleet[J].Target!=I) Can=true;
+                    if(I>=0 && S.Fleet[J].Target==I) On=true;
+                }
             Text=Selected<0?TEXT("全队"):FString::Printf(TEXT("机体 %d"),Selected+1);
             if(I>=0) Text+=S.Plants[I].Held()?TEXT(" · 已占领"):TEXT(" · 未控制");
             break;
@@ -110,18 +251,72 @@ void AJTSMineSettlement::Use(AJTSMineStation& P,AJTSCharacter& C)
         Expedition->SetFacilityFlag(ReaderFlags[I]);
         if(Flag(ReaderFlags[1-I])) Expedition->SetFacilityFlag(AccessFlag);
         break;
-    case A::Lever:Expedition->SetFacilityFlag(LeverFlag);break;
-    case A::Socket:Expedition->SetFacilityFlag(RailFlag);break;
+    case A::Lever:
+    {
+        if(Handle.Get()!=&P || !C.GetMesh()) return;
+        const FName Grip=C.GetMesh()->DoesSocketExist(TEXT("GripSocket_L"))?TEXT("GripSocket_L"):TEXT("hand_l");
+        if(!P.AttachToComponent(C.GetMesh(),FAttachmentTransformRules::SnapToTargetNotIncludingScale,Grip)) return;
+        P.SetActorRelativeLocation(FVector(0,0,-52));
+        LeverHolder=&C;
+        P.ForceNetUpdate();
+        break;
+    }
+    case A::Socket:
+        if(!Handle.IsValid() || Pedestal.Get()!=&P) return;
+        Pulling=Flag(LeverFlag);
+        if(!Pulling && LeverHolder.Get()!=&C) return;
+        Handle->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+        InsertFrom=Handle->GetActorTransform();
+        LeverHolder.Reset();
+        HandleStart=GetWorld()->GetTimeSeconds();
+        GetWorldTimerManager().SetTimer(HandleTimer,this,&ThisClass::MoveHandle,1.f/60.f,true);
+        break;
     case A::Scent:
         if (C.GetInventoryComponent()->TryAddItemById(EJTSItemId::WormKingPheromone, 1)) Carrier=&C;
         break;
     case A::Exchange:
         return;
     case A::Worm:
-        Cargo[I].Handler=&C;
-        Cargo[I].Mode=Cargo[I].Mode==FJTSMineCargo::Delivered?FJTSMineCargo::Guide:FJTSMineCargo::Follow;
-        Cargo[I].Seat=-1; Cargo[I].Distance=0;break;
-    case A::Harvest:S.Harvest+=S.Plow; S.Wallet.X+=S.Plow;S.Growing=0;break;
+    {
+        auto& X=Cargo[I];
+        if(X.Mode==FJTSMineCargo::Follow)
+        {
+            if(X.Handler.Get()!=&C) return;
+            X.Handler.Reset();
+            X.Trail.Reset();
+            X.Mode=FJTSMineCargo::Calm;
+            break;
+        }
+        if(X.Mode==FJTSMineCargo::Guide && X.Handler.IsValid())
+        {
+            if(X.Handler.Get()!=&C) return;
+            X.Handler.Reset();
+            X.Trail.Reset();
+            break;
+        }
+        int Count=0;
+        for(const auto& Other:Cargo)
+            if((Other.Mode==FJTSMineCargo::Follow || Other.Mode==FJTSMineCargo::Guide) && Other.Handler.Get()==&C) ++Count;
+        if(Count>=3)
+        {
+            if(auto* PC=Cast<AJTSPlayerController>(C.GetController()))
+                PC->ClientShowExpeditionNotice(FText::FromString(TEXT("最多同时带领三只蠕虫")));
+            return;
+        }
+        X.Delay=0;
+        X.Handler=&C;
+        if(X.Mode==FJTSMineCargo::Guide) break;
+        X.Mode=X.Mode==FJTSMineCargo::Delivered?FJTSMineCargo::Guide:FJTSMineCargo::Follow;
+        X.Seat=-1;
+        break;
+    }
+    case A::Harvest:
+        if(C.GetInventoryComponent()->TryRemoveItem(EJTSItemId::Vermicake,1))
+        {
+            ++S.Harvest;
+            ++S.Wallet.X;
+        }
+        break;
     case A::Plow:if(Pay({2,0,0},true))S.Plow++;break;
     case A::Manufacture:
         if(Pay(Models[I].Price,true))
@@ -163,105 +358,204 @@ void AJTSMineSettlement::Use(AJTSMineStation& P,AJTSCharacter& C)
     UpdateStations();
 }
 
+namespace
+{
+    constexpr float RailPeriod=78.f;
+    float CartDistance(float Time,int32 Index,int32 Count,float Length)
+    {
+        return FMath::Fmod(Time/RailPeriod+float(Index)/Count,1.f)*Length;
+    }
+}
+
+void AJTSMineSettlement::PositionCarts(float Phase)
+{
+    if(Track.Length()<=KINDA_SMALL_NUMBER) return;
+    for(int I=0;I<Carts.Num();++I)
+    {
+        const float D=CartDistance(Phase,I,Carts.Num(),Track.Length());
+        const FVector Pos=Track.At(D);
+        auto* Car=Carts[I].Get();
+        if(!Car) continue;
+        const FVector Up=AJTSInteriorZone::GetGameplayUp(*Planet,Pos);
+        const float Length=Track.Length();
+        const auto Sample=[this,Length](float S){return Track.At(FMath::Fmod(S+Length,Length));};
+        const FVector Forward=Sample(D+45)-Sample(D-45);
+        Car->SetActorLocationAndRotation(Pos,FRotationMatrix::MakeFromZX(Up,Forward).ToQuat(),false);
+    }
+}
+
 void AJTSMineSettlement::MoveCargo(float Dt)
 {
     using W=FJTSMineCargo;
-    if(Flag(RailFlag)) RotationTime=FMath::Fmod(RotationTime+Dt,37.f);
+    static const FName CargoSocket(TEXT("WormCargoSocket"));
+    const bool Powered=Flag(RailFlag);
+    if(Track.Length()<=KINDA_SMALL_NUMBER) return;
+    if(Powered) RotationTime=FMath::Fmod(RotationTime+Dt,RailPeriod);
     const auto Vacant=[this](W::EMode M)
     {
-        for(int J=0;J<4;J++)if(!Cargo.ContainsByPredicate([=](const W& X){return X.Mode==M && X.Seat==J;}))return J;
+        for(int J=0;J<4;J++)if(!Cargo.ContainsByPredicate([=](const W& X){return (X.Mode==M || (M==W::Queue && X.Mode==W::Approaching)) && X.Seat==J;}))return J;
         return -1;
     };
-    for(int I=0;I<4;++I)
+    PositionCarts(RotationTime);
+    for(int I=0;Powered && I<Carts.Num();++I)
     {
-        const float D=FMath::Fmod(RotationTime/37.f+I*.25f,1.f)*Track.Length();
-        const FVector Pos=Track.At(D);
-        auto* Car=Carts[I].Get();
-        const FVector Up=AJTSInteriorZone::GetGameplayUp(*Planet,Pos);
-        Car->SetActorLocationAndRotation(Pos,FRotationMatrix::MakeFromZX(Up,Track.At(D+10)-Track.At(D-10)).ToQuat(),false);
-        if(!Flag(RailFlag))continue;
+        if(!Carts[I]) continue;
+        const float Length=Track.Length();
+        const float D=CartDistance(RotationTime,I,Carts.Num(),Length);
+
         W* Rider=Cargo.FindByPredicate([I](const W& X){return X.Mode==W::Riding && X.Seat==I;});
-        const int Free=Vacant(W::Delivered);
-        if(Rider && Free>=0 && FMath::Abs(D-Track.Length()*.5f)<135){Rider->Mode=W::Delivered;Rider->Seat=Free;}
+        // Unload before turning back, while still alongside the receiving bay.
+        const float ToBay=(Track.Lengths.IsValidIndex(Track.Destination) ? Track.Lengths[Track.Destination] : Length*.5f)-D;
+        if(Rider && ToBay>=0 && ToBay<140)
+        {
+            const int Free=Vacant(W::Delivered);
+            if(Free>=0){Rider->Mode=W::Delivered;Rider->Seat=Free;}
+        }
         if(!Rider && D<140)
-            if(auto* Next=Cargo.FindByPredicate([](const W& X){return X.Mode==W::Queue;}))
-            {Next->Mode=W::Riding;Next->Seat=I;}
+        {
+            W* Head=Cargo.FindByPredicate([](const W& X){return X.Mode==W::Queue && X.Seat==0;});
+            if(!Head) continue;
+            Head->Mode=W::Riding;
+            Head->Seat=I;
+            for(W& WaitingWorm:Cargo)
+                if(WaitingWorm.Mode==W::Queue || WaitingWorm.Mode==W::Approaching) --WaitingWorm.Seat;
+        }
     }
     for(AJTSMineStation* P:Stations)
     {
         if(!P || P->Action!=EJTSMineAction::Worm)continue;
         auto& X=Cargo[P->Slot];
+        if(X.Mode==W::Riding)
+        {
+            AActor* Car=Carts[X.Seat];
+            if(Car && P->GetAttachParentActor()!=Car)
+            {
+                P->AttachToActor(Car,FAttachmentTransformRules::SnapToTargetNotIncludingScale,CargoSocket);
+                P->ForceNetUpdate();
+            }
+            continue;
+        }
+        if(P->GetAttachParentSocketName()==CargoSocket)
+        {
+            P->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+            P->ForceNetUpdate();
+        }
+        if(X.Mode==W::Unused) continue;
         const FVector Pos=P->GetActorLocation();
         FVector Next=Pos;
         FVector Up=AJTSInteriorZone::GetGameplayUp(*Planet,Pos);
         FVector Heading=P->GetActorForwardVector();
         auto* Handler=X.Handler.Get();
-        if(X.Mode==W::Rest && (X.Delay-=Dt)<=0){Next=Homes[P->Slot]; X={};}
-        else if(X.Mode==W::Angry)
+        if(X.Mode==W::Rest){if((X.Delay-=Dt)<=0) X={}; continue;}
+        if(X.Mode==W::Closing)
         {
-            if(Flag(PrintFlag) && Players.ContainsByPredicate([Pos](const AJTSCharacter* C)
-                {return FVector::DistSquared(C->GetActorLocation(),Pos)<FMath::Square(420.) && C->HasCommunicatorInHand()
-                    && FVector::DotProduct(C->GetControlRotation().Vector(),(Pos-C->GetPawnViewLocation()).GetSafeNormal())>.8;}))
-                X.Mode=W::Calm;
-            else if(auto* Near=Nearest(Pos,420))
+            auto* Source=X.Source.Get();
+            if(!Source || !Source->IsAlive()){X={};continue;}
+            if((X.Delay-=Dt)>0) continue;
+            // Transfer the closed worm to the replicated freight actor, releasing its ambush slot.
+            auto* T=Source->FindComponentByClass<UJTSCreatureTacticsComponent>();
+            if(!T || !T->WormTransition || !T->AdultWormMesh){X={};continue;}
+            P->SetWormBody(T->IsYoungRoomWorm() && T->YoungWormMesh ? T->YoungWormMesh.Get() : T->AdultWormMesh.Get(),T->WormTransition);
+            P->SetActorLocationAndRotation(Source->GetActorLocation()+Source->GetActorUpVector()*36,Source->GetActorQuat());
+            Source->Destroy();
+            X={}; X.Mode=W::Calm; X.Delay=15;
+            X.Surface=P->GetActorLocation();
+            continue;
+        }
+        if(X.Mode==W::Calm)
+        {
+            // Only the first invitation expires. A commanded stop is indefinite.
+            if(X.Delay<=0) continue;
+            X.Delay-=Dt;
+            const double Phase=(15-X.Delay)*.65;
+            const auto Tangent=FVector::VectorPlaneProject(GetActorRightVector(),Up).GetSafeNormal();
+            const auto Desired=X.Surface+Tangent*32*FMath::Sin(Phase)
+                +Up.Cross(Tangent)*19*(1.-FMath::Cos(Phase));
+            FJTSPlanetSurfaceHit Floor{};
+            if(AJTSInteriorZone::ProjectFloor(Planet,Desired,Floor) && FVector::Dist(Floor.ImpactPoint,Desired)<65
+                && !GetWorld()->LineTraceTestByChannel(Pos,Desired,ECC_WorldStatic,FCollisionQueryParams(NAME_None,false,P)))
+                Next=Floor.ImpactPoint+Up*36;
+            if(X.Delay<=0){X.Mode=W::Burrowing;X.Surface=Next;X.Delay=1.5f;}
+        }
+        else if(X.Mode==W::Planting || X.Mode==W::Burrowing)
+        {
+            X.Delay-=Dt;
+            const double Alpha=FMath::SmoothStep(0.,1.,1.-X.Delay/1.5);
+            Next=X.Surface-Up*(115*Alpha);
+            if(X.Delay<=0)
             {
-                if(FVector::Dist(Pos,Near->GetActorLocation())<135 && (X.Delay-=Dt)<=0)
-                { Near->GetHealthComponent()->ApplyDamage(4,nullptr,P);X.Delay=1; }
+                if(X.Mode==W::Planting)
+                {
+                    ++State().Worms;
+                    Expedition->RequestSave();
+                }
+                X={};
+                P->Display(false,false,false,FString());
+                continue;
             }
         }
-        else if(X.Mode==W::Follow)
+        else if(X.Mode==W::Follow || X.Mode==W::Guide)
         {
-            if(!Handler || !Players.Contains(Handler)){X.Mode=W::Calm;continue;}
-            const FVector Goal=Handler->GetActorLocation()-Up*56;
-            // Constrain the follower to the intake side of the insect curtain.
-            const FVector Axis=(Intake.Points.Last()-Intake.Points[0]).GetSafeNormal();
-            const FVector Step=FMath::VInterpConstantTo(Pos,Goal,Dt,520);
-            if(FVector::DotProduct(Step-Intake.Points.Last(),Axis)<0 && FVector::Distance(Pos,Goal)>90)
+            if(!Handler || !Players.Contains(Handler))
             {
+                X.Handler.Reset(); X.Trail.Reset();
+                if(X.Mode==W::Follow) X.Mode=W::Calm;
+                continue;
+            }
+            int Rank=0;
+            for(int J=0;J<P->Slot;++J)
+                if(Cargo[J].Mode==X.Mode && Cargo[J].Handler==X.Handler) ++Rank;
+            FVector Goal=Handler->GetActorLocation()-Handler->GetActorUpVector()*56;
+            FJTSPlanetSurfaceHit Foot{};
+            if(AJTSInteriorZone::ProjectFloor(Planet,Goal,Foot))
+                Goal=Foot.ImpactPoint+Handler->GetActorUpVector()*36;
+            const auto OnSoil=[this,&X](const FVector& Point)
+            {
+                if(X.Mode!=W::Guide || !ReclaimBed.IsValid()) return false;
+                const auto* Bounds=ReclaimBed->Bounds.Get();
+                const auto Local=Bounds->GetComponentTransform().InverseTransformPosition(Point);
+                const auto Size=Bounds->GetUnscaledBoxExtent();
+                return FMath::Abs(Local.X)<Size.X-20 && FMath::Abs(Local.Y)<Size.Y-20 && FMath::Abs(Local.Z)<85;
+            };
+            // Let every follower reach soil even if the handler stops just inside the bed.
+            const bool Entering=OnSoil(Goal);
+            // Follow sampled footsteps through bends and the breach.
+            if(Foot.bBlockingHit && X.Trail.Num()<512 && (X.Trail.IsEmpty() || FVector::DistSquared(X.Trail.Last(),Goal)>FMath::Square(45.)
+                || (Entering && !OnSoil(X.Trail.Last()))))
+                X.Trail.Add(Goal);
+            while(!X.Trail.IsEmpty() && FVector::Dist(Pos,X.Trail[0])<32) X.Trail.RemoveAt(0);
+            const FVector Axis=(Intake.Points.Last()-Intake.Points[0]).GetSafeNormal();
+            if(!X.Trail.IsEmpty() && (Entering || X.Trail.Num()>2+Rank*2 || FVector::Distance(Pos,Goal)>126+Rank*105))
+            {
+                const FVector Step=FMath::VInterpConstantTo(Pos,X.Trail[0],Dt,750);
                 FJTSPlanetSurfaceHit Hit;
-                if(AJTSInteriorZone::ProjectFloor(Planet,Step,Hit) && !GetWorld()->LineTraceTestByChannel(Pos,Step,ECC_WorldStatic,FCollisionQueryParams(NAME_None,false,P)))
+                if((FVector::Dist(Pos,Intake.Points.Last())>500 || FVector::DotProduct(Step-Intake.Points.Last(),Axis)<0) && AJTSInteriorZone::ProjectFloor(Planet,Step,Hit)
+                    && FVector::Distance(Hit.ImpactPoint,Step)<125
+                    && !GetWorld()->LineTraceTestByChannel(Pos+Up*FMath::Max(0.,FVector::DotProduct(Step-Pos,Up)),
+                        Step+Up*FMath::Max(0.,FVector::DotProduct(Pos-Step,Up)),ECC_WorldStatic,FCollisionQueryParams(NAME_None,false,P)))
                     Next=Hit.ImpactPoint+Up*36;
             }
-            int Free=Vacant(W::Queue);
-            if(Free>=0 && FVector::Dist(Next,Intake.Points[0])<420){X.Mode=W::Queue;X.Seat=Free;}
+            if(OnSoil(Next))
+            {
+                X={}; X.Mode=W::Planting; X.Surface=Next; X.Delay=1.5f;
+            }
+            else if(X.Mode==W::Follow && FVector::Dist(Next,Intake.Points[0])<420)
+            {
+                const int Free=Vacant(W::Queue);
+                if(Free>=0)
+                {
+                    X.Trail.Reset(); X.Handler.Reset();
+                    X.Mode=W::Approaching; X.Seat=Free;
+                }
+            }
         }
-        else if(X.Mode==W::Queue)Next=Waiting[X.Seat];
+        else if(X.Mode==W::Approaching || X.Mode==W::Queue)
+        {
+            Next=FMath::VInterpConstantTo(Pos,Waiting[X.Seat],Dt,310);
+            X.Mode=Next.Equals(Waiting[X.Seat],1.)?W::Queue:W::Approaching;
+        }
         else if(X.Mode==W::Delivered)Next=Receiving[X.Seat];
-        else if(X.Mode==W::Riding)Next=Carts[X.Seat]->GetActorLocation()+Up*55;
-        else if(X.Mode==W::Guide)
-        {
-            if(!Handler || !Players.Contains(Handler)){X.Handler=Nearest(Pos,450);continue;}
-            // Follow the player's progress along the bend even if they sprint out of sight.
-            float Lead=0;
-            double Best=FMath::Square(1250.);
-            for(int J=0;J<Guide.Points.Num();++J)
-            {
-                const double D=FVector::DistSquared(Handler->GetActorLocation(),Guide.Points[J]);
-                if(D<Best){Best=D;Lead=Guide.Lengths[J];}
-            }
-            if(Lead>=Guide.Length()-450) Lead=Guide.Length()+150;
-            if(Lead>X.Distance+95) X.Distance=FMath::Min(Lead-95,X.Distance+Dt*520);
-            Next=Guide.At(X.Distance);
-            if(X.Distance>=Guide.Length()){X.Mode=W::Shelter;X.Delay=.8f;X.Distance=0;}
-        }
-        else if(X.Mode==W::Shelter)
-        {
-            Heading=Stairs.Points[3]-Stairs.Points[2];
-            Up=(Up+Heading.GetSafeNormal()*(.16+.1*FMath::Sin(X.Delay*6))).GetSafeNormal();
-            if((X.Delay-=Dt)<=0 && Cleared(3,0))X.Mode=W::Climb;
-        }
-        else if(X.Mode==W::Climb)
-        {
-            X.Distance+=Dt*365;
-            Next=Stairs.At(X.Distance);
-            if(X.Distance>=Stairs.Length())
-            {
-                State().Worms++;
-                Expedition->RequestSave();
-                X.Mode=W::Rest;X.Delay=15;
-            }
-        }
-        if(!Next.Equals(Pos,.1))Heading=Next-Pos;
+        if(FVector::VectorPlaneProject(Next-Pos,Up).SizeSquared()>.01) Heading=Next-Pos;
         P->SetActorLocationAndRotation(Next,FRotationMatrix::MakeFromZX(Up,Heading).ToQuat(),false);
     }
 }

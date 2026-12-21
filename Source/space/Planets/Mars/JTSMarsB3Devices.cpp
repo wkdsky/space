@@ -36,7 +36,6 @@ constexpr float FreezeSeconds = 25;
 constexpr float ThickenSeconds = 60;
 constexpr float RescueRange = 360;
 constexpr float SelfRescueSeconds = 3;
-constexpr float GrabLadderSeconds = .32f;
 constexpr float TeamRescueSeconds = 1;
 constexpr double PatrolBiteWarningSeconds = .85;
 constexpr double PatrolBiteIntervalSeconds = 2.4;
@@ -287,10 +286,12 @@ bool AJTSIcePoolGrid::IsSubmergedAt(const FVector& Feet) const
         if (Local.Z < -PoolDepth - 20 || Local.Z > -4) return false;
         if (FJTSB3VoronoiIce::FindZone(FVector2D(Local)) != INDEX_NONE)
             return Local.Z < -26 || GetCellState(CellAt(Feet)) == EJTSIceCellState::Broken;
-        return EscapeWells.ContainsByPredicate([&](const FVector2D& Well)
+        // The two shafts share the flooded space under the entry deck. A diver
+        // can swim between them or past a ladder without leaving the water.
+        if (EscapeWells.IsEmpty() || Local.Y < FJTSB3VoronoiIce::HalfWidth || !ContainsTacticalLocation(Feet)) return false;
+        return Local.Z < -26 || EscapeWells.ContainsByPredicate([&](const FVector2D& Well)
         {
-            return FMath::Abs(Local.X - Well.X) < 120 && Local.Y >= FJTSB3VoronoiIce::HalfWidth
-                && Local.Y < Well.Y + 120;
+            return FMath::Abs(Local.X - Well.X) < 120 && Local.Y < Well.Y + 120;
         });
     }
     const int32 Index = CellAt(Feet);
@@ -665,7 +666,8 @@ bool AJTSIcePoolGrid::IsSafeRescuer(const AJTSCharacter& Character) const
 bool AJTSIcePoolGrid::CanRescue(const AJTSCharacter* Rescuer, const AJTSCharacter* Target,
     const FVector& Station, int32 HoleIndex) const
 {
-    if (!UJTSMarsPerceptionSubsystem::IsActivePlayer(Rescuer) || !UJTSMarsPerceptionSubsystem::IsActivePlayer(Target)
+    // The Voronoi pool only permits exits via the fixed ladders.
+    if (bVoronoi || !UJTSMarsPerceptionSubsystem::IsActivePlayer(Rescuer) || !UJTSMarsPerceptionSubsystem::IsActivePlayer(Target)
         || !SubmergedPlayers.Contains(Target)) return false;
     if (HoleIndex != INDEX_NONE && (GetCellState(HoleIndex) != EJTSIceCellState::Broken || CellAt(FeetOf(*Target)) != HoleIndex))
         return false;
@@ -740,7 +742,7 @@ bool AJTSIcePoolGrid::FindSafeSurface(const FVector& Near, const AJTSCharacter* 
 
 bool AJTSIcePoolGrid::Rescue(AJTSCharacter& Target, const FVector& Near)
 {
-    if (!HasAuthority() || !SubmergedPlayers.Contains(&Target)) return false;
+    if (bVoronoi || !HasAuthority() || !SubmergedPlayers.Contains(&Target)) return false;
     FVector Surface;
     if (!FindSafeSurface(Near, &Target, Surface)) return false;
     return MoveToSurface(Target, Surface);
@@ -748,7 +750,7 @@ bool AJTSIcePoolGrid::Rescue(AJTSCharacter& Target, const FVector& Near)
 
 bool AJTSIcePoolGrid::MoveToSurface(AJTSCharacter& Target, const FVector& Surface)
 {
-    if (!HasAuthority() || !SubmergedPlayers.Contains(&Target)) return false;
+    if (bVoronoi || !HasAuthority() || !SubmergedPlayers.Contains(&Target)) return false;
     const auto* Capsule = Target.GetCapsuleComponent();
     const FVector Center = Surface + Target.GetActorUpVector() * (Capsule->GetScaledCapsuleHalfHeight() + 5);
     if (GetWorld()->OverlapBlockingTestByProfile(Center, Target.GetActorQuat(), Capsule->GetCollisionProfileName(),
@@ -761,16 +763,6 @@ bool AJTSIcePoolGrid::MoveToSurface(AJTSCharacter& Target, const FVector& Surfac
     Target.ForceNetUpdate();
     ForceNetUpdate();
     return true;
-}
-
-bool AJTSIcePoolGrid::ClimbOutAtIceEdge(AJTSCharacter& Target, const FVector& Near) const
-{
-    FVector Surface;
-    const FVector Start = Target.GetActorLocation();
-    auto* Movement = Cast<UJTSCharacterMovementComponent>(Target.GetCharacterMovement());
-    return HasAuthority() && Movement && FindSafeSurface(Near, &Target, Surface)
-        && FVector::DistSquared(Surface, Start) < FMath::Square(250.)
-        && Movement->StartPoolExit(Surface, Start);
 }
 
 AJTSPoolLadder::AJTSPoolLadder()
@@ -859,15 +851,14 @@ bool AJTSPoolLadder::TryMount(AJTSCharacter& Player, bool bDescending) const
 
 AJTSCharacter* AJTSPoolLadder::GetTarget(AJTSCharacter* Rescuer) const
 {
-    if (!IsValid(Pool) || !IsValid(Rescuer)) return nullptr;
+    if (!IsValid(Pool) || Pool->bVoronoi || !IsValid(Rescuer)) return nullptr;
     const FVector Station = GetInteractionWorldLocation(Rescuer->GetActorLocation());
     if (const auto* Hold = HeldRescues.Find(Rescuer))
     {
         auto* Target = Hold->Target.Get();
         return Pool->CanRescue(Rescuer, Target, Station, HoleIndex) ? Target : nullptr;
     }
-    auto* Target = Pool->FindRescueTarget(Rescuer, Station, HoleIndex);
-    return Pool->bVoronoi && bUseFixedLanding && Target == Rescuer ? nullptr : Target;
+    return Pool->FindRescueTarget(Rescuer, Station, HoleIndex);
 }
 
 bool AJTSPoolLadder::CanInteract_Implementation(APawn* Pawn) const
@@ -886,7 +877,7 @@ float AJTSPoolLadder::GetInteractionHoldDuration_Implementation(APawn* Pawn) con
         || GetMountDistanceSquared(*Player, false) < MAX_dbl)) return 0.f;
     const auto* Target = GetTarget(Player);
     if (!Target) return 0.f;
-    return Target == Pawn ? (Pool->bVoronoi ? GrabLadderSeconds : SelfRescueSeconds) : TeamRescueSeconds;
+    return Target == Pawn ? SelfRescueSeconds : TeamRescueSeconds;
 }
 
 FText AJTSPoolLadder::GetInteractionLabel_Implementation() const
@@ -939,11 +930,6 @@ void AJTSPoolLadder::Interact_Implementation(APawn* Pawn)
         return;
     const FTransform& Frame = GetActorTransform();
     const FVector Landing = bUseFixedLanding ? Frame.TransformPosition(FixedLanding) : Rescuer->GetActorLocation();
-    if (Pool->bVoronoi && !bUseFixedLanding && Target == Rescuer)
-    {
-        Pool->ClimbOutAtIceEdge(*Target, GetInteractionWorldLocation(Target->GetActorLocation()));
-        return;
-    }
     if (bUseFixedLanding)
         for (const double Side : {0., -80., 80., -145., 145.})
             if (Pool->MoveToSurface(*Target, Frame.TransformPosition(FixedLanding + FVector(Side, 0, 0)))) return;

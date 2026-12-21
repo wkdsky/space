@@ -1,4 +1,6 @@
 #include "space/World/JTSNestBossEncounter.h"
+#include "EngineUtils.h"
+#include "space/Planets/Mars/JTSMineSettlement.h"
 #include "Engine/TriggerBox.h"
 #include "space/World/Facility/JTSFacilityController.h"
 #include "space/Components/JTSFacilityConditionComponent.h"
@@ -202,7 +204,9 @@ bool AJTSNestBossEncounter::SpawnBoss(bool bDormant)
             if (const auto* E=GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr)
                 for (const auto& M:RemainingNestModifiers) if (!M.EntranceId.IsNone() && !E->IsEntranceBlocked(M.EntranceId))
                 { Phase->EncounterArmor=FMath::Min(Phase->EncounterArmor,M.ArmorMultiplier); if (M.SummonClass) { Phase->BonusSummonClass=M.SummonClass; Phase->BonusSummonCount=M.SummonCount; } }
-		ActiveBoss->Health->OnDeath.AddDynamic(this, &ThisClass::OnBossDefeated);
+		for (TActorIterator<AJTSMineSettlement> It(GetWorld()); It; ++It)
+            if (!EncounterId.IsNone() && It->King == EncounterId) ActiveBoss->bKeepIntactCorpse = true;
+        ActiveBoss->Health->OnDeath.AddDynamic(this, &ThisClass::OnBossDefeated);
 		ActiveBoss->InitializeOnPlanet(Planet, bRoomTrigger ? TriggerRoom.Get() : nullptr, bDormant);
 	}
 	ForceNetUpdate();
@@ -233,7 +237,10 @@ void AJTSNestBossEncounter::OnBossDefeated(AController*, AActor*)
 	OpenDefeatFacility();
 	if (GetGameInstance())
 		if (auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>()) Expedition->MarkEncounterDefeated(EncounterId);
-	const auto* Stasis = IsValid(ActiveBoss) ? ActiveBoss->FindComponentByClass<UJTSBossStasisCombatComponent>() : nullptr;
+	if (IsValid(ActiveBoss) && ActiveBoss->bKeepIntactCorpse)
+        for (TActorIterator<AJTSMineSettlement> It(GetWorld()); It; ++It)
+            if (It->King == EncounterId) It->DropScent(*ActiveBoss);
+    const auto* Stasis = IsValid(ActiveBoss) ? ActiveBoss->FindComponentByClass<UJTSBossStasisCombatComponent>() : nullptr;
 	const float Delay = Stasis ? Stasis->CollarReleaseTime() : RewardDelay;
 	if (Delay > 0) GetWorldTimerManager().SetTimer(RewardTimer, this, &ThisClass::SpawnReward, Delay);
 	else SpawnReward();

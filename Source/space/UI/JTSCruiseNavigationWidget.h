@@ -58,6 +58,12 @@ public:
 	UFUNCTION(BlueprintPure, Category="Space|Navigation") TArray<FVector> GetNavigationBodyProjections() const;
 	UFUNCTION(BlueprintPure, Category="Space|Navigation") bool HasNavigationShipContact() const { return Frame && Frame->bHasShip; }
 
+	bool IsFlightContact(const AActor* Actor) const
+	{
+		return Frame && !Frame->bGroundMap && Frame->Systems.ContainsByPredicate(
+			[Actor](const auto& Contact) { return Contact.Target.Get() == Actor; });
+	}
+
     const TArray<FJTSNavigationMapFrame::FWaypoint>& GetSurfaceWaypoints() const { return Frame->Waypoints; }
     void CenterWaypoint(const FString& Name);
     void ResetSurfaceView();

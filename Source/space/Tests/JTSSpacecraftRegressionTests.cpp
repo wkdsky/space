@@ -9,6 +9,9 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "space/Components/JTSShipCabinCouplingComponent.h"
+#include "InputKeyEventArgs.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -24,12 +27,16 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "space/Components/JTSPlanetFragmentEnvelopeComponent.h"
+#include "space/Components/JTSSolarHeat.h"
+#include "space/Systems/JTSExpeditionSaveGame.h"
+#include "Kismet/GameplayStatics.h"
 #include "space/Components/JTSCompressedSpaceComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Items/JTSItemDefinition.h"
 #include "space/Components/JTSStellarLoadoutComponent.h"
 #include "space/Components/JTSRangedWeaponComponent.h"
 #include "space/Core/JTSGameState.h"
+#include "space/Modes/JTSSpaceWorldGameMode.h"
 #include "UObject/UnrealType.h"
 #include "UObject/UObjectGlobals.h"
 #include "space/Components/JTSSpacecraftFlightMovementComponent.h"
@@ -77,14 +84,20 @@ namespace
 		AJTSSpaceWorldManager* Manager;
 		AJTSSpacecraftActor* Ship;
 
-		FShipTestWorld()
+		FShipTestWorld(UClass* ModeClass = nullptr)
 		{
 			const UWorld::InitializationValues Values = UWorld::InitializationValues().AllowAudioPlayback(false)
 				.CreatePhysicsScene(true).CreateNavigation(false).CreateAISystem(false).ShouldSimulatePhysics(false);
 			World = UWorld::CreateWorld(EWorldType::Game, false, NAME_None, nullptr, true, ERHIFeatureLevel::Num, &Values);
 			GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
 			World->SetGameInstance(NewObject<UGameInstance>(GEngine));
-			World->InitializeActorsForPlay(FURL());
+			FURL URL;
+			if (ModeClass)
+			{
+				URL.AddOption(*FString::Printf(TEXT("game=%s"), *ModeClass->GetPathName()));
+				World->SetGameMode(URL);
+			}
+			World->InitializeActorsForPlay(URL);
 			Planet = World->SpawnActor<AJTSPlanetAnchor>();
 			AStaticMeshActor* Ground = World->SpawnActor<AStaticMeshActor>();
 			Ground->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")));
@@ -1090,12 +1103,13 @@ bool FJTSThirdPersonFlightRegression::RunTest(const FString& Parameters)
 	TestStats.LiftSpeed = 900.0f;
 	TestStats.Acceleration = 100000.0f;
 	TestStats.Deceleration = 100000.0f;
-	TestStats.FacingTurnRate = 3600.0f;
-	TestStats.FacingTurnAcceleration = 36000.0f;
+	// Keep the integrated turn below a half revolution over each input sample.
+	TestStats.FacingTurnRate = 110.0f;
+	TestStats.FacingTurnAcceleration = 1100.0f;
 	Movement->SetEffectiveStats(TestStats);
 	TestEqual(TEXT("Test flight stats apply the requested facing rate"),
 		Movement->GetEffectiveStats().FacingTurnRate,
-		3600.0f);
+		TestStats.FacingTurnRate);
 	TestTrue(TEXT("Planetary low flight uses the radial surface frame"),
 		Movement->IsUsingPlanetSurfaceFlightFrame());
 	Fixture.Ship->EnsureFlightInputMapping();
@@ -1162,12 +1176,12 @@ bool FJTSThirdPersonFlightRegression::RunTest(const FString& Parameters)
 			{
 				return Mapping.Action == Fixture.Ship->FlightRollAction && Mapping.Key == EKeys::Q;
 			})
-		&& Fixture.Ship->FlightInputMappingContext->GetMappings().ContainsByPredicate(
-			[&Fixture](const FEnhancedActionKeyMapping& Mapping)
+		&& !Fixture.Ship->FlightInputMappingContext->GetMappings().ContainsByPredicate(
+			[](const FEnhancedActionKeyMapping& Mapping)
 			{
-				return Mapping.Action == Fixture.Ship->FlightFreeLookAction && Mapping.Key == EKeys::LeftAlt;
+				return Mapping.Key == EKeys::LeftAlt || Mapping.Key == EKeys::RightAlt;
 			});
-	TestTrue(TEXT("Strafe, roll, turnaround and free-look controls are mapped"), bSixAxisKeysMapped);
+	TestTrue(TEXT("Strafe, roll and turnaround stay mapped and the controller routes both Alt keys"), bSixAxisKeysMapped);
 	const bool bLandedDisembarkKeyMapped = Fixture.Ship->FlightInputMappingContext->GetMappings().ContainsByPredicate(
 		[&Fixture](const FEnhancedActionKeyMapping& Mapping)
 		{
@@ -1192,14 +1206,7 @@ bool FJTSThirdPersonFlightRegression::RunTest(const FString& Parameters)
 	Fixture.Ship->ApplyFlightInputOnServer(RetiredOptions);
 	TestTrue(TEXT("Server keeps full speed and flight assist even for retired RPC options"),
 		Movement->IsFlightAssistEnabled() && FMath::IsNearlyEqual(Movement->GetSpeedLimit(), 1.0f));
-	Fixture.Ship->FlightFreeLookStarted(FInputActionValue(true));
 	const float OriginalCameraArmLength = Fixture.Ship->GetFlightCameraBoom()->TargetArmLength;
-	Fixture.Ship->FlightCameraZoom(FInputActionValue(-1.0f));
-	TestTrue(TEXT("Alt and wheel no longer changes speed or camera distance"),
-		FMath::IsNearlyEqual(Fixture.Ship->GetFlightCameraBoom()->TargetArmLength, OriginalCameraArmLength)
-		&& FMath::IsNearlyEqual(Movement->GetSpeedLimit(), 1.0f)
-		&& FMath::IsNearlyEqual(Fixture.Ship->GetFlightSpeedLimit(), 1.0f));
-	Fixture.Ship->FlightFreeLookStopped(FInputActionValue(false));
 	Fixture.Ship->FlightCameraZoom(FInputActionValue(-1.0f));
 	TestTrue(TEXT("Wheel alone still zooms the flight camera"),
 		Fixture.Ship->GetFlightCameraBoom()->TargetArmLength > OriginalCameraArmLength);
@@ -1212,50 +1219,42 @@ bool FJTSThirdPersonFlightRegression::RunTest(const FString& Parameters)
 	Fixture.Ship->FlightMoveForward(FInputActionValue(0.0f));
 	Fixture.Ship->FlightRecenterCamera(FInputActionValue(true));
 	Fixture.Ship->Tick(1.0f);
+	Fixture.Ship->FlightMoveForward(FInputActionValue(1.0f));
 	Fixture.Ship->FlightLookYaw(FInputActionValue(25.0f / Fixture.Ship->FlightCameraLookSensitivity));
 	Fixture.Ship->Tick(0.06f);
 	TestTrue(TEXT("Mouse camera lead commands a bounded hull yaw"),
 		Fixture.Ship->LocalFlightInput.Yaw > 0.1f && Fixture.Ship->LocalFlightInput.Yaw <= 1.0f);
-	Fixture.Ship->FlightFreeLookStarted(FInputActionValue(true));
-	Fixture.Ship->FlightLookYaw(FInputActionValue(20.0f / Fixture.Ship->FlightCameraLookSensitivity));
-	Fixture.Ship->FlightMoveForward(FInputActionValue(1.0f));
 	Fixture.Ship->FlightMoveRight(FInputActionValue(1.0f));
 	DriverController->SetIgnoreLookInput(true);
 	Fixture.Ship->Tick(0.06f);
-	TestTrue(TEXT("Alt free look and ignored look input preserve WASD thrust"),
+	TestTrue(TEXT("Ignored look input preserves WASD thrust"),
 		Fixture.Ship->LocalFlightInput.MoveForward > 0.99f
 		&& Fixture.Ship->LocalFlightInput.MoveRight > 0.99f
-		&& Fixture.Ship->IsFlightFreeLooking());
+		&& !Fixture.Ship->IsFlightFreeLooking());
 	const FVector ThrustForward = Fixture.Ship->GetActorForwardVector();
 	const FVector ThrustRight = Fixture.Ship->GetActorRightVector();
 	const FVector ThrustStart = Fixture.Ship->GetActorLocation();
 	Movement->TickComponent(0.1f, LEVELTICK_All, nullptr);
 	const FVector ThrustDelta = Fixture.Ship->GetActorLocation() - ThrustStart;
-	TestTrue(TEXT("Alt plus WASD translates on the hull's own forward/right axes"),
+	TestTrue(TEXT("WASD translates on the hull's own forward/right axes"),
 		FVector::DotProduct(ThrustDelta, ThrustForward) > 5.0f
 		&& FVector::DotProduct(ThrustDelta, ThrustRight) > 5.0f);
 	DriverController->SetIgnoreLookInput(false);
 	Fixture.Ship->FlightMoveForward(FInputActionValue(0.0f));
 	Fixture.Ship->FlightMoveRight(FInputActionValue(0.0f));
 	Movement->StopMovementImmediately();
-	Fixture.Ship->FlightSteerYaw(FInputActionValue(1.0f));
-	const FQuat HullBeforeFreeLookTurn = Fixture.Ship->GetActorQuat();
-	const FVector FreeLookForward = Fixture.Ship->FlightCameraAimRotation.GetForwardVector();
-	Fixture.Ship->SetActorRotation(FQuat(Fixture.Ship->GetActorUpVector(), FMath::DegreesToRadians(12.0f))
-		* HullBeforeFreeLookTurn);
-	Fixture.Ship->UpdateFlightCameraFrame(1.0f / 60.0f);
-	TestTrue(TEXT("Held free look keeps the view fixed while the hull turns"),
-		!Fixture.Ship->bFlightCameraRecentering
-		&& FVector::DotProduct(Fixture.Ship->FlightCameraAimRotation.GetForwardVector(), FreeLookForward) > 0.9999f);
-	Fixture.Ship->SetActorRotation(HullBeforeFreeLookTurn);
-	Fixture.Ship->UpdateFlightCameraFrame(1.0f / 60.0f);
-	Fixture.Ship->FlightSteerYaw(FInputActionValue(0.0f));
-	Fixture.Ship->Tick(0.06f);
-	TestEqual(TEXT("Held free look sends no mouse steering"), Fixture.Ship->LocalFlightInput.Yaw, 0.0f);
-	Fixture.Ship->FlightFreeLookStopped(FInputActionValue(false));
-	Fixture.Ship->Tick(1.0f);
-	TestTrue(TEXT("Releasing free look recentres without a steering command"),
-		FMath::IsNearlyZero(Fixture.Ship->LocalFlightInput.Yaw));
+	Fixture.Ship->FlightRecenterCamera(FInputActionValue(true));
+	Fixture.Ship->Tick(1.f);
+	const FQuat ParkedHull = Fixture.Ship->GetActorQuat();
+	Fixture.Ship->FlightLookYaw(FInputActionValue(18.f / Fixture.Ship->FlightCameraLookSensitivity));
+	Fixture.Ship->FlightLookPitch(FInputActionValue(10.f / Fixture.Ship->FlightCameraLookSensitivity));
+	Fixture.Ship->Tick(.06f);
+	TestTrue(TEXT("At rest the pilot commands both axes without thrust"),
+		!Fixture.Ship->IsFlightFreeLooking() && Fixture.Ship->LocalFlightInput.Yaw > .8f
+		&& Fixture.Ship->LocalFlightInput.Pitch > .4f && Fixture.Ship->LocalFlightInput.MoveForward == 0.f);
+	TestTrue(TEXT("Steering still waits for authority movement"), ParkedHull.Equals(Fixture.Ship->GetActorQuat(), .0001));
+	Fixture.Ship->FlightRecenterCamera(FInputActionValue(true));
+	Fixture.Ship->Tick(2.f);
 
 	Fixture.Ship->FlightMoveForward(FInputActionValue(0.0f));
 	Fixture.Ship->FlightSteerYaw(FInputActionValue(0.0f));
@@ -1318,8 +1317,6 @@ bool FJTSThirdPersonFlightRegression::RunTest(const FString& Parameters)
 
 	FJTSSpacecraftFlightStats ReverseStats = Movement->GetEffectiveStats();
 	ReverseStats.MaxMoveSpeed = 1000.0f;
-	ReverseStats.FacingTurnRate = 3600.0f;
-	ReverseStats.FacingTurnAcceleration = 36000.0f;
 	Movement->SetEffectiveStats(ReverseStats);
 	Movement->StopMovementImmediately();
 	const FVector TurnAroundDeckUp = Fixture.Ship->GetActorUpVector().GetSafeNormal();
@@ -1328,7 +1325,7 @@ bool FJTSThirdPersonFlightRegression::RunTest(const FString& Parameters)
 		TurnAroundDeckUp).GetSafeNormal();
 	const FVector TurnAroundStart = Fixture.Ship->GetActorLocation();
 	Fixture.Ship->FlightTurnAround(FInputActionValue(true));
-	for (int32 TurnStep = 0; TurnStep < 20; ++TurnStep)
+	for (int32 TurnStep = 0; TurnStep < 40; ++TurnStep)
 	{
 		Movement->TickComponent(0.05f, LEVELTICK_All, nullptr);
 		TestTrue(TEXT("Turnaround keeps the deck plane fixed while the nose swings"),
@@ -1368,7 +1365,7 @@ bool FJTSThirdPersonFlightRegression::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Pitch leaves the hull off the radial horizon before the turnaround"),
 		FMath::Abs(FVector::DotProduct(Fixture.Ship->GetActorForwardVector(), FacingUp)) > 0.25f);
 	Fixture.Ship->FlightTurnAround(FInputActionValue(true));
-	for (int32 TurnStep = 0; TurnStep < 20; ++TurnStep)
+	for (int32 TurnStep = 0; TurnStep < 40; ++TurnStep)
 	{
 		Movement->TickComponent(0.05f, LEVELTICK_All, nullptr);
 	}
@@ -1412,8 +1409,9 @@ bool FJTSThirdPersonFlightRegression::RunTest(const FString& Parameters)
 	const FVector DiveStartForward = Fixture.Ship->GetActorForwardVector();
 	for (int32 DiveStep = 0; DiveStep < 12; ++DiveStep)
 	{
-		Movement->TickComponent(0.1f, LEVELTICK_All, nullptr);
+		Movement->TickComponent(0.05f, LEVELTICK_All, nullptr);
 	}
+	Fixture.Ship->FlightSteerPitch(FInputActionValue(0.0f));
 	const float HullDiveComponent = FVector::DotProduct(Fixture.Ship->GetActorForwardVector(), DiveUp);
 	AddInfo(FString::Printf(
 		TEXT("Surface pitch authority: assist=%.4f hullVertical=%.4f"),
@@ -3433,6 +3431,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSCelestialNavigationRegression,
 bool FJTSCelestialNavigationRegression::RunTest(const FString& Parameters)
 {
 	FShipTestWorld Fixture;
+	auto* State = Fixture.World->SpawnActor<AJTSGameState>();
+	Fixture.World->SetGameState(State);
+	State->LoadedCoordinateIds = {TEXT("Moon"), TEXT("Jupiter")};
+	FindFProperty<FNameProperty>(Fixture.Planet->GetClass(), TEXT("PlanetId"))->SetPropertyValue_InContainer(Fixture.Planet, FName(TEXT("Moon")));
 	auto* Background = Fixture.World->SpawnActor<AStaticMeshActor>();
 	Background->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
 	Background->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")));
@@ -3447,6 +3449,7 @@ bool FJTSCelestialNavigationRegression::RunTest(const FString& Parameters)
 	auto* Entry = reinterpret_cast<FJTSCelestialBackgroundNavigation*>(Metadata.GetRawPtr(Metadata.AddValue()));
 	Entry->Actor = Background;
 	Entry->DisplayName = FText::FromString(TEXT("Visual primary"));
+	Entry->CoordinateId = TEXT("Jupiter");
 	Entry->LocalVisualRadius = 50;
 	Entry->MarkerDistanceCentimeters = 120000;
 	FindFProperty<FFloatProperty>(Fixture.Planet->GetClass(), TEXT("NavigationMarkerDistance"))
@@ -4008,6 +4011,492 @@ bool FJTSCruiseApproachRegression::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSNearPlanetFlight, "JTS.Spacecraft.NearPlanetFlight",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FJTSNearPlanetFlight::RunTest(const FString& Parameters)
+{
+	FShipTestWorld F;
+	auto* Ship = F.Ship;
+	if (!F.Park(FVector::UpVector)) return false;
+	AJTSCharacter* Pilot = nullptr;
+	F.AddPlayer(Pilot, true);
+	if (!Ship->TryBoardPlayer(Pilot) || !Ship->BeginSurfaceTakeoff()) return false;
+	Ship->SetFlightTargetPlanet(nullptr);
+	Ship->SetFlightTargetPlanet(F.Planet);
+	auto* M = Ship->GetFlightMovementComponent();
+	auto* E = Ship->GetSurfaceEnvelopeComponent();
+	auto Stats = M->GetEffectiveStats();
+	Stats.bInstantVelocityResponse = true;
+	Stats.CruiseSpeedMultiplier = 1.f;
+	M->SetEffectiveStats(Stats);
+	constexpr float Dt = 1.f / 60.f;
+	auto Step = [&] { M->TickComponent(Dt, LEVELTICK_All, nullptr); };
+	auto Reset = [&](double Height, double Pitch)
+	{
+		M->ClearInput();
+		M->StopMovementImmediately();
+		E->Reset();
+		Ship->SetActorLocationAndRotation(FVector(0., 0., 10000. + Height), FRotator(Pitch, 0., 0.));
+		M->SetMoveInput(FVector2D(0., 1.));
+	};
+	Reset(6400., -65.);
+	M->SetBoosting(true);
+	double Minimum = DBL_MAX, EarlyPitch = -90., MaxStep = 0.;
+	bool bClear = true, bCaptured = false;
+	for (int32 I = 0; I < 240; ++I)
+	{
+		const FQuat Before = Ship->GetActorQuat();
+		Step();
+		MaxStep = FMath::Max(MaxStep, FMath::RadiansToDegrees(Before.AngularDistance(Ship->GetActorQuat())));
+		const FVector P = Ship->GetActorLocation();
+		const FVector Up = F.Planet->GetRadialUpVector(P);
+		float Altitude;
+		if (F.Planet->GetAltitudeAboveSurface(P, Altitude))
+			Minimum = FMath::Min(Minimum, double(Altitude - Ship->GetLandingCollisionClearance(Up)));
+		bClear &= Ship->CanOccupyLandingTransform(Ship->GetActorTransform());
+		if (E->IsFollowing()) { bCaptured = true; break; }
+		EarlyPitch = FMath::RadiansToDegrees(FMath::Asin(Up.Dot(Ship->GetActorForwardVector())));
+	}
+	AddInfo(FString::Printf(TEXT("Dive pitchBeforeFollow=%.2f minClearance=%.1f maxStep=%.2f"), EarlyPitch, Minimum, MaxStep));
+	TestTrue(TEXT("Boost dive levels early and captures without impact"), bClear && bCaptured && Minimum > 60. && Minimum < DBL_MAX
+		&& EarlyPitch > -15. && MaxStep < 2.1 && !M->IsAssistedLanding());
+
+	Reset(Ship->GetLandingCollisionClearanceForRotation(FQuat::Identity, FVector::UpVector) + 150., 0.);
+	Step();
+	const FVector Origin = Ship->GetActorLocation();
+	auto* Wall = F.World->SpawnActor<AActor>();
+	auto* Box = NewObject<UBoxComponent>(Wall);
+	Wall->AddInstanceComponent(Box);
+	Wall->SetRootComponent(Box);
+	Box->SetBoxExtent(FVector(100., 5000., 1800.));
+	Box->SetCollisionProfileName(TEXT("BlockAll"));
+	Box->RegisterComponent();
+	Wall->SetActorLocation(Origin + FVector(3200., 0., -400.));
+	double Lift = 0., Slide = 0., Slowest = DBL_MAX;
+	for (int32 I = 0; I < 150; ++I)
+	{
+		Step();
+		const FVector D = Ship->GetActorLocation() - Origin;
+		Lift = FMath::Max(Lift, D.Z);
+		Slide = FMath::Max(Slide, FMath::Abs(D.Y));
+		Slowest = FMath::Min(Slowest, double(M->GetCurrentSpeed()));
+		bClear &= Ship->CanOccupyLandingTransform(Ship->GetActorTransform());
+	}
+	AddInfo(FString::Printf(TEXT("W wall lift=%.1f slide=%.1f progress=%.1f minSpeed=%.1f"), Lift, Slide, Ship->GetActorLocation().X - Origin.X, Slowest));
+	TestTrue(TEXT("W clears a vertical wall with lateral escape and no stall"), bClear && Lift > 1400. && Slide > 50.
+		&& Slowest > 100. && Ship->GetActorLocation().X - Origin.X > 4400.);
+
+	// Force a real nose overlap. Keep pressing into it rather than reversing.
+	Reset(Origin.Z - 10000., 0.);
+	for (int32 I = 0; I < 330 && Ship->CanOccupyLandingTransform(Ship->GetActorTransform()); ++I)
+		Ship->AddActorWorldOffset(FVector(10., 0., 0.));
+	Ship->AddActorWorldOffset(FVector(45., 0., 0.));
+	const FVector Embedded = Ship->GetActorLocation();
+	TestFalse(TEXT("Hull starts embedded"), Ship->CanOccupyLandingTransform(Ship->GetActorTransform()));
+	int32 Steps = 0;
+	while (Steps < 60 && !Ship->CanOccupyLandingTransform(Ship->GetActorTransform())) { Step(); ++Steps; }
+	AddInfo(FString::Printf(TEXT("Recovery steps=%d lift=%.1f speed=%.1f"), Steps, Ship->GetActorLocation().Z - Embedded.Z, M->GetCurrentSpeed()));
+	TestTrue(TEXT("Separating lift with controllable momentum"), Steps < 60 && Ship->GetActorLocation().Z > Embedded.Z && M->GetCurrentSpeed() > 100.);
+	Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	Reset(Origin.Z - 10000., 0.);
+	Ship->ActivateFlightCameraThirdPerson();
+	Ship->TickActor(2.f, LEVELTICK_All, Ship->PrimaryActorTick);
+	double PeakCamera = 0., PeakHull = 0., PeakBank = 0., PeakRollError = 0.;
+	bool bFollowed = false;
+	for (int32 I = 0; I < 110; ++I)
+	{
+		const FQuat Before = Ship->GetActorQuat();
+		const FQuat View = Ship->GetFlightCameraBoom()->GetComponentQuat();
+		M->SetMoveInput(FVector2D(0., 1.));
+		M->SetSteeringInput(I < 45 ? FVector2D(1., 0.) : FVector2D(0., .55));
+		Step();
+		Ship->TickActor(Dt, LEVELTICK_All, Ship->PrimaryActorTick);
+		const FQuat After = Ship->GetActorQuat();
+		const FQuat Camera = Ship->GetFlightCameraBoom()->GetComponentQuat();
+		PeakCamera = FMath::Max(PeakCamera, FMath::RadiansToDegrees(View.AngularDistance(Camera)));
+		PeakHull = FMath::Max(PeakHull, FMath::RadiansToDegrees(Before.AngularDistance(After)));
+		PeakBank = FMath::Max(PeakBank, FMath::RadiansToDegrees(FMath::Abs(double(M->GetAutoBankRadians()))));
+		PeakRollError = FMath::Max(PeakRollError, FMath::Abs((Camera.Inverse() * After).Rotator().Roll));
+		bFollowed |= E->IsFollowing();
+	}
+	AddInfo(FString::Printf(TEXT("Departure peakCamera=%.2f peakHull=%.2f bank=%.2f rollError=%.4f"),
+		PeakCamera, PeakHull, PeakBank, PeakRollError));
+	TestTrue(TEXT("Pitch climb releases following continuously"), bFollowed && !E->IsFollowing() && PeakCamera < 3. && PeakHull < 3.);
+	TestTrue(TEXT("Hull still banks into the turn"), PeakBank >= 4. && PeakBank <= 11.01);
+	TestTrue(TEXT("Pilot camera rolls with the deck throughout the departure"), PeakRollError < .05);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSFreeFlightResponse, "JTS.Spacecraft.FreeFlightResponse",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FJTSFreeFlightResponse::RunTest(const FString& Parameters)
+{
+	FShipTestWorld F;
+	auto* Ship = F.Ship;
+	if (!TestTrue(TEXT("Park"), F.Park(FVector::UpVector))) return false;
+	AJTSCharacter* Driver = nullptr;
+	auto* Pilot = CastChecked<AJTSPlayerController>(F.AddPlayer(Driver, true));
+	AJTSCharacter* Crew = nullptr;
+	auto* Passenger = CastChecked<AJTSPlayerController>(F.AddPlayer(Crew, true));
+	if (!TestTrue(TEXT("Board"), Ship->TryBoardPlayer(Driver))
+		|| !TestTrue(TEXT("Passenger boards"), Ship->TryBoardPlayer(Crew))
+		|| !TestTrue(TEXT("Take off"), Ship->BeginSurfaceTakeoff())) return false;
+	// This isolated world has no ULocalPlayer. Run the real POV update instead of waiting
+	// for a client camera packet and reusing last frame's orbit as the chase camera.
+	Pilot->PlayerCameraManager->bUseClientSideCameraUpdates = false;
+	Passenger->PlayerCameraManager->bUseClientSideCameraUpdates = false;
+	Pilot->SetViewTarget(Ship);
+	Passenger->SetViewTarget(Ship);
+	Ship->SetFlightTargetPlanet(nullptr);
+	Ship->SetActorLocationAndRotation(FVector(500000.), FQuat::Identity);
+	auto* M = Ship->GetFlightMovementComponent();
+	auto Stats = M->GetEffectiveStats();
+	Stats.CruiseSpeedMultiplier = 1.f;
+	Stats.bInstantVelocityResponse = false;
+	M->SetEffectiveStats(Stats);
+	M->StopMovementImmediately();
+	constexpr float Dt = 1.f / 60.f;
+	auto Step = [&] { M->TickComponent(Dt, LEVELTICK_All, nullptr); };
+	auto YawRate = [&]
+	{
+		const double Before = Ship->GetActorRotation().Yaw;
+		Step();
+		return FRotator::NormalizeAxis(Ship->GetActorRotation().Yaw - Before) / Dt;
+	};
+	M->SetMoveInput(FVector2D(0, 1));
+	M->SetSteeringInput(FVector2D(1, 0));
+	double Rate = 0., T99 = 0., Stop = 0.;
+	bool bMonotone = true;
+	for (int32 I = 1; I <= 60; ++I)
+	{
+		const double Next = YawRate();
+		bMonotone &= Next >= Rate - .01 && Next <= Stats.FacingTurnRate + .01;
+		Rate = Next;
+		if (!T99 && Rate >= .99 * Stats.FacingTurnRate) T99 = I * Dt;
+	}
+	const double Bank = Ship->GetActorRotation().Roll;
+	const double Legacy = FMath::Sqrt(2. * Stats.FacingTurnAcceleration * 12.);
+	TestTrue(TEXT("Sustained yaw reaches rated speed without the old look-ahead cap"),
+		T99 > 0. && T99 < .36 && Rate > Legacy && Rate >= .999 * Stats.FacingTurnRate);
+	TestTrue(TEXT("Right wing dips gently"), Bank > 4. && Bank < 11.1);
+	const double FullRate = Rate;
+	M->SetSteeringInput(FVector2D::ZeroVector);
+	for (int32 I = 1; I <= 60; ++I)
+	{
+		const double Next = YawRate();
+		bMonotone &= Next >= -.01 && Next <= Rate + .01;
+		Rate = Next;
+		if (!Stop && Rate < .1) Stop = I * Dt;
+	}
+	const double Residual = Ship->GetActorRotation().Roll;
+	TestTrue(TEXT("No overshoot, reversal or residual bank"), bMonotone && Stop > 0. && Stop < .23 && FMath::Abs(Residual) < .02);
+	M->SetSpeedLimit(.5f);
+	for (int32 I = 0; I < 40; ++I) Step();
+	M->SetBoosting(true);
+	for (int32 I = 0; I < 45; ++I) Step();
+	const float Boost = M->GetCurrentSpeed();
+	TestTrue(TEXT("Boost obeys limited throttle"), Boost > Stats.MaxMoveSpeed * .85f && Boost <= Stats.MaxMoveSpeed * .5f * Stats.BoostMultiplier + 1.f);
+	M->SetBoosting(false);
+	for (int32 I = 0; I < 30; ++I) Step();
+	const float Limited = M->GetCurrentSpeed();
+	TestTrue(TEXT("Boost releases toward capped thrust"), FMath::IsNearlyEqual(Limited, Stats.MaxMoveSpeed * .5f, 75.f));
+	M->SetFlightAssistEnabled(false);
+	M->SetMoveInput(FVector2D::ZeroVector);
+	const FVector Coast = M->Velocity;
+	for (int32 I = 0; I < 20; ++I) Step();
+	TestTrue(TEXT("Assist off coasts"), M->Velocity.Equals(Coast, .1));
+	M->SetBraking(true);
+	for (int32 I = 0; I < 15; ++I) Step();
+	const float Brake = M->GetCurrentSpeed();
+	TestTrue(TEXT("Brake arrests drift"), Brake < Limited * .02f);
+
+	M->SetBraking(false);
+	M->SetFlightAssistEnabled(true);
+	M->Velocity = Coast;
+	M->SetMoveInput(FVector2D(0, -1));
+	for (int32 I = 0; I < 10; ++I) Step();
+	TestTrue(TEXT("Reverse thrust crosses zero"), FVector::DotProduct(M->Velocity, Coast) < 0.);
+	M->ClearInput();
+	M->StopMovementImmediately();
+	Ship->FlightRecenterCamera(FInputActionValue(true));
+	Ship->UpdateFlightCameraFrame(2.f);
+	Ship->FlightMoveForward(FInputActionValue(1.f));
+	Ship->ApplyFlightCameraLook(25.f, 0.f);
+	Ship->UpdateFlightCameraFrame(Dt);
+	Ship->UpdateMouseFlightSteering(Dt);
+	TestTrue(TEXT("Mouse lead steers"), Ship->LocalFlightInput.Yaw > .8f);
+	double Peak = 0.;
+	auto Follow = [&]
+	{
+		const FQuat View = Ship->FlightCameraAimRotation;
+		Step();
+		Ship->UpdateFlightCameraFrame(Dt);
+		Ship->UpdateMouseFlightSteering(Dt);
+		Peak = FMath::Max(Peak, FMath::RadiansToDegrees(View.AngularDistance(Ship->FlightCameraAimRotation)));
+	};
+	Ship->FlightSteerYaw(FInputActionValue(1.f));
+	for (int32 I = 0; I < 15; ++I) Follow();
+	Ship->FlightSteerYaw(FInputActionValue(0.f));
+	for (int32 I = 0; I < 20; ++I) Follow();
+	Ship->FlightMoveForward(FInputActionValue(0.f));
+	M->StopMovementImmediately();
+	// Linear braking does not cancel the automatic roll recovery from the yaw above.
+	for (int32 I = 0; I < 30; ++I) Follow();
+	const FQuat Stationary = Ship->GetActorQuat();
+	Ship->ApplyFlightCameraLook(22.f, 0.f);
+	float CatchTime = 0.f;
+	for (int32 I = 1; I <= 40; ++I)
+	{
+		Follow();
+		if (CatchTime == 0.f && (Stationary.Inverse() * Ship->GetActorQuat()).Rotator().Yaw >= 20.)
+			CatchTime = I * Dt;
+	}
+	AddInfo(FString::Printf(TEXT("22 degree turn reached 20 degrees in %.3f s"), CatchTime));
+	TestTrue(TEXT("A stationary hull follows the mouse without translating"),
+		(Stationary.Inverse() * Ship->GetActorQuat()).Rotator().Yaw > 20. && M->GetCurrentSpeed() < 1.f);
+
+	auto Alt = [](AJTSPlayerController* PC, FKey Key, EInputEvent Event)
+	{
+		FInputKeyEventArgs Args;
+		Args.Key = Key;
+		Args.Event = Event;
+		PC->InputKey(Args);
+	};
+	auto Frame = [&]
+	{
+		Follow();
+		Ship->GetFlightCameraBoom()->TickComponent(Dt, LEVELTICK_All, nullptr);
+		Pilot->UpdateCameraManager(Dt);
+		Passenger->UpdateCameraManager(Dt);
+	};
+	for (int32 I = 0; I < 50; ++I) Frame();
+	const FQuat Saved = Ship->GetFlightCamera()->GetComponentQuat();
+	Alt(Pilot, EKeys::LeftAlt, IE_Pressed);
+	const double CameraRadius = FVector::Distance(Pilot->PlayerCameraManager->GetCameraLocation(), Ship->GetActorLocation());
+	Ship->ApplyFlightCameraLook(145.f, 20.f);
+	Passenger->AddFlightOrbitInput(Ship, -80.f, 10.f);
+	for (int32 I = 0; I < 20; ++I) Frame();
+	auto CameraPose = [](AJTSPlayerController* PC) { return PC->PlayerCameraManager->GetCameraRotation().Quaternion(); };
+	TestTrue(TEXT("Orbit moves the camera around the ship at the same radius"),
+		FMath::Abs(FVector::Distance(Pilot->PlayerCameraManager->GetCameraLocation(), Ship->GetActorLocation()) - CameraRadius) < 1.
+		&& FVector::DotProduct(Pilot->PlayerCameraManager->GetCameraLocation() - Ship->GetActorLocation(), Saved.GetForwardVector()) > 0.);
+	TestTrue(TEXT("Pilot and passenger orbit independently without turning the parked nose"),
+		Ship->IsFlightFreeLooking() && !Pilot->IsAltCursorHeld() && !Pilot->IsMoveInputIgnored()
+		&& (Saved.Inverse() * CameraPose(Pilot)).Rotator().Yaw > 140.
+		&& (Saved.Inverse() * CameraPose(Passenger)).Rotator().Yaw < -75.
+		&& Saved.AngularDistance(Ship->GetActorQuat()) < .02);
+	Ship->FlightMoveForward(FInputActionValue(1.f));
+	for (int32 I = 0; I < 25; ++I) Frame();
+	TestTrue(TEXT("W accelerates along the saved heading"), FVector::DotProduct(M->Velocity, Saved.GetForwardVector()) > 10.);
+	const float ForwardSpeed = M->GetCurrentSpeed();
+	Ship->FlightMoveForward(FInputActionValue(0.f));
+	for (int32 I = 0; I < 60; ++I) Frame();
+	TestTrue(TEXT("Releasing W brakes in orbit"), M->GetCurrentSpeed() < ForwardSpeed * .01f);
+	for (int32 I = 0; I < 30; ++I) Frame();
+	TestEqual(TEXT("Assist brings the ship to a complete stop"), M->GetCurrentSpeed(), 0.f);
+	Ship->FlightMoveForward(FInputActionValue(-1.f));
+	Ship->FlightMoveRight(FInputActionValue(-1.f));
+	Alt(Passenger, EKeys::RightAlt, IE_Pressed);
+	Passenger->AddFlightOrbitInput(Ship, 35.f, 0.f);
+	Alt(Passenger, EKeys::RightAlt, IE_Released);
+	for (int32 I = 0; I < 30; ++I) Frame();
+	TestTrue(TEXT("S+A reverse and strafe without steering or losing the inertial aim"),
+		FVector::DotProduct(M->Velocity, Saved.GetForwardVector()) < -10.
+		&& FVector::DotProduct(M->Velocity, Saved.GetRightVector()) < -10.
+		&& Saved.AngularDistance(Ship->FlightCameraAimRotation) < .001 && Ship->IsFlightFreeLooking());
+	Ship->FlightMoveRight(FInputActionValue(1.f));
+	for (int32 I = 0; I < 30; ++I) Frame();
+	TestTrue(TEXT("D strafes right"), FVector::DotProduct(M->Velocity, Saved.GetRightVector()) > 10.);
+	Ship->FlightMoveRight(FInputActionValue(0.f));
+	Ship->FlightMoveForward(FInputActionValue(0.f));
+	Alt(Pilot, EKeys::LeftAlt, IE_Released);
+	Frame();
+	TestTrue(TEXT("Pilot return starts smoothly"), CameraPose(Pilot).AngularDistance(Saved) > 2.);
+	for (int32 I = 0; I < 75; ++I) Frame();
+	AddInfo(FString::Printf(TEXT("Orbit return held=%d pilot=%s passenger=%s hull=%s base=%s"),
+		Ship->IsFlightFreeLooking(), *(Saved.Inverse()*CameraPose(Pilot)).Rotator().ToString(),
+		*(Saved.Inverse()*CameraPose(Passenger)).Rotator().ToString(), *(Saved.Inverse()*Ship->GetActorQuat()).Rotator().ToString(),
+		*(Saved.Inverse()*Ship->GetFlightCamera()->GetComponentQuat()).Rotator().ToString()));
+	TestTrue(TEXT("Only the pilot returns to the saved pose"),
+		!Ship->IsFlightFreeLooking() && CameraPose(Pilot).AngularDistance(Saved) < .02
+		&& FMath::Abs((Saved.Inverse() * CameraPose(Passenger)).Rotator().Yaw + 45.) < 1.);
+	Ship->FlightMoveForward(FInputActionValue(1.f));
+	Ship->ApplyFlightCameraLook(28.f, 0.f);
+	for (int32 I = 0; I < 4; ++I) Frame();
+	const FQuat MovingView = CameraPose(Pilot);
+	Alt(Pilot, EKeys::RightAlt, IE_Pressed);
+	Ship->ApplyFlightCameraLook(-125.f, -15.f);
+	for (int32 I = 0; I < 50; ++I) Frame();
+	AddInfo(FString::Printf(TEXT("Orbit moving held=%d aim=%s hull=%s pre=%s base=%s"),
+		Ship->IsFlightFreeLooking(), *(MovingView.Inverse()*Ship->FlightCameraAimRotation).Rotator().ToString(),
+		*(MovingView.Inverse()*Ship->GetActorQuat()).Rotator().ToString(), *MovingView.Rotator().ToString(),
+		*Ship->GetFlightCamera()->GetComponentRotation().ToString()));
+	TestTrue(TEXT("Right Alt during a moving turn holds the visible pre-Alt direction"),
+		Ship->IsFlightFreeLooking() && MovingView.AngularDistance(Ship->FlightCameraAimRotation) < .001
+		&& FVector::DotProduct(MovingView.GetForwardVector(), Ship->GetActorForwardVector()) > .999);
+	Alt(Pilot, EKeys::RightAlt, IE_Released);
+	for (int32 I = 0; I < 60; ++I) Frame();
+
+	Ship->FlightMoveForward(FInputActionValue(0.f));
+	for (int32 I = 0; I < 100; ++I) Frame();
+	const FVector FixedPosition = Ship->GetActorLocation();
+	const FQuat PassengerBeforeRoll = CameraPose(Passenger);
+	double PeakWingTilt = 0., PeakAimChange = 0.;
+	auto CheckDeck = [&]
+	{
+		Frame();
+		const FQuat Camera = CameraPose(Pilot);
+		const FVector Wing = Camera.UnrotateVector(Ship->GetActorRightVector());
+		PeakWingTilt = FMath::Max(PeakWingTilt, FMath::Abs(FMath::RadiansToDegrees(FMath::Atan2(Wing.Z, Wing.Y))));
+		PeakAimChange = FMath::Max(PeakAimChange, FVector::Distance(Camera.GetForwardVector(),
+			Ship->GetFlightCamera()->GetForwardVector()));
+	};
+	for (int32 I = 0; I < 240; ++I)
+	{
+		Ship->ApplyFlightCameraLook(1.6f, I % 80 < 40 ? .95f : -.95f);
+		CheckDeck();
+	}
+	for (int32 I = 0; I < 70; ++I) CheckDeck();
+	TestTrue(TEXT("Combined look turns do not displace the parked ship"),
+		FixedPosition.Equals(Ship->GetActorLocation(), .1));
+	const FQuat BeforeRoll = Ship->GetActorQuat();
+	Ship->FlightRoll(FInputActionValue(1.f));
+	for (int32 I = 0; I < 120; ++I) CheckDeck();
+	TestTrue(TEXT("Pilot rolls past inverted while passenger keeps an independent horizon"),
+		BeforeRoll.AngularDistance(Ship->GetActorQuat()) > 2. && CameraPose(Passenger).AngularDistance(PassengerBeforeRoll) < .001);
+	Ship->FlightRoll(FInputActionValue(0.f));
+	for (int32 I = 0; I < 30; ++I) CheckDeck();
+	Ship->FlightMoveForward(FInputActionValue(1.f));
+	Ship->FlightMoveRight(FInputActionValue(1.f));
+	for (int32 I = 0; I < 60; ++I) CheckDeck();
+	Ship->FlightMoveRight(FInputActionValue(0.f));
+	for (int32 I = 0; I < 60; ++I) CheckDeck();
+	AddInfo(FString::Printf(TEXT("Pilot max wing tilt %.6f degrees, sight vector error %.8f"), PeakWingTilt, PeakAimChange));
+	TestTrue(TEXT("Pilot frame stays parallel through direction changes, manual roll and strafe banking"),
+		PeakWingTilt < .05 && PeakAimChange < .0001);
+	for (float Sign : {1.f, -1.f})
+	{
+		Ship->FlightRecenterCamera(FInputActionValue(true));
+		Ship->UpdateFlightCameraFrame(2.f);
+		const FQuat Start = Ship->GetActorQuat();
+		Ship->FlightLookPitch(FInputActionValue(Sign * 20.f / Ship->FlightCameraLookSensitivity));
+		Ship->UpdateMouseFlightSteering(.06f);
+		const double Pitch = (Start.Inverse() * Ship->FlightCameraAimRotation).Rotator().Pitch;
+		Step();
+		TestTrue(TEXT("Vertical mouse motion and hull pitch agree in both directions"),
+			Pitch * Sign > 15. && Ship->LocalFlightInput.Pitch * Sign > .1f
+			&& (Start.Inverse() * Ship->GetActorQuat()).Rotator().Pitch * Sign > 0.);
+	}
+	if (auto* Hull = Ship->FindComponentByClass<UJTSSpacecraftDurabilityComponent>())
+	{
+		Hull->bDisabled = true;
+		const FQuat View = Ship->FlightCameraAimRotation;
+		Ship->AddActorLocalRotation(FRotator(5., 10., 30.));
+		Ship->UpdateFlightCameraFrame(Dt);
+		TestTrue(TEXT("Disabled tumble leaves view inertial"), Ship->FlightCameraAimRotation.Equals(View, 1.e-6));
+	}
+	if (TestTrue(TEXT("Release the cabin for split-seat camera checks"), Ship->CabinCoupling->ReleaseCabin()))
+	{
+		// Simulate a seat on each assembly while the coupling is in motion.
+		Ship->CabinAssemblyRoot->SetRelativeLocation(FVector(1000., 0., 0.));
+		Crew->AttachToComponent(Ship->CabinAssemblyRoot, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+		Driver->AttachToComponent(Ship->GetRootComponent(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+		TestTrue(TEXT("Driver and passenger pivots use their own assemblies"),
+			Ship->GetFlightViewPivot(nullptr).Equals(Ship->GetActorLocation())
+			&& Ship->GetFlightViewPivot(Crew).Equals(Ship->CabinAssemblyRoot->GetComponentLocation())
+			&& !Ship->GetFlightViewPivot(Crew).Equals(Ship->GetActorLocation()));
+	}
+	AddInfo(FString::Printf(TEXT("FreeFlightMetrics rated=%.3f legacy=%.3f sustained=%.3f t99=%.4f stop=%.4f bank=%.4f residual=%.4f peakFrame=%.4f boost=%.2f limited=%.2f brake=%.2f"),
+		Stats.FacingTurnRate, Legacy, FullRate, T99, Stop, Bank, Residual, Peak, Boost, Limited, Brake));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSGiantFlybyRegression,
+    "JTS.Spacecraft.GiantFlyby", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FJTSGiantFlybyRegression::RunTest(const FString&)
+{
+    FShipTestWorld F;
+    auto* Space = F.Manager->CompressedSpace.Get();
+    auto* Giant = F.World->SpawnActor<AStaticMeshActor>();
+    Giant->SetActorEnableCollision(false);
+    FJTSCompressedCelestialBody Body;
+    Body.Actor = Giant;
+    Body.bOverrideCenter = true;
+    Body.CenterCm = FVector(10000000., 0., 0.);
+    Body.PresentationGroup = TEXT("Giant");
+    Body.FlightApproachExponent = .1;
+    Space->DeepSpaceCruiseMultiplier = 10.;
+    Space->DeepSpaceBlendWidth = 1250000.;
+    const FVector Command(4200.,0.,0.);
+    auto Speed = [&](double X, double Y, const FVector& Input)
+    {
+        return Space->CruiseApproachMultiplier(Body.CenterCm + FVector(X,Y,0.), Input, 100,3,4);
+    };
+    double Prior = 0.;
+    for (double R : {18000., 218600., 250400., 312300.})
+    {
+        Body.CoreRadiusCm = R;
+        Space->Bodies = {Body};
+        Space->CaptureAuthoredBodies();
+        const double Inner = Space->BubbleRadius(Giant);
+        const double Radial = Speed(Inner,0.,Command);
+        const double Tangent = Speed(0.,Inner,Command);
+        TestTrue(TEXT("Larger bodies carry more speed"), Radial > Prior);
+        Prior = Radial;
+        if (R < 20000.)
+        {
+            TestTrue(TEXT("Small moons retain precise handling"), Radial == 1. && Tangent == 1.);
+            continue;
+        }
+        TestTrue(TEXT("Grazing preserves more speed than a direct approach"),
+            Tangent > Radial && Radial > 6. && Tangent < 17.);
+        TestTrue(TEXT("Near shell joins smoothly"),
+            FMath::Abs(Speed(Inner + 1.,0.,Command) - Speed(Inner - 1.,0.,Command)) < .001);
+        double Peak = 0., Last = Radial;
+        for (int32 I = 1; I <= 3000; ++I)
+        {
+            const double V = Speed(Inner + I * 1000.,0.,Command);
+            Peak = FMath::Max(Peak, FMath::Abs(V - Last) * Command.X / 1000.);
+            if (V + 1.e-6 < Last || !FMath::IsNearlyEqual(V, Speed(Inner + I * 1000.,0.,-Command), 1.e-8))
+            {
+                AddError(TEXT("Radial departure must recover monotonically and reversibly"));
+                break;
+            }
+            Last = V;
+        }
+        TestTrue(TEXT("No mid-ramp acceleration spike"), Peak < 2.6 && Last == 1000.);
+        double Time30 = 0.;
+        for (int32 Hz : {30,120})
+        {
+            double X = -2. * R;
+            int32 Frames = 0;
+            while (X < 2. * R && Frames < Hz * 60)
+            {
+                double Remaining = 1. / Hz;
+                for (int32 I = 0; I < 128 && Remaining > UE_SMALL_NUMBER; ++I)
+                {
+                    const FVector Velocity = Command * Speed(X,Inner,Command);
+                    const double Step = Space->CruiseSimulationStep(Body.CenterCm + FVector(X,Inner,0.),Velocity,Remaining);
+                    X += Step * Velocity.X;
+                    Remaining -= Step;
+                }
+                ++Frames;
+            }
+            const double Seconds = double(Frames) / Hz;
+            AddInfo(FString::Printf(TEXT("R %.0f cm: radial %.2fx, tangent %.2fx, peak %.2f/s, %d Hz pass %.3f s"),
+                R, Radial, Tangent, Peak, Hz, Seconds));
+            TestTrue(TEXT("Pass time scales with radius without a crawl"), Seconds > 5. && Seconds < 18.);
+            if (Hz == 30) Time30 = Seconds;
+            else TestTrue(TEXT("Frame independent traversal"), FMath::Abs(Time30 - Seconds) < .06);
+        }
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMultiBodyFlightRegression,
     "JTS.Spacecraft.MultiBodyFlightBlend", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -4044,6 +4533,13 @@ bool FJTSMultiBodyFlightRegression::RunTest(const FString& Parameters)
     auto Identical=Bodies[0]; Identical.Actor=Bodies[1].Actor; Identical.NavigationPositionKilometers=Bodies[1].NavigationPositionKilometers;
     TestTrue(TEXT("Equal overlapping influences do not multiply braking into a crawl"),FMath::IsNearlyEqual(Query({Bodies[0],Identical}),A,.02));
 
+    Bodies[0].LocalFlightPadding = 100000.;
+    C->DeepSpaceCruiseMultiplier = 10.;
+    TestEqual(TEXT("Companion corridor keeps the local blend"),Query(Bodies),Triple);
+    TestEqual(TEXT("Clear of every ramp, cruise reaches the deep-space plateau"),
+        C->CruiseApproachMultiplier(FVector(0,0,3000000),Command,100,3,1),1000.);
+    C->DeepSpaceCruiseMultiplier = 1.;
+
     C->Bodies={Bodies[0]}; C->CaptureAuthoredBodies();
     const FVector Near=Locations[0]+FVector::UpVector*(C->BubbleRadius(Bodies[0].Actor)-100);
     TestEqual(TEXT("Visual-only body has a real near-flight region"),C->ContainingNearFlightBody(Near),Bodies[0].Actor.Get());
@@ -4061,6 +4557,309 @@ bool FJTSMultiBodyFlightRegression::RunTest(const FString& Parameters)
     M->SetMoveInput(FVector2D(0,1)); M->TickComponent(.1f,LEVELTICK_All,nullptr);
     TestTrue(TEXT("Native flight can pass through the visual-only body without collision or a landing state"),M->Velocity.Size()>999 && !F.Ship->IsLanded() && !F.Ship->GetFlightPlanet());
     C->RestorePresentation(); TestFalse(TEXT("Restoring presentation never enables background collision"),Bodies[0].Actor->GetActorEnableCollision());
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSLandedHullDamageRegression, "JTS.Spacecraft.LandedHullDamage",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FJTSLandedHullDamageRegression::RunTest(const FString& Parameters)
+{
+	// APawn::ShouldTakeDamage requires an authoritative game mode, even for a parked ship.
+	FShipTestWorld Fixture(AJTSSpaceWorldGameMode::StaticClass());
+	if (!TestTrue(TEXT("Park on spherical terrain"), Fixture.Park(FVector(.36, .48, .8)))) return false;
+	auto* Hull = Fixture.Ship->FindComponentByClass<UJTSSpacecraftDurabilityComponent>();
+	auto* Presentation = Fixture.Ship->FindComponentByClass<UJTSSpacecraftPresentationComponent>();
+	auto* Mesh = Fixture.Ship->FindComponentByClass<UStaticMeshComponent>();
+	if (!TestNotNull(TEXT("Hull"), Hull) || !TestNotNull(TEXT("Presentation"), Presentation)
+		|| !TestNotNull(TEXT("Ship mesh"), Mesh)) return false;
+	const auto HasCoating = [&]()
+	{
+		Presentation->UpdateSolarThermal(nullptr, Mesh, Fixture.Ship->GetFlightCamera());
+		for (auto* Part : TInlineComponentArray<UStaticMeshComponent*>(Fixture.Ship))
+			if (Part->ComponentHasTag(TEXT("SolarThermal")) && Part->GetOverlayMaterial()) return true;
+		return false;
+	};
+	Hull->RestoreHull(.81f * Hull->MaximumHull);
+	TestFalse(TEXT("Intact paint above 80%"), HasCoating());
+	Hull->RestoreHull(.80f * Hull->MaximumHull);
+	TestTrue(TEXT("First wear at 80% without solar exposure"), HasCoating());
+	Hull->RestoreHull(0.f);
+	TestTrue(TEXT("Disabled hull stays coated while parked"), Hull->bDisabled && HasCoating());
+	Hull->RestoreHull(Hull->MaximumHull);
+	TestFalse(TEXT("Full repair clears the coating"), Hull->bDisabled || HasCoating());
+
+	UGameplayStatics::ApplyDamage(Fixture.Ship, 6.f, nullptr, Fixture.Planet, nullptr);
+	TestEqual(TEXT("Ordinary hit increments serial once"), Hull->GetImpact().Serial, uint16(1));
+	const FVector FromPlanet = Fixture.Ship->GetActorQuat().UnrotateVector(
+		(Fixture.Planet->GetActorLocation() - Fixture.Ship->GetActorLocation()).GetSafeNormal());
+	TestTrue(TEXT("Causer direction in rotated ship frame"), Hull->GetImpact().ShipLocalHitDir.Equals(FromPlanet, .001)
+		&& FMath::IsNearlyEqual(Hull->GetImpact().DamageFraction, 6.f / Hull->MaximumHull));
+	FHitResult Contact;
+	Contact.bBlockingHit = true;
+	Contact.ImpactPoint = Fixture.Ship->GetActorLocation() + Fixture.Ship->GetActorRightVector() * 350.;
+	UGameplayStatics::ApplyPointDamage(Fixture.Ship, 5.f, -Fixture.Ship->GetActorRightVector(), Contact, nullptr, Fixture.Planet, nullptr);
+	TestTrue(TEXT("Point hit counts once and takes precedence over causer"), Hull->GetImpact().Serial == 2
+		&& Hull->GetImpact().ShipLocalHitDir.Equals(FVector::RightVector, .001));
+	TestTrue(TEXT("Light hit briefly activates coating and shake"), HasCoating() && Presentation->IsImpactShaking());
+	Hull->RestoreHull(Hull->MaximumHull);
+	TestTrue(TEXT("RestoreHull cancels impact and clears transient overlay"), Hull->GetImpact().Serial == 0
+		&& Hull->GetImpact().DamageFraction == 0.f && !HasCoating() && !Presentation->IsImpactShaking());
+	Hull->RecordCollision(Contact);
+	TestTrue(TEXT("Collision pulses without adding damage"), Hull->GetImpact().Serial == 3
+		&& Hull->GetImpact().ShipLocalHitDir.Equals(FVector::RightVector, .001) && Hull->Hull == Hull->MaximumHull);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSSolarFlightRegression,
+    "JTS.Spacecraft.SolarFlight", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FJTSSolarFlightRegression::RunTest(const FString& Parameters)
+{
+    using Band = EJTSSolarBand;
+    auto Sample = [](double X, Band Previous = Band::Safe)
+    {
+        const FVector P(X, 0., 0.);
+        return JTSSolarHeat::Evaluate(P, P, 600000., 1., Previous);
+    };
+    TestTrue(TEXT("Safe stop precedes early warning"), Sample(1530000.).Band == Band::Safe
+        && Sample(1410001.).Band == Band::Safe && Sample(1410000.).Band == Band::Warning
+        && Sample(1200001.).HullFraction == 0.);
+    TestTrue(TEXT("Only the warning persists after leaving its band"),
+        Sample(1422000., Band::Warning).Band == Band::Warning && Sample(1422001., Band::Warning).Band == Band::Safe
+        && Sample(1200001., Band::Scorch).Band == Band::Warning && Sample(1200001., Band::Scorch).EndRate == 0.);
+    TestTrue(TEXT("Overheating starts damaging the hull immediately at 2R"),
+        Sample(1200000.).Band == Band::Scorch && FMath::IsNearlyEqual(Sample(1200000.).HullFraction, .015, 1.e-9));
+    double PriorRate = 0.;
+    for (int32 I = 0; I < 100; ++I)
+    {
+        const auto Heat = Sample(1200000. - 6000. * I);
+        TestTrue(TEXT("Irradiance strictly increases all the way in"),
+            Heat.Band == Band::Scorch && Heat.EndRate > PriorRate && Heat.EndRate <= .12);
+        PriorRate = Heat.EndRate;
+    }
+    TestTrue(TEXT("Core and internal start"), Sample(600000.).Band == Band::Melt && Sample(100.).HitAlpha == 0.);
+    const FVector A(1200000., 0., 0.);
+    const auto Pass = JTSSolarHeat::Evaluate(A, -A, 600000., .2, Band::Safe);
+    TestTrue(TEXT("Earliest hit for a full crossing"),
+        Pass.Band == Band::Melt && FMath::IsNearlyEqual(Pass.HitAlpha, .25, 1.e-9));
+    const FVector Offset(0., 654000., 0.);
+    const FVector Leg = A * 1.5;
+    const auto Graze = JTSSolarHeat::Evaluate(Leg + Offset, Offset - Leg, 600000., 1., Band::Safe);
+    double Sliced = 0.;
+    for (int32 I = 0; I < 120; ++I)
+        Sliced += JTSSolarHeat::Evaluate(Offset + Leg * (1. - I / 60.), Offset + Leg * (1. - (I+1) / 60.),
+            600000., 1./120., Band::Safe).HullFraction;
+    TestTrue(TEXT("Low frame rate clips both ends of a grazing chord"),
+        Graze.Band == Band::Safe && Graze.HullFraction > 0. && Graze.HullFraction < .12
+        && FMath::IsNearlyEqual(Graze.HullFraction, Sliced, .00001));
+    TestTrue(TEXT("Cruise stops short of heat even for a destination behind the Sun"),
+        JTSSolarHeat::CruiseThrottle(A, A, 600000.) == 0.
+        && JTSSolarHeat::CruiseThrottle(A, A * 8., 600000.) == 0.
+        && JTSSolarHeat::CruiseThrottle(A, -A, 600000.) == 1.
+        && JTSSolarHeat::CruiseThrottle(A, FVector::UpVector * 1.e8, 600000.) == 1.);
+
+    FShipTestWorld F(AJTSSpaceWorldGameMode::StaticClass());
+    auto* Space = F.Manager->CompressedSpace.Get();
+    TestTrue(TEXT("No groups preserve legacy cruise"), Space->OutsideLocalSystems(A, false));
+    auto* Core = F.World->SpawnActor<AStaticMeshActor>();
+    FJTSCompressedCelestialBody Body;
+    Body.Actor = Core;
+    Body.PresentationGroup = TEXT("TestStar");
+    Body.bOverrideCenter = true;
+    Body.CenterCm = FVector(2000000., 0., 0.);
+    Body.CoreRadiusCm = 600000.;
+    Space->Star.Core = Core;
+    Space->Bodies = {Body};
+    Space->CaptureAuthoredBodies();
+    if (!TestEqual(TEXT("Single captured group"), Space->NumWarpEnvelopes(), 1)) return false;
+    const auto Group = Space->GetWarpEnvelope(0);
+    auto Outside = [&](double X, bool Prior)
+    {
+        return Space->OutsideLocalSystems(Body.CenterCm + FVector(X, 0., 0.), Prior);
+    };
+    TestTrue(TEXT("No warp between shell and safe cruise stop"), !Space->ContainingNearFlightBody(Body.CenterCm + A)
+        && FMath::IsNearlyEqual(Group.Inner, 1530000., .01) && !Outside(Group.Inner, true));
+    TestTrue(TEXT("Breakout is strict and reversal retains the previous state"),
+        !Outside(Group.Inner + 1., false) && Outside(Group.Inner + 1., true)
+        && Outside(Group.LeaveRadius() + 1., false) && !Outside(Group.LeaveRadius() - 1., false));
+
+    Space->DeepSpaceCruiseMultiplier = 10.;
+    auto CruiseAt = [&](double Radii)
+    {
+        return Space->CruiseApproachMultiplier(Body.CenterCm + FVector(Radii * Body.CoreRadiusCm,0,0),
+            FVector(-4200,0,0),100,3,4);
+    };
+    TestTrue(TEXT("Deep cruise decelerates before the safe solar stop"),
+        CruiseAt(20.) == 1000. && CruiseAt(6.) > CruiseAt(3.) && CruiseAt(3.) > CruiseAt(2.55));
+    TestTrue(TEXT("Near-solar flight retains usable escape authority"),
+        CruiseAt(2.55) >= CruiseAt(2.) && CruiseAt(2.) >= CruiseAt(1.6) && CruiseAt(1.02) > 15.);
+    auto* Mode = F.World->GetAuthGameMode<AJTSSpaceWorldGameMode>();
+    auto* State = F.World->GetGameState<AJTSGameState>();
+    auto* Hull = F.Ship->FindComponentByClass<UJTSSpacecraftDurabilityComponent>();
+    if (!TestNotNull(TEXT("Authority mode"), Mode) || !TestNotNull(TEXT("Shared state"), State)
+        || !TestNotNull(TEXT("Ship durability"), Hull)) return false;
+    State->SetExpeditionId(TEXT("SolarFlightTest"));
+    State->SetActiveSpacecraft(F.Ship);
+    State->SetGameplayPhase(EJTSGameplayPhase::SpaceFlight);
+    F.Ship->InitializeForPlanetArrival(F.Planet);
+    F.Ship->SetFlightTargetPlanet(nullptr);
+    F.Manager->SetTravelState(EJTSSpaceTravelState::SpaceFlight);
+    auto* Movement = F.Ship->GetFlightMovementComponent();
+    auto Stats = Movement->GetEffectiveStats();
+    Stats.MaxMoveSpeed = 4200; Stats.CruiseSpeedMultiplier = 100;
+    Stats.CruiseApproachExponent = 4; Stats.bInstantVelocityResponse = true;
+    Movement->SetEffectiveStats(Stats);
+    Space->DeepSpaceBlendWidth = 1250000.;
+    const float InitialHull = Hull->Hull;
+    for (int32 Hz : {30, 60, 120})
+    {
+        F.Ship->SetActorLocation(Body.CenterCm + FVector(9. * Body.CoreRadiusCm,0.,0.));
+        F.Ship->SetActorRotation(FRotator(0.,180.,0.));
+        double SendElapsed = .05;
+        for (int32 I = 0; I < 14 * Hz; ++I)
+        {
+            // Hold each pilot command for the production heartbeat. The authoritative
+            // movement component resolves the real throttle, substeps and swept heat.
+            if (SendElapsed >= .05)
+            {
+                const FVector ToSun = Body.CenterCm - F.Ship->GetActorLocation();
+                Movement->SetMoveInput(FVector2D(0., JTSSolarHeat::CruiseThrottle(ToSun, ToSun, Body.CoreRadiusCm)));
+                SendElapsed = 0.;
+            }
+            Movement->TickComponent(1.f / Hz, LEVELTICK_All, nullptr);
+            SendElapsed += 1. / Hz;
+            if (Movement->Velocity.IsNearlyZero()) break;
+        }
+        const double X = FVector::Distance(F.Ship->GetActorLocation(), Body.CenterCm);
+        AddInfo(FString::Printf(TEXT("Solar approach %d Hz stops at %.5f R"), Hz, X / Body.CoreRadiusCm));
+        TestTrue(TEXT("Ship comes to rest outside the warning zone without losing hull"),
+            Movement->Velocity.IsNearlyZero() && X > 2.53 * Body.CoreRadiusCm && X <= 2.55 * Body.CoreRadiusCm
+            && State->GetSolarHeat().Band == Band::Safe && Hull->Hull == InitialHull);
+    }
+    F.Ship->SetActorRotation(FQuat::Identity);
+    F.Ship->SetActorLocation(Body.CenterCm + Offset);
+    Hull->ProcessSolarSegment(F.Ship->GetActorLocation(), .1);
+    TestTrue(TEXT("First stationary overheat slice immediately damages the real hull"),
+        FMath::IsNearlyEqual(Hull->Hull, InitialHull - .1 * Sample(Offset.Y).EndRate * Hull->MaximumHull, .001));
+    Hull->ProcessSolarSegment(F.Ship->GetActorLocation(), .1);
+    Hull->ProcessSolarSegment(F.Ship->GetActorLocation(), .1);
+    TestTrue(TEXT("Follow-up stationary batches charge actual exposure once"),
+        FMath::IsNearlyEqual(Hull->Hull, InitialHull - .3 * Sample(Offset.Y).EndRate * Hull->MaximumHull, .001));
+
+    TestEqual(TEXT("Solar batch never pulses"), Hull->GetImpact().Serial, uint16(0));
+    UGameplayStatics::ApplyDamage(F.Ship, 2.f, nullptr, nullptr, nullptr);
+    TestTrue(TEXT("Attack during scorch still pulses"), Hull->GetImpact().Serial == 1
+        && Hull->GetImpact().ShipLocalHitDir.Equals(FVector::ForwardVector));
+    const float BeforeBatch = Hull->Hull;
+    Hull->ProcessSolarSegment(F.Ship->GetActorLocation(), .2);
+    TestTrue(TEXT("Next solar tick damages hull without retriggering"), Hull->Hull < BeforeBatch && Hull->GetImpact().Serial == 1);
+
+    const float BeforeEscape = Hull->Hull;
+    F.Ship->SetActorRotation(FRotator(0.,90.,0.));
+    Movement->SetMoveInput(FVector2D(0.,1.));
+    int32 EscapeFrames = 0;
+    while (EscapeFrames < 10 * 60 && State->GetSolarHeat().Band == Band::Scorch)
+    {
+        Movement->TickComponent(1.f / 60.f, LEVELTICK_All, nullptr);
+        ++EscapeFrames;
+    }
+    const float AfterEscape = Hull->Hull;
+    AddInfo(FString::Printf(TEXT("Solar escape 1.09R to 2R: %.2f seconds, %.2f percent hull lost"),
+        EscapeFrames / 60., 100. * (BeforeEscape - AfterEscape) / Hull->MaximumHull));
+    Movement->SetMoveInput(FVector2D::ZeroVector);
+    Movement->TickComponent(.25f, LEVELTICK_All, nullptr);
+    TestTrue(TEXT("Manual escape clears heat and stops damage without delayed ticks"),
+        State->GetSolarHeat().Band == Band::Warning && EscapeFrames < 8 * 60
+        && AfterEscape > 0.f && AfterEscape < BeforeEscape && Hull->Hull == AfterEscape
+        && Hull->EstimatedSurvivalSeconds == 0.f && Hull->GetImpact().Serial == 1);
+
+    auto* Crew = F.World->SpawnActor<AJTSPlayerState>();
+    State->AddPlayerState(Crew);
+    int32 Calls = 0;
+    const auto Handle = Mode->OnSolarMelt.AddLambda([&](AJTSSpacecraftActor* Ship, const FString& Id, double Time, const FVector& Hit)
+    {
+        ++Calls;
+        TestTrue(TEXT("Melt hook sees the first contact and latched outcome"),
+            Ship == F.Ship && Id == State->GetExpeditionId() && Time == State->GetSolarHeat().ServerTime
+            && Hit.Equals(Body.CenterCm + A * .5, .01) && State->GetSolarHeat().IsTerminal()
+            && Crew->GetExpeditionStatus() == EJTSPlayerExpeditionStatus::Dead);
+    });
+    Hull->RestoreHull(0.f);
+    F.Ship->SetActorLocation(Body.CenterCm + A);
+    const FVector DriftStart = Body.CenterCm + A * 1.005;
+    const FVector DriftVelocity(-800., 1800., 350.);
+    const FQuat DriftAttitude = F.Ship->GetActorQuat();
+    F.Ship->SetActorLocation(DriftStart);
+    Movement->Velocity = DriftVelocity;
+    Movement->TickComponent(.25f, LEVELTICK_All, nullptr);
+    TestTrue(TEXT("Warning alone preserves disabled linear drift outside 2R"),
+        F.Ship->GetActorLocation().Equals(DriftStart + DriftVelocity * .25, .001)
+        && Movement->Velocity == DriftVelocity && F.Ship->GetActorQuat().Equals(DriftAttitude, 1.e-8));
+    F.Ship->SetActorLocation(Body.CenterCm + A);
+    Movement->Velocity = -A * 10.;
+    Movement->TickComponent(.2f, LEVELTICK_All, nullptr);
+    TestEqual(TEXT("Disabled drift through the entire core fires once"), Calls, 1);
+    Mode->HandleSolarMelt(F.Ship, State->GetExpeditionId(), 10., FVector::ZeroVector);
+    Mode->OnSolarMelt.Remove(Handle);
+    TestTrue(TEXT("Repeated contact cannot replace the outcome"), Calls == 1
+        && State->GetGameplayPhase() == EJTSGameplayPhase::SolarMelt
+        && State->GetSolarHeat().HitPoint.Equals(Body.CenterCm + A * .5, .01));
+
+    FShipTestWorld Fall(AJTSSpaceWorldGameMode::StaticClass());
+    auto* StarSpace = Fall.Manager->CompressedSpace.Get();
+    auto FallBody = Body;
+    FallBody.Actor = Fall.World->SpawnActor<AStaticMeshActor>();
+    StarSpace->Star.Core = FallBody.Actor;
+    StarSpace->Bodies = {FallBody};
+    StarSpace->CaptureAuthoredBodies();
+    auto* FallState = Fall.World->GetGameState<AJTSGameState>();
+    FallState->SetActiveSpacecraft(Fall.Ship);
+    FallState->SetGameplayPhase(EJTSGameplayPhase::SpaceFlight);
+    Fall.Ship->InitializeForPlanetArrival(Fall.Planet);
+    Fall.Ship->SetFlightTargetPlanet(nullptr);
+    Fall.Manager->SetTravelState(EJTSSpaceTravelState::SpaceFlight);
+    Fall.Ship->FindComponentByClass<UJTSSpacecraftDurabilityComponent>()->RestoreHull(0.f);
+    Fall.Ship->SetActorLocation(Body.CenterCm + A * .575);
+    const FQuat InitialPose = Fall.Ship->GetActorQuat();
+    auto* Infall = Fall.Ship->GetFlightMovementComponent();
+    Infall->Velocity = FVector::ZeroVector;
+    double Speed = 0.;
+    bool bAccelerating = true;
+    int32 Frames = 0;
+    while (!FallState->GetSolarHeat().IsTerminal() && Frames < 18 * 60)
+    {
+        Infall->TickComponent(1.f / 60.f, LEVELTICK_All, nullptr);
+        ++Frames;
+        if (!FallState->GetSolarHeat().IsTerminal())
+        {
+            bAccelerating &= -Infall->Velocity.X > Speed;
+            Speed = -Infall->Velocity.X;
+        }
+    }
+    TestTrue(TEXT("Disabled at rest at 1.15R accelerates, tumbles and melts in 8-18 seconds"),
+        Frames >= 8 * 60 && bAccelerating && FallState->GetSolarHeat().IsTerminal()
+        && FallState->GetSolarHeat().HitPoint.Equals(Body.CenterCm + A * .5, .01)
+        && InitialPose.AngularDistance(Fall.Ship->GetActorQuat()) > .1);
+    const FVector Pull = JTSSolarHeat::WreckAcceleration(-A * .575, Body.CoreRadiusCm, FVector(0., 2000., 0.));
+    TestTrue(TEXT("Coronal drag damps transverse velocity while gravity acts radially"),
+        Pull.X < 0. && Pull.Y < 0. && Pull.Y > -200. && Pull.Z == 0.);
+
+    // PIE's editor loadout deliberately suppresses disk saves. Exercise the real save envelope separately.
+    const FString Slot = TEXT("SolarFlight_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    auto* Save = NewObject<UJTSExpeditionSaveGame>();
+    Save->Snapshot.ExpeditionId = Slot;
+    Save->Snapshot.SolarHeat = FallState->GetSolarHeat();
+    if (!TestTrue(TEXT("Write isolated terminal snapshot"), UGameplayStatics::SaveGameToSlot(Save, Slot, 0))) return false;
+    auto* Loaded = Cast<UJTSExpeditionSaveGame>(UGameplayStatics::LoadGameFromSlot(Slot, 0));
+    TestTrue(TEXT("Remove isolated test slot"), UGameplayStatics::DeleteGameInSlot(Slot, 0));
+    if (!TestNotNull(TEXT("Read terminal snapshot"), Loaded)) return false;
+    auto Restored = Loaded->Snapshot.SolarHeat;
+    TestTrue(TEXT("Saved contact survives disk round trip"), Restored.IsTerminal()
+        && Restored.HitPoint == Save->Snapshot.SolarHeat.HitPoint && Restored.ServerTime == Save->Snapshot.SolarHeat.ServerTime);
+    Restored.bRestored = true;
+    TestEqual(TEXT("Restored contact skips the entire swallow even on matching clocks"),
+        Restored.SwallowSeconds(Restored.ServerTime), Restored.SwallowDuration);
     return true;
 }
 

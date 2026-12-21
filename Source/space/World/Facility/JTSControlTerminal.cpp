@@ -16,6 +16,7 @@
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Core/JTSGameState.h"
 #include "space/Player/JTSCharacter.h"
+#include "space/Player/JTSPlayerController.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "Styling/CoreStyle.h"
@@ -279,7 +280,12 @@ FText AJTSControlTerminal::GetInteractionPrompt_Implementation(APawn* Pawn) cons
     if (!bRestarted && !HasRequiredReadPower() && !CanPreheat(Inventory))
         return FText::Format(NSLOCTEXT("JTS", "BMBadgeNeedsMediumPower", "读卡需要 BM 中档供电 · 电量至少 {0}%"), RequiredReserve());
     if (Inventory && FindInsertionSlot(*Inventory) != INDEX_NONE)
+    {
+        const auto* State = GetWorld()->GetGameState<AJTSGameState>();
+        if (bAggregationTerminal && State && !State->FacilityFlagIds.Contains(FJTSBMBatteryState::BasePlanFlag()))
+            return NSLOCTEXT("JTS", "InsertForPlan", "[E] 插入通讯器 · 同步 B 层地图");
         return NSLOCTEXT("JTS","TerminalInsert","[E] 插入通讯器");
+    }
     if (CanPreheat(Inventory)) return NSLOCTEXT("JTS","TerminalPreheat","[长按 E] 自检预热 · 5 秒");
     return bPreheated && !bRestarted?NSLOCTEXT("JTS","TerminalPreheated","已预热 · 请手持移动通讯器")
         :NSLOCTEXT("JTS","TerminalNeedsDevice","请手持移动通讯器");
@@ -307,6 +313,14 @@ void AJTSControlTerminal::Interact_Implementation(APawn* Pawn)
             if (IsAggregationAuthorized()) DockedItem.CredentialIds.AddUnique(AggregationGrantFlag);
         }
         SaveAggregationDock();
+        // Save the dock first. Publishing progression also restores its contents on the server.
+        if (DockedItem.ItemId == EJTSItemId::PortableCommunicator && IsAggregationScreenOn()
+            && Expedition->SetFacilityFlag(FJTSBMBatteryState::BasePlanFlag()))
+        {
+            for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+                if (auto* PC = Cast<AJTSPlayerController>(It->Get()))
+                    PC->ClientShowBMShopUnlocks();
+        }
         RefreshVisuals();
         ForceNetUpdate();
         return;

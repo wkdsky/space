@@ -273,7 +273,7 @@ FText AJTSPlanetBoss::GetMeleeTargetDisplayName_Implementation() const
 { const auto* P=FindComponentByClass<UJTSBossPhaseComponent>(); return P && !P->Phases.IsEmpty()?DisplayName:UJTSDiscoveryComponent::DisplayName(this,EJTSItemId::MoonAntCorpse,SpecimenId); }
 bool AJTSPlanetBoss::CanInteract_Implementation(APawn* Pawn) const
 {
-    const auto* P=FindComponentByClass<UJTSBossPhaseComponent>(); return P && P->CanFlip(Pawn);
+    const auto* P=FindComponentByClass<UJTSBossPhaseComponent>(); return !Health->IsDead() && P && P->CanFlip(Pawn);
 }
 FText AJTSPlanetBoss::GetInteractionPrompt_Implementation(APawn*) const
 {
@@ -293,7 +293,7 @@ void AJTSPlanetBoss::Interact_Implementation(APawn* Pawn)
 }
 void AJTSPlanetBoss::SeparateCorpse()
 {
-	if(!HasAuthority() || bCorpseSeparated || !Health->IsDead()) return;
+	if(bKeepIntactCorpse || !HasAuthority() || bCorpseSeparated || !Health->IsDead()) return;
 	const auto* Discovery=UJTSDiscoveryComponent::Find(this);
 	const auto* Catalog=Discovery?Discovery->GetCatalog():nullptr;
 	const auto* Entry=Catalog?Catalog->Find(EJTSItemId::MoonAntCorpse,SpecimenId):nullptr;
@@ -335,7 +335,7 @@ void AJTSPlanetBoss::OnRep_CorpseSeparated()
 	Mesh->SetVisibility(false); Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 void AJTSPlanetBoss::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
-{ Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(AJTSPlanetBoss,bCorpseSeparated); }
+{ Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(AJTSPlanetBoss,bCorpseSeparated); DOREPLIFETIME(AJTSPlanetBoss,bKeepIntactCorpse); }
 void AJTSPlanetBoss::OnDamaged(float, float, float Damage, AActor*)
 {
 	// Switch before another hit (including another pellet in this frame) can see the old armor.

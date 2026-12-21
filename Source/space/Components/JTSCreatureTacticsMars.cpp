@@ -4,6 +4,7 @@
 #include "Components/BoxComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -275,6 +276,23 @@ double UJTSCreatureTacticsComponent::GetBurrowTime() const
 
 void UJTSCreatureTacticsComponent::UpdateBurrowPose()
 {
+    if (AdultWormMesh && WormTransition)
+    {
+        UpdateThermalWorm();
+        if (bIsTamed || WormProgress() > 0.)
+        {
+            if (BurrowHitBox) BurrowHitBox->SetRelativeLocationAndRotation(
+                FVector(0, 0, BurrowHitHalfExtent.Z), FRotator::ZeroRotator);
+            return;
+        }
+        if (Posture != EJTSCreaturePosture::Attack && Posture != EJTSCreaturePosture::Retreat)
+        {
+            GetWorld()->GetTimerManager().ClearTimer(BurrowPoseTimer);
+            GetOwner()->SetActorEnableCollision(false);
+            CastChecked<AJTSPlanetSurfaceCreature>(GetOwner())->Mesh->SetVisibility(false);
+            return;
+        }
+    }
     if (RoomWormMode != EJTSRoomWormMode::None)
     {
         UpdateRoomWormPose();
@@ -299,6 +317,8 @@ void UJTSCreatureTacticsComponent::UpdateBurrowPose()
         Visual->SetRelativeLocationAndRotation(BodyOffset + Offset, Pitch);
         Visual->SetRelativeScale3D(BodySize * FVector(1. + .36 * Strike, 1. - .12 * Strike, 1. + .13 * Windup));
     }
+    if (AdultWormMesh && WormTransition)
+        CastChecked<AJTSPlanetSurfaceCreature>(GetOwner())->Mesh->SetRelativeLocationAndRotation(BodyOffset + Offset, Pitch);
     if (BurrowHitBox)
     {
         BurrowHitBox->SetRelativeLocationAndRotation(Offset + Pitch.RotateVector(FVector(0, 0, BurrowHitHalfExtent.Z)), Pitch);

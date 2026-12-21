@@ -32,7 +32,8 @@ enum class EJTSGameplayPhase : uint8
 	MoonArrivalSuccess UMETA(DisplayName = "Moon Arrival Success"),
 	WaitingToStart UMETA(DisplayName = "Waiting To Start"),
 	MoonExploration UMETA(DisplayName = "Moon Exploration"),
-	SpaceFlight UMETA(DisplayName = "Space Flight")
+	SpaceFlight UMETA(DisplayName = "Space Flight"),
+	SolarMelt UMETA(DisplayName = "Solar Melt")
 };
 
 UENUM(BlueprintType)
@@ -256,6 +257,26 @@ struct SPACE_API FJTSPlayerSnapshot
 	int32 DefenseAbilityRank = 0;
 };
 
+UENUM()
+enum class EJTSSolarBand : uint8 { Safe, Warning, Scorch, Melt };
+
+USTRUCT()
+struct FJTSSolarHeatState
+{
+	GENERATED_BODY()
+	UPROPERTY() EJTSSolarBand Band = EJTSSolarBand::Safe;
+	UPROPERTY() double ServerTime = 0.;
+	UPROPERTY() FVector HitPoint = FVector::ZeroVector;
+	// Published with the hit, so a restored timestamp cannot replay on a new world clock.
+	UPROPERTY() bool bRestored = false;
+	static constexpr double SwallowDuration = 3.5;
+	double SwallowSeconds(double Now) const
+	{
+		return bRestored ? SwallowDuration : FMath::Clamp(Now - ServerTime, 0., SwallowDuration);
+	}
+	bool IsTerminal() const { return Band == EJTSSolarBand::Melt; }
+};
+
 /** Cross-level snapshot owned by the authoritative expedition subsystem, never by a client GameInstance. */
 USTRUCT(BlueprintType)
 struct SPACE_API FJTSExpeditionSnapshot
@@ -345,6 +366,7 @@ struct SPACE_API FJTSExpeditionSnapshot
 
 	UPROPERTY()
 	int32 SaveVersion = 5;
+	UPROPERTY() FJTSSolarHeatState SolarHeat;
 };
 
 /** Read-only front-end projection of a host-owned expedition save. */

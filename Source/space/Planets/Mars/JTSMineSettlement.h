@@ -33,6 +33,15 @@ public:
     UPROPERTY(EditInstanceOnly) TObjectPtr<UStaticMesh> ActiveGeometry;
     UPROPERTY(ReplicatedUsing=Refresh) bool Lit=false;
     UPROPERTY(ReplicatedUsing=Refresh) bool Shown=true;
+    UPROPERTY(ReplicatedUsing=Refresh) TObjectPtr<class USkeletalMesh> WormSkin;
+    UPROPERTY(ReplicatedUsing=Refresh) TObjectPtr<class UAnimSequence> ClosedPose;
+    UPROPERTY(Transient) TObjectPtr<class USkeletalMeshComponent> WormBody;
+    UPROPERTY(ReplicatedUsing=RefreshField) TObjectPtr<class AJTSSoilBed> Field;
+    UPROPERTY(ReplicatedUsing=RefreshField) TArray<int32> Readings;
+    UFUNCTION() void RefreshField();
+    UPROPERTY(Transient) TArray<TObjectPtr<class UTextRenderComponent>> Readouts;
+    UPROPERTY(Transient) TObjectPtr<class UInstancedStaticMeshComponent> Hardware;
+    void SetWormBody(USkeletalMesh* Skin,UAnimSequence* Pose);
     UPROPERTY(Replicated) FString Status;
     UPROPERTY(Replicated) bool Enabled=false;
     void Display(bool Visible,bool Active,bool Usable,const FString& Info);
@@ -93,12 +102,15 @@ struct FJTSMineSentry
 
 struct FJTSMineCargo
 {
-    enum EMode { Angry, Calm, Follow, Queue, Riding, Delivered, Guide, Shelter, Climb, Rest };
-    EMode Mode=Angry;
+    enum EMode { Unused, Closing, Calm, Follow, Approaching, Queue, Riding, Delivered, Guide, Burrowing, Planting, Rest };
+    EMode Mode=Unused;
+    TWeakObjectPtr<AJTSPlanetSurfaceCreature> Source;
+    TArray<FVector> Trail;
     TWeakObjectPtr<AJTSCharacter> Handler;
     int32 Seat=-1;
-    float Distance=0;
+    float Health=60;
     float Delay=0;
+    FVector Surface=FVector::ZeroVector;
 };
 
 /** A single mine clock owns the authored settlement, factory routes and freight queues. */
@@ -140,6 +152,10 @@ public:
     UPROPERTY(EditInstanceOnly) TObjectPtr<UStaticMesh> Block;
     UPROPERTY(EditInstanceOnly) TObjectPtr<UMaterialInterface> Warning;
     UPROPERTY(EditInstanceOnly) TObjectPtr<UMaterialInterface> Burning;
+    bool IsEscorted(const AJTSMineStation& Station) const;
+    void HitEscort(AJTSMineStation& Station,float Damage);
+    void ToggleDebugRail();
+    void DropScent(const AActor& Boss);
     void Use(AJTSMineStation& Station,AJTSCharacter& Player);
     static void Produce(FJTSMineProgress& S);
     static void Initialize(FJTSMineProgress& S);
@@ -155,12 +171,29 @@ private:
     TArray<TWeakObjectPtr<AJTSPlanetSurfaceCreature>> Units;
     TArray<TWeakObjectPtr<class AStaticMeshActor>> Loads;
     TArray<FJTSMineCargo> Cargo;
-    TArray<FVector> Homes;
-    TWeakObjectPtr<AJTSCharacter> Carrier;
+    void StepReclaim(float Dt);
+    struct FDriver
+    {
+        TWeakObjectPtr<class AJTSWindrowTurner> Cart;
+        FVector Last, Goal;
+        float Rest=0;
+        double Travel=0;
+    };
+    TArray<FDriver> Drivers;
+    void FindExposedWorms();
+    TWeakObjectPtr<AJTSCharacter> Carrier,LeverHolder;
+    TWeakObjectPtr<AJTSMineStation> Handle,Pedestal;
+    FTransform HandleHome,InsertFrom;
+    FTimerHandle HandleTimer;
+    double HandleStart=0;
+    bool Pulling=false;
+    void MoveHandle();
+    void SyncHandle();
     TArray<AJTSCharacter*> Players;
     int32 Selected=-1;
     float RotationTime=0, LastStep=0, NextSave=0;
-    FTimerHandle Timer;
+    FTimerHandle Timer, RailTimer;
+    void PositionCarts(float Phase);
     void Advance();
     void UpdateStations();
     void MoveCargo(float Dt);
@@ -170,7 +203,7 @@ private:
     AJTSPlanetSurfaceCreature* SpawnRobot(int32 Model,const FVector& Point,const FQuat& Facing,bool bFleet);
     void MoveFleetUnit(int32 Index,int32 Model,const FVector& Point);
     bool Defend(FJTSMineSentry& Unit,FVector Point,float& HP,int32 Model);
-    void BeamContact(const FVector& Start,const FVector& End);
+    TWeakObjectPtr<class AJTSSoilBed> ReclaimBed;
     void KillGuard(int32 Index);
     void ResetPlant(int32 Index);
     void Dispatch(int32 Index,bool Sealed);

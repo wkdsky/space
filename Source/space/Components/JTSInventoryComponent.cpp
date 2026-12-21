@@ -632,10 +632,18 @@ void UJTSInventoryComponent::DropDeathItems()
 	if (!GetOwner() || !GetOwner()->HasAuthority()) return;
 	for (int32 Index = 0; Index < ItemSlots.Num(); ++Index)
 	{
+		if (ItemSlots[Index].IsEmpty() || ItemSlots[Index].ItemId == EJTSItemId::PortableCommunicator) continue;
 		const auto* Definition = UJTSItemDefinitionLibrary::GetItemDefinition(this, ItemSlots[Index].ItemId);
-		if (!ItemSlots[Index].IsEmpty() && Definition && Definition->bDropOnDeath)
+		if (Definition && Definition->bDropOnDeath)
 			DropItemQuantityAtSlot(Index, ItemSlots[Index].StackCount);
 	}
+}
+
+TArray<FJTSItemInstance> UJTSInventoryComponent::TakeRespawnItems()
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority()) return {};
+	// The outgoing pawn is about to be destroyed. Its departure hook must not dock transferred devices.
+	return MoveTemp(ItemSlots);
 }
 
 bool UJTSInventoryComponent::DropItemAtSlot(int32 SlotIndex)

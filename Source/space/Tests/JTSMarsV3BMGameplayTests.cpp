@@ -296,19 +296,35 @@ bool FJTSMarsV3BMBatteryRules::RunTest(const FString&)
     TestTrue(TEXT("Storm at level 12"),Shop.SelectUpgrade(12,Shop.PendingOffers[0].Choices.IndexOfByKey(U::StormSweep)));
     TestEqual(TEXT("Full chain"),Shop.ChainMultiplier(),1.5f);
     TestTrue(TEXT("Storm and batch chances"),FMath::IsNearlyEqual(Shop.SurgeChance(1),.24f) && FMath::IsNearlyEqual(Shop.SurgeChance(3),.30f, KINDA_SMALL_NUMBER));
-    TestFalse(TEXT("Cannot buy hidden key"), Shop.Purchase(9,true));
-    TestFalse(TEXT("Terrain gates UVC"), Shop.Purchase(5,true));
-    TestFalse(TEXT("Terrain gates condenser"), Shop.Purchase(8,true));
+    TestEqual(TEXT("Only biology before sync"), Shop.ShopCount(false), 3);
+    TestEqual(TEXT("Six products added together"), Shop.ShopCount(true), 9);
+    for (int32 I : {0,3,6})
+    {
+        TestTrue(TEXT("Biology available from arrival"), Shop.IsListed(I,false));
+        TestEqual(TEXT("Forward cycles biology"), Shop.NextProduct(I,1,false), (I+3)%9);
+        TestEqual(TEXT("Back cycles biology"), Shop.NextProduct(I,-1,false), (I+6)%9);
+        TestEqual(TEXT("Visible numbering is contiguous"), Shop.ShopPosition(I,false), 1+I/3);
+        for (int32 J : {I+1,I+2})
+        {
+            TestFalse(TEXT("No hidden page"), Shop.IsListed(J,false));
+            TestFalse(TEXT("No hidden purchase"), Shop.Purchase(J,true,false));
+            TestEqual(TEXT("Sync restores both pages"), Shop.NextProduct(J-1,1,true), J);
+        }
+    }
+    TestTrue(TEXT("Hidden pages cost nothing"), Shop.PoolKg()==78 && Shop.PurchasedShopFlags==0);
+    TestFalse(TEXT("Cannot buy hidden key"), Shop.Purchase(9,true,true));
+    TestFalse(TEXT("Terrain gates UVC"), Shop.Purchase(5,true,true));
+    TestFalse(TEXT("Terrain gates condenser"), Shop.Purchase(8,true,true));
     for (int I=0; I<9; ++I)
     {
-        TestTrue(TEXT("Buy regular product"),Shop.Purchase(I,false));
-        TestFalse(TEXT("No double debit"),Shop.Purchase(I,false));
+        TestTrue(TEXT("Buy regular product"),Shop.Purchase(I,false,true));
+        TestFalse(TEXT("No double debit"),Shop.Purchase(I,false,true));
         if (I==0) TestTrue(TEXT("Overflow consumed first"), Shop.ReserveRatio()==1.f && Shop.OverflowRuntime()==960.f);
     }
     TestTrue(TEXT("Forced downgrade"),Shop.PoolKg()==4.f && Shop.LightingTier()==EJTSBMLightingTier::Low);
     Shop.bWormKingDefeated=true;
-    TestFalse(TEXT("Requires pheromone"),Shop.Purchase(9,false));
-    TestTrue(TEXT("Exact exhaustion stops line, retains upgrades"),Shop.Purchase(9,true) && !Shop.bPowered && !Shop.ChainMultiplier()
+    TestFalse(TEXT("Requires pheromone"),Shop.Purchase(9,false,true));
+    TestTrue(TEXT("Exact exhaustion stops line, retains upgrades"),Shop.Purchase(9,true,true) && !Shop.bPowered && !Shop.ChainMultiplier()
         && Shop.Level==12 && Shop.ChainTier()==5 && Shop.PurchasedShopFlags==1023);
     TestFalse(TEXT("No ignition on empty"),Shop.CanIgnite());
     Shop.DepositMass(2,2000,Normal);
@@ -960,6 +976,9 @@ private:
         Test.TestTrue(TEXT("Automatic batch delivered all 3000 grams"),B.PendingBlocks==0 && B.XPFraction==0);
         Expedition->StopMarsBMBattery();
         B.ReserveSeconds = 1170;
+        Test.TestTrue(TEXT("Unsynced shop advances to B2 biology"), Expedition->UseBMShop(Host,1,0) && B.ShopCursorIndex==3);
+        Test.TestTrue(TEXT("Return to first product"), Expedition->UseBMShop(Host,-1,3) && B.ShopCursorIndex==0);
+        Expedition->SetFacilityFlag(B.BasePlanFlag());
         Expedition->SyncProgression();
         auto* OK = Find<AJTSB3ModuleButton>(Server,TEXT("MC_B3MVP_Exchange_MAP"));
         auto* Next = Find<AJTSB3ModuleButton>(Server,TEXT("MC_B3MVP_Exchange_CRYO"));
@@ -1045,9 +1064,10 @@ private:
         auto* Rail = Find<AJTSB2StorageRack>(Server,TEXT("MC_B2_Rail_00"));
         if (Test.TestNotNull(TEXT("B2 rail"),Rail))
         {
-            Place(*Host,*Rail,FVector(215,365,110));
+            // Start just in front of the moving handle, clear of the rack's collision box.
+            Place(*Host,*Rail,FVector(Rail->GetRackExtent().X + 65., 0., 99.));
             Rail->Interact_Implementation(Host);
-            Test.TestTrue(TEXT("Can pull from beside the rack"),Rail->bExtended);
+            Test.TestTrue(TEXT("Can pull from the rack handle"),Rail->bExtended);
         }
         After=Server->GetTimeSeconds()+1.;
         Stage=EStage::Cooldown;

@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "space/Interaction/InteractionComponent.h"
+#include "space/Planets/Mars/JTSMineSettlement.h"
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
 #include "Camera/PlayerCameraManager.h"
@@ -635,6 +636,9 @@ bool UInteractionComponent::CanServerInteractWith(APawn* InteractingPawn, AActor
 
 FVector UInteractionComponent::GetInteractionTargetWorldLocation(const AActor* Candidate, const FVector& ReferenceLocation) const
 {
+	// The interpolated skeletal body can trail the authoritative interaction collider.
+	if (const auto* Station = Cast<AJTSMineStation>(Candidate); Station && Station->Action == EJTSMineAction::Worm)
+		return Station->GetActorLocation();
 	if (const auto* Hopper = Cast<AJTSBMIntakeHopper>(Candidate)) return Hopper->GetInteractionPromptAnchor_Implementation();
 	if (const auto* Recycler = Cast<AJTSBMRecycler>(Candidate)) return Recycler->GetInteractionPromptAnchor_Implementation();
 	if (const auto* Clinger = Cast<AJTSWormInfestation>(Candidate)) return Clinger->GetInteractionPromptAnchor_Implementation();

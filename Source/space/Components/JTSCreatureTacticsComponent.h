@@ -59,6 +59,12 @@ public:
     UPROPERTY(EditAnywhere, Category="Burrow") TObjectPtr<class UMaterialInterface> RoomBurrowDustMaterial;
     UPROPERTY(EditDefaultsOnly, Category="Burrow") bool bSpawnAsRoomHatchling = false;
     UPROPERTY(EditAnywhere, Category="Burrow") FVector BurrowHitHalfExtent = FVector(45, 45, 110);
+    UPROPERTY(EditDefaultsOnly, Category="Burrow") TObjectPtr<class USkeletalMesh> AdultWormMesh;
+    UPROPERTY(EditDefaultsOnly, Category="Burrow") TObjectPtr<class USkeletalMesh> YoungWormMesh;
+    UPROPERTY(EditDefaultsOnly, Category="Burrow") TObjectPtr<class UAnimSequence> WormTransition;
+    UPROPERTY(EditDefaultsOnly, Category="Burrow") TObjectPtr<class UNiagaraSystem> WormHeatEffect;
+    UPROPERTY(ReplicatedUsing=OnRep_Posture, BlueprintReadOnly, Category="Burrow") bool bIsTamed = false;
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Burrow") void SetWormTamed(bool bTamed);
     UPROPERTY(EditAnywhere, Category="Burrow") FJTSWormDeathPose BurrowDeathPose;
     UPROPERTY(EditAnywhere, Category="GridBUG") FVector GridBUGHitCenter = FVector(0, 0, 54);
     UPROPERTY(EditAnywhere, Category="GridBUG") FVector GridBUGHitHalfExtent = FVector(65, 65, 54);
@@ -85,6 +91,12 @@ public:
     const UPrimitiveComponent* GetScannableBody() const;
     bool DisperseFlock();
     bool ConfigureRoomWorm(AJTSInteriorZone* Room, const FVector* EggExit = nullptr, AJTSRoomAmbushSettlement* Settlement = nullptr);
+    bool IsExposedRoomWorm() const
+    {
+        return RoomWormMode != EJTSRoomWormMode::None && Posture == EJTSCreaturePosture::Attack
+            && (RoomWormMode != EJTSRoomWormMode::Hatchling || bHatchlingSettled);
+    }
+    bool IsYoungRoomWorm() const { return RoomWormMode == EJTSRoomWormMode::Hatchling; }
     bool StartRoomAmbush(AJTSCharacter* Target, const UStaticMeshComponent& Surface);
     bool AllowsMovementAt(const FVector& Point) const;
 protected:
@@ -150,6 +162,10 @@ private:
     FVector HatchlingRoamGoal = FVector::ZeroVector;
     bool bHatchlingSettled = false;
     FTimerHandle BurrowPoseTimer;
+    UPROPERTY(ReplicatedUsing=OnRep_Posture) double WormTransitionStart = -10.;
+    UPROPERTY(Transient) TObjectPtr<class UNiagaraComponent> WormSteam;
+    void UpdateThermalWorm();
+    double WormProgress() const;
     TWeakObjectPtr<USkeletalMeshComponent> BurrowDeathVisual;
     bool bBurrowDeathPlaying = false;
     TMap<TWeakObjectPtr<AJTSCharacter>, double> BurrowContactCooldowns;
@@ -166,7 +182,7 @@ private:
     void UpdateIcePatrol(AJTSPlanetSurfaceCreature& Creature, UJTSMarsPerceptionSubsystem& Perception, float DeltaSeconds);
     void UpdateAquaticPatrol(AJTSPlanetSurfaceCreature& Creature, AJTSIcePoolGrid& Pool,
         UJTSMarsPerceptionSubsystem& Perception, float DeltaSeconds);
-    TWeakObjectPtr<AJTSCharacter> AquaticBiteTarget;
+    TWeakObjectPtr<AJTSCharacter> IcePursuitTarget;
     UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> AquaticGillLamp;
     void UpdateStunEffect();
     void UpdateRollVisual();

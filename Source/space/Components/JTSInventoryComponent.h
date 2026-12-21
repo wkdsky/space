@@ -143,6 +143,7 @@ public:
 	bool CanDiscardItemAtSlot(int32 SlotIndex) const;
 	/** Authority-only death hook; uses each definition's opt-in drop policy. */
 	void DropDeathItems();
+	TArray<FJTSItemInstance> TakeRespawnItems();
 
 	UFUNCTION(Server, Reliable)
 	void ServerDropItemAtSlot(int32 SlotIndex);

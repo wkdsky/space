@@ -115,7 +115,8 @@ bool UJTSExpeditionSubsystem::DeleteExpeditionSlot(int32 InSaveSlot)
 			World->GetTimerManager().ClearTimer(DeferredSaveTimer);
 		}
 		Snapshot = FJTSExpeditionSnapshot();
-	NormalizeCoordinates();
+		bSolarResultSaved = false;
+		NormalizeCoordinates();
 		JoinCode.Reset();
 		JoinPasswordHash.Reset();
 		ActiveSaveSlot = INDEX_NONE;
@@ -195,6 +196,7 @@ void UJTSExpeditionSubsystem::StartNewExpedition(const FString& InExpeditionId)
 		? ActiveSaveSlot
 		: FindFirstAvailableSaveSlot();
 	Snapshot = FJTSExpeditionSnapshot();
+	bSolarResultSaved = false;
 	NormalizeCoordinates();
 	Snapshot.ExpeditionId = InExpeditionId.IsEmpty() ? FGuid::NewGuid().ToString(EGuidFormats::Digits) : InExpeditionId;
 	Snapshot.SaveSlot = SelectedSlot;
@@ -217,6 +219,7 @@ bool UJTSExpeditionSubsystem::BeginNewExpeditionInSlot(int32 InSaveSlot, const F
 
 	ActiveSaveSlot = InSaveSlot;
 	Snapshot = FJTSExpeditionSnapshot();
+	bSolarResultSaved = false;
 	NormalizeCoordinates();
 	Snapshot.ExpeditionId = FGuid::NewGuid().ToString(EGuidFormats::Digits);
 	Snapshot.SaveSlot = InSaveSlot;
@@ -288,6 +291,7 @@ bool UJTSExpeditionSubsystem::LoadSnapshotFromSaveGameSlot(const FString& Physic
 	}
 
 	Snapshot = SaveGame->Snapshot;
+	bSolarResultSaved = Snapshot.SolarHeat.IsTerminal();
 	// Resolve banked weight against the revised curve before scaling for a different crew.
 	auto& Battery = Snapshot.MarsBMBattery;
 	while (Battery.XP >= Battery.NextLevelXP())
@@ -342,11 +346,14 @@ bool UJTSExpeditionSubsystem::ValidateJoinCredentials(const FString& InJoinCode,
 
 void UJTSExpeditionSubsystem::CaptureWorldState(const AJTSGameState* GameState, const AJTSSpacecraftActor* Spacecraft)
 {
+	if (Snapshot.SolarHeat.IsTerminal()) return;
 	// Staging must never replace the saved gameplay map, inventory or resume destination.
 	if (GameState && GameState->IsWaitingToStart()) return;
 	if (GameState != nullptr)
 	{
 		Snapshot.GameplayPhase = GameState->GetGameplayPhase();
+		Snapshot.SolarHeat = GameState->GetSolarHeat();
+		if (Snapshot.SolarHeat.IsTerminal()) Snapshot.CurrentCheckpoint = TEXT("Solar Melt");
 		Snapshot.CurrentPlanetId = GameState->GetCurrentPlanetId();
 		if (const UWorld* const World = GameState->GetWorld())
 		{
@@ -637,6 +644,7 @@ void UJTSExpeditionSubsystem::MarkEncounterDefeated(FName EncounterId)
 }
 void UJTSExpeditionSubsystem::RequestSave()
 {
+	if (bSolarResultSaved && Snapshot.SolarHeat.IsTerminal()) return;
 	UWorld* const World = GetWorld();
 	if (World == nullptr || World->GetNetMode() == NM_Client)
 	{
@@ -660,6 +668,7 @@ void UJTSExpeditionSubsystem::UpdatePlaytime()
 
 bool UJTSExpeditionSubsystem::SaveNow()
 {
+	if (bSolarResultSaved && Snapshot.SolarHeat.IsTerminal()) return true;
 	UWorld* const World = GetWorld();
 	if (World == nullptr || World->GetNetMode() == NM_Client || Snapshot.ExpeditionId.IsEmpty())
 	{
@@ -690,7 +699,13 @@ bool UJTSExpeditionSubsystem::SaveNow()
 		return false;
 	}
 	SaveGame->Snapshot = Snapshot;
-	return UGameplayStatics::SaveGameToSlot(SaveGame, GetSaveGameSlotName(ActiveSaveSlot), 0);
+	const bool bSaved = UGameplayStatics::SaveGameToSlot(SaveGame, GetSaveGameSlotName(ActiveSaveSlot), 0);
+	if (bSaved && Snapshot.SolarHeat.IsTerminal())
+	{
+		bSolarResultSaved = true;
+		World->GetTimerManager().ClearTimer(DeferredSaveTimer);
+	}
+	return bSaved;
 }
 
 bool UJTSExpeditionSubsystem::LoadMostRecentSnapshot()
@@ -744,7 +759,8 @@ void UJTSExpeditionSubsystem::ResetClientTransientState()
 	if (UWorld* const World = GetWorld(); World != nullptr && World->GetNetMode() == NM_Client)
 	{
 		Snapshot = FJTSExpeditionSnapshot();
-	NormalizeCoordinates();
+		bSolarResultSaved = false;
+		NormalizeCoordinates();
 		JoinCode.Reset();
 		JoinPasswordHash.Reset();
 		ActiveSaveSlot = INDEX_NONE;
