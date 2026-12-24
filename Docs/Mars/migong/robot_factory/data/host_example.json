@@ -1,0 +1,565 @@
+{
+  "seq": 1,
+  "revision": 3,
+  "shop": {
+    "line": {
+      "v": 7,
+      "nodes": [
+        {
+          "id": 1,
+          "k": "L",
+          "x": 33,
+          "y": 12,
+          "r": 0,
+          "on": true,
+          "level": 0,
+          "part": null,
+          "work": 1.5000000000000007,
+          "active": true,
+          "done": 0,
+          "source": "*",
+          "weapon": "J",
+          "cursor": 0,
+          "dest": [
+            "D",
+            "H",
+            "A",
+            "C"
+          ],
+          "sent": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "status": "run",
+          "why": "组装中"
+        },
+        {
+          "id": 2,
+          "k": "B",
+          "x": 16,
+          "y": 8,
+          "r": 0,
+          "on": true,
+          "level": 0,
+          "part": null,
+          "work": 2.849999999999998,
+          "active": true,
+          "done": 2,
+          "source": "*",
+          "weapon": "J",
+          "cursor": 1,
+          "dest": [],
+          "sent": [
+            2,
+            0
+          ],
+          "status": "run",
+          "why": "生产中",
+          "block": false
+        },
+        {
+          "id": 3,
+          "k": "K",
+          "x": 16,
+          "y": 12,
+          "r": 0,
+          "on": true,
+          "level": 0,
+          "part": null,
+          "work": 4.6499999999999915,
+          "active": true,
+          "done": 2,
+          "source": "*",
+          "weapon": "J",
+          "cursor": 1,
+          "dest": [],
+          "sent": [
+            2,
+            0
+          ],
+          "status": "run",
+          "why": "生产中",
+          "block": false
+        },
+        {
+          "id": 4,
+          "k": "P",
+          "x": 16,
+          "y": 15,
+          "r": 0,
+          "on": true,
+          "level": 0,
+          "part": null,
+          "work": 0.15000000000000002,
+          "active": true,
+          "done": 3,
+          "source": "*",
+          "weapon": "J",
+          "cursor": 1,
+          "dest": [],
+          "sent": [
+            3,
+            0
+          ],
+          "status": "run",
+          "why": "生产中",
+          "block": false
+        },
+        {
+          "id": 5,
+          "k": "W",
+          "x": 16,
+          "y": 20,
+          "r": 0,
+          "on": true,
+          "level": 0,
+          "part": null,
+          "work": 2.849999999999998,
+          "active": true,
+          "done": 3,
+          "source": "*",
+          "weapon": "J",
+          "cursor": 1,
+          "dest": [],
+          "sent": [
+            3,
+            0
+          ],
+          "status": "run",
+          "why": "生产中",
+          "block": false
+        },
+        {
+          "id": 6,
+          "k": "U",
+          "x": 22,
+          "y": 19,
+          "r": 0,
+          "on": true,
+          "level": 0,
+          "part": null,
+          "work": 0.15000000000000002,
+          "active": true,
+          "done": 2,
+          "source": "W",
+          "weapon": "J",
+          "cursor": 1,
+          "dest": [],
+          "sent": [
+            2,
+            0
+          ],
+          "status": "run",
+          "why": "加工中",
+          "block": false
+        }
+      ],
+      "belts": [
+        {
+          "a": 5,
+          "i": 0,
+          "b": 6,
+          "j": 0,
+          "path": [
+            [
+              19,
+              20
+            ],
+            [
+              20,
+              20
+            ],
+            [
+              21,
+              20
+            ]
+          ],
+          "q": [
+            null,
+            null,
+            null
+          ],
+          "id": 1
+        },
+        {
+          "a": 2,
+          "i": 0,
+          "b": 1,
+          "j": 0,
+          "path": [
+            [
+              19,
+              8
+            ],
+            [
+              20,
+              8
+            ],
+            [
+              21,
+              8
+            ],
+            [
+              22,
+              8
+            ],
+            [
+              23,
+              8
+            ],
+            [
+              24,
+              8
+            ],
+            [
+              25,
+              8
+            ],
+            [
+              26,
+              8
+            ],
+            [
+              27,
+              8
+            ],
+            [
+              28,
+              8
+            ],
+            [
+              29,
+              8
+            ],
+            [
+              30,
+              8
+            ],
+            [
+              31,
+              8
+            ],
+            [
+              32,
+              8
+            ],
+            [
+              32,
+              9
+            ],
+            [
+              32,
+              10
+            ],
+            [
+              32,
+              11
+            ],
+            [
+              32,
+              12
+            ]
+          ],
+          "q": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "B",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "id": 2
+        },
+        {
+          "a": 3,
+          "i": 0,
+          "b": 1,
+          "j": 1,
+          "path": [
+            [
+              19,
+              12
+            ],
+            [
+              20,
+              12
+            ],
+            [
+              21,
+              12
+            ],
+            [
+              22,
+              12
+            ],
+            [
+              23,
+              12
+            ],
+            [
+              24,
+              12
+            ],
+            [
+              25,
+              12
+            ],
+            [
+              26,
+              12
+            ],
+            [
+              27,
+              12
+            ],
+            [
+              28,
+              12
+            ],
+            [
+              29,
+              12
+            ],
+            [
+              30,
+              12
+            ],
+            [
+              31,
+              12
+            ],
+            [
+              31,
+              13
+            ],
+            [
+              32,
+              13
+            ]
+          ],
+          "q": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "K",
+            null,
+            null,
+            null,
+            null
+          ],
+          "id": 3
+        },
+        {
+          "a": 4,
+          "i": 0,
+          "b": 1,
+          "j": 2,
+          "path": [
+            [
+              19,
+              15
+            ],
+            [
+              20,
+              15
+            ],
+            [
+              21,
+              15
+            ],
+            [
+              22,
+              15
+            ],
+            [
+              23,
+              15
+            ],
+            [
+              24,
+              15
+            ],
+            [
+              25,
+              15
+            ],
+            [
+              26,
+              15
+            ],
+            [
+              27,
+              15
+            ],
+            [
+              28,
+              15
+            ],
+            [
+              29,
+              15
+            ],
+            [
+              30,
+              15
+            ],
+            [
+              30,
+              14
+            ],
+            [
+              31,
+              14
+            ],
+            [
+              32,
+              14
+            ]
+          ],
+          "q": [
+            "P",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "P"
+          ],
+          "id": 4
+        },
+        {
+          "a": 6,
+          "i": 0,
+          "b": 1,
+          "j": 3,
+          "path": [
+            [
+              25,
+              19
+            ],
+            [
+              26,
+              19
+            ],
+            [
+              27,
+              19
+            ],
+            [
+              28,
+              19
+            ],
+            [
+              29,
+              19
+            ],
+            [
+              30,
+              19
+            ],
+            [
+              31,
+              19
+            ],
+            [
+              31,
+              18
+            ],
+            [
+              31,
+              17
+            ],
+            [
+              31,
+              16
+            ],
+            [
+              31,
+              15
+            ],
+            [
+              32,
+              15
+            ]
+          ],
+          "q": [
+            "J",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "id": 5
+        }
+      ],
+      "uid": 6,
+      "bid": 5,
+      "time": 19,
+      "acc": -1.355443535189238e-13,
+      "ticks": 380,
+      "spent": [
+        69,
+        4
+      ],
+      "total": [
+        0,
+        0,
+        0
+      ],
+      "history": [],
+      "rev": 5,
+      "lost": {},
+      "undoLabel": "",
+      "undoLoss": {}
+    },
+    "bin": 3,
+    "linked": false,
+    "bag": [
+      96,
+      881
+    ],
+    "layout": "custom"
+  },
+  "info": {
+    "count": 0,
+    "clock": 19,
+    "speed": 1,
+    "paused": false
+  }
+}

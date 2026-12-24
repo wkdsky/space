@@ -351,12 +351,18 @@ void UJTSSpaceDebugWidget::BuildPanel(const AJTSSpaceDebugTravelManager& Debug)
             AddCell(Button,Width);
             ReclaimButtons.Add(Id,Button);
         };
+        AddReclaim(HubJump,TEXT("传送 · B 层电梯井"),2);
+        AddReclaim(BedJump,TEXT("传送 · 复垦区"),2);
         AddReclaim(Scent,TEXT("蠕王信息素"),2);
         AddReclaim(Rail,TEXT("BM 矿车"),2);
         AddReclaim(Less,TEXT("虫 −1"),4);
         AddReclaim(More,TEXT("虫 +1"),4);
-        AddReclaim(Ten,TEXT("虫 +10"),4);
-        AddReclaim(Clear,TEXT("清零"),4);
+        AddReclaim(MinusFive,TEXT("虫 −5"),4);
+        AddReclaim(Five,TEXT("虫 +5"),4);
+        AddReclaim(CakeDown,TEXT("蠕窝 −1"),4);
+        AddReclaim(CakeUp,TEXT("蠕窝 +1"),4);
+        AddReclaim(CakeMinusTen,TEXT("蠕窝 −10"),4);
+        AddReclaim(CakeTen,TEXT("蠕窝 +10"),4);
         AddReclaim(PlowDown,TEXT("翻土机 −"),2);
         AddReclaim(PlowUp,TEXT("翻土机 +"),2);
         AddReclaim(ChainDown,TEXT("吹风链条 −"),2);
@@ -405,13 +411,19 @@ void UJTSSpaceDebugWidget::Refresh()
 	{
 		const auto& Entry=Debug->GetAccessPermits()[I];PermitButtons[I]->SetIsEnabled(Debug->CanUse(PC));SetButtonState(PermitButtons[I],PermitLabels[I],State&&State->HasImportantItem(Entry.ItemId));
 	}
+    const auto Bed=Debug->GetReclaimState();
 	for (int32 Index = 0; Index < StageButtons.Num(); ++Index)
 	{
 		const auto& Entry = Debug->GetStageShortcuts()[Index];
 		const bool bActive = State && Entry.IsActive(*State);
 		StageButtons[Index]->SetIsEnabled(State && Debug->CanUse(PC) && !Entry.IsLocked(*State));
 		StageButtons[Index]->UpdateSwitch(bActive);
-		if (!Entry.EncounterId.IsNone())
+		if (Entry.Id == JTSReclaimDebug::Stage)
+        {
+            StageButtons[Index]->SetIsEnabled(State && Debug->CanUse(PC) && Bed.bRailAvailable && !bActive);
+            StageLabels[Index]->SetText(bActive ? FText::FromString(TEXT("复垦区已开启")) : Entry.DisplayName);
+        }
+        else if (!Entry.EncounterId.IsNone())
 			StageLabels[Index]->SetText(bActive ? NSLOCTEXT("SpaceDebug", "BossCleared", "BR Boss 已通关") : Entry.DisplayName);
 		SetButtonState(StageButtons[Index], StageLabels[Index], bActive);
 	}
@@ -440,10 +452,9 @@ void UJTSSpaceDebugWidget::Refresh()
     if (ReclaimCount)
     {
         using namespace JTSReclaimDebug;
-        const auto Bed=Debug->GetReclaimState();
         const bool bScent=Inventory && Inventory->GetItemCount(EJTSItemId::WormKingPheromone)>0;
         ReclaimCount->SetText(FText::FromString(FString::Printf(
-            TEXT("复垦区   土壤蠕虫 %d   翻土 T%d   吹风 %d/5"),Bed.Worms,Bed.Plow,Battery.ChainTier())));
+            TEXT("复垦区   土壤蠕虫 %d   蠕窝 %d   翻土 T%d   吹风 %d/5"),Bed.Worms,Bed.Cakes,Bed.Plow,Battery.ChainTier())));
         for (const auto& Pair:ReclaimButtons)
         {
             const FName Id=Pair.Key;
@@ -461,7 +472,10 @@ void UJTSSpaceDebugWidget::Refresh()
                 Label->SetText(FText::FromString(!Bed.bRailAvailable ? TEXT("BM 矿车 · 未加载") :
                     !Bed.bRail ? TEXT("BM 矿车 · 关") : Bed.bBreach ? TEXT("BM 矿车 · 开") : TEXT("矿车已开 · 待破墙")));
             }
-            if (Id==Less || Id==Clear) Enabled&=Bed.Worms>0;
+            if (Id==Less || Id==MinusFive) Enabled&=Bed.Worms>0;
+            if (Id==CakeUp || Id==CakeTen) Enabled&=Bed.bField;
+            if (Id==CakeDown || Id==CakeMinusTen) Enabled&=Bed.Cakes>0;
+            if (Id==HubJump || Id==BedJump) Enabled&=Bed.bRailAvailable;
             if (Id==PlowDown) Enabled&=Bed.Plow>1;
             if (Id==PlowUp) Enabled&=Bed.Plow<4;
             if (Id==ChainDown) Enabled&=Battery.ChainTier()>0;

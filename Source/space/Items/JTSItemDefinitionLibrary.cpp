@@ -407,6 +407,12 @@ namespace
             Definition->AccentColor = FLinearColor(1.f,.52f,.08f);
             Definition->CombatDamage = 0;
             break;
+        case EJTSItemId::Fertilizer:
+            SetResource(TEXT("生物肥料"),ItemId,EJTSItemCategory::Resources,FLinearColor(1.f,.53f,.05f));
+            Definition->Description=FText::FromString(TEXT("选中后在复垦土壤上按 E 施肥。翻土车达到 T2 后，可投入墙边供肥机。"));
+            Definition->MaxStackSize=12;
+            Definition->CombatDamage=0;
+            break;
         case EJTSItemId::Vermicake:
             Definition->DisplayName = NSLOCTEXT("JTS", "Vermicake", "蠕窝");
             Definition->Description = NSLOCTEXT("JTS", "VermicakeDescription", "掘土蠕虫的排泄物和唾液混合形成的团块，可投入生物电堆发电。");

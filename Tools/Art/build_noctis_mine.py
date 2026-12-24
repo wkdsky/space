@@ -9,7 +9,7 @@ terrain_only='--terrain' in sys.argv
 terrain_parts={'Trim','Walk','Drift','Concourse','DistrictD'}
 if '--reclaim' in sys.argv:
     terrain_only=True
-    terrain_parts={'Trim','Walk','Drift','Reclaim','Detail','Signal','Viewport','DeckGlass','Touch'}
+    terrain_parts={'Walk','Reclaim','Detail','Signal','DeckGlass','Viewport','Fertilizer'}
 if '--rail' in sys.argv:
     sys.path.insert(0,str(Path(__file__).parent))
     from noctis_rail import pieces
@@ -25,12 +25,16 @@ if 'bpy' in sys.modules:
         mesh=bpy.data.meshes.new(file.stem)
         mesh.from_pydata((d['v']*[1,-1,1]).tolist(),[],d['f'][:,::-1].tolist())
         mesh.update()
-        if file.stem.startswith('SM_NM_Rail') or file.stem=='SM_NM_Trim':
+        if file.stem.startswith('SM_NM_Rail') or file.stem[6:] in {'Trim','Detail','Reclaim','Signal','DeckGlass','Walk','Fertilizer'}:
             # Planar projection per triangle preserves a valid tangent basis on vertical faces.
             tri=(d['v']*[1,-1,1])[d['f'][:,::-1]]
             normal=np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0])
             dim=np.argmax(abs(normal),axis=1)
             uv=np.stack([np.take_along_axis(tri,((dim+i)%3)[:,None,None],axis=2)[:,:,0] for i in (1,2)],axis=2)
+            if file.stem=='SM_NM_Walk':
+                # Very short stair and bevel edges lose precision in half-float
+                # world UVs. The collision deck uses only vertex colour.
+                uv[:]=[[0,0],[1,0],[0,1]]
             layer=mesh.uv_layers.new(name='UVMap')
             layer.data.foreach_set('uv',np.ascontiguousarray(uv,dtype=np.float32).ravel())
         col=mesh.color_attributes.new(name='Tint',type='BYTE_COLOR',domain='POINT')
@@ -43,9 +47,9 @@ if 'bpy' in sys.modules:
         bpy.data.objects.remove(obj,do_unlink=True)
     sys.exit(0)
 
-src=next((root/'Docs/migong').glob('*/mesh/Mine.glb')).parent
+src=next((root/'Docs/Mars/migong').glob('*/mesh/Mine.glb')).parent
 data=lambda key:json.loads((src.parent/'data'/(key+'.json')).read_text(encoding='utf8'))
-tunnel=json.loads((root/'Docs/bmtomigong/data/tunnel_geometry.json').read_text(encoding='utf8'))
+tunnel=json.loads((root/'Docs/Mars/bmtomigong/data/tunnel_geometry.json').read_text(encoding='utf8'))
 zones={z['id']:z for z in tunnel['zones']}
 terrain=data('terrain')
 def ue(p):
@@ -114,12 +118,18 @@ def save():
         print(k,i,len(np.vstack(faces)),np.round(np.linalg.norm(v-center,axis=1).max(),2))
         np.savez(out/('SM_NM_'+k+'.npz'),v=v,f=np.vstack(faces),c=np.vstack([c for v,f,c in items]))
 stone='332320';steel='283340';black='0a0d13';gold='ef6514';blue='0b79b8';mint='09d869'
+def deck_point(key):
+    # The rear of the flat room overlaps the curved approach in X only.
+    if key in ('Reclaim','Detail','Signal','DeckGlass','Viewport','Touch','Fertilizer'):
+        return lambda x,y,z: np.array([x,y,z])
+    return pt
 def box(key,p,size,c=steel,yaw=0,tilt=0):
+    point=deck_point(key)
     ax,ay,az=np.eye(3)
     a=math.radians(yaw)
     x=ax*math.cos(a)+ay*math.sin(a);y=ay*math.cos(a)-ax*math.sin(a)
     x,z=x*math.cos(tilt)+az*math.sin(tilt),az*math.cos(tilt)-x*math.sin(tilt)
-    v=[pt(*(np.array(p)+np.array([s,t,u])*size/2@np.array([x,y,z]))) for u in [-1,1] for s,t in [(-1,-1),(1,-1),(1,1),(-1,1)]]
+    v=[point(*(np.array(p)+np.array([s,t,u])*size/2@np.array([x,y,z]))) for u in [-1,1] for s,t in [(-1,-1),(1,-1),(1,1),(-1,1)]]
     faces=[(0,3,2,1),(4,5,6,7)]+[(i,(i+1)%4,4+(i+1)%4,4+i) for i in range(4)]
     add(key,v,[(a,b,c0) for a,b,c0,d in faces]+[(a,c0,d) for a,b,c0,d in faces],c)
 def wall(x1,x2,y1,y2,z1,z2,c=steel,key='Drift'):
@@ -322,6 +332,9 @@ bridge=next(e for e in terrain['sockets'] if e['role']=='lift')
 for tri in v[f[groups==bridge['id']]]:
     add('Drift',np.vstack([tri,tri-[0,0,.32]]),
         [[0,1,2],[5,4,3],[0,3,4],[0,4,1],[1,4,5],[1,5,2],[2,5,3],[2,3,0]],steel)
+if '--reclaim' in sys.argv:
+    save()
+    sys.exit(0)
 for file in ['Mine.glb','CavernClosure.glb']:
     for name,v,f,c in read(file):
         if name.startswith(('Initial.','Hostile.')) or len(v)==4:continue

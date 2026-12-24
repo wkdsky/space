@@ -1,1 +1,5 @@
 SourceArt/Previews/Celestials.html filter=lfs diff=lfs merge=lfs -text
+SourceArt/EarthSystem/Moon/SurfaceV3/MoonNestsRedesign.blend filter=lfs diff=lfs merge=lfs -text
+SourceArt/MarsSystem/Mars/EcoBase/R3/EcoBase_R3_Master.blend filter=lfs diff=lfs merge=lfs -text
+SourceArt/MarsSystem/Mars/EcoBase/R3_1/EcoBase_R3_1_Master.blend filter=lfs diff=lfs merge=lfs -text
+SourceArt/MarsSystem/Mars/EcoBase/R3_2/EcoBase_R3_2_Master.blend filter=lfs diff=lfs merge=lfs -text

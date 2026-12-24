@@ -17,6 +17,7 @@
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSPlanetAnchor.h"
+#include "space/Planets/Mars/JTSMineTerminal.h"
 
 bool AJTSMineSettlement::Pay(FIntVector Price,bool Commit)
 {
@@ -160,6 +161,7 @@ void AJTSMineSettlement::UpdateStations()
     for(AJTSMineStation* P:Stations)
     {
         if(!P) continue;
+        if(P->IsBioStation()){ UpdateBioStation(*P); continue; }
         bool Show=true,On=false,Can=false;
         FString Text;
         int I=P->Slot;
@@ -207,8 +209,10 @@ void AJTSMineSettlement::UpdateStations()
             Text=FString::Printf(TEXT("T%d · %s"),S.Plow,S.Plow>=4?TEXT("连续巡航"):
                 S.Plow==3?TEXT("连续巡航 · 2 零件"):S.Plow==2?TEXT("提速 / 休息 3 秒 · 2 零件"):TEXT("自动慢行 / 休息 8 秒 · 2 零件"));break;
         case A::Manufacture:
-            Can=S.Fleet.Num()<12 && Pay(Models[I].Price,false);
-            Text=FString::Printf(TEXT("%d/12 · 件%d 轴%d 板%d · 钢%d 机件%d"),S.Fleet.Num(),S.Wallet.X,S.Wallet.Y,S.Wallet.Z,S.Product.X,S.Product.Y);break;
+            Show=Can=I!=1;
+            Text=I==0?FString::Printf(TEXT("在役 %d"),S.Fleet.Num()):
+                FString::Printf(TEXT("物料 %d · 零件 %d"),S.Workshop.Stock.X,S.Workshop.Stock.Y);
+            break;
         case A::Research:
         {
             const int L=S.Tech[I/3][I%3]; Can=L<2 && Pay({2+L,0,0},false);
@@ -238,12 +242,21 @@ void AJTSMineSettlement::UpdateStations()
 }
 void AJTSMineSettlement::Use(AJTSMineStation& P,AJTSCharacter& C)
 {
-    if(!HasAuthority() || !Expedition.IsValid() || !Flag(Breach) || P.Mine!=this || !Stations.Contains(&P)) return;
+    if(!HasAuthority() || !Expedition.IsValid() || (!Flag(Breach) && !P.IsTable()) || P.Mine!=this || !Stations.Contains(&P)) return;
     UpdateStations();
     if(!P.CanExecuteInteraction_Implementation(&C)) return;
     using A=EJTSMineAction;
     auto& S=State();
     int I=P.Slot;
+    if(P.IsBioStation())
+    {
+        if(UseBioStation(P,C))
+        {
+            Expedition->RequestSave();
+            UpdateStations();
+        }
+        return;
+    }
     switch(P.Action)
     {
     case A::Key: Expedition->SetFacilityFlag(KeyFlag);break;
@@ -319,13 +332,8 @@ void AJTSMineSettlement::Use(AJTSMineStation& P,AJTSCharacter& C)
         break;
     case A::Plow:if(Pay({2,0,0},true))S.Plow++;break;
     case A::Manufacture:
-        if(Pay(Models[I].Price,true))
-        {
-            auto& B=S.Fleet.AddDefaulted_GetRef();
-            B.Model=I; B.Tech=S.Tech[I];
-            B.HP=FMath::Lerp(Models[I].Hull.X,Models[I].Hull.Y,B.Tech.Y*.5);
-        }
-        break;
+        AJTSMineTerminal::Open(P,C);
+        return;
     case A::Research:
     {
         auto& L=S.Tech[I/3][I%3];

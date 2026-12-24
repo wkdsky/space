@@ -1,5 +1,7 @@
 #include "space/Planets/Mars/JTSMineSettlement.h"
+#include "space/Components/JTSWorkshopProjectionComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimSequence.h"
 #include "Engine/SkeletalMesh.h"
@@ -16,6 +18,7 @@
 #include "TimerManager.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSInventoryComponent.h"
 #include "space/Components/JTSMarsRobotMotionComponent.h"
 #include "space/Components/JTSMarsRobotCombatComponent.h"
 #include "space/Player/JTSCharacter.h"
@@ -35,6 +38,7 @@ AJTSMineStation::AJTSMineStation()
 void AJTSMineStation::BeginPlay()
 {
     Super::BeginPlay();
+    SetupScreen();
     IdleMaterial=Mesh->GetMaterial(0);
     IdleGeometry=Mesh->GetStaticMesh();
     Refresh();
@@ -49,8 +53,11 @@ void AJTSMineStation::SetWormBody(USkeletalMesh* Skin,UAnimSequence* Pose)
 void AJTSMineStation::Refresh()
 {
     const bool Worm=Action==EJTSMineAction::Worm;
-    Mesh->SetVisibility(Shown && !Worm,false);
-    Mesh->SetCollisionEnabled(Shown && Action<EJTSMineAction::Indicator && (Action!=EJTSMineAction::Lever || Enabled)
+    const bool Spread=Action==EJTSMineAction::Spread;
+    const bool Outlet=Action==EJTSMineAction::BioOutlet;
+    Mesh->SetVisibility(Shown && !Worm && !Spread && !Outlet && !IsTable() && Action!=EJTSMineAction::BioFeed,false);
+    if(Spread) Mesh->SetCollisionResponseToChannel(ECC_Visibility,ECR_Overlap);
+    Mesh->SetCollisionEnabled(Shown && (Action<EJTSMineAction::Indicator || IsBioStation()) && (Action!=EJTSMineAction::Lever || Enabled)
         ?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
     if(Worm)
     {
@@ -80,6 +87,28 @@ void AJTSMineStation::Refresh()
         }
         return;
     }
+    if(Outlet)
+    {
+        // The tray only previews the saved stock. Its full-size query surface stays fixed.
+        if(!Hardware && Lit && ActiveGeometry && GetNetMode()!=NM_DedicatedServer)
+        {
+            Hardware=NewObject<UInstancedStaticMeshComponent>(this);
+            Hardware->SetupAttachment(Mesh);
+            Hardware->SetAbsolute(false,false,true);
+            Hardware->SetStaticMesh(ActiveGeometry);
+            Hardware->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Hardware->SetCanEverAffectNavigation(false);
+            Hardware->RegisterComponent();
+            FVector Min,Max;
+            Mesh->GetLocalBounds(Min,Max);
+            const double Lip=Min.X*GetActorScale3D().X+1;
+            const auto Pose=FRotationMatrix::MakeFromZX(GetActorForwardVector(),-GetActorRightVector()).ToQuat();
+            const FVector Base=GetActorLocation()+GetActorForwardVector()*Lip-GetActorUpVector()*31;
+            Hardware->AddInstance(FTransform(Pose,Base,FVector(1.45)),true);
+        }
+        if(Hardware)Hardware->SetVisibility(Shown && Lit);
+        return;
+    }
     if(ActiveGeometry && IdleGeometry) Mesh->SetStaticMesh(Lit?ActiveGeometry:IdleGeometry);
     if (ActiveMaterial && IdleMaterial) Mesh->SetMaterial(0,Lit?ActiveMaterial:IdleMaterial);
 }
@@ -102,11 +131,33 @@ void AJTSMineStation::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
     DOREPLIFETIME(AJTSMineStation,Field);
     DOREPLIFETIME(AJTSMineStation,Readings);
 }
+FVector AJTSMineStation::InteractionPoint(const APawn* Pawn) const
+{
+    if(!Pawn || (!IsTable() && Action!=EJTSMineAction::Spread)) return GetActorLocation();
+    // Clamp in the authored local deck frame, independent of projection/label bounds.
+    const auto Frame=Mesh->GetComponentTransform();
+    auto P=Frame.InverseTransformPosition(Pawn->GetActorLocation());
+    FVector Min,Extent;
+    Mesh->GetLocalBounds(Min,Extent);
+    P.X=FMath::Clamp(P.X,Min.X,Extent.X);
+    P.Y=FMath::Clamp(P.Y,Min.Y,Extent.Y);
+    P.Z=Extent.Z;
+    return Frame.TransformPosition(P);
+}
 bool AJTSMineStation::CanInteract_Implementation(APawn* Pawn) const
 {
     const auto* C=Cast<AJTSCharacter>(Pawn);
-    return Shown && (Action!=EJTSMineAction::Lever || Enabled) && Action<EJTSMineAction::Indicator && C && !C->IsBoarded() && !C->GetHealthComponent()->IsDead()
-        && FVector::DistSquared(C->GetActorLocation(),GetActorLocation())<=FMath::Square(Action==EJTSMineAction::Worm?350.:255.);
+    if(!Shown || !C || C->IsBoarded() || C->GetHealthComponent()->IsDead() ||
+        (Action==EJTSMineAction::Lever && !Enabled) || (Action>=EJTSMineAction::Indicator && !IsBioStation()))return false;
+    if(Action==EJTSMineAction::Spread)
+    {
+        const auto* Bag=C->GetInventoryComponent();
+        if(!Bag || Bag->GetActiveItemId()!=EJTSItemId::Fertilizer)return false;
+        const auto Foot=C->GetActorLocation()-InteractionPoint(C);
+        return Foot.Dot(GetActorUpVector())>0 && Foot.Size()<155 &&
+            FVector::VectorPlaneProject(Foot,GetActorUpVector()).SizeSquared()<1.;
+    }
+    return FVector::DistSquared(C->GetActorLocation(),InteractionPoint(C))<=FMath::Square(Action==EJTSMineAction::Worm?350.:255.);
 }
 bool AJTSMineStation::CanExecuteInteraction_Implementation(APawn* Pawn) const
 {
@@ -115,6 +166,12 @@ bool AJTSMineStation::CanExecuteInteraction_Implementation(APawn* Pawn) const
 FText AJTSMineStation::GetInteractionLabel_Implementation() const {return Title;}
 FText AJTSMineStation::GetInteractionPrompt_Implementation(APawn* Pawn) const
 {
+    if(Action==EJTSMineAction::BioFeed && Pawn)
+    {
+        auto* Bag=Pawn->FindComponentByClass<UJTSInventoryComponent>();
+        if(!Bag || !Bag->GetActiveItem().IsBiologicalCorpse())
+            return FText::FromString(TEXT("选中生物尸体 · ")+Status);
+    }
     return FText::FromString((Enabled?FString(TEXT("[E] ")):FString())+Title.ToString()+TEXT("  ")+Status);
 }
 void AJTSMineStation::Interact_Implementation(APawn* Pawn)
@@ -143,6 +200,15 @@ FVector FJTSMineRoute::At(float Distance) const
 FJTSMineProgress& AJTSMineSettlement::State() const {return Expedition->GetMutableSnapshot().Mine;}
 bool AJTSMineSettlement::Flag(FName Id) const {return Expedition->GetSnapshot().FacilityFlagIds.Contains(Id);}
 bool AJTSMineSettlement::Defeated(FName Id) const {return Expedition->GetSnapshot().DefeatedEncounterIds.Contains(Id);}
+void AJTSMineSettlement::BindTunnelPatrols()
+{
+    // The conveyor and bypass use anchored, one-shot squads with the mine robot recipes.
+    for (TActorIterator<AJTSPlanetEnemySettlement> It(GetWorld()); It; ++It)
+        if (*It != this && It->GetLevel() == GetLevel())
+            for (const auto& Model : Models)
+                if (Model.GuardClass) It->BindPatrolSuppression(Model.GuardClass.Get(), PatrolClearFlag);
+}
+
 void AJTSMineSettlement::BeginPlay()
 {
     Super::BeginPlay();
@@ -150,6 +216,7 @@ void AJTSMineSettlement::BeginPlay()
     Expedition=GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
     if (!Expedition.IsValid() || Roads.Num()!=4 || Models.Num()!=3 || ReaderFlags.Num()!=2 || Carts.IsEmpty()
         || Patrols.Num()!=2 || Responses.Num()<4 || Berths.Num()<12 || Waiting.Num()!=4 || Receiving.Num()!=4) return;
+    BindTunnelPatrols();
     for(auto* List:{&Roads,&Posts,&Responses,&Patrols,&Freight}) for(auto& R:*List) R.Measure();
     Track.Measure(); Guide.Measure(); Stairs.Measure(); Intake.Measure();
     if(!Stairs.Points.IsEmpty())
@@ -209,6 +276,35 @@ AJTSCharacter* AJTSMineSettlement::Nearest(FVector Point,float Radius) const
     }
     return Found;
 }
+void AJTSMineSettlement::StepWorkshop(float Dt)
+{
+    auto& S=State();
+    S.Workshop.Advance(Dt,[&](int Model,int Target)
+    {
+        if(S.Fleet.Num()>=FMath::Min(36,Berths.Num()))return false;
+        auto& B=S.Fleet.AddDefaulted_GetRef();
+        B.Model=Model;
+        B.Tech=S.Tech[Model];
+        B.Target=Target;
+        B.HP=FMath::Lerp(Models[Model].Hull.X,Models[Model].Hull.Y,B.Tech.Y*.5);
+        return true;
+    });
+    // The middle station remains visible to nearby clients even with both consoles closed.
+    for(AJTSMineStation* Panel:Stations)
+    {
+        if(!IsValid(Panel) || Panel->Action!=EJTSMineAction::Manufacture || Panel->Slot!=1)continue;
+        auto* View=Panel->FindComponentByClass<UJTSWorkshopProjectionComponent>();
+        if(!View)
+        {
+            View=NewObject<UJTSWorkshopProjectionComponent>(Panel);
+            View->SetIsReplicated(true);
+            View->RegisterComponent();
+        }
+        View->Publish(S.Workshop,S.Fleet.Num()>=FMath::Min(36,Berths.Num()));
+        break;
+    }
+}
+
 void AJTSMineSettlement::Advance()
 {
     const float Now=GetWorld()->GetTimeSeconds();
@@ -283,6 +379,7 @@ void AJTSMineSettlement::Advance()
         if(HP<=0) KillGuard(I);
     }
     if(ReclaimBed.IsValid()) StepReclaim(Dt);
+    StepWorkshop(Dt);
     if(Nearest(GetActorLocation(),25500) || !State().Fleet.IsEmpty())
     {
         StepFactory(Dt);
@@ -290,7 +387,7 @@ void AJTSMineSettlement::Advance()
         StepFleet(Dt);
     }
     UpdateStations();
-    if (Now>NextSave && (!State().Fleet.IsEmpty() || State().Worms>0))
+    if (Now>NextSave && (!State().Fleet.IsEmpty() || State().Worms>0 || !State().Workshop.Machines.IsEmpty()))
     {
         NextSave=Now+30;
         Expedition->RequestSave();

@@ -4,6 +4,7 @@
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
 #include "space/Planets/Mars/JTSMineSettlement.h"
+#include "space/Planets/Mars/JTSBreachSwarmDirector.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -234,7 +235,7 @@ bool FJTSDebugVermicakeTest::RunTest(const FString& Parameters)
     Mine->RailFlag=TEXT("TestRail");
     Mine->LeverFlag=TEXT("TestLever");
     auto& Bed=Expedition->GetMutableSnapshot().Mine;
-    Controller->ServerRequestDebugStageShortcut(JTSReclaimDebug::Ten);
+    Controller->ServerRequestDebugStageShortcut(JTSReclaimDebug::Five);
     Controller->ServerRequestDebugStageShortcut(JTSReclaimDebug::Rail);
     TestTrue(TEXT("Non-host cannot change reclamation"),Bed.Worms==0 && !Debug->GetReclaimState().bRail);
 	Controller->ServerRequestDebugVermicake(10);
@@ -268,9 +269,11 @@ bool FJTSDebugVermicakeTest::RunTest(const FString& Parameters)
         Click(Rail);
         TestTrue(TEXT("Pause preserves lever"),!Shared->FacilityFlagIds.Contains(Mine->RailFlag) &&
             Shared->FacilityFlagIds.Contains(Mine->LeverFlag));
-        Click(Ten); Click(More); Click(Less);
-        TestEqual(TEXT("Adjust actual soil population"),Bed.Worms,10);
-        Click(Clear);
+        for (FName ControlId : {CakeUp, CakeDown, CakeTen, CakeMinusTen, HubJump, BedJump})
+            TestNotNull(*ControlId.ToString(), Cast<UButton>(Widget->GetWidgetFromName(ControlId)));
+        Click(Five); Click(More); Click(Less);
+        TestEqual(TEXT("Adjust actual soil population"),Bed.Worms,5);
+        Click(MinusFive);
         Controller->ServerRequestDebugStageShortcut(Less);
         TestEqual(TEXT("No negative population"),Bed.Worms,0);
         for(int32 I=0;I<6;++I) { Click(PlowUp); Click(ChainUp); }
@@ -395,6 +398,25 @@ bool FJTSDebugStageShortcutTest::RunTest(const FString& Parameters)
 	Controller->ServerRequestDebugStageShortcut(Switch.Id);
 	TestTrue(TEXT("The defeat is final and its credential cannot be revoked"),
 		Boss.IsActive(*State) && Boss.IsLocked(*State) && Switch.IsLocked(*State) && Switch.IsActive(*State));
+    auto* Mine=World->SpawnActor<AJTSMineSettlement>();
+    Mine->RailFlag=TEXT("TestRail");
+    Mine->LeverFlag=TEXT("TestLever");
+    Mine->King=TEXT("TestKing");
+    Mine->Breach=Facility->CompletedFlag;
+    auto* Wave=World->SpawnActor<AJTSBreachSwarmDirector>();
+    Wave->WaveId=TEXT("TestWave");
+    Wave->BreachWall=Facility;
+    Wave->Routes.SetNum(7);
+    auto Reclaim=Boss;
+    Reclaim.Id=JTSReclaimDebug::Stage;
+    Entries->Add(Reclaim);
+    TestFalse(TEXT("BR alone does not unlock reclamation"),Reclaim.IsActive(*State));
+    Controller->ServerRequestDebugStageShortcut(Reclaim.Id);
+    const auto& Save=Game->GetSubsystem<UJTSExpeditionSubsystem>()->GetSnapshot();
+    TestTrue(TEXT("King and both patrol groups cleared, shared key granted"),
+        Reclaim.IsActive(*State) && Save.DefeatedEncounterIds.Contains(Mine->King)
+        && Save.BreachSwarmDefeatedSlots.FindRef(Wave->WaveId)==127
+        && Save.MarsBMBattery.bWormKingDefeated && Save.FacilityFlagIds.Contains(FJTSBMBatteryState::ModuleFlag(9)));
 	const int32 Level = State->GetMarsBMBattery().Level;
 	Controller->ServerRequestDebugMarsBMUpgradePoint();
 	TestEqual(TEXT("BM adds exactly one level"), State->GetMarsBMBattery().Level, Level + 1);

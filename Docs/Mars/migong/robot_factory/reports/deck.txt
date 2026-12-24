@@ -1,0 +1,3 @@
+PASS 3D mixed red/green coverage mask, projection, collision rejection, place, refund
+PASS remove, hand-drawn orthogonal path, Tab orientation, bridge preview, commit, side view, undo twice
+PASS 37 machines, 35 connected belts on a five-line shop floor, no shader errors

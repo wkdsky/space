@@ -57,7 +57,8 @@ enum class EJTSItemId : uint8
 	CombinerCoreModule UMETA(DisplayName = "Combiner Core Module"),
 	Vermicake UMETA(DisplayName = "Vermicake"),
 	ClimbingRope UMETA(DisplayName = "Climbing Rope"),
-	WormKingPheromone UMETA(DisplayName = "蠕王信息素")
+	WormKingPheromone UMETA(DisplayName = "蠕王信息素"),
+	Fertilizer UMETA(DisplayName = "生物肥料")
 };
 
 /** Item behavior is composed from these capability bits instead of mutually exclusive item classes. */

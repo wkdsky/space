@@ -1,0 +1,6 @@
+Placed [[['B', 1, 1], ['K', 1, 5], ['P', 1, 8], ['W', 1, 12], ['U', 7, 11], ['L', 16, 6]], 0, [12, 106, 0, 0], [0, 0, 0]]
+Connected [[['B', 1, 1], ['K', 1, 5], ['P', 1, 8], ['W', 1, 12], ['U', 7, 11], ['L', 16, 6]], 5, [12, 106, 0, 0], [0, 0, 0]]
+Dispatched [[1, None, None, '复垦棚待命', 'J'], [2, 'B', 'B', '推进 B1', 'J']]
+PASS dispatch, Shift, box selection, return via hub, roster independent of gate settings
+PASS jam recovery and no loss-triggered order
+PASS five-line handoff and mixed weapon IDs on battlefield

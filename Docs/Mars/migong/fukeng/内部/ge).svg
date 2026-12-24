@@ -1,0 +1,96 @@
+<svg viewBox="0 0 680 356" xmlns="http://www.w3.org/2000/svg">
+<style>
+text{font-family:'Google Sans Flex',var(--font-family,'Google Sans',sans-serif);font-weight:400;stroke:none}
+.bp-t{font-size:13px;fill:var(--text-primary,#000000);fill:light-dark(#000000,#e6e6e6)}
+.bp-s{font-size:11px;fill:var(--text-secondary,#6b6b6b);fill:light-dark(#6b6b6b,#969696)}
+.bp-a{font-size:11px;fill:var(--accent,#3186ff);fill:light-dark(#3186ff,#8ec5ff)}
+.bp-shell{fill:var(--bg-card,#eceae6);fill:light-dark(#eceae6,#24262b);stroke:#4a5058;stroke:light-dark(#4a5058,#b8bcc2);stroke-width:1.2;stroke-linejoin:round}
+.bp-deck{fill:#f6f5f2;fill:light-dark(#f6f5f2,#2c3038);stroke:#888c92;stroke:light-dark(#888c92,#686d75);stroke-width:0.9}
+.bp-soil{fill:#caa382;fill:light-dark(#caa382,#573e2c);stroke:#87664a;stroke:light-dark(#87664a,#9c7b60);stroke-width:0.9}
+.bp-trench{fill:#5a6069;fill:light-dark(#5a6069,#3d424a);stroke:#33373d;stroke:light-dark(#33373d,#8c9199);stroke-width:0.9}
+.bp-glass{fill:var(--accent-container,#dcf1ff);fill:light-dark(#dcf1ff,#1a3352);stroke:var(--accent,#3186ff);stroke:light-dark(#3186ff,#8ec5ff);stroke-width:1.2}
+.bp-holo{fill:#9dd6ff;fill:light-dark(#9dd6ff,#2a5c8f);stroke:var(--accent,#3186ff);stroke:light-dark(#3186ff,#9dd2ff);stroke-width:1}
+.bp-win{fill:none;stroke:var(--accent,#3186ff);stroke:light-dark(#3186ff,#8ec5ff);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.bp-alc{fill:#e2e1dd;fill:light-dark(#e2e1dd,#343840);stroke:#4a5058;stroke:light-dark(#4a5058,#b8bcc2);stroke-width:1.1}
+.bp-prop{fill:#d6d5d0;fill:light-dark(#d6d5d0,#454a54);stroke:#4a5058;stroke:light-dark(#4a5058,#b8bcc2);stroke-width:0.9}
+.bp-rov{fill:#e08643;fill:light-dark(#e08643,#c46e2f);stroke:#6e3d19;stroke:light-dark(#6e3d19,#f2b17e);stroke-width:0.85}
+.bp-pipe{fill:none;stroke:#e08643;stroke:light-dark(#e08643,#f2a666);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.bp-air{fill:none;stroke:var(--text-secondary,#6b6b6b);stroke:light-dark(#6b6b6b,#b0b5bd);stroke-width:1.1;stroke-dasharray:3 3;marker-end:url(#bp-ar2)}
+.bp-ar{fill:none;stroke:var(--text-secondary,#6b6b6b);stroke:light-dark(#6b6b6b,#b0b5bd);stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}
+.bp-dim{fill:none;stroke:var(--text-secondary,#6b6b6b);stroke:light-dark(#6b6b6b,#969696);stroke-width:0.9}
+.bp-ld{fill:none;stroke:var(--accent,#3186ff);stroke:light-dark(#3186ff,#8ec5ff);stroke-width:0.9;stroke-linecap:round;stroke-linejoin:round}
+.bp-door{fill:#f5c04e;fill:light-dark(#f5c04e,#e0a434);stroke:#8a5e10;stroke:light-dark(#8a5e10,#f5d77f);stroke-width:0.8}
+</style>
+<defs>
+<marker id="bp-ar2" viewBox="0 0 10 10" refX="7.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path class="bp-ar" d="M 3 1.8 L 7.5 5 L 3 8.2" /></marker>
+</defs>
+
+<path class="bp-shell" d="M 48 92 L 76 62 L 622 62 L 622 252 L 76 252 L 48 222 Z" />
+<path class="bp-deck" d="M 54 96 L 80 68 L 194 68 L 194 246 L 80 246 L 54 218 Z" />
+<rect class="bp-trench" x="194" y="68" width="14" height="178" />
+<rect class="bp-soil" x="208" y="68" width="408" height="178" />
+<rect class="bp-alc" x="380" y="34" width="114" height="34" rx="2" />
+<path class="bp-win" d="M 106 66 L 76 66 L 50 94 L 50 220 L 76 248 L 106 248" />
+
+<rect class="bp-door" x="164" y="59" width="24" height="8" rx="1" />
+<rect class="bp-door" x="164" y="247" width="24" height="8" rx="1" />
+
+<rect class="bp-prop" x="62" y="114" width="12" height="86" rx="2" />
+<rect class="bp-prop" x="68" y="92" width="10" height="16" rx="2" />
+<rect class="bp-prop" x="68" y="206" width="10" height="16" rx="2" />
+
+<rect class="bp-glass" x="104" y="108" width="66" height="98" rx="5" />
+<rect class="bp-holo" x="119" y="131" width="36" height="52" rx="3" />
+
+<rect class="bp-prop" x="112" y="72" width="34" height="14" rx="2" />
+<rect class="bp-prop" x="112" y="228" width="34" height="14" rx="2" />
+
+<rect class="bp-rov" x="390" y="42" width="26" height="20" rx="3" />
+<rect class="bp-rov" x="424" y="42" width="26" height="20" rx="3" />
+<rect class="bp-rov" x="458" y="42" width="26" height="20" rx="3" />
+
+<rect class="bp-prop" x="218" y="72" width="16" height="14" rx="2" />
+<path class="bp-pipe" d="M 226 72 L 226 65 L 616 65 L 616 230" />
+
+<rect class="bp-prop" x="608" y="78" width="10" height="22" rx="1" />
+<rect class="bp-prop" x="608" y="112" width="10" height="22" rx="1" />
+<rect class="bp-prop" x="608" y="146" width="10" height="22" rx="1" />
+<rect class="bp-prop" x="608" y="180" width="10" height="22" rx="1" />
+<rect class="bp-prop" x="608" y="214" width="10" height="22" rx="1" />
+
+<line class="bp-air" x1="598" y1="89" x2="232" y2="89" />
+<line class="bp-air" x1="598" y1="123" x2="232" y2="123" />
+<line class="bp-air" x1="598" y1="157" x2="232" y2="157" />
+<line class="bp-air" x1="598" y1="191" x2="232" y2="191" />
+<line class="bp-air" x1="598" y1="225" x2="232" y2="225" />
+
+<path class="bp-ld" d="M 104 196 L 86 276 L 106 276" />
+<path class="bp-ld" d="M 137 183 L 137 296 L 246 296" />
+
+<text class="bp-t" x="437" y="24" text-anchor="middle">嵌入三车位凹槽（15m × 5.5m）</text>
+<text class="bp-s" x="176" y="48" text-anchor="middle">东出口门</text>
+<text class="bp-s" x="176" y="268" text-anchor="middle">西出口门</text>
+<text class="bp-s" x="128" y="99" text-anchor="middle">生物处理机(3出口)</text>
+<text class="bp-s" x="128" y="220" text-anchor="middle">技能树终端</text>
+<text class="bp-s" x="260" y="99" text-anchor="start">气动总加料仓 + 输粉管</text>
+<text class="bp-a" x="110" y="280" text-anchor="start">无缝地窗 9.0m×6.0m</text>
+<text class="bp-a" x="250" y="300" text-anchor="start">悬浮全息沙盘 4.2m×3.2m（悬高 1.05m）</text>
+<text class="bp-s" x="412" y="144" text-anchor="middle">深长无遮挡土壤垦殖区（54m × 45m）</text>
+<text class="bp-s" x="412" y="172" text-anchor="middle">5 列直线吹风与气动施肥风道 ←</text>
+<text class="bp-s" x="632" y="157" text-anchor="start">5联</text>
+<text class="bp-s" x="632" y="171" text-anchor="start">吹风</text>
+<text class="bp-s" x="40" y="152" text-anchor="end">倒U</text>
+<text class="bp-s" x="40" y="166" text-anchor="end">观景</text>
+<text class="bp-s" x="201" y="268" text-anchor="middle">齐平沟</text>
+
+<line class="bp-dim" x1="50" y1="322" x2="194" y2="322" />
+<line class="bp-dim" x1="194" y1="322" x2="208" y2="322" />
+<line class="bp-dim" x1="208" y1="322" x2="622" y2="322" />
+<line class="bp-dim" x1="50" y1="316" x2="50" y2="328" />
+<line class="bp-dim" x1="194" y1="316" x2="194" y2="328" />
+<line class="bp-dim" x1="208" y1="316" x2="208" y2="328" />
+<line class="bp-dim" x1="622" y1="316" x2="622" y2="328" />
+<text class="bp-s" x="122" y="340" text-anchor="middle">前区甲板 16.0m</text>
+<text class="bp-s" x="201" y="340" text-anchor="middle">2m</text>
+<text class="bp-s" x="415" y="340" text-anchor="middle">后区土壤 54.0m（全室总长 72.0m = BM 2/3）</text>
+</svg>

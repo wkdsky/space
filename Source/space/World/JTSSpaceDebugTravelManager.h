@@ -52,7 +52,9 @@ struct FJTSDebugStageShortcut
 namespace JTSReclaimDebug
 {
     inline const FName Scent(TEXT("ReclaimScent")), Rail(TEXT("ReclaimRail"));
-    inline const FName Less(TEXT("ReclaimLess")), More(TEXT("ReclaimMore")), Ten(TEXT("ReclaimTen")), Clear(TEXT("ReclaimClear"));
+    inline const FName Less(TEXT("ReclaimLess")), More(TEXT("ReclaimMore")), Five(TEXT("ReclaimFive")), MinusFive(TEXT("ReclaimMinusFive"));
+    inline const FName CakeUp("CakeUp"), CakeDown("CakeDown"), CakeTen("CakeTen"), CakeMinusTen("CakeMinusTen");
+    inline const FName HubJump("MarsHubJump"), BedJump("MarsBedJump"), Stage("MarsReclaimStage");
     inline const FName PlowDown(TEXT("ReclaimPlowDown")), PlowUp(TEXT("ReclaimPlowUp"));
     inline const FName ChainDown(TEXT("ReclaimChainDown")), ChainUp(TEXT("ReclaimChainUp"));
 }
@@ -62,6 +64,8 @@ struct FJTSReclaimDebugState
 {
     GENERATED_BODY()
     UPROPERTY() int32 Worms=0;
+    UPROPERTY() int32 Cakes=0;
+    UPROPERTY() bool bField=false;
     UPROPERTY() int32 Plow=1;
     UPROPERTY() bool bRailAvailable=false;
     UPROPERTY() bool bRail=false;

@@ -1,5 +1,6 @@
-﻿#pragma once
+#pragma once
 #include "CoreMinimal.h"
+#include "JTSWorkshop.h"
 #include "JTSMineProgress.generated.h"
 
 USTRUCT()
@@ -59,6 +60,7 @@ USTRUCT()
 struct FJTSMineProgress
 {
     GENERATED_BODY()
+    UPROPERTY() FJTSWorkshop Workshop;
     UPROPERTY() FIntVector Wallet=FIntVector(32,5,3);
     UPROPERTY() FIntPoint Product=FIntPoint::ZeroValue;
     UPROPERTY() FIntPoint Depot=FIntPoint::ZeroValue;
@@ -76,5 +78,8 @@ struct FJTSMineProgress
     UPROPERTY() int32 Plow=1;
     UPROPERTY() TArray<float> SoilActivity;
     UPROPERTY() TArray<float> SoilStock;
+    UPROPERTY() bool bFertilizerMode=false;
+    UPROPERTY() FIntVector BioOutput=FIntVector::ZeroValue; // Food, water, fertilizer
+    UPROPERTY() int32 FeederStock=0;
 };
 

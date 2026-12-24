@@ -2,8 +2,13 @@
 #include "Misc/AutomationTest.h"
 #include "Editor.h"
 #include "Camera/CameraActor.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/StaticMeshActor.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "ProceduralMeshComponent.h"
+#include "space/Components/JTSWallClimbComponent.h"
+#include "space/UI/JTSWorkshopGeometry.h"
 #include "EngineUtils.h"
 #include "Engine/TriggerBox.h"
 #include "Components/CapsuleComponent.h"
@@ -26,6 +31,7 @@
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSWorldPickupActor.h"
 #include "space/Planets/Mars/JTSMineSettlement.h"
+#include "space/Planets/Mars/JTSMineTerminal.h"
 #include "Animation/AnimSequence.h"
 #include "Engine/SkeletalMesh.h"
 #include "space/Planets/Mars/JTSBreachSwarmDirector.h"
@@ -336,12 +342,23 @@ public:
         for(int I=0;I<30;++I) Mine->MoveCargo(.1f);
         Test.TestTrue(TEXT("Submerged once"),Mine->State().Worms==1 && !Worm->Shown && X.Mode==W::Unused);
     }
+    void BuildRobot(int Model)
+    {
+        auto& Shop=Mine->State().Workshop;
+        Shop=FJTSWorkshop{};
+        Shop.Stock={2000,200};
+        FShopOrder O; O.Op=EShopOp::Starter; O.A=Model;
+        Test.TestTrue(TEXT("Build assembly line"),Shop.Edit(O).IsEmpty());
+        Mine->StepWorkshop(Model==0?32.f:Model==1?47.f:59.f);
+        Mine->UpdateStations();
+        Shop=FJTSWorkshop{};
+    }
     void FleetRun()
     {
         // Isolate the four deployment paths from the independently timed patrols.
         auto& S=Mine->State();
         S.Waves.Reset();
-        Press(TEXT("Make2"));
+        BuildRobot(2);
         if(!Test.TestEqual(TEXT("Manufactured one heavy unit"),S.Fleet.Num(),1))return;
         for(int I=0;I<4;++I)
         {
@@ -425,11 +442,14 @@ public:
     }
     void ProbeHub()
     {
-        Line(TEXT("Field to bridge"),{{-141,0,5},{-128,0,5},{-125,2,5},{-122,2,5},{-116,0,5}});
-        Line(TEXT("D1 to shaft 2"),{{-115,-12,0},{-115,-8.6,0},{-127.49,-8.6,0},{-127.49,11.9,0}});
-        Line(TEXT("Observation floor"),{{-122,1.95,5},{-116,0,5},{-109,0,5}});
+        Line(TEXT("Field to bridge"),{{-176,0,5},{-128,0,5},{-122,0,5},{-119,0,5}});
+        Line(TEXT("Gallery to shaft 2"),{{-119,6,5},{-119,13.1,5},{-119,22.6,5}});
+        auto* Exit=Find<AJTSInteriorTransit>(TEXT("MC_Shaft2_TransitInside"));
+        if(Exit)Test.TestTrue(TEXT("Shaft 2 at gallery level"),Mine->GetActorTransform()
+            .InverseTransformPosition(Exit->GetActorLocation()).Equals({-11751,3182,501.5},4));
+        Line(TEXT("Observation floor"),{{-122,3,5},{-115,3,5},{-109,3,5}});
         for(double S:{-1.,1.})
-            Line(TEXT("Gallery to H"),{{-116,0,5},{-119,S*6,5},{-119,S*13.1,5},
+            Line(TEXT("Gallery to H"),{{-119,0,5},{-119,S*6,5},{-119,S*13.1,5},
                 {-117.5,S*13.1,5},{-111,S*13.1,1.65},{-109.55,S*13.1,1.65},
                 {-109.55,S*7.9,1.65},{-108.1,S*7.9,1.65},{-103,S*7.9,0},{-100,0,0}});
         CheckPath(TEXT("D1 stairs"),Mine->Stairs.Points);
@@ -449,16 +469,198 @@ public:
         CheckPath(TEXT("Bypass"),Mine->Guide.Points);
         for(auto& Road:Mine->Roads)CheckPath(TEXT("Factory"),Road.Points);
     }
+    void AimAndUse(AJTSMineStation* P)
+    {
+        if(!Test.TestNotNull(TEXT("Hub interaction target"),P))return;
+        auto* Camera=CastChecked<APlayerController>(Host->GetController())->PlayerCameraManager.Get();
+        auto Aim=Camera->GetCameraCacheView();
+        const auto Point=P->Action==EJTSMineAction::Spread?P->InteractionPoint(Host):P->GetActorLocation();
+        const FVector Up=Mine->GetActorUpVector();
+        const FVector Back=FVector::VectorPlaneProject(Host->GetActorLocation()-Point,Up).GetSafeNormal();
+        Aim.Location=Host->GetPawnViewLocation()+Up*92+Back*195;
+        Aim.Rotation=FRotationMatrix::MakeFromXZ(Point-Aim.Location,Up).Rotator();
+        Camera->SetCameraCachePOV(Aim);
+        auto* Use=Host->FindComponentByClass<UInteractionComponent>();
+        Use->RefreshInteractable();
+        if(!Test.TestTrue(*FString::Printf(TEXT("Aiming at %s selected %s"),*P->GetActorLabel(),
+            *GetNameSafe(Use->GetCurrentInteractable())),Use->GetCurrentInteractable()==P))return;
+        Test.TestTrue(*FString::Printf(TEXT("E accepted for %s"),*P->GetActorLabel()),Use->TryInteract());
+    }
+    void CheckBioProcessor()
+    {
+        auto& S=Mine->State();
+        auto* Bag=Host->GetInventoryComponent();
+        auto Use=[this](const TCHAR* Name)
+        {
+            auto* P=Find<AJTSMineStation>(FString(TEXT("NM_"))+Name);
+            if(!Test.TestNotNull(Name,P))return;
+            const auto Local=Mine->GetActorTransform().InverseTransformPosition(P->GetActorLocation())*.01;
+            MoveTo({Local.X,Local.Y-1.55,5});
+            AimAndUse(P);
+        };
+        auto Corpse=UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::MoonAntCorpse);
+        Bag->RestoreItems({Corpse},0);
+        Use(TEXT("BioFeed"));
+        Test.TestTrue(TEXT("Adult food and water only"),S.BioOutput==FIntVector(3,1,0) && Bag->GetActiveItem().IsEmpty());
+        Use(TEXT("BioFood"));
+        Use(TEXT("BioWater"));
+        Test.TestTrue(TEXT("Independent outlets"),S.BioOutput==FIntVector(2,0,0) &&
+            Bag->GetItemCount(EJTSItemId::Food)==1 && Bag->GetItemCount(EJTSItemId::Water)==1);
+        Use(TEXT("BioCompost"));
+        Bag->RestoreItems({Corpse},0);
+        Use(TEXT("BioFeed"));
+        Use(TEXT("BioFeed"));
+        Test.TestTrue(TEXT("Single corpse, fertilizer only"),S.BioOutput==FIntVector(2,0,3));
+        Use(TEXT("BioFertilizer"));
+        Use(TEXT("BioFertilizer"));
+        Use(TEXT("BioSupply"));
+        Test.TestTrue(TEXT("Mode keeps pending stock"),!S.bFertilizerMode && S.BioOutput.Z==1);
+        Press(TEXT("Doser"),{-62,0,110});
+        Test.TestTrue(TEXT("No automatic feeding at T1"),!S.FeederStock && Bag->GetItemCount(EJTSItemId::Fertilizer)==2);
+        MoveTo({-151,0,5});
+        AimAndUse(Find<AJTSMineStation>(TEXT("NM_Spread")));
+        Test.TestTrue(TEXT("Manual application to center cell"),S.SoilActivity[7]==40 && S.SoilStock[7]==1 &&
+            S.SoilActivity[0]==0 && Bag->GetItemCount(EJTSItemId::Fertilizer)==1);
+        S.Plow=2;
+        Mine->UpdateStations();
+        Use(TEXT("Doser"));
+        Test.TestTrue(TEXT("Automatic feeder accepts one dose"),S.FeederStock==1 && !Bag->GetItemCount(EJTSItemId::Fertilizer));
+        Mine->StepReclaim(.1f);
+        Test.TestTrue(TEXT("Dose goes to inactive cell"),!S.FeederStock && S.SoilActivity[0]>39 && S.SoilStock[0]>=1);
+        S.Plow=1;
+        S.SoilActivity.Init(0,15);
+        S.SoilStock.Init(0,15);
+    }
     void RunHub()
     {
         Exp->SetFacilityFlag(Mine->Breach);
         ProbeHub();
+        for(double Side:{-1.,1.})
+        {
+            auto* Climb=Host->FindComponentByClass<UJTSWallClimbComponent>();
+            const auto Up=Mine->GetActorUpVector();
+            for(FVector P:{FVector(-103,Side*7.9,0),FVector(-101,Side*6,0),FVector(-100,0,0)})
+            {
+                MoveTo(P);
+                const FVector Center=Host->GetActorLocation();
+                FHitResult Contact;
+                if(!Test.TestTrue(TEXT("Stair exit contact"),World->LineTraceSingleByChannel(Contact,Center,
+                    Center-Up*170,ECC_Pawn,FCollisionQueryParams(SCENE_QUERY_STAT(HubLanding),false,Host))))return;
+                Climb->ArmJumpGrab();
+                Climb->TryJumpLandingGrip(Contact);
+                Test.TestFalse(TEXT("No landing or automatic grip on H"),Climb->IsClimbing() || Climb->TryAutoAttach());
+                Test.TestTrue(TEXT("Player stays above platform"),(Host->GetActorLocation()-Contact.ImpactPoint).Dot(Up)>80);
+            }
+        }
         auto& S=Mine->State();
+        auto* Table=Find<AJTSMineStation>(TEXT("NM_Make1"));
+        if(!Test.TestNotNull(TEXT("Projection anchor"),Table))return;
+        auto CheckProjection=[&]()
+        {
+            using namespace WorkshopStage;
+            TArray<UInstancedStaticMeshComponent*> Batches;
+            Table->GetComponents(Batches);
+            int Expected[Count]={};
+            for(const auto& M:S.Workshop.Machines)++Expected[M.Kind];
+            for(const auto& E:S.Workshop.Belts)
+                for(auto Occupied:E.Cargo)Expected[Body+E.Item]+=Occupied!=0;
+            int Tracks=0;
+            for(const auto& E:S.Workshop.Belts)Tracks+=E.Cells.Num();
+            int Found=0;
+            LoadCatalogue([&](int I,UStaticMesh* Asset){
+                int N=0;
+                for(auto* Batch:Batches)if(Batch->GetStaticMesh()==Asset)
+                {
+                    N+=Batch->GetInstanceCount();
+                    Test.TestFalse(TEXT("Nonblocking projection"),Batch->IsCollisionEnabled());
+                    if(I<=Heavy)
+                    {
+                        int Index=0;
+                        for(const auto& M:S.Workshop.Machines)if(M.Kind==I)
+                        {
+                            FTransform X;
+                            Test.TestTrue(TEXT("Real machine pose"),Batch->GetInstanceTransform(Index++,X)
+                                && X.Equals(Pose(V(M.Origin)+V(M.Size())*.5,0,M.Rotation*90),.01));
+                        }
+                    }
+                }
+                if(I<=Coil)Test.TestEqual(Keys[I],N,Expected[I]);
+                if(I>=Belt && I<=Bridge)Found+=N;
+            });
+            Test.TestEqual(TEXT("All actual belt cells"),Found,Tracks);
+        };
+        CheckProjection();
         S.Waves.Reset();
+        for(const auto& P:{FVector(-117.5,0,5),FVector(-112.5,0,5),FVector(-115,-3.4,5),FVector(-115,3.4,5)})
+        {
+            MoveTo(P);
+            auto* Pad=Find<AJTSMineStation>(TEXT("NM_Make2"));
+            if(!Test.TestNotNull(TEXT("Workshop pad"),Pad))return;
+            FHitResult Hit;
+            World->LineTraceSingleByChannel(Hit,Host->GetPawnViewLocation(),Pad->GetActorLocation(),ECC_Visibility,
+                FCollisionQueryParams(SCENE_QUERY_STAT(WorkshopAim),false,Host));
+            const auto Frame=Mine->GetActorTransform();
+            Test.TestTrue(*FString::Printf(TEXT("Table visible from %s to %s (hit %s at %s, query %d response %d)"),
+                *Frame.InverseTransformPosition(Host->GetPawnViewLocation()).ToString(),
+                *Frame.InverseTransformPosition(Pad->GetActorLocation()).ToString(),
+                Hit.GetActor()?*Hit.GetActor()->GetActorLabel():TEXT("none"),
+                *Frame.InverseTransformPosition(Hit.ImpactPoint).ToString(),
+                int(Pad->Mesh->GetCollisionEnabled()),int(Pad->Mesh->GetCollisionResponseToChannel(ECC_Visibility))),Hit.GetActor()==Pad);
+            AimAndUse(Pad);
+            bool Opened=false;
+            for(TActorIterator<AJTSMineTerminal> It(World);It;++It)
+                if(It->GetOwner()==Host->GetController() && It->Station==Pad)
+                {
+                    Opened=true;
+                    FShopOrder Close; Close.Op=EShopOp::Close; It->Submit(Close);
+                }
+            Test.TestTrue(TEXT("All four sides open placement"),Opened);
+        }
+        for(int Index:{0,2})
+        {
+            if(Index){MoveTo({-115,-3.1,5});AimAndUse(Find<AJTSMineStation>(TEXT("NM_Make2")));}
+            else Press(TEXT("Make0"));
+            AJTSMineTerminal* Terminal=nullptr;
+            for(TActorIterator<AJTSMineTerminal> It(World);It;++It)
+                if(It->GetOwner()==Host->GetController())Terminal=*It;
+            if(!Test.TestNotNull(TEXT("E opens private terminal"),Terminal))return;
+            Test.TestEqual(TEXT("Correct side"),Terminal->Station->Slot,Index);
+            Test.TestEqual(TEXT("No instant manufacture"),S.Fleet.Num(),0);
+            FShopOrder O;
+            O.Op=EShopOp::Starter;
+            Terminal->Submit(O);
+            Test.TestEqual(TEXT("Only factory screen edits layout"),S.Workshop.Machines.Num(),Index?6:0);
+            O.Op=EShopOp::Close;
+            Terminal->Submit(O);
+            if(Index)
+            {
+                Mine->StepWorkshop(9);
+                CheckProjection();
+                Mine->StepWorkshop(23);
+                Test.TestEqual(TEXT("Closed screen keeps producing"),S.Fleet.Num(),1);
+                S.Fleet.Reset();
+                auto& E=S.Workshop.Belts[0];
+                E.Cargo.Init(1,E.Cells.Num());
+                for(auto& M:S.Workshop.Machines)if(M.Id==E.To)M.On=false;
+                Mine->StepWorkshop(0);
+                CheckProjection();
+                auto* Signals=Table->FindComponentByClass<UProceduralMeshComponent>();
+                if(Signals && Signals->GetProcMeshSection(0))
+                    Test.TestTrue(TEXT("Queue marked at stopped receiver"),
+                        Signals->GetProcMeshSection(0)->ProcVertexBuffer.ContainsByPredicate(
+                            [](const auto& Vtx){return Vtx.Color==FColor(255,22,9);}));
+                else Test.AddError(TEXT("Missing projection signals"));
+                S.Workshop=FJTSWorkshop{};
+                Mine->StepWorkshop(0);
+                CheckProjection();
+                if(Signals)Test.TestEqual(TEXT("Empty table clears signals"),Signals->GetNumSections(),0);
+            }
+        }
         if(!Test.TestNotNull(TEXT("Reclaim soil"),Mine->ReclaimBed.Get())) return;
         Mine->StepReclaim(.1f);
         if(!Test.TestEqual(TEXT("Three columns and five rows"),S.SoilActivity.Num(),15)) return;
         Test.TestEqual(TEXT("Dormant soil"),S.SoilActivity[0],0.f);
+        CheckBioProcessor();
         S.Worms=1;
         Mine->StepReclaim(.1f);
         const float One=S.SoilActivity[0];
@@ -468,7 +670,10 @@ public:
         S.SoilActivity.Init(80.f,15);
         S.SoilStock.Init(2.f,15);
         S.Plow=4;
-        for(int I=0;I<24;++I) Mine->StepReclaim(.1f);
+        Test.TestEqual(TEXT("Three machines in the side recess"),Mine->Drivers.Num(),3);
+        for(int I=0;I<65;++I) Mine->StepReclaim(.1f);
+        for(const auto& Driver:Mine->Drivers)
+            Test.TestTrue(TEXT("Machine clears dock and reaches soil"),FMath::Abs(Driver.Last.Y)<Mine->ReclaimBed->Bounds->GetUnscaledBoxExtent().Y);
         Test.TestTrue(TEXT("Autonomous pass consumes soil"),S.SoilStock.ContainsByPredicate([](float V){return V<2.f;}));
         S.Plow=1;
         auto& BM=Exp->GetMutableSnapshot().MarsBMBattery;
@@ -476,7 +681,7 @@ public:
         BM.UpgradeStacks.SetNum(int(EJTSBMUpgrade::Count));
         BM.UpgradeStacks[int(EJTSBMUpgrade::BlowerChain)]=1;
         const auto Field=Mine->ReclaimBed->GetActorTransform();
-        const FTransform Pose(Field.GetRotation(),Field.TransformPosition({820,-360,40}));
+        const FTransform Pose(Field.GetRotation(),Field.TransformPosition({1250,-1800,40}));
         auto* Drop=World->SpawnActorDeferred<AJTSWorldPickupActor>(AJTSWorldPickupActor::StaticClass(),Pose,
             Mine,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
         if(!Test.TestNotNull(TEXT("Feedstock"),Drop))return;
@@ -485,12 +690,25 @@ public:
         const int Before=S.Wallet.X;
         for(int I=0;I<60;++I) Mine->StepReclaim(.1f);
         Test.TestEqual(TEXT("Unpowered chain credits workshop once"),S.Wallet.X,Before+1);
-        for(auto Name:{TEXT("Make0"),TEXT("Make1"),TEXT("Make2")}) Press(Name);
-        if(!Test.TestEqual(TEXT("Three purchased robots"),S.Fleet.Num(),3))return;
+        for(int I=0;I<3;++I)BuildRobot(I);
+        if(!Test.TestEqual(TEXT("Three assembled robots"),S.Fleet.Num(),3))return;
         Mine->StepFleet(.1f);
         for(int I=0;I<3;++I)
             if(!Test.TestTrue(TEXT("Standing by under glass"),Mine->Units[I].IsValid() &&
                 Mine->Units[I]->GetActorLocation().Equals(Mine->Berths[I],1.)))return;
+        Press(TEXT("Make0"));
+        for(TActorIterator<AJTSMineTerminal> It(World);It;++It)
+            if(It->GetOwner()==Host->GetController())
+            {
+                FShopOrder O; O.Op=EShopOp::Dispatch; O.A=2; O.B=1;
+                It->Submit(O);
+                Test.TestEqual(TEXT("Command screen assigns one robot"),S.Fleet[2].Target,1);
+                O.B=-1;
+                It->Submit(O);
+                O.Op=EShopOp::Close;
+                It->Submit(O);
+                break;
+            }
         Press(TEXT("Select")); Press(TEXT("AssignA"));
         Press(TEXT("Select")); Press(TEXT("AssignC"));
         const auto Frame=Mine->GetActorTransform();
@@ -498,10 +716,17 @@ public:
         Test.TestTrue(TEXT("Gate blocks player"),World->LineTraceSingleByChannel(Hit,
             Frame.TransformPosition({-10800,0,95}),Frame.TransformPosition({-11200,0,95}),ECC_Pawn)
             && Hit.GetActor()==Find<AStaticMeshActor>(TEXT("NM_HangarBarrier")));
+        // This synchronous test bypasses both the settlement timer and the creature motion tick.
+        auto AdvanceFleet=[&]()
+        {
+            Mine->StepFleet(.05f);
+            for(auto& U:Mine->Units)if(U.IsValid())U->GetMarsRobot()->Advance(.05f);
+        };
+        Test.TestTrue(TEXT("Commands accepted"),S.Fleet[0].Target==0 && S.Fleet[1].Target==2);
         int Crossed=0;
         for(int Tick=0;Tick<210;++Tick)
         {
-            Mine->StepFleet(.05f);
+            AdvanceFleet();
             for(int I=0;I<2;++I)
             {
                 const auto P=Frame.InverseTransformPosition(Mine->Units[I]->GetActorLocation());
@@ -513,7 +738,9 @@ public:
         Test.TestTrue(TEXT("Independent orders"),S.Fleet[0].Route==0 && S.Fleet[1].Route==2 &&
             Mine->Units[2]->GetActorLocation().Equals(Mine->Berths[2],1.));
         Press(TEXT("Select")); Press(TEXT("Select")); Press(TEXT("Recall"));
-        for(int I=0;I<400 && (S.Fleet[0].Route>=0 || S.Fleet[1].Route>=0);++I)Mine->StepFleet(.05f);
+        for(int I=0;I<400 && (S.Fleet[0].Route>=0 || S.Fleet[1].Route>=0);++I)AdvanceFleet();
+        Mine->StepFleet(.1f);
+        for(auto& U:Mine->Units)if(U.IsValid())U->GetMarsRobot()->Advance(.1f);
         for(int I=0;I<3;++I)Test.TestTrue(TEXT("Returned to original parking slot"),
             Mine->Units[I]->GetActorLocation().Equals(Mine->Berths[I],1.));
     }

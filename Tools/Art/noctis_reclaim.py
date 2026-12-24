@@ -49,29 +49,53 @@ def build_hub(add,box,sweep,data):
         for a,b in zip(pts,np.roll(pts,-1,axis=0)):
             beam((*a,z),(*b,z),g,.012,c,k)
 
-    # Solid deck above the berths. Only the outbound lane beyond the lintel is glazed.
-    panel(-146,-109.5,-10,10,4.56,5,steel)
-    x0,x1,r=-109.20,-108.16,2.20
-    for a,b in [(-109.5,x0),(x1,-106)]:
-        panel(a,b,-r,r,4.56,5,steel)
+    # The observation nose is the fixed datum. All new depth runs away from H.
+    # A single walkable pane spans the two banks of live robot berths.
+    panel(-122,-118,-10,10,4.56,5,steel)
+    panel(-112,-109.5,-10,10,4.56,5,steel)
     for s in sides:
-        sweep(SOLID,[[(x,y,5) for y in sorted((s*r,s*w))]
+        panel(-118,-112,*sorted((s*4.5,s*10)),4.56,5,steel)
+        sweep(SOLID,[[(x,y,5) for y in sorted((0,s*w))]
                      for x,w in [(-109.5,10),(-106,6.5)]],.44,steel)
-    panel(x0,x1,-r,r,4.97,5,'ffffff','DeckGlass')
-    for d,w,z,c,k in [(.065,.16,5.006,ink,TRIM),(.085,.073,5.013,rim,TRIM),
-                      (.012,.018,5.016,aqua,LED)]:
-        outline((x0+x1)/2,0,x1-x0+2*d,2*(r+d),.045,z,w,c,k)
-    for x in (x0-.032,x1+.032):
-        block(x,0,4.78,.08,2*r-.016,.43,ink)
+    # Flush laminated floor. A single collision box sits on the four recessed steel ledges.
+    panel(-118,-112,-4.5,4.5,4.88,5,'ffffff','DeckGlass')
     for s in sides:
-        block((x0+x1)/2,s*(r+.032),4.78,x1-x0,.08,.43,ink)
-    # Flush service panels between the operator stations and the field.
-    for x in np.arange(-121.25,-109.5,2):
-        for y in (-4,-2,0,2,4):
-            block(x,y,5.003,1.982,1.982,.008,'45515c')
-            for dx in (-.86,.86):
-                block(x+dx,y+.85,5.01,.083,.024,.008,slate)
+        block(-115+2.92*s,0,4.745,.22,9,.26,slate)
+        block(-115,4.42*s,4.745,5.6,.22,.26,slate)
+        block(-115+2.82*s,0,4.84,.036,8.68,.028,'137082',LED)
+        block(-115,4.32*s,4.84,5.6,.036,.028,'137082',LED)
+        for j in sides:
+            beam((-115+2.77*s,4.01*j,4.75),(-115+2.42*s,4.36*j,4.75),.16,.25,steel)
+    # Continuous machined rebate with mitred corners. No stacked coplanar strips.
+    rings=[(6.41,9.41,.32,5.008),(6.33,9.33,.30,5.034),(6.25,9.25,.29,5.034),
+           (6.20,9.20,.28,5.023),(5.91,8.91,.23,5.023),(5.83,8.83,.21,4.996)]
+    rows=[np.column_stack((chamfer(-115,0,l,w,r),np.full(8,z))) for l,w,r,z in rings]
+    for a,b,c in zip(rows,rows[1:],[steel,rim,slate,ink,rim]):
+        add(TRIM,np.vstack([a,b]),[(j,(j+1)%8,8+(j+1)%8) for j in range(8)]+
+            [(j,8+(j+1)%8,8+j) for j in range(8)],c)
+    for y in (-2.26,0,2.26):
+        block(-115,y,4.79,5.80,.107,.165,slate)
+        block(-115,y,4.875,5.69,.046,.008,rim)
+        for s in sides:
+            block(-115+s*2.75,y,4.73,.32,.23,.29,steel)
+            block(-115+s*2.67,y,4.878,.13,.073,.005,aqua,LED)
+    for i in range(6):
+        for j in range(10):
+            x,y=-121+2*i,-9+2*j
+            if -118<x<-112 and abs(y)<5:continue
+            edge=-118<x<-112 and abs(y)==5
+            block(x,y+(.25*np.sign(y) if edge else 0),5.002,1.982,1.482 if edge else 1.982,.008,'899197')
+            if not edge:block(x+.84,y+.88,5.009,.079,.022,.008,rim)
+    for s in sides:
+        for y in [-1,1,3,5,7]:
+            block(-115+y,s*9.2,5.01,1.98,.034,.01,'ce8135')
+        block(-121.55,4.6*s,5.01,.032,9.2,.01,'ce8135')
 
+    for s in sides:
+        for j in range(7):
+            block(-115+(j-3)*.81,4.478*s,5.032,.43,.029,.011,'45aebd',LED)
+        for x in (-117.96,-112.04):
+            block(x,4.303*s,5.034,.071,.26,.02,aqua,LED)
     # Continuous visor, with planar facets sharing the same corner vertices.
     def visor(d,z):
         return [(-116,-10-d,z),(-109.5+.414*d,-10-d,z),(-106+d,-6.5-.414*d,z),
@@ -79,27 +103,27 @@ def build_hub(add,box,sweep,data):
     faces=[]
     for j in range(5):
         faces.extend(((j,j+1,j+7),(j,j+7,j+6)))
-    add('Viewport',visor(0,5.44)+visor(.62,8.88),faces,'ffffff')
+    add('Viewport',visor(0,5.44)+visor(.62,10.38),faces,'ffffff')
     for h,H,d,D,c in [(4.27,4.55,-.42,-.14,ink),(4.55,4.71,-.14,.07,slate),
                         (4.71,5.31,.07,.15,white),(5.31,5.48,.15,.07,ink),
-                        (8.83,9.04,.70,.82,ink),(9.04,9.16,.82,.84,rim),
-                        (9.16,10.06,.84,.40,white),(10.06,10.23,.40,.26,slate)]:
+                        (10.33,10.54,.70,.82,ink),(10.54,10.66,.82,.84,rim),
+                        (10.66,11.56,.84,.40,white),(11.56,11.73,.40,.26,slate)]:
         a,b=visor(d,h),visor(D,H)
         for i in range(5):
             loft([[row[i],row[i+1],inner[i+1],inner[i]] for row,inner in
                   [(a,visor(-.48,h)),(b,visor(-.48,H))]],c,SOLID)
     for s in sides:
-        beam((-116,10*s,5.22),(-116,10.65*s,9.17),.46,.55,ink,SOLID)
-        beam((-116.08,10.22*s,5.22),(-116.08,10.87*s,9.22),.3,.36,white)
+        beam((-116,10*s,5.22),(-116,10.65*s,10.67),.46,.55,ink,SOLID)
+        beam((-116.08,10.22*s,5.22),(-116.08,10.87*s,10.72),.3,.36,white)
         for y in [2.6,5.65]:
-            block(-105.26,y*s,8.95,.1,.57,.097,amber,LED)
+            block(-105.26,y*s,10.45,.1,.57,.097,amber,LED)
             beam((-106.95,y*s,4.13),(-105.85,y*s,4.75),.4,.24,slate)
             block(-105.94,y*s,4.61,.12,.22,.11,amber,LED)
         for x in [-111.1,-114.3]:
-            block(x,10.63*s,9.36,.09,.48,.61,slate)
+            block(x,10.63*s,10.86,.09,.48,.61,slate)
     # Segmented perimeter cladding and corner hinge plates.
     for y in np.arange(-6,6.1,1.5):
-        for x,z,angle in ((-105.88,5.02,1.44),(-105.45,9.75,2.024)):
+        for x,z,angle in ((-105.88,5.02,1.44),(-105.45,11.25,2.024)):
             if z>9 and abs(y)<3.6:continue
             block(x,y,z,.50,1.462,.028,'909a9e',tilt=angle)
         block(-105.85,y,5.24,.023,1.39,.026,rim)
@@ -107,60 +131,154 @@ def build_hub(add,box,sweep,data):
     for s in sides:
         for x in (-113,-110):
             beam((x-1.15,s*9.58,5.11),(x+1.15,s*9.58,5.11),.028,.052,amber,LED)
-        for x in (-122,-118,-114,-111):
-            block(x,s*5.43,5.016,1.65,.057,.015,rim)
-        for i in range(5):
-            x=-119.8+2.1*i
-            block(x,s*7.17,5.023,.044,2.14,.01,steel)
-            block(x+.35,s*7.17,5.03,.39,.055,.012,rim)
-    # Deckhouse, end walls, independent recessed hatches and rear field entrance.
-    panel(-146,-115.96,-10,10,9,9.86,slate)
-    panel(-146,-145.62,-10,10,5,9,steel)
-    loft([[(x,y,z) for x,y,_ in visor(d,z)] for d,z in ((.25,8.92),(.25,9.85),(-.4,10.13))],steel,SOLID)
+    # Shared soffit level, open from the gallery through the collector.
+    panel(-122,-115.96,-10,10,10.5,11.36,slate)
+    loft([[(x,y,z) for x,y,_ in visor(d,z)] for d,z in ((.25,10.42),(.25,11.35),(-.4,11.63))],steel,SOLID)
     for s in sides:
-        openings=[-119]+([-131] if s<0 else [])
-        end=-146
-        for x in sorted(openings):
-            block((end+x-1.5)/2,s*9.9,7,x-1.5-end,.32,4,steel,SOLID)
-            block(x,s*9.9,8.48,3,.32,1.04,steel,SOLID)
-            end=x+1.5
-            for j in sides:
-                for dx,w,depth,c in [(1.6,.52,.72,ink),(1.60,.4,.82,white),(1.37,.1,.63,rim)]:
-                    block(x+j*dx,s*9.88,6.46,w,depth,2.92,c,SOLID)
-                beam((x+1.41*j,s*9.88,7.48),(x+1.02*j,s*9.88,7.92),.74,.22,slate,SOLID)
-                block(x+1.59*j,s*9.46,6.18,.072,.032,1.43,amber,LED)
-            block(x,s*9.88,8.06,3.77,.85,.44,slate,SOLID)
-            block(x,s*9.88,8.09,1.52,.9,.105,ice,LED)
-            block(x,s*9.88,5.016,2.62,.84,.032,rim)
-        block((end-116)/2,s*9.9,7,-116-end,.32,4,steel,SOLID)
-        for x in range(-144,-116,2):
-            if min(abs(x-o) for o in openings)<2.6:continue
-            for h,d,c in ((6.31,2.30,'818b90'),(8.29,1.18,white)):
-                block(x,s*9.72,h,1.96,.12,d,c)
-            block(x,s*9.59,5.22,1.98,.22,.44,slate)
-            for z in (5.24,7.65):block(x,s*9.44,z,.44,.035,.048,amber,LED)
-        for x in (-142,-136,-126,-122):
-            block(x,9.62*s,7,.36,.56,4,slate,SOLID)
-            beam((x,s*9.52,8.08),(x,s*8.57,8.96),.32,.34,rim)
-            block(x,s*10.12,7.23,.71,.48,5.32,slate)
-            block(x,s*10.39,7.23,.45,.09,4.92,white)
-        for x in np.arange(-144,-108,3):
+        x=-119
+        for a,b in [(-122,-120.5),(-117.5,-116)]:
+            block((a+b)/2,s*9.9,7.75,b-a,.32,5.5,white,SOLID)
+        block(x,s*9.9,9.23,3,.32,2.54,white,SOLID)
+        for j in sides:
+            for dx,w,depth,c in [(1.6,.52,.72,ink),(1.60,.4,.82,white),(1.37,.1,.63,rim)]:
+                block(x+j*dx,s*9.88,6.46,w,depth,2.92,c,SOLID)
+            beam((x+1.41*j,s*9.88,7.48),(x+1.02*j,s*9.88,7.92),.74,.22,slate,SOLID)
+            block(x+1.59*j,s*9.46,6.18,.072,.032,1.43,'ffda83',LED)
+        block(x,s*9.88,8.06,3.77,.85,.44,slate,SOLID)
+        block(x,s*9.88,8.09,1.52,.9,.105,ice,LED)
+        block(x,s*9.88,5.016,2.62,.84,.032,rim)
+        for x in np.arange(-120.5,-109,3):
             for y in (2.2,6.72):
-                block(x,s*y,8.949,2.94,4.35,.105,'8e989e')
-                block(x,s*y,8.867,2.5,.38,.08,ink)
-                block(x,s*y,8.818,2.27,.16,.028,ice,LED)
-            block(x-1.5,4.6*s,8.881,.16,9.18,.25,slate)
-            block(x-1.5,4.6*s,8.744,.074,9.18,.035,rim)
-        for y in (.18,4.45,9.04):block(-128,y*s,8.79,34,.19,.22,slate)
-        for x in np.arange(-144,-109,2):
-            block(x,s*7.42,5.006,1.96,4.22,.014,'47545d')
-            block(x,s*8.88,5.017,1.94,.041,.013,'be7934')
-    # Broad matte roof shoulders and raised, recessed equipment spine.
-    casing(-127.5,0,34.6,17,1.35,9.76,10.34,white,bevel=.22)
-    casing(-128,0,31,13,1.14,10.28,10.70,ink,bevel=.15)
-    for x in range(-142,-112,3):
-        block(x,0,10.69,2.9,12.65,.19,steel)
-        for s in sides:block(x,s*5.6,10.81,2.37,.9,.1,slate)
+                block(x,s*y,10.449,2.94,4.35,.105,white)
+                block(x,s*y,10.367,2.5,.38,.08,ink)
+                block(x,s*y,10.318,2.27,.16,.028,ice,LED)
+            block(x-1.5,4.6*s,10.381,.16,9.18,.25,slate)
+        for y in (.18,4.45,8.8):block(-116,y*s,10.29,12,.19,.22,slate)
+    casing(-116,0,12,17,1.35,11.26,11.84,white,bevel=.22)
+    # Continuous collision under the flush collector and the loam.
+    panel(-178,-122,-22.5,22.5,4.56,5,ink)
+    panel(-178.45,-122,-22.85,22.85,10.5,11.05,white)
+    panel(-178.45,-178,-22.5,22.5,5,10.5,white)
+    for y,Y in [(-22.5,-10),(10,22.5)]:
+        panel(-122,-121.72,y,Y,5,10.5,white)
+    for y,Y,spans in [(22.5,22.82,[(-178,-162.5),(-147.5,-122)]),(-22.82,-22.5,[(-178,-122)])]:
+        for a,b in spans:
+            panel(a,b,y,Y,5,10.5,white)
+            for z,h in [(5.32,.64),(8.1,.19),(10.3,.38)]:
+                block((a+b)/2,(y+Y)/2,z,b-a,.43,h,steel)
+            for x in np.arange(a+.24,b-.1,4.5):
+                block(x,(y+Y)/2,7.75,.19,.55,5.5,slate)
+                block(x,(y+Y)/2,8.1,.086,.59,.08,amber,LED)
+    for y,Y in [(-22.5,-10),(10,22.5)]:
+        for z,h in [(5.35,.7),(8.12,.22),(10.32,.32)]:
+            block(-122.03,(y+Y)/2,z,.16,Y-y,h,steel)
+        for a in np.arange(y+.14,Y,4.5):
+            block(-122.09,a,7.75,.25,.18,5.5,slate)
+    # Matching return panels in front of the escape link and the opposite wing.
+    # Keep the lower edge behind the existing stair guard, outside both paths.
+    for s in sides:
+        block(-117.22,19.24*s,7.61,.25,9.22,5.84,steel)
+        block(-119.59,19.24*s,10.51,4.94,9.22,.3,slate)
+        block(-119.59,19.24*s,4.72,4.94,9.22,.26,ink)
+        block(-119.59,14.72*s,9.54,4.94,.16,1.8,slate)
+        block(-117.24,14.72*s,6.66,.26,.16,4,steel)
+        for i in range(3):
+            y=16.24+3*i
+            block(-117.08,y*s,7.67,.19,2.93,4.32,white)
+            block(-116.94,y*s,9.56,.15,2.34,.25,ink)
+            block(-116.84,y*s,9.56,.052,1.98,.062,ice,LED)
+            for j in sides:
+                beam((-116.86,(y+j*1.37)*s,7.05),(-116.86,(y+j*.44)*s,5.55),.19,.24,steel)
+                block(-116.94,(y+j*1.15)*s,9.06,.12,.069,.07,rim)
+        for i in range(4):
+            y=(14.74+i*3)*s
+            block(-116.94,y,7.61,.28,.21,5.8,slate)
+            block(-116.77,y,7.7,.088,.26,.57,ink)
+            block(-116.715,y,7.7,.044,.12,.29,amber,LED)
+    # Repeated dark steel    # Repeated dark steel trusses and cool, twin-strip luminaires.
+    for i in range(12):
+        x=-177.9+4.65*i
+        block(x,0,10.33,.21,45,.35,steel)
+        for j in range(10):
+            y=-20.25+4.5*j
+            block(x+2.29,y,10.32,3.95,.48,.19,ink)
+            for s in sides:block(x+2.29,y+s*.115,10.21,3.78,.104,.04,'e6f5ff',LED)
+        for y,s in [(-22.5,1),(22.5,-1)]:
+            beam((x,y,8.92),(x,y+s*1.46,10.39),.21,.26,steel)
+    for j in range(11):block(-150,-22.5+4.5*j,10.16,56,.22,.31,slate)
+    for i in range(45):
+        y=-22+i
+        for j in range(16):
+            block(-123.935+j*.125,y,5.006,.059,.981,.016,steel)
+        block(-123,y-.48,5.011,2,.04,.022,rim)
+    for x in (-123.97,-123,-122.03):
+        block(x,0,5.015,.058,45,.029,rim)
+    for y in (-18,-9,0,9,18):
+        for s in sides:
+            beam((-123.85,y+.29*s,5.019),(-123.51,y,5.019),.053,.014,'d98a3f')
+    # A full-depth service recess, with separate docking cradles.
+    panel(-162.5,-147.5,22.5,28.0,4.56,5,steel)
+    panel(-162.8,-147.2,28.0,28.32,5,9,white)
+    panel(-162.8,-147.2,22.5,28.32,9,9.45,slate)
+    panel(-162.5,-147.5,22.5,22.82,9,10.5,steel)
+    for x in (-162.65,-147.35):block(x,25.25,7,.3,5.5,4,white,SOLID)
+    for i,x in enumerate((-150,-155,-160)):
+        outline(x,25.25,4.56,5.29,.19,5.016,.072,'f09532')
+        block(x,27.81,6.36,2.75,.36,2.72,steel)
+        block(x,27.6,6.88,1.4,.08,.081,aqua,LED)
+        block(x,25.25,8.94,3.47,.36,.081,ice,LED)
+        for s in sides:
+            block(x+1.45*s,25.25,5.014,.16,4.5,.023,ink)
+            block(x+1.45*s,27.31,5.17,.33,.52,.34,'e57619')
+    # Five recessed blower plenum faces, low dosing jets and overhead manifold.
+    def tube(p,q,r,c):
+        axis=np.subtract(q,p)
+        axis=axis/np.linalg.norm(axis)
+        a=np.cross(axis,[0,1,0] if abs(axis[2])>.9 else [0,0,1])
+        a/=np.linalg.norm(a)
+        b=np.cross(axis,a)
+        ring=[r*(a*math.cos(t)+b*math.sin(t)) for t in np.arange(12)*math.pi/6]
+        loft([p+np.array(ring),q+np.array(ring)],c)
+    for i in range(5):
+        y=-18+i*9
+        for x,l,w,h,c in [(-177.94,.17,4.75,5.36,steel),(-177.81,.14,4.39,5.12,white),
+                          (-177.72,.11,3.98,3.36,slate),(-177.65,.065,3.74,3.09,ink)]:
+            block(x,y,7.73 if w>4 else 8.41,l,w,h,c)
+        for j in range(9):
+            block(-177.55,y,7.1+.32*j,.37,3.68,.092,rim,tilt=-.34)
+        for s in sides:
+            block(-177.68,y+s*1.74,6.17,.09,.36,.071,amber,LED)
+        block(-177.56,y,5.58,.54,2.2,1,steel,SOLID)
+        for j in range(-3,4):
+            tube((-177.32,y+.285*j,5.55),(-177.15,y+.285*j,5.55),.106,rim)
+            block(-177.14,y+.285*j,5.55,.02,.132,.132,ink)
+        tube((-177.08,y,9.61),(-177.08,y+2.62,9.61),.11,steel)
+        tube((-177.08,y+2.62,9.61),(-177.08,y+2.62,5.69),.105,'cc691e')
+        tube((-177.08,y+2.62,5.69),(-177.44,y+1.04,5.69),.105,rim)
+    tube((-129,21.82,9.61),(-177.08,21.82,9.61),.253,'d77c29')
+    tube((-177.08,21.82,9.61),(-177.08,-18.0,9.61),.242,'d77c29')
+    tube((-129,21.82,6.95),(-129,21.82,9.61),.225,rim)
+    for x in range(-176,-128,3):
+        tube((x-.09,21.82,9.61),(x+.09,21.82,9.61),.31,steel)
+        block(x,21.82,10.02,.097,.14,.82,steel)
+    casing(-129,21.5,2.85,1.7,.2,5,6.55,white,SOLID)
+    casing(-129,21.5,3,1.83,.18,6.46,6.71,'cc6218')
+    tube((-129,21.5,6.7),(-129,21.5,7.09),.42,steel)
+    loft([[(*p,z) for p in chamfer(-129,21.5,2*r,2*r,.32*r)]
+          for r,z in [(.35,6.98),(.81,7.57),(.81,8.02)]],white)
+    tube((-129,21.5,7.99),(-129,21.5,8.14),.88,'d2681a')
+    block(-129,20.63,5.91,2.58,.075,1.11,ink)
+    tube((-129,21.82,9.61),(-129.31,21.82,9.61),.29,steel)
+    for h in (8.24,9.42):tube((-129,21.82,h),(-129,21.82,h+.12),.27,steel)
+    for j in range(5):
+        block(-129.92+.46*j,20.58,5.57,.32,.056,.065,amber if j==0 else aqua,LED)
+    for j in range(6):
+        block(-129.64+.238*j,20.574,5.32,.124,.038,.074,rim)
+    for i in range(3):
+        block(-129.86,20.58,5.82+.11*i,.45+.17*i,.06,.032,rim)
+    for s in sides:
+        block(-129+s*1.35,20.57,5.76,.12,.15,1.4,slate)
+        block(-129+s*1.35,20.48,5.94,.054,.05,.61,amber,LED)
     # Dark hangar, one open vehicle aperture. All player blocking is separate.
     panel(-122.5,-122,-6,6,0,4.57,ink)
     panel(-122,-109.8,-5.8,5.8,.003,.026,'101820',TRIM)
@@ -230,25 +348,42 @@ def build_hub(add,box,sweep,data):
         landing(-111,-108.1,6.45,14.55,1.65)
         flight(-108.1,-103,7.9*s,1.65,0,14)
         landing(-104.5,-102.94,6.45,9.35,0)
-        for a,b,z in [((-120.45,10),(-120.45,14.5),5),((-120.45,14.5),(-117.5,14.5),5),
+        for a,b,z in [((-120.45,10),(-120.45,14.5),5),
                       ((-117.5,10),(-117.5,11.7),5),((-111,14.5),(-108.15,14.5),1.65),
                       ((-108.15,14.5),(-108.15,9.29),1.65),((-111,11.7),(-111,6.5),1.65),
                       ((-111,6.5),(-108.1,6.5),1.65)]:
             rail((a[0],s*a[1],z),(b[0],s*b[1],z))
+        if s<0:rail((-120.45,-14.5,5),(-117.5,-14.5,5))
         for x in (-110.65,-108.47):
             beam((x,s*7.23,-.24),(x,s*13.99,1.39),.23,.31,slate)
             beam((x,s*7.23,-.24),(x,s*7.23,1.36),.27,.29,steel)
         beam((-120,9.64*s,.04),(-120,14.21*s,4.74),.27,.36,slate)
         for x in (-120,-117.85):block(x,s*11.4,4.47,.23,5.94,.33,steel)
-    # D1 and the escape room retain their datum below the cultivation deck.
-    # Side access rises behind the left balcony and turns into the field.
-    flight(-129.5,-117,-12.1,5,0,30)
-    panel(-132.5,-129.5,-13.55,-9.98,4.58,5,steel)
-    rail((-132.43,-10,5),(-132.43,-13.5,5))
-    rail((-132.43,-13.5,5),(-129.5,-13.5,5))
-    for x in (-132,-126,-121):
-        height=min(4.65,(-117-x)*.4-.24)
-        block(x,-12.1,height/2,.41,2.41,height,slate,SOLID)
+    # Level escape link off the left-hand landing when looking into the gallery.
+    panel(-120.5,-117.5,14.55,24.16,4.59,5,steel)
+    panel(-120.66,-117.34,14.55,23.65,8.5,8.78,slate)
+    for s in sides:
+        x=-119+1.54*s
+        block(x,19.1,6.75,.18,9.1,3.5,white,SOLID)
+        block(x,19.1,5.33,.24,9.1,.66,slate)
+        block(x,19.1,5.63,.26,9.1,.062,aqua,LED)
+        block(-119+s*1.18,19.14,5.01,.065,9.1,.018,amber,LED)
+    for y in (14.68,17.59,20.5,23.41):
+        for s in sides:block(-119+1.43*s,y,6.75,.19,.18,3.5,steel)
+        block(-119,y,8.4,3.15,.31,.2,ink)
+        block(-119,y,8.28,2.28,.14,.04,ice,LED)
+    # Lower circulation round the outside of each switchback, clear of D1.
+    for s in sides:
+        # Follow the outside of the existing district ramp rail. Its deck drops
+        # below this one, so neither the sill nor the upright may overhang it.
+        edge=[(9.33,-105.0),(10.22,-105.0),(10.53,-105.6),(16.84,-107.35)]
+        sweep(SOLID,[[[x,s*y,0] for x in (-108.13,X)] for y,X in (edge if s<0 else edge[::-1])],.38,steel)
+        block(-110.42,s*15.69,-.19,4.58,2.3,.38,steel,SOLID)
+        block(-112.28,s*14.44,-.19,2.36,3.12,.38,steel,SOLID)
+        rail((-112.64,16.78*s,0),(-107.41,16.78*s,0))
+        rail((-107.41,16.78*s,0),(-105.76,10.83*s,0))
+        for y in (11.2,12.8,14.4,16.0):
+            block(-107.58,s*y,.013,.52,.07,.022,amber,LED)
     panel(-146,-145,-10,10,0,4.6,slate)
     panel(-145,-130,-10,10,0,4.55,slate)
     # Access between the ramp toe and the second escape hatch.
@@ -295,27 +430,40 @@ def build_hub(add,box,sweep,data):
                 add(TRIM,[row[j],row[k],row2[k],row2[j]],[(0,1,2),(0,2,3)],rng.choice(['56251b','472018','6c2e1b','311713','823a23']))
         add(TRIM,pts[-1],[(0,i,i+1) for i in range(1,7)],'683522')
     for s in sides:
+        # Move the old side buttresses under the new bed. Preserve the
+        # sampling order so the visible rocks below H remain identical.
         for j in range(8):
-            crag(-150+j*3.4,s*(17.9+rng.random()*1.7),5.2,3.45,-17,28+rng.uniform(1,12) if s<0 or j<4 else 14)
+            crag(-174+j*4.6,s*(9+rng.random()*1.7),5.2,3.45,-29,
+                 29+rng.uniform(1,2) if s<0 or j<4 else 30)
         for i in range(5):
             crag(-116+i*4,s*5.4,5.8,4.8,-30,28.7)
-    for i in range(6):crag(-149,-13+i*5,3.16,5,-8,28+rng.uniform(-2,5))
+    for i in range(6):crag(-183,-10+i*5,3.16,5,-8,28+rng.uniform(-2,5))
     for s in sides:
         # Recessed cliff returns, leaving the escape shaft and all bridge sockets free.
-        for x in ([-119,-114,-109] if s>0 else [-120]):
-            crag(x,20.67*s,3.16,3.76,-6.5,23.5+rng.uniform(0,5.6))
+        if s<0:
+            crag(-134,-17.5,3.16,3.76,-26,23.5+rng.uniform(0,5.6))
+        else:
+            for x in (-123,-118,-113):
+                crag(x,36.8,3.16,3.76,-6.5,23.5+rng.uniform(0,5.6))
         for i in range(5):
             crag(-116+i*6,s*(23+rng.random()*3),4.63,5.62,-21,15+rng.uniform(0,1.5))
-    # Continuous soil bed. Ridges are a single triangulated surface.
-    outline(-133,0,21.5,14.7,.45,5.06,.28,ink)
-    outline(-133,0,21.3,14.5,.4,5.074,.05,rim)
+    # Loose soil and mineral flecks share a smooth collision bed. No props
+    # divide the working area. Run furrows in the same direction as the jets.
     v=[]; f=[]
-    for i,x in enumerate(np.linspace(-143.6,-122.4,67)):
-        for j,y in enumerate(np.linspace(-7.2,7.2,83)):
-            v.append((x,y,5.058+.043*(j%2)+rng.uniform(-.021,.021)))
+    for i,x in enumerate(np.linspace(-178,-124,127)):
+        for j,y in enumerate(np.linspace(-22.5,22.5,193)):
+            z=5.014+.044*(j%2)+.009*math.sin(x*2+y)+rng.uniform(-.01,.01)
+            v.append((x,y,z))
             a=len(v)-1
-            if i and j:f.extend(((a-84,a-1,a),(a-84,a,a-83)))
-    add(TRIM,v,f,rng.uniform(.54,1.18,(len(v),1))*[.157,.073,.036])
+            if i and j:f.extend(((a-194,a-1,a),(a-194,a,a-193)))
+    add(TRIM,v,f,rng.uniform(.56,1.28,(len(v),1))*[.183,.072,.032])
+    for i in range(220):
+        x,y=rng.uniform(-177,-124.5),rng.uniform(-22.3,22.3)
+        r=rng.uniform(.042,.128)
+        base=[(x+r*math.cos(t),y+r*math.sin(t),5.022) for t in np.arange(5)*math.pi*.4]
+        lit=i%7==0
+        add(LED if lit else TRIM,base+[(x+.2*r,y,5.05+r*.73)],[(j,(j+1)%5,5) for j in range(5)],
+            'ff8317' if lit else rng.choice(['482215','35160c','693820']))
     # Labels are baked as triangles on the cladding, never camera-facing text.
     from fontTools.ttLib import TTFont
     from fontTools.pens.basePen import BasePen
@@ -344,7 +492,7 @@ def build_hub(add,box,sweep,data):
                 v=[p+np.multiply(across,start+u*unit)+np.multiply(up,(z-720)*unit) for u,z in list(tri.exterior.coords)[:3]]
                 add(k,v,[(0,1,2)],c)
             start+=unit*(glyphs[name].width+80)
-    label('RECLAIM HUB',(-105.32,0,9.61),6.24,(0,-1,0),(-.49,0,1),ink,TRIM)
+    label('RECLAIM HUB',(-105.32,0,11.11),6.24,(0,-1,0),(-.49,0,1),ink,TRIM)
     # Four independently targetable districts are integrated into one sloping surface.
     # Touch volumes are authored from the very same transforms as the screen graphics.
     pads=[]
@@ -385,6 +533,14 @@ def build_hub(add,box,sweep,data):
                     if j%5==0:plate(u+p[0]*1.23,-p[1]*.65,.052,.044,.046,.012,ice,LED)
                 for j in range(8):
                     plate(u+.74,.27-j*.058,.095+.052*math.sin(i+j),.02,.03,.007,'128599',LED)
+            elif key.startswith('Tech'):
+                v=.09 if i%3==1 else -.16
+                for angle in range(4):
+                    a=angle*math.pi/2
+                    plate(u+.088*math.cos(a),v+.088*math.sin(a),.018 if angle%2==0 else .19,
+                          .19 if angle%2==0 else .018,.037,.009,aqua,LED)
+                if i%3!=2:
+                    beam(uv(u+.095,v,.037),uv(u+cell-.095,.09 if i%3==0 else -.16,.037),.016,.016,aqua,LED)
             else:
                 for j in range(6):
                     plate(u,-.31+j*.081,cell*(.41+.25*math.sin(i+j+1)),.022,.03,.011,'1596ac',LED)
@@ -392,10 +548,135 @@ def build_hub(add,box,sweep,data):
     terminal(-107.53,0,7.7,0,['Assign'+s for s in 'ABCD'],'',True)
     for s,name,cap in [(-1,'Select','UNIT'),(1,'Recall','RECALL')]:
         terminal(-107.75,s*5.05,1.91,-18*s,[name],cap)
-    terminal(-115.25,-8.54,4.05,-90,['Crop','Plow','Split'],'BIO / PROCESS')
-    terminal(-115.25,8.54,4.05,90,['Make%d'%i for i in range(3)],'SHOP / ROBOTICS')
-    for i in range(3):
-        terminal(-120.6,(-5.78,-2.25,4.45)[i],3.22,180,['Tech%d%d'%(i,j) for j in range(3)],['LIGHT','MEDIUM','HEAVY'][i])
+    label('PNEUMATIC FEED',(-128.81,20.566,6.21),1.93,(-1,0,0),(0,0,1),ice,LED)
+    label('EXIT  02',(-119,14.47,8.61),1.73,(-1,0,0),(0,0,1),aqua,LED)
+    # Operators face +Y. Their left is +X. Recess the hopper into the upper shell.
+    terminal(-109.36,-7.32,2.13,-49,['Make0'],'COMMAND')
+    terminal(-110.24,7.68,3.05,59,['Crop','Plow','Split'],'FIELD OPS')
+    casing(-114.2,8.57,4.36,1.80,.17,5.006,5.16,ink,SOLID)
+    casing(-114.2,8.77,4.32,1.32,.13,5.14,6.02,white,SOLID)
+    casing(-114.2,9.13,4.30,.64,.13,5.87,6.98,white,SOLID)
+    block(-114.2,8.29,5.995,4.24,1.20,.13,white,SOLID)
+    block(-114.2,7.68,5.973,4.15,.035,.058,steel)
+    # Sleeves have actual depth. The query covers sit at their open mouths.
+    for x in [-116.22,-114.855,-113.545,-112.18]:
+        block(x,7.96,5.54,.155,.58,.80,white,SOLID)
+    for j,(key,name,c) in enumerate([('BioFood','FOOD','15ef41'),('BioWater','WATER','139cff'),
+                                     ('BioFertilizer','FERTILIZER','ff9906')]):
+        x=-112.89-1.31*j
+        block(x,8.099,5.541,1.16,.051,.78,'010204')
+        for s in sides:
+            block(x+.54*s,7.89,5.537,.079,.49,.78,steel)
+            block(x+.535*s,7.628,5.535,.085,.055,.77,rim)
+        block(x,7.873,5.85,1.065,.49,.137,slate)
+        block(x,7.858,5.215,1.085,.54,.115,slate)
+        block(x,7.636,5.268,1.05,.26,.097,rim,tilt=0)
+        block(x,7.596,5.322,.71,.14,.017,c,LED)
+        block(x,7.623,5.857,.96,.031,.115,ink)
+        label(name,(x,7.604,5.86),len(name)*.076,(-1,0,0),(0,0,1),c,LED)
+        pads.append((key,[x,7.533,5.568],90,1.04,math.pi/2,.59))
+    # Local u across the face, v up the incline and d out toward the operator.
+    h=1.02
+    up=np.array([0,math.cos(h),math.sin(h)])
+    normal=np.array([0,-math.sin(h),math.cos(h)])
+    def face(x,v,d=0):return np.array([x,7.764,6.054])+up*v+normal*d
+    def trim(x,v,w,l,d,b,c,k=TRIM):block(*face(x,v,d),l,w,b,c,k,h,90)
+    for x,w in [(-112.214,.30),(-114.667,.248),(-116.16,.285)]:
+        trim(x,.545,w,1.17,-.24,.50,white,SOLID)
+    trim(-115.4,.536,1.42,1.155,-.235,.51,white,SOLID)
+    block(-114.2,8.85,6.94,4.2,1.10,.135,white,SOLID)
+    block(-114.2,8.83,6.489,4.08,.18,.81,ink)
+    # Chamfered rim, dark throat and a small set of metal rollers deep inside.
+    def lip(w,l,r,d):
+        return np.array([face(-113.44+x,.537+v,d) for x,v in chamfer(0,0,w,l,r)])
+    rings=[lip(2.39,1.159,.16,-.018),lip(2.32,1.113,.16,.064),lip(2.18,1.002,.16,.074),
+           lip(2.09,.922,.124,.029),lip(1.57,.573,.085,-.545),lip(1.41,.459,.069,-.644)]
+    for a,b,c in zip(rings,rings[1:],[white,rim,ink,'0b1117','141f29']):
+        add(TRIM,np.vstack([a,b]),[(j,(j+1)%8,8+(j+1)%8) for j in range(8)]+
+            [(j,8+(j+1)%8,8+j) for j in range(8)],c)
+    trim(-113.44,.537,1.53,.53,-.672,.044,'010204')
+    trim(-113.44,.991,1.86,.035,-.115,.042,slate)
+    for v in (.402,.52,.638):tube(face(-114.1,v,-.595),face(-112.78,v,-.595),.044,slate)
+    for s in sides:
+        trim(-113.44+.894*s,.544,.043,.279,-.169,.028,'ffa336',LED)
+        x=-114.2+s*2.136
+        block(x,8.82,6.289,.081,1.068,1.196,steel)
+        block(x+s*.05,8.86,6.312,.041,.898,.978,white)
+        # A continuous dark side return carries the dogleg running light.
+        profile=[(7.82,5.16),(8.48,5.16),(8.48,6.89),(8.25,6.89),(7.82,6.179)]
+        loft([[(x+s*t,y,z) for y,z in profile] for t in (-.081,.066)],slate)
+        beam((x+.08*s,8.338,6.732),(x+.08*s,7.979,6.136),.051,.045,aqua,LED)
+        block(x+.08*s,7.979,5.764,.045,.044,.796,aqua,LED)
+        block(x,8.719,5.41,.099,.984,.484,slate)
+        for j in range(5):block(x+.06*s,8.72,5.24+j*.077,.036,.758,.028,rim)
+    pads.append(('BioFeed',face(-113.44,.537,.093).tolist(),90,2.12,h,.97))
+    trim(-115.40,.543,1.158,.939,.048,.063,ink)
+    label('BIO  /  MODE',face(-115.40,.888,.087),.85,(-1,0,0),up,ice,LED)
+    for v,key,title,c in [(.613,'BioSupply','FOOD + WATER','0bbcf4'),(.259,'BioCompost','FERTILIZER','ff9105')]:
+        trim(-115.40,v,1.032,.303,.114,.082,steel)
+        trim(-115.40,v,1.003,.26,.161,.038,'081219')
+        trim(-114.983,v,.061,.184,.186,.019,c,LED)
+        label(title,face(-115.457,v,.189),.747,(-1,0,0),up,c,LED)
+        pads.append((key,face(-115.40,v,.205).tolist(),90,1.026,h,.304))
+    block(-129.3,20.565,5.968,1.26,.082,.317,steel)
+    block(-129.3,20.518,5.968,1.114,.023,.194,ink)
+    label('FERTILIZER',(-129.3,20.499,5.965),.869,(-1,0,0),(0,0,1),amber,LED)
+    pads.append(('Doser',[-129,20.466,5.947],90,2.37,math.pi/2,1.03))
+    pads.append(('Spread',[-151,0,4.995],0,45,0,54))
+    # One skill console, three connected branches, nine traceable pads.
+    terminal(-114.2,-8.29,5.38,-90,['Tech%d%d'%(i,j) for i in range(3) for j in range(3)],'SKILL TREE')
+    # A flared pedestal ties the display to the subframe under the glass.
+    casing(-115,0,1.73,2.26,.19,5.001,5.135,steel,SOLID)
+    casing(-115,0,1.562,2.07,.18,5.128,5.188,'155961',LED,bevel=.015)
+    casing(-115,0,1.415,1.921,.15,5.17,5.765,slate,SOLID)
+    for s in sides:
+        block(-115+.71*s,0,5.49,.045,1.31,.356,rim)
+        block(-115+.741*s,0,5.49,.02,1.045,.04,aqua,LED)
+    loft([[(*p,z) for p in chamfer(-115,0,l,w,.16)]
+          for l,w,z in [(1.41,1.91,5.64),(2.97,3.95,5.89)]],ink,SOLID)
+    casing(-115,0,3.2,4.2,.25,5.89,6.05,steel,SOLID)
+    outline(-115,0,3.19,4.19,.25,5.98,.048,aqua,LED)
+    casing(-115,0,3.04,4.04,.22,6.042,6.076,'032028',bevel=.008)
+    # Match all 56 x 34 workshop cells, including the empty perimeter.
+    cell=.057
+    for i in range(-17,18):
+        block(-115+i*cell,0,6.08,.003 if i%4 else .006,56*cell,.004,'043a46',LED)
+    for i in range(-28,29):
+        block(-115,i*cell,6.08,34*cell,.003 if i%4 else .006,.004,'043a46',LED)
+    for s in sides:
+        for j,(caption,tint) in enumerate([('OFF','344152'),('RUN','12ef91'),('WAIT','ffa415'),
+                                           ('READY','42a2ff'),('JAM','ff1207')]):
+            y=s*(j-2)*.59
+            block(-115-1.25*s,y-.205*s,6.083,.072,.072,.008,tint,LED)
+            label(caption,(-115-1.21*s,y+.045*s,6.086),len(caption)*.073,(0,s,0),(s,0,0),ice,LED)
+    for s in sides:
+        block(-115,s*1.87,6.116,.42,1.87,.09,ink,tilt=.32,yaw=-90*s)
+        up=(0,-s*math.cos(.32),math.sin(.32))
+        label('WORKSHOP',(-115,s*1.891,6.174),1.17,(s,0,0),up,ice,LED)
+    pads.append(('Make2',[-115,0,5.965],90,3.22,0,4.22))
+    # Anchor for the live workshop projection. Keep the interaction pads separate.
+    pads.append(('Make1',[-115,0,6.105],90,.5,0,.5))
+    for i in range(5):
+        label('0%d'%(i+1),(-177.62,-18+i*9,6.47),.54,(0,-1,0),(0,0,1),ink,TRIM)
+    for i,x in enumerate((-150,-155,-160)):
+        label('P0%d'%(i+1),(x,22.47,9.55),1.35,(-1,0,0),(0,0,1),ice,LED)
+    # A sealed pouch uses the same mesh on the tray, in hand and on the ground.
+    pack='Fertilizer'
+    def seam(z,l,w):return [[a,b,z] for a,b in chamfer(0,0,l,w,min(.022,w*.24))]
+    loft([seam(0,.194,.088),seam(.023,.224,.124),seam(.154,.222,.117),
+          seam(.20,.201,.068),seam(.226,.209,.018)],'d98819',pack)
+    for z,w in [(.012,.112),(.224,.022)]:
+        block(0,0,z,.225,w,.018,slate,pack)
+    for s in sides:
+        block(0,.061*s,.091,.172,.008,.109,'112325',pack)
+        block(0,.066*s,.053,.158,.003,.006,amber,pack)
+        label('BIO',(.026*s,.068*s,.113),.087,(s,0,0),(0,0,1),ice,pack)
+        label('FERTILIZER',(0,.068*s,.076),.139,(s,0,0),(0,0,1),white,pack)
+        block(-.049*s,.068*s,.11,.006,.004,.037,'66c856',pack)
+        for j in sides:
+            block((-.049+.012*j)*s,.068*s,.12,.029,.005,.012,'66c856',pack,tilt=j*s*.65)
+        for i in range(5):
+            block(.087*s,.015*(i-2),.225,.007,.008,.01, rim,pack)
     # Beveled, translucent interactive covers. The underlying map stays visible.
     casing(0,0,1,1,.046,-.5,.5,'ffffff','Touch')
     return pads

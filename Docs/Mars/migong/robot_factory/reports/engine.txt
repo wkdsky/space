@@ -1,0 +1,63 @@
+PASS 10 blueprints, interfaces and price decomposition
+PASS one connected port, automatic alternating pair, overflow bypass
+PASS all inputs ready together, no advance or billing for a missing second gun
+PASS built-in four gates, changed order only on dispatch, disabled gates, full fleet
+PASS missing body causes complete back pressure and no extra bills
+PASS detached machine makes one, pauses safely, level and money checks
+PASS lost cargo stays lost, loss consent checked again, no time reversal
+PASS recipe checks, wrong port and invalid destinations
+PASS continuous simulation, undo/edit conservation over 900 deterministic operations
+PASS frame slicing invariance and retained inventory on failed rotation
+five output per independent line { '1': 40, '7': 28, '15': 40, '21': 28, '29': 20 }
+PASS five truly disjoint lines, each makes its own bot with the correct weapons
+PASS two levels only, straight crossings, reverse order and removal
+PASS manual bends and mixed occupancy preview
+600 seconds, empty belts, level one, abundant resources, no fleet limit
+light [ 114, 6 ] 31.95 s [ 40, 0, 0 ] { '1.1': 10, '1.2': 10, '1.3': 10, '1.4': 10 }
+duo [ 114, 6 ] 31.95 s [ 40, 0, 0 ] { '1.1': 10, '1.2': 10, '1.3': 10, '1.4': 10 }
+medium [ 172, 9 ] 46.80 s [ 0, 28, 0 ] { '1.1': 7, '1.2': 7, '1.3': 7, '1.4': 7 }
+heavy [ 214, 11 ] 58.95 s [ 0, 0, 20 ] { '1.1': 5, '1.2': 5, '1.3': 5, '1.4': 5 }
+bridge [ 172, 9 ] 46.80 s [ 0, 28, 0 ] { '1.1': 7, '1.2': 7, '1.3': 7, '1.4': 7 }
+five [ 786, 41 ] 29.25 s [ 80, 56, 20 ] {
+  '1.1': 10,
+  '15.1': 10,
+  '1.2': 10,
+  '15.2': 10,
+  '7.1': 7,
+  '21.1': 7,
+  '1.3': 10,
+  '15.3': 10,
+  '29.1': 5,
+  '7.2': 7,
+  '21.2': 7,
+  '1.4': 10,
+  '15.4': 10,
+  '7.3': 7,
+  '21.3': 7,
+  '29.2': 5,
+  '7.4': 7,
+  '21.4': 7,
+  '29.3': 5,
+  '29.4': 5
+}
+twins [ 148, 8 ] 36.45 s [ 71, 0, 0 ] {
+  '1.1': 9,
+  '2.1': 9,
+  '1.2': 9,
+  '2.2': 9,
+  '1.3': 9,
+  '2.3': 9,
+  '1.4': 9,
+  '2.4': 8
+}
+mixed [ 386, 20 ] 46.80 s [ 0, 28, 20 ] {
+  '1.1': 7,
+  '9.1': 5,
+  '1.2': 7,
+  '1.3': 7,
+  '9.2': 5,
+  '1.4': 7,
+  '9.3': 5,
+  '9.4': 5
+}
+All 13 groups passed.

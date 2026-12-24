@@ -1,0 +1,94 @@
+<style>
+#rr,#rnav{--fg:#edf5f3;--a:#f6b75b;--s:#82eccd;--d:#93a6ab;--bg:#0e1b22;--line:#354549;--side:348px;font:14px/1.48 'Segoe UI','Microsoft YaHei','Noto Sans CJK SC',sans-serif;font-variant-numeric:tabular-nums;color:var(--fg)}
+body.indoors>:not(#rr):not(#stage):not(#notice):not(#guide),body.indoors #stage>:not(canvas),#rr,[hidden]{display:none!important}
+body.indoors #rr{display:block!important}
+body.indoors #notice{z-index:82;top:auto;bottom:90px;left:38%}
+body.indoors #guide{z-index:99}
+#rr{position:fixed;inset:0;z-index:19;pointer-events:none;background:linear-gradient(180deg,#061119a8,transparent 19%,transparent 78%,#061219b0);overflow:hidden}
+#rr button,#rr input,#rpanel,#rnav,#rmatrix,#rhead,#rfoot,#rcap{pointer-events:auto}
+#rnav{position:fixed;z-index:10;bottom:75px;left:14px;display:flex;gap:6px}
+#rnav button{background:#10232cf2;color:#8bead0;border-color:#70daba72;font-size:13px}
+#rr button{border-radius:6px;font:inherit;font-size:13px;cursor:pointer;text-align:center;padding:8px 12px;line-height:1.35;background:#1e3037;border:1px solid #394b52;color:#e1e9e7;transition:background .16s,border-color .16s}
+#rr button:hover,#rnav button:hover{border-color:#92c7c5;background:#2b4049}#rr button:disabled{opacity:.46;cursor:default}
+#rr button.active{background:#253e41;color:#9ef4df;border-color:#437c73}
+#rr button.main{background:#f1b965;color:#191c1c;border-color:#ffcf86;font-weight:700}
+#rr button.main:hover{background:#ffd592}#rr button.mini{font-size:12px;padding:5px 9px}
+#rhead,#rfoot,#rpanel{position:absolute;background:#0a161ded;border:1px solid #384449;box-shadow:0 8px 28px #06101336}
+#rhead{top:0;left:0;right:0;height:72px;padding:0 24px;display:flex;align-items:center;justify-content:space-between;gap:15px}
+#rhead button{background:none;border:0;padding:0 16px;height:72px;border-radius:0;border-bottom:3px solid transparent;color:#acbdc1;font-size:14px}
+#rhead button.active{color:#ffce88;border-color:var(--a);background:linear-gradient(0deg,#ffbd6119,transparent)}
+#rbrand{display:flex;gap:12px;align-items:center}#rbrand b{display:block;font-size:19px;font-weight:650;letter-spacing:3px}
+#rr small{color:var(--d);font-size:12px}#rr .en{font:600 10px/1.6 Consolas,monospace;color:var(--a);letter-spacing:2px}
+#rw{display:flex;gap:22px;align-items:center}#rw b{font:600 20px Consolas,monospace;margin-left:8px;color:var(--s)}
+#rr .gold,#rr #rm{color:var(--a)}#rr .teal{color:var(--s)}
+#rpanel{top:88px;bottom:78px;right:16px;width:calc(var(--side) - 24px);border-radius:12px;overflow:auto;scrollbar-width:thin;padding:1px 18px;scrollbar-color:#586b75 transparent}
+#rr .block{padding:16px 0;border-bottom:1px solid #304046}#rr .block:last-child{border:none}
+#rr h2,#rr h3,#rr p{margin:0}#rr h2{font-size:18px;font-weight:650;letter-spacing:1px}#rr h3{font-size:14px;font-weight:650}
+#rr p{line-height:1.65;color:#b4c2c5;font-size:12.5px;margin-top:7px}
+#rr .rw,#rnav,#rviews,#rr .gap{display:flex;align-items:center;gap:7px}
+#rr .rw{justify-content:space-between}#rr .gap{flex-wrap:wrap}
+#rr .space{margin-top:10px}#rr .bar4{height:5px;background:#2c4149;border-radius:2px;margin:8px 0;overflow:hidden}
+#rr .bar4 i{display:block;height:100%;background:#82e9ce;transition:width .2s}
+#rr .big{font:500 30px Consolas,monospace;color:#def4ea}#rr .dim{color:#94a9ac}
+#rr .col2,#rr .col3{display:grid;gap:6px;grid-template-columns:1fr 1fr}#rr .col3{grid-template-columns:repeat(3,1fr)}
+#rr .col2 button,#rr .col3 button{padding:8px 4px}
+#rr .wide{width:100%}#rr .risk,#rnav .risk{color:#ff9787;border-color:#c25644;background:#54251dca}
+#rr .flag{display:inline-flex;gap:5px;align-items:center;color:#83e7ca;font-size:12px}
+#rr .flag:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%;box-shadow:0 0 12px currentColor}
+#rr .signal{color:#ff806b}#rr .roster{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#rr .site4{position:relative;background:#172933;border-radius:6px;text-align:center;padding:7px 0;font-size:12px;color:#93a9af}
+#rr .site4 b{color:#e7edee;font-size:15px;display:block}#rr .site4.mine{background:#193d37;color:var(--s)}
+#rr .site4 i{height:4px;width:10px;display:inline-block;border-radius:2px;background:#536570;vertical-align:middle}
+#rr .site4.red i{background:#ff624e;box-shadow:0 0 9px #ff3b36;animation:rflash 1s infinite}
+@keyframes rflash{50%{opacity:.37}}
+#rviews{position:absolute;left:20px;top:90px;padding:5px;background:#09171dda;border:1px solid #61758273;border-radius:9px}
+#rviews button{background:none;border-color:transparent}#rcap{position:absolute;left:24px;bottom:90px;max-width:calc(100% - var(--side) - 42px);text-shadow:0 2px 8px #071016}
+#rcap strong{display:block;font-size:26px;font-weight:650;letter-spacing:2px}
+#rcap span{color:#e2e9e6;font-size:13px}
+#rfoot{height:61px;left:0;right:0;bottom:0;padding:0 18px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+#rfoot #rtime{font:600 16px Consolas,monospace;color:#d9ebe6}#rticker{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#bdc7c9;font-size:13px}
+#rr #rinput{position:absolute;inset:72px var(--side) 61px 0;cursor:grab;pointer-events:auto;touch-action:none}
+#rlabels{position:absolute;inset:0;pointer-events:none}#rr .enemy4{position:absolute;transform:translate(-50%,-50%);padding:5px 9px;border-color:#f36746;background:#3d1916eb;color:#ffb99e;font-size:12px;box-shadow:0 3px 12px #14020066}
+#rr .enemy4 i{height:3px;position:absolute;left:0;background:#ff533b;bottom:-3px}
+#rr .tag4{position:absolute;transform:translate(-50%,-100%);background:#0c191feb;border:1px solid #8aa6a980;padding:5px 10px;color:#ddf9f4;border-radius:6px;font-size:12px}
+#rr .tag4:after{content:'';position:absolute;top:100%;left:50%;height:17px;border-left:1px solid #abcbcf}
+#rmatrix{position:absolute;left:0;top:72px;bottom:61px;right:var(--side);background-color:#0d1b22;background-image:linear-gradient(#98cce407 1px,transparent 1px),linear-gradient(90deg,#98cce407 1px,transparent 1px);background-size:28px 28px;overflow:hidden}
+#rgrid{position:absolute;top:76px;left:2%;right:2%;bottom:103px;min-height:287px}
+#rgrid svg{width:100%;height:100%;display:block;position:absolute;inset:0}
+#rmatrix .mhead{position:absolute;top:15px;left:3%;right:3%}
+#rgrid button.node{position:absolute;width:23%;height:16.6%;min-height:43px;transform:translate(-50%,-50%);text-align:left;display:flex;align-items:center;gap:10px;background:#162b34;border:1px solid #46616a;overflow:hidden;white-space:nowrap}
+#rgrid button.node.on{border-color:#4e9289;background:#173a3d}
+#rgrid button.node.marked{border:2px solid #f2c37d;background:#2a3837}
+#rgrid button.node.off{background:#142128;color:#789198;border:1px dashed #486069}
+#rgrid .node u{font:500 18px Consolas,monospace;background:#0b1b23;padding:9px 10px;text-align:center;border-radius:5px;color:#b3e6dd;text-decoration:none}
+#rgrid .node small{font-size:11px;display:block;margin-top:3px}
+#rgrid .node strong{position:relative;display:block;height:100%;max-height:52px;flex:1}
+#rgrid .node i{display:block;position:absolute;height:4px;bottom:0;left:0;background:var(--s)}
+#rgrid .belt{animation:rbelt 2.7s linear infinite}@keyframes rbelt{to{stroke-dashoffset:-72}}
+#rr .queue4{position:absolute;left:3%;right:3%;bottom:10px;background:#101f27;border:1px solid #34484f;border-radius:7px;padding:12px}
+#rr .queue4 .qorder{background:#1c343e;padding:6px;border-radius:4px;flex:1;color:#b1d1cf;text-align:center;font-size:12px}
+#rr .queue4 .qorder:first-child{color:#fed395}
+#rr .trace{font:12px Consolas,monospace;color:#a8c7c6}
+#rr .pill{display:inline-block;padding:3px 8px;background:#29403f;border-radius:4px;color:#a7e8db}
+#rr .queue4 .qorder.na{background:#14252c;color:#657983}
+#rr .rlog{max-height:145px;overflow:auto}
+#rr .rlog div{font-size:12px;color:#afc5c9;margin:4px 0}
+#rr .rlog b{font:12px Consolas,monospace;color:#83b2b2;margin-right:8px}
+@media(max-height:800px){#rr .block{padding:10px 0}#rr p{margin-top:5px;font-size:12px}#rr button{padding:7px 9px}#rr #rhead button{height:72px}#rr #rgrid .node small{margin-top:0}#rr .space{margin-top:7px}#rr .big{font-size:23px}}
+@media(max-width:1040px){#rr{--side:306px}#rr #rpanel{padding:0 12px}#rr #rw{gap:9px}#rhead button{padding:0 9px;font-size:12px}#rr #rhead{padding:0 12px}#rbrand b{font-size:15px}#rbrand .en,#rr #rw small{display:none}#rgrid button.node{width:25%;padding:5px;gap:5px}#rgrid .node u{display:none}#rcap strong{font-size:20px}}
+@media(max-width:820px){#rbrand{display:none}#rr{--side:251px}#rr #rw b{font-size:15px}#rpanel{right:6px;width:238px}#rr .col2 button,#rr .col3 button{font-size:11px}#rgrid .node small{display:none}#rgrid button.node{font-size:11px}#rfoot #rticker{display:none}}
+</style>
+<div id="rr">
+ <div id="rinput"></div><div id="rlabels"></div>
+ <div id="rhead">
+ <div id="rbrand"><svg width="37" height="37" viewBox="0 0 40 40" fill="none" stroke="#F3BD73" stroke-width="2.2"><path d="M20 2 37 11 37 29 20 38 3 29 3 11Z M3 11 20 20 37 11 M20 20V38 M12 7 29 16V25L20 30 11 25V16L28 7"/></svg><div><b>诺克提斯</b><div class="en">MARS / RECLAIM</div></div></div>
+ <div><button id="rnview" onclick="ShopUI.open('view')">复垦区</button><button id="rnplant" onclick="ShopUI.open('plant')">机器人工厂　T</button><button onclick="ShopUI.leave(true)">矿区中控　E</button><button onclick="ShopUI.leave(false)">迷宫全景 ↗</button></div>
+ <div id="rw"><span>物料<b id="rm"></b></span><span>零件<b id="rp"></b></span><span>机队<b id="rf"></b><small> /36</small></span></div>
+ </div>
+ <div id="rviews"><button id="vview" onclick="ShopUI.open('view')">外观</button><button id="vbeds" onclick="ShopUI.open('beds')">上层土床　G</button><button id="vexit" onclick="ShopUI.open('exit')">下层出机</button></div>
+ <div id="rcap"></div>
+ <div id="rmatrix" hidden></div>
+ <div id="rpanel"></div>
+ <div id="rfoot"><div class="gap"><b id="rtime"></b><button id="rplay" onclick="ShopUI.pause()"></button><button id="rspeed" onclick="ShopUI.fast()"></button></div><div id="rticker"></div><button id="rwarn" onclick="ShopUI.open('beds')"></button><button onclick="ShopUI.presets()">推演预设</button><button onclick="ShopUI.help()">操作</button></div>
+</div>
+<div id="rnav"><button id="ralarm" onclick="ShopUI.open('beds')">土床 G</button><button onclick="ShopUI.open('plant')">工厂 T</button></div>

@@ -25,7 +25,14 @@ public:
 	int32 GetSpawnedEnemyCount() const;
 	void RallyLivingEnemies(AActor* Target, float Seconds);
 	/** Used by a scatter recipe before activation; normal settlement spawning still validates every point. */
-	void SetInitialPopulation(int32 Count) { EnemyCount = FMath::Clamp(Count, 0, 512); }
+	void BindPatrolSuppression(UClass* PatrolClass, FName Flag)
+    {
+        if (EnemyClass.Get() != PatrolClass || bMaintainPopulation || SpawnAnchors.IsEmpty()
+            || (!SuppressionFlag.IsNone() && SuppressionFlag != Flag)) return;
+        SuppressionFlag = Flag;
+        if (bActive && SpawnSlots.Num() == SpawnAnchors.Num()) UpdateAnchoredPopulation();
+    }
+    void SetInitialPopulation(int32 Count) { EnemyCount = FMath::Clamp(Count, 0, 512); }
 
 protected:
 	UPROPERTY(Config) TArray<FName> DisabledPopulationFlags;

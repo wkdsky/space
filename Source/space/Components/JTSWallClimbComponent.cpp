@@ -13,6 +13,7 @@
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "space/World/JTSPlanetAnchor.h"
+#include "space/World/Facility/JTSInteriorZone.h"
 
 namespace
 {
@@ -125,7 +126,7 @@ FVector UJTSWallClimbComponent::GetGravityUp() const
 {
 	const AJTSCharacter* Character = Cast<AJTSCharacter>(GetOwner());
 	const AJTSPlanetAnchor* Planet = IsValid(Character) ? Character->GetGameplayPlanet() : nullptr;
-	if (IsValid(Planet)) return Planet->GetRadialUpVector(Character->GetActorLocation());
+	if (IsValid(Planet)) return AJTSInteriorZone::GetGameplayUp(*Planet, Character->GetActorLocation());
 	const UCharacterMovementComponent* Movement = IsValid(Character) ? Character->GetCharacterMovement() : nullptr;
 	const FVector Down = IsValid(Movement) ? Movement->GetGravityDirection() : FVector::DownVector;
 	return Down.IsNearlyZero() ? FVector::UpVector : -Down.GetSafeNormal();
@@ -143,6 +144,9 @@ bool UJTSWallClimbComponent::CanClimbNow() const
 	const AJTSCharacter* Character = Cast<AJTSCharacter>(GetOwner());
 	if (!IsValid(Character) || Character->IsBoarded() || Character->GetAttachParentActor() != nullptr) return false;
 	const UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
+	// A single mine mesh spans both decks and climbable rock. Respect the local deck boundary.
+	if (const auto* Zone = AJTSInteriorZone::FindAt(GetWorld(), Character->GetActorLocation()))
+		if (Zone->ActorHasTag(NoWallClimbTag)) return false;
 	if (UJTSMarsPerceptionSubsystem::IsSubmerged(Character) || (Movement
 		&& Movement->MovementMode == MOVE_Custom
 		&& Movement->CustomMovementMode == UJTSCharacterMovementComponent::ColdWaterMode)) return false;

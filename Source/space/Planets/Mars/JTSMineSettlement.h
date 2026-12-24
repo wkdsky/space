@@ -15,7 +15,7 @@ UENUM()
 enum class EJTSMineAction : uint8
 {
     Key, Reader, Lever, Scent, Socket, Exchange, Worm, Harvest, Plow,
-    Manufacture, Research, Assign, Select, Split, Relay, Indicator, Visual
+    Manufacture, Research, Assign, Select, Split, Relay, Indicator, Visual, BioFeed, BioMode, BioOutlet, Spread, Doser
 };
 
 UCLASS()
@@ -24,6 +24,10 @@ class SPACE_API AJTSMineStation : public AActor, public IInteractable
     GENERATED_BODY()
 public:
     AJTSMineStation();
+    void SetupScreen();
+    FVector InteractionPoint(const APawn* Pawn) const;
+    bool IsTable() const { return Action==EJTSMineAction::Manufacture && Slot==2; }
+    bool IsBioStation() const { return Action>=EJTSMineAction::BioFeed && Action<=EJTSMineAction::Doser; }
     UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Mesh;
     UPROPERTY(EditInstanceOnly) TObjectPtr<AJTSMineSettlement> Mine;
     UPROPERTY(EditInstanceOnly) EJTSMineAction Action=EJTSMineAction::Visual;
@@ -157,12 +161,17 @@ public:
     void ToggleDebugRail();
     void DropScent(const AActor& Boss);
     void Use(AJTSMineStation& Station,AJTSCharacter& Player);
+    static inline const FName PatrolClearFlag{TEXT("DebugReclaimPatrolsCleared")};
+    void BindTunnelPatrols();
     static void Produce(FJTSMineProgress& S);
     static void Initialize(FJTSMineProgress& S);
     bool Cleared(int32 District,int32 Stage) const;
     virtual void BeginPlay() override;
     virtual void EndPlay(EEndPlayReason::Type Reason) override;
 private:
+    friend class AJTSMineTerminal;
+    void StepWorkshop(float Dt);
+    double NextManualSupply=0;
     friend class FJTSMineFlowTest;
     friend class FJTSMarsRobotDeckTest;
     TWeakObjectPtr<UJTSExpeditionSubsystem> Expedition;
@@ -172,6 +181,9 @@ private:
     TArray<TWeakObjectPtr<class AStaticMeshActor>> Loads;
     TArray<FJTSMineCargo> Cargo;
     void StepReclaim(float Dt);
+    void UpdateBioStation(AJTSMineStation& Station);
+    bool UseBioStation(AJTSMineStation& Station,AJTSCharacter& Player);
+    double NextDose=0;
     struct FDriver
     {
         TWeakObjectPtr<class AJTSWindrowTurner> Cart;

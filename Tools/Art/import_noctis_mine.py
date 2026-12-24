@@ -41,6 +41,27 @@ def clear_panel(active=False):
     ml.recompile_material(m)
     lib.save_loaded_asset(m)
     return m
+def deck_glass():
+    name='M_NM_DeckPane'
+    if lib.does_asset_exist(dest+'/'+name):return lib.load_asset(dest+'/'+name)
+    m=tools.create_asset(name,dest,u.Material,u.MaterialFactoryNew())
+    m.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_TRANSLUCENT,two_sided=False,
+        translucency_pass=u.MaterialTranslucencyPass.MTP_BEFORE_DOF,
+        translucency_lighting_mode=u.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING))
+    def channel(kind,prop,y,**values):
+        n=ml.create_material_expression(m,kind,-390,y)
+        n.set_editor_properties(values)
+        assert ml.connect_material_property(n,'',prop)
+    mp=u.MaterialProperty
+    channel(u.MaterialExpressionConstant3Vector,mp.MP_BASE_COLOR,-260,constant=u.LinearColor(.057,.228,.306,1))
+    channel(u.MaterialExpressionConstant,mp.MP_ROUGHNESS,0,r=.18)
+    channel(u.MaterialExpressionConstant,mp.MP_SPECULAR,160,r=.72)
+    channel(u.MaterialExpressionConstant3Vector,mp.MP_EMISSIVE_COLOR,320,constant=u.LinearColor(.018,.078,.112,1))
+    channel(u.MaterialExpressionFresnel,mp.MP_OPACITY,520,exponent=3.65,base_reflect_fraction=.31)
+    ml.recompile_material(m)
+    assert lib.save_loaded_asset(m)
+    return m
+
 def rail_material(shaft):
     name='M_NM_LampScatter' if shaft else 'M_NM_FlutedGlass'
     if lib.does_asset_exist(dest+'/'+name):return lib.load_asset(dest+'/'+name)
@@ -128,13 +149,21 @@ for p in files:
                 socket.set_editor_property('socket_name','WormCargoSocket')
                 mesh.add_socket(socket)
             socket.set_editor_property('relative_location',u.Vector(0,0,54))
-    elif p.stem in ('SM_NM_Viewport','SM_NM_DeckGlass','SM_NM_Touch'):
+    elif p.stem=='SM_NM_DeckGlass':
+        mesh.set_material(0,deck_glass())
+    elif p.stem in ('SM_NM_Viewport','SM_NM_Touch'):
         mesh.set_material(0,clear_panel())
         if p.stem=='SM_NM_Touch':clear_panel(True)
     elif p.stem=='SM_NM_Signal':mesh.set_material(0,make('M_NM_Signal',3.0))
-    elif p.stem in ('SM_NM_Reclaim','SM_NM_Detail'):mesh.set_material(0,make('M_NM_Enamel',.065))
+    elif p.stem in ('SM_NM_Reclaim','SM_NM_Detail','SM_NM_Fertilizer'):mesh.set_material(0,make('M_NM_Enamel',.065))
     else:mesh.set_material(0,mat)
     mesh.get_editor_property('body_setup').set_editor_properties(dict(collision_trace_flag=u.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE,double_sided_geometry=True))
+    if p.stem=='SM_NM_DeckGlass':
+        sub=u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
+        sub.remove_collisions(mesh)
+        assert sub.add_simple_collisions(mesh,u.ScriptCollisionShapeType.BOX)>=0
+        mesh.get_editor_property('body_setup').set_editor_property('collision_trace_flag',
+            u.CollisionTraceFlag.CTF_USE_SIMPLE_AS_COMPLEX)
     u.log('NM_MESH '+p.stem+' '+str(mesh.get_bounding_box()))
     assert lib.save_loaded_asset(mesh,False)
 

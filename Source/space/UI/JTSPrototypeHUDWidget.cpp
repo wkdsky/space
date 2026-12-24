@@ -91,6 +91,7 @@
 #include "space/World/Facility/JTSAutomaticAccessDoor.h"
 #include "space/World/Facility/JTSControlTerminal.h"
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
+#include "space/Planets/Mars/JTSMineSettlement.h"
 #include "space/Planets/Mars/JTSMarsB3Devices.h"
 #include "space/Planets/Mars/JTSB3Heating.h"
 #include "space/World/JTSPlanetSurfaceAttachment.h"
@@ -2692,7 +2693,10 @@ void UJTSPrototypeHUDWidget::RefreshInteractionPrompt()
 									PromptText = FText::GetEmpty();
 								}
 								const auto* Turner = Cast<AJTSWindrowTurner>(Target);
-								PromptAnchor = Turner ? Turner->GetHandleAnchor(PlayerCharacter) : IInteractable::Execute_GetInteractionPromptAnchor(Target);
+								const auto* Station = Cast<AJTSMineStation>(Target);
+                                if (Station && (Station->IsTable() || Station->Action==EJTSMineAction::Spread))
+                                    PromptAnchor = Station->InteractionPoint(PlayerCharacter) + Station->GetActorUpVector()*30;
+                                else PromptAnchor = Turner ? Turner->GetHandleAnchor(PlayerCharacter) : IInteractable::Execute_GetInteractionPromptAnchor(Target);
 								if (Target->IsA<AJTSPoolLadder>() || Target->IsA<AJTSB3HeatingValve>()) PromptTarget = Target;
 								bUseCompactPrompt = true;
 								bHasPromptAnchor = !TargetName.IsEmpty();

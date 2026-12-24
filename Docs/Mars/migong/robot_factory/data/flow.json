@@ -1,0 +1,666 @@
+{
+  "version": 7,
+  "dimensions": [
+    56,
+    34
+  ],
+  "stepSeconds": 0.05,
+  "beltTicks": 9,
+  "cap": 36,
+  "costOrder": [
+    "material",
+    "part"
+  ],
+  "inventoryOrder": [
+    "part",
+    "material"
+  ],
+  "rates": [
+    1,
+    1.5,
+    2.25
+  ],
+  "upgrade": [
+    [
+      28,
+      1
+    ],
+    [
+      54,
+      2
+    ]
+  ],
+  "rally": {
+    "H": "待命",
+    "A": "深脉采矿场",
+    "B": "冷热调温站",
+    "C": "双炉精炼厂",
+    "D": "机件装配厂",
+    "-": "停用"
+  },
+  "parts": {
+    "B": "机身",
+    "K": "头部",
+    "P": "足部",
+    "W": "基础武器",
+    "F": "强化机身",
+    "N": "强化头部",
+    "V": "强化足部",
+    "J": "机枪",
+    "Z": "激光枪",
+    "E": "电磁炮",
+    "L": "轻型机",
+    "M": "中型机",
+    "T": "重型机",
+    "U": "强化台",
+    "*": "基础部件"
+  },
+  "recipes": [
+    {
+      "out": "B",
+      "sec": 8,
+      "fee": [
+        5,
+        0
+      ],
+      "inputs": [],
+      "total": [
+        5,
+        0
+      ]
+    },
+    {
+      "out": "K",
+      "sec": 7,
+      "fee": [
+        4,
+        1
+      ],
+      "inputs": [],
+      "total": [
+        4,
+        1
+      ]
+    },
+    {
+      "out": "P",
+      "sec": 6,
+      "fee": [
+        4,
+        0
+      ],
+      "inputs": [],
+      "total": [
+        4,
+        0
+      ]
+    },
+    {
+      "out": "W",
+      "sec": 5,
+      "fee": [
+        3,
+        0
+      ],
+      "inputs": [],
+      "total": [
+        3,
+        0
+      ]
+    },
+    {
+      "out": "F",
+      "sec": 12,
+      "fee": [
+        8,
+        1
+      ],
+      "inputs": [
+        "B"
+      ],
+      "total": [
+        13,
+        1
+      ]
+    },
+    {
+      "out": "N",
+      "sec": 9,
+      "fee": [
+        7,
+        1
+      ],
+      "inputs": [
+        "K"
+      ],
+      "total": [
+        11,
+        2
+      ]
+    },
+    {
+      "out": "V",
+      "sec": 12,
+      "fee": [
+        7,
+        1
+      ],
+      "inputs": [
+        "P"
+      ],
+      "total": [
+        11,
+        1
+      ]
+    },
+    {
+      "out": "J",
+      "sec": 6,
+      "fee": [
+        3,
+        0
+      ],
+      "inputs": [
+        "W"
+      ],
+      "total": [
+        6,
+        0
+      ]
+    },
+    {
+      "out": "Z",
+      "sec": 8,
+      "fee": [
+        5,
+        0
+      ],
+      "inputs": [
+        "W"
+      ],
+      "total": [
+        8,
+        0
+      ]
+    },
+    {
+      "out": "E",
+      "sec": 12,
+      "fee": [
+        12,
+        0
+      ],
+      "inputs": [
+        "W"
+      ],
+      "total": [
+        15,
+        0
+      ]
+    },
+    {
+      "out": "L",
+      "sec": 14,
+      "fee": [
+        5,
+        1
+      ],
+      "inputs": [
+        "B",
+        "K",
+        "P",
+        "J"
+      ],
+      "total": [
+        24,
+        2
+      ]
+    },
+    {
+      "out": "M",
+      "sec": 20,
+      "fee": [
+        14,
+        2
+      ],
+      "inputs": [
+        "B",
+        "N",
+        "P",
+        "J",
+        "Z"
+      ],
+      "total": [
+        48,
+        4
+      ]
+    },
+    {
+      "out": "T",
+      "sec": 28,
+      "fee": [
+        33,
+        4
+      ],
+      "inputs": [
+        "F",
+        "K",
+        "V",
+        "Z",
+        "E"
+      ],
+      "total": [
+        84,
+        7
+      ]
+    }
+  ],
+  "machines": [
+    {
+      "k": "B",
+      "name": "机身",
+      "w": 3,
+      "h": 3,
+      "cost": [
+        16,
+        1
+      ],
+      "out": 2,
+      "inputsLocal": [],
+      "outputsLocal": [
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "outputKind": "belt",
+      "defaultDest": []
+    },
+    {
+      "k": "K",
+      "name": "头部",
+      "w": 3,
+      "h": 2,
+      "cost": [
+        14,
+        1
+      ],
+      "out": 2,
+      "inputsLocal": [],
+      "outputsLocal": [
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "outputKind": "belt",
+      "defaultDest": []
+    },
+    {
+      "k": "P",
+      "name": "足部",
+      "w": 3,
+      "h": 2,
+      "cost": [
+        12,
+        0
+      ],
+      "out": 2,
+      "inputsLocal": [],
+      "outputsLocal": [
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "outputKind": "belt",
+      "defaultDest": []
+    },
+    {
+      "k": "W",
+      "name": "基础武器",
+      "w": 3,
+      "h": 2,
+      "cost": [
+        16,
+        1
+      ],
+      "out": 2,
+      "inputsLocal": [],
+      "outputsLocal": [
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "outputKind": "belt",
+      "defaultDest": []
+    },
+    {
+      "k": "U",
+      "name": "强化台",
+      "w": 3,
+      "h": 3,
+      "cost": [
+        22,
+        1
+      ],
+      "out": 2,
+      "inputsLocal": [
+        [
+          0,
+          1
+        ]
+      ],
+      "outputsLocal": [
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "outputKind": "belt",
+      "defaultDest": []
+    },
+    {
+      "k": "L",
+      "name": "轻型机组装台",
+      "w": 6,
+      "h": 4,
+      "cost": [
+        34,
+        2
+      ],
+      "out": 4,
+      "inputsLocal": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ]
+      ],
+      "outputsLocal": [
+        [
+          5,
+          0
+        ],
+        [
+          5,
+          1
+        ],
+        [
+          5,
+          2
+        ],
+        [
+          5,
+          3
+        ]
+      ],
+      "outputKind": "rally",
+      "defaultDest": [
+        "H",
+        "H",
+        "H",
+        "H"
+      ]
+    },
+    {
+      "k": "M",
+      "name": "中型机组装台",
+      "w": 6,
+      "h": 5,
+      "cost": [
+        48,
+        3
+      ],
+      "out": 4,
+      "inputsLocal": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "outputsLocal": [
+        [
+          5,
+          0
+        ],
+        [
+          5,
+          1
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          5,
+          4
+        ]
+      ],
+      "outputKind": "rally",
+      "defaultDest": [
+        "H",
+        "H",
+        "H",
+        "H"
+      ]
+    },
+    {
+      "k": "T",
+      "name": "重型机组装台",
+      "w": 6,
+      "h": 5,
+      "cost": [
+        68,
+        4
+      ],
+      "out": 4,
+      "inputsLocal": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          3
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "outputsLocal": [
+        [
+          5,
+          0
+        ],
+        [
+          5,
+          1
+        ],
+        [
+          5,
+          3
+        ],
+        [
+          5,
+          4
+        ]
+      ],
+      "outputKind": "rally",
+      "defaultDest": [
+        "H",
+        "H",
+        "H",
+        "H"
+      ]
+    }
+  ],
+  "campaign": {
+    "version": 7,
+    "initial": {
+      "money": 220,
+      "parts": 18
+    },
+    "link": [
+      48,
+      1
+    ],
+    "pump": [
+      [
+        100,
+        3
+      ],
+      [
+        170,
+        5
+      ]
+    ],
+    "price": [
+      [
+        24,
+        2
+      ],
+      [
+        48,
+        4
+      ],
+      [
+        84,
+        7
+      ]
+    ],
+    "scrap": [
+      1,
+      2,
+      4
+    ],
+    "wreck": [
+      1,
+      2,
+      3
+    ],
+    "bin": 240,
+    "bedPeriod": 10,
+    "hand": 20,
+    "handPeriod": 40,
+    "guns": {
+      "build": [
+        38,
+        2
+      ],
+      "burstM": 2,
+      "hits": 48,
+      "dps": 16
+    },
+    "intrusion": {
+      "first": 90,
+      "interval": [
+        180,
+        155,
+        140,
+        125
+      ],
+      "warn": 60,
+      "exact": 12,
+      "size": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "maxLost": [
+        2,
+        2,
+        3,
+        3
+      ],
+      "hp": 32,
+      "channel": 7,
+      "exit": 23,
+      "recover": 90,
+      "shot": 18,
+      "shotGap": 0.38
+    },
+    "front": {
+      "breaker": 96,
+      "first": 24,
+      "interval": [
+        65,
+        59,
+        53,
+        48
+      ],
+      "reinforced": 1.8,
+      "gun": [
+        4.8,
+        5.3,
+        5.8,
+        6.3
+      ],
+      "guardRepair": 0.55,
+      "repairTo": 0.35,
+      "retreatHeal": [
+        5,
+        10,
+        18
+      ]
+    }
+  }
+}
