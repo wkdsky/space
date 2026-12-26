@@ -21,6 +21,7 @@ public:
  UPROPERTY() float Sensitivity = 1.f;
  UPROPERTY() bool bInvertY = false;
  UPROPERTY() bool bReducedMotion = false;
+ UPROPERTY() TSet<FString> ReadWorkshopUpdates;
  UPROPERTY() float UIScale = 1.f;
 };
 

@@ -27,6 +27,7 @@ UCLASS(ClassGroup=(Creature),meta=(BlueprintSpawnableComponent))
 class SPACE_API UJTSCreatureTacticsComponent : public UActorComponent
 {
     GENERATED_BODY()
+    friend class UJTSNoctisAdds;
 public:
     UJTSCreatureTacticsComponent();
     UPROPERTY(EditAnywhere) EJTSCreatureTactic Tactic=EJTSCreatureTactic::None;

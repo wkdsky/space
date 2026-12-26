@@ -256,8 +256,8 @@ void AJTSBMTransport::Present(const FJTSBMBatteryState& B, float Dt)
     const int32 Cells = Gauge.Num() - 1;
     const int32 Filled = B.HasFuel() ? FMath::Max(1, FMath::FloorToInt(Ratio * Cells + .0001f)) : 0;
     const FVector Color = Ratio < B.IgnitionRatio ? FVector(3., .015, .005)
-        : Ratio < B.MediumLightingRatio ? FVector(3., 1.85, .015)
-        : Ratio < B.FullLightingRatio ? FVector(.03, 2., 2.5) : FVector(.08, 2.6, .48);
+        : Ratio < B.MediumThreshold() ? FVector(3., 1.85, .015)
+        : Ratio < B.FullThreshold() || B.CapacityStage != EJTSBMCapacityStage::Full ? FVector(.03, 2., 2.5) : FVector(.08, 2.6, .48);
     for (int32 I = 0; I < Gauge.Num(); ++I)
     {
         AActor* Segment = Gauge[I];

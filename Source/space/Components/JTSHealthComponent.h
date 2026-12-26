@@ -25,6 +25,10 @@ class SPACE_API UJTSHealthComponent : public UActorComponent
 public:
 	UJTSHealthComponent();
 
+	// Optional server rule after attack bonuses and defense, including direct ability damage.
+	TDelegate<float(float)> FinalDamageFilter;
+	float ApplyUnblockableDamage(float Damage, AActor* DamageCauser);
+
 	UFUNCTION(BlueprintPure, Category = "Health")
 	float GetHealth() const;
 
@@ -90,6 +94,8 @@ private:
 	void OnRep_IsDead();
 
 	bool CanModifyHealth() const;
+	float ApplyDamageInternal(float Damage, AController* InstigatorController, AActor* DamageCauser,
+		bool bBypassArmor, bool bUnblockable);
 	void BroadcastHealthChanged();
 	void BroadcastDeathOnce(AController* InstigatorController, AActor* DamageCauser);
 

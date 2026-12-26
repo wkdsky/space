@@ -77,6 +77,16 @@ void AJTSAutomaticAccessDoor::BeginPlay()
     }
 }
 
+void AJTSAutomaticAccessDoor::SetEncounterLocked(bool bLocked)
+{
+    if (!bPlayerTogglesDoor || bEncounterLocked == bLocked) return;
+    bEncounterLocked = bLocked;
+    if (!HasAuthority()) return;
+    bOpen = !bLocked;
+    OnRep_DoorState();
+    ForceNetUpdate();
+}
+
 void AJTSAutomaticAccessDoor::Refresh()
 {
     const auto* State=GetWorld()->GetGameState<AJTSGameState>();
@@ -216,6 +226,7 @@ FVector AJTSAutomaticAccessDoor::GetInteractionPromptAnchor_Implementation() con
 
 bool AJTSAutomaticAccessDoor::CanInteract_Implementation(APawn* Pawn) const
 {
+    if (bEncounterLocked) return false;
     // A silent proximity door must leave focus available for the controls behind it.
     if (!bPlayerTogglesDoor && !bRequireManualActivation && RequiredCarriedItem == EJTSItemId::None
         && DisplayName.IsEmpty() && LockedPrompt.IsEmpty() && AuthorizedPrompt.IsEmpty()) return false;

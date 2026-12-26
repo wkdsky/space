@@ -1,6 +1,7 @@
 #include "space/Systems/JTSExpeditionSubsystem.h"
 
 #include "EngineUtils.h"
+#include "UObject/Package.h"
 #include "space/Items/JTSPortableCredentialDock.h"
 #include "space/Items/JTSWorldPickupActor.h"
 #include "space/World/Facility/JTSControlTerminal.h"
@@ -291,6 +292,7 @@ bool UJTSExpeditionSubsystem::LoadSnapshotFromSaveGameSlot(const FString& Physic
 	}
 
 	Snapshot = SaveGame->Snapshot;
+	Snapshot.Mine.Workshop.Restore();
 	Snapshot.RefreshMineAuthority();
 	bSolarResultSaved = Snapshot.SolarHeat.IsTerminal();
 	// Resolve banked weight against the revised curve before scaling for a different crew.
@@ -301,6 +303,7 @@ bool UJTSExpeditionSubsystem::LoadSnapshotFromSaveGameSlot(const FString& Physic
 		Battery.GrantUpgradePoint(MarsBMRandom);
 	}
 	if (Snapshot.MarsBMBattery.CrewSize == 0) Snapshot.MarsBMBattery.UpdateCrewSize(Snapshot.Players.Num());
+	Snapshot.Mine.Skills.MergeBattery(Battery);
 	const FName BmPowerFlag = UJTSMarsPerceptionSubsystem::UndergroundPowerFlag;
 	if (!Snapshot.MarsBMBattery.bPowered || !Snapshot.MarsBMBattery.HasFuel()
 		|| !Snapshot.FacilityFlagIds.Contains(BmPowerFlag))
@@ -817,14 +820,18 @@ void UJTSExpeditionSubsystem::SyncProgression()
 {
     if (!GetWorld() || GetWorld()->GetNetMode()==NM_Client) return;
     Snapshot.RefreshMineAuthority();
+    Snapshot.Mine.Skills.MergeBattery(Snapshot.MarsBMBattery, false);
     if (auto* S=GetWorld()->GetGameState<AJTSGameState>())
     {
         S->LoadedCoordinateIds=Snapshot.LoadedCoordinateIds.Array();
+        const bool bPickupChange = S->Noctis.PickedMask != Snapshot.Noctis.PickedMask;
+        S->Noctis = Snapshot.Noctis;
         S->FacilityFlagIds=Snapshot.FacilityFlagIds.Array();
         S->BlockedEntranceIds=Snapshot.BlockedEntranceIds.Array();
         S->DefeatedEncounterIds=Snapshot.DefeatedEncounterIds.Array();
         S->PublishMarsBMBattery(Snapshot.MarsBMBattery);
         S->SetImportantItems(Snapshot.ImportantItemIds.Array());
+        if (bPickupChange) S->OnRep_Noctis();
         S->ForceNetUpdate();
     }
 }

@@ -40,6 +40,11 @@ public:
 	void ClientReceiveMaterialProcessingResult(bool bSucceeded, const FString& Message);
 	UFUNCTION(Client, Reliable) void ClientShowExpeditionNotice(const FText& Message);
 	UFUNCTION(Client, Reliable) void ClientShowBMShopUnlocks();
+	UFUNCTION(Client, Reliable) void ClientReadFacilityUpdate(const FString& UpdateKey);
+	// Local to this player and expedition. Never included in the host snapshot.
+	TSet<FString> ReadFacilityUpdates;
+	DECLARE_MULTICAST_DELEGATE_OneParam(FOnFacilityRead, const FString&);
+	FOnFacilityRead OnFacilityRead;
 	UFUNCTION(Client, Reliable) void ClientPlayExpeditionSound(class USoundBase* Sound);
 	void ShowExpeditionNotice(const FText& Message, float VerticalAnchor = 1.f / 3.f);
 

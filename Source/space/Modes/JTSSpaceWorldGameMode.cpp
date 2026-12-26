@@ -3,6 +3,8 @@
 #include "space/Modes/JTSSpaceWorldGameMode.h"
 
 #include "Engine/World.h"
+#include "Engine/GameInstance.h"
+#include "UObject/Package.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "space/Core/JTSGameState.h"
@@ -536,12 +538,15 @@ void AJTSSpaceWorldGameMode::ApplyConfiguredStartingItems(AJTSCharacter* Charact
 			if (Item.ItemId == EJTSItemId::PortableCommunicator && !Item.IsEmpty()) TestLoadout.Add(Item);
 		const bool bIssueDevice = TestLoadout.IsEmpty() && IsValid(Terminal)
 			&& TestItemIds.Contains(EJTSItemId::PortableCommunicator);
+		// Keep only EMP stacks the player recovered in the mine. Never replenish them from the PIE kit.
+		for (const FJTSItemInstance& Item : Inventory->GetItemSlots())
+			if (Item.ItemId == EJTSItemId::NoctisEMP && !Item.IsEmpty()) TestLoadout.Add(Item);
 		const int32 PackLimit = Inventory->GetInventoryCapacity() - int32(bIssueDevice);
 		AJTSPlayerState* Player = Character->GetPlayerState<AJTSPlayerState>();
 		int32 GearIndex = 0;
 		for (const EJTSItemId ItemId : TestItemIds)
 		{
-			if (ItemId == EJTSItemId::PortableCommunicator || ItemId == EJTSItemId::None) continue;
+			if (ItemId == EJTSItemId::PortableCommunicator || ItemId == EJTSItemId::NoctisEMP || ItemId == EJTSItemId::None) continue;
 			const FJTSItemInstance Gear = UJTSItemDefinitionLibrary::MakeInstance(ItemId);
 			if (TestLoadout.Num() < PackLimit)
 			{

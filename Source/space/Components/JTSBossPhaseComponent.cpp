@@ -84,6 +84,15 @@ void UJTSBossPhaseComponent::ClearPhaseSpawns()
     Summons.Reset();
     bCoresSpawned = false;
 }
+void UJTSBossPhaseComponent::SetScriptedPhase(int32 Index)
+{
+    if (!GetOwner()->HasAuthority()) return;
+    // Transfer ownership of summons and attacks to the encounter for this instance.
+    GetWorld()->GetTimerManager().ClearTimer(PhaseTimer);
+    PhaseIndex = Index;
+    OnPhaseChanged.Broadcast(PhaseIndex);
+    GetOwner()->ForceNetUpdate();
+}
 void UJTSBossPhaseComponent::ResetPhases()
 {
     if (!GetOwner()->HasAuthority()) return;
@@ -238,6 +247,7 @@ void UJTSBossPhaseComponent::OnRep_Phase()
     if (!HasBegunPlay() && !GetOwner()->HasAuthority()) return;
     auto* B=Cast<AJTSPlanetBoss>(GetOwner()); if (!B || !Phases.IsValidIndex(PhaseIndex)) return;
     const auto& P=Phases[PhaseIndex];
+    if (B->Combat->IsScripted()) { OnPhaseChanged.Broadcast(PhaseIndex); return; }
     if (!P.Attacks.IsEmpty()) B->Combat->Attacks=P.Attacks;
     else if (PhaseIndex == 0) B->Combat->Attacks = RestAttacks;
     B->Combat->WalkSpeed=P.WalkSpeed; B->Combat->ChargeSpeed=P.ChargeSpeed;

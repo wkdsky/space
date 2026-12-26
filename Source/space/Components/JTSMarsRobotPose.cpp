@@ -117,6 +117,14 @@ void UJTSMarsRobotMotionComponent::UpdateStride(float Dt,float Now)
     const auto& G=P.Gait(Setup.Tier);
     const auto& Actor=Owner->GetActorTransform();
     const FVector Origin=Actor.GetLocation();
+    // Once the pad descends the old floor is no longer a valid IK contact.
+    if(State.bInTransfer)
+    {
+        const FVector Delta=Origin-Previous;
+        Previous=Origin;
+        for(auto& Foot:Feet) Foot.Planted+=Delta;
+        return;
+    }
     const FVector Up=AJTSInteriorZone::GetGameplayUp(*Setup.Planet,Origin);
     const FVector Delta=FVector::VectorPlaneProject(Origin-Previous,Up);
     const float Vertical=(Origin-Previous).Dot(Up);
@@ -436,6 +444,14 @@ void UJTSMarsRobotMotionComponent::ApplyPose(USkeletalMeshComponent& Mesh)
     auto& Pose=Mesh.GetEditableComponentSpaceTransforms();
     if (Pose.Num()!=Rest.Num()) return;
     EvaluatePose(Pose,Mesh.GetComponentTransform());
+    if(Setup.bFleet && !Mounts.IsEmpty() && !Mounts.Contains(nullptr))
+    {
+        // The factory replaces the sentry's rigid guns and melee tool.
+        static const FName Stock[]={TEXT("J_Weapon_FrontGun"),TEXT("J_FixedLaser"),TEXT("J_CrystalCannon"),
+            TEXT("J_Pitch"),TEXT("J_HammerSleeve1"),TEXT("J_HammerSleeve2"),TEXT("J_HammerHead")};
+        for(FName Name:Stock)
+            if(const int32* Index=Indices.Find(Name)) Pose[*Index].SetScale3D(FVector::ZeroVector);
+    }
 }
 
 void UJTSMarsRobotMotionComponent::EvaluatePose(TArray<FTransform>& Pose,const FTransform& Frame)
@@ -474,7 +490,16 @@ void UJTSMarsRobotMotionComponent::EvaluatePose(TArray<FTransform>& Pose,const F
         Look.Pitch=FMath::Clamp(Look.Pitch,-65.,65.);
         Apply(Name,LocalAim.IsNearlyZero(2) ? Chassis : RobotPivot(Start,Muzzle,Look.Quaternion()));
     };
-    AimGun(TEXT("J_Weapon_FrontGun"));
+    if(Setup.bFleet && Setup.Tier==EJTSRobotTier::Light)
+    {
+        const FName Joint(TEXT("J_Weapon_FrontGun"));
+        if(const int32* I=Indices.Find(Joint))
+        {
+            const FVector Pin=Rest[*I].GetLocation();
+            Apply(Joint,RobotPivot(Pin,Pin,FQuat(FVector::UpVector,FMath::DegreesToRadians(Weapon.Sweep)))*Chassis);
+        }
+    }
+    else AimGun(TEXT("J_Weapon_FrontGun"));
     AimGun(TEXT("J_FixedLaser"));
     if (State.Action==ERobotPoseAction::Ranged) AimGun(TEXT("J_CrystalCannon"));
     const int32* Pitch=Indices.Find(TEXT("J_Pitch"));

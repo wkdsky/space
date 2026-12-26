@@ -39,6 +39,9 @@ struct SPACE_API FJTSRobotGait
     UPROPERTY(EditAnywhere, BlueprintReadWrite) float LaserDPS = 0;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FVector HitExtent = FVector(43,38,44);
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<USkeletalMesh> Rig;
+    // Indexed by workshop weapon kind minus Pistol. Mesh origins coincide with the rig bearings.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<TObjectPtr<UStaticMesh>> PrimaryArm;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<TObjectPtr<UStaticMesh>> SecondaryArm;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) FTransform RigTransform = FTransform::Identity;
     float TravelSpeed() const { return FMath::Max(1.f, float((Speed.X+Speed.Y)*.5)*DriveScale); }
 };
@@ -105,6 +108,8 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite) float ExposedMultiplier = 1.75f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TSubclassOf<UCameraShakeBase> ImpactShake;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<UMaterialInterface> ShockMaterial;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<UMaterialInterface> TierMarker;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<UMaterialInterface> Gunmetal;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<UStaticMesh> Beam;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<UMaterialInterface> Burning;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<UMaterialInterface> Warning;
@@ -121,6 +126,8 @@ struct FJTSRobotSetup
     UPROPERTY() TObjectPtr<UJTSMarsRobotProfile> Profile;
     // The mine simulates allied durability and combat on its production clock.
     UPROPERTY() bool bFleet = false;
+    UPROPERTY() TArray<int32> Weapons;
+    UPROPERTY() bool bEnhanced = false;
     UPROPERTY() TObjectPtr<UStaticMesh> Beam;
     UPROPERTY() TObjectPtr<UMaterialInterface> Burning;
     UPROPERTY() TObjectPtr<UMaterialInterface> Warning;
@@ -143,6 +150,7 @@ struct SPACE_API FJTSRobotState
     bool CanMove() const { return Action==EJTSRobotAction::Ranged || Action==EJTSRobotAction::HammerIdle; }
     UPROPERTY() bool bRetreat = false;
     UPROPERTY() bool bLaser = false;
+    UPROPERTY() bool bInTransfer = false;
     UPROPERTY() float Started = 0;
     UPROPERTY() int16 StrikeYaw = 0;
     UPROPERTY() FVector_NetQuantize10 Aim = FVector::ZeroVector;

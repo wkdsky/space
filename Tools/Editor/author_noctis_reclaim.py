@@ -203,5 +203,6 @@ for name,p,power,r,temp in [
         max_draw_distance=7200,max_distance_fade_range=1500,use_inverse_squared_falloff=True))
 
 import runpy
+runpy.run_path(str(root/'Tools/Editor/author_reclaim_facilities.py'))
 if 'NM_D1_ReclaimArrow' not in actors:
     runpy.run_path(str(root/'Tools/Editor/author_mine_waymark.py'))

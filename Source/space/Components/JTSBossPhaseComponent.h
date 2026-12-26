@@ -47,6 +47,7 @@ public:
     bool AllowsDamageFrom(AActor* Causer) const;
     void DamageArmor(float Damage);
     void ResetPhases();
+    void SetScriptedPhase(int32 Index);
     void EvaluateHealthPhase();
     UPROPERTY(EditAnywhere) bool bCooperativeFlip=false;
     UPROPERTY(ReplicatedUsing=OnRep_Flip,BlueprintReadOnly) double FlippedUntil=0;

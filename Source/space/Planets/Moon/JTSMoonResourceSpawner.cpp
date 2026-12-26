@@ -49,12 +49,15 @@ AJTSMoonResourceSpawner::AJTSMoonResourceSpawner()
 	SetRootComponent(SceneRoot);
 #if WITH_EDITORONLY_DATA
 	CoverageOutline = CreateEditorOnlyDefaultSubobject<UJTSMoonResourcePreviewComponent>(TEXT("CoverageOutline"));
-	CoverageOutline->SetupAttachment(SceneRoot);
-	CoverageOutline->bIsEditorOnly = true;
-	CoverageOutline->PrimaryComponentTick.bCanEverTick = false;
-	CoverageOutline->SetHiddenInGame(true);
-	CoverageOutline->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	CoverageOutline->SetGenerateOverlapEvents(false);
+	if (CoverageOutline)
+	{
+		CoverageOutline->SetupAttachment(SceneRoot);
+		CoverageOutline->bIsEditorOnly = true;
+		CoverageOutline->PrimaryComponentTick.bCanEverTick = false;
+		CoverageOutline->SetHiddenInGame(true);
+		CoverageOutline->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		CoverageOutline->SetGenerateOverlapEvents(false);
+	}
 #endif
 }
 

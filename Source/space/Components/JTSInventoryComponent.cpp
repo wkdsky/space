@@ -598,6 +598,7 @@ bool UJTSInventoryComponent::TryExtractItemAtSlot(int32 SlotIndex, FGuid Expecte
 	if (GetOwner() == nullptr || !GetOwner()->HasAuthority() || !ItemSlots.IsValidIndex(SlotIndex)
 		|| ItemSlots[SlotIndex].IsEmpty() || !ExpectedInstanceId.IsValid()
 		|| ItemSlots[SlotIndex].InstanceId != ExpectedInstanceId) return false;
+	if (ItemSlots[SlotIndex].ItemId == EJTSItemId::NoctisEMP) return false;
 	OutItem = ItemSlots[SlotIndex];
 	ItemSlots[SlotIndex].Clear();
 	ClearWaistLampIfAbsent();
@@ -615,6 +616,7 @@ bool UJTSInventoryComponent::TryExchangeItemAtSlot(int32 SlotIndex, FGuid Expect
 		|| !UJTSItemDefinitionLibrary::IsGameplayItemAvailable(IncomingItem.ItemId)
 		|| IncomingItem.StackCount > GetEffectiveStackLimit(IncomingItem.ItemId)) return false;
 	const FJTSItemInstance& CurrentItem = ItemSlots[SlotIndex];
+	if (CurrentItem.ItemId == EJTSItemId::NoctisEMP || IncomingItem.ItemId == EJTSItemId::NoctisEMP) return false;
 	if (CurrentItem.IsEmpty() ? ExpectedInstanceId.IsValid()
 		: !ExpectedInstanceId.IsValid() || CurrentItem.InstanceId != ExpectedInstanceId) return false;
 	const int32 ReplacedCount = CurrentItem.ItemId == IncomingItem.ItemId ? CurrentItem.StackCount : 0;
@@ -664,7 +666,7 @@ bool UJTSInventoryComponent::DropItemAtSlot(int32 SlotIndex)
 bool UJTSInventoryComponent::CanDiscardItemAtSlot(int32 SlotIndex) const
 {
 	const FJTSItemInstance Item = GetItemAtSlot(SlotIndex);
-	return !Item.IsEmpty();
+	return !Item.IsEmpty() && Item.ItemId != EJTSItemId::NoctisEMP;
 }
 
 bool UJTSInventoryComponent::DropItemQuantityAtSlot(int32 SlotIndex, int32 Count)

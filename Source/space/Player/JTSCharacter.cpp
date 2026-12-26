@@ -1845,6 +1845,13 @@ void AJTSCharacter::HandleAttackStarted(const FInputActionValue& Value)
 		StellarWeaponComponent->SetPrimary(true);
 		return;
 	}
+	if (InventoryComponent && InventoryComponent->GetActiveItemId() == EJTSItemId::NoctisEMP)
+	{
+		FVector Origin, Direction;
+		if (RangedWeaponComponent && RangedWeaponComponent->GetCameraRay(Origin, Direction))
+			InventoryComponent->ServerThrowNoctisEMP(InventoryComponent->GetActiveItem().InstanceId, Direction);
+		return;
+	}
 	if (IsValid(RangedWeaponComponent) && RangedWeaponComponent->HasActiveRangedWeapon())
 	{
 		RangedWeaponComponent->StartFire();

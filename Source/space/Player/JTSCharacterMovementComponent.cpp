@@ -162,17 +162,25 @@ void UJTSCharacterMovementComponent::PhysSteeredWindrow(float DeltaSeconds, AJTS
     // Recover the two key axes after character movement normalizes diagonal input.
     const double Steering = Turner.bRideable ? FMath::Sign(SteerInput) * (FMath::Abs(SteerInput) > .1) : SteerInput;
     const double Throttle = !Turner.bRideable ? 1. : FMath::Abs(DriveInput) < .1 ? 0. : FMath::Sign(DriveInput);
-    const double TopSpeed = GetMaxSpeed();
-    const double SteerRate = FMath::DegreesToRadians(95. + FMath::Min(65., .4 * (Turner.GetEffectiveTravelSpeed() - Turner.TravelSpeed)));
+    const auto Drive = Turner.GetReclaimDrive();
+    const bool ZeroTurn = Drive.IsSet() && Drive->bZeroTurn;
+    const double TopSpeed = Drive.IsSet() ? Drive->Speed : GetMaxSpeed();
+    const double SteerRate = FMath::DegreesToRadians(Drive.IsSet() ? Drive->TurnDegrees : 95. + .4 * (TopSpeed - Turner.TravelSpeed));
     const int32 Steps = FMath::Clamp(FMath::CeilToInt(DeltaSeconds / .025f), 1, 20);
     const double StepTime = DeltaSeconds / Steps;
     double Speed = FMath::Clamp(Velocity.Dot(StartForward), Turner.bRideable ? -TopSpeed : 0., TopSpeed);
     for (int32 Step = 0; Step < Steps; ++Step)
     {
         Speed = FMath::FInterpConstantTo(Speed, Throttle * TopSpeed, StepTime, Throttle * Speed <= 0. ? 620. : 380.);
-        if (Turner.bRideable && FMath::IsNearlyZero(Speed)) { Velocity = FVector::ZeroVector; continue; }
-        // A seated driver's steering follows signed wheel travel, including when backing up.
-        const double YawRate = Turner.bRideable ? FMath::Clamp(Speed / 225., -SteerRate, SteerRate) : SteerRate;
+        if (Turner.bRideable && FMath::IsNearlyZero(Speed) && (!ZeroTurn || Steering == 0.))
+        {
+            Velocity = FVector::ZeroVector;
+            continue;
+        }
+        // Wheeled steering follows signed travel. Differential tracks can yaw without throttle.
+        double YawRate = SteerRate;
+        if (Turner.bRideable && !ZeroTurn)
+            YawRate = Drive.IsSet() ? SteerRate * Speed / TopSpeed : FMath::Clamp(Speed / 225., -SteerRate, SteerRate);
         const FQuat Turn(Up, Steering * YawRate * StepTime);
         const FVector Forward = Player.GetActorForwardVector();
         const FVector Direction = (Forward + Turn.RotateVector(Forward)).GetSafeNormal();
@@ -198,7 +206,7 @@ void UJTSCharacterMovementComponent::PhysSteeredWindrow(float DeltaSeconds, AJTS
         };
 
         FTransform CartEnd;
-        const FVector BalancedPivot = Turner.bRideable ? CartOffset - Forward * 100. : CartOffset * 0.55;
+        const FVector BalancedPivot = ZeroTurn ? CartOffset : Turner.bRideable ? CartOffset - Forward * 100. : CartOffset * 0.55;
         const FVector Travel = Direction * Speed * StepTime;
         if (TryStep(Travel, BalancedPivot, CartEnd))
         {
@@ -212,6 +220,12 @@ void UJTSCharacterMovementComponent::PhysSteeredWindrow(float DeltaSeconds, AJTS
         }
 
         // Allow turning in place away from an obstacle rather than wedging against walls or curbs.
+        if (ZeroTurn && Steering != 0. && Speed != 0. && TryStep(FVector::ZeroVector, CartOffset, CartEnd))
+        {
+            Speed = 0.;
+            Velocity = FVector::ZeroVector;
+            continue;
+        }
         if (!Turner.bRideable && FMath::Abs(Steering) > UE_KINDA_SMALL_NUMBER
             && (TryStep(FVector::ZeroVector, BalancedPivot, CartEnd)
                 || TryStep(FVector::ZeroVector, CartOffset, CartEnd)

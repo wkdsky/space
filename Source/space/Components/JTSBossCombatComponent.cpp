@@ -36,6 +36,7 @@ double UJTSBossCombatComponent::Now() const
 float UJTSBossCombatComponent::GetActionElapsed() const { return FMath::Max(0., Now() - ActionStart); }
 float UJTSBossCombatComponent::GetActionDuration() const
 {
+	if (IsScripted() && Action != EJTSBossAction::Death) return ScriptedDuration;
 	if (Action == EJTSBossAction::Emerge) return EmergenceDuration;
 	if (Action == EJTSBossAction::Stagger) return ActiveStaggerSeconds;
 	if (Action == EJTSBossAction::Phase2Transform) return UJTSBossStasisCombatComponent::TransformSeconds;
@@ -50,7 +51,7 @@ float UJTSBossCombatComponent::GetActionDuration() const
 bool UJTSBossCombatComponent::IsDamageable() const
 {
 	return IsDormant() || (bEncounterActive && Action != EJTSBossAction::Death
-		&& (bDormantIdle || Action != EJTSBossAction::Emerge || GetActionElapsed() >= EmergenceDuration * .8f));
+		&& (IsScripted() || bDormantIdle || Action != EJTSBossAction::Emerge || GetActionElapsed() >= EmergenceDuration * .8f));
 }
 bool UJTSBossCombatComponent::IsVulnerable() const
 {
@@ -110,10 +111,23 @@ void UJTSBossCombatComponent::Wake()
 	BeginAction(EJTSBossAction::Emerge);
 	GetWorld()->GetTimerManager().SetTimer(UpdateTimer, this, &ThisClass::Update, .04f, true);
 }
+void UJTSBossCombatComponent::PlayScriptedAction(EJTSBossAction Clip, double Start, float Seconds)
+{
+	if (!GetOwner()->HasAuthority() || !Boss.IsValid() || !bEncounterActive || Boss->Health->IsDead()) return;
+	GetWorld()->GetTimerManager().ClearTimer(UpdateTimer);
+	HitPlayers.Reset();
+	Target.Reset();
+	ScriptedDuration = Seconds;
+	Action = Clip;
+	ActionStart = Start;
+	Boss->RefreshAction();
+	Boss->ForceNetUpdate();
+}
 void UJTSBossCombatComponent::ResetCombat()
 {
 	if (!GetOwner()->HasAuthority() || !Boss.IsValid() || !bEncounterActive || Boss->Health->IsDead()) return;
 	bEncounterActive = false;
+	ScriptedDuration = 0;
 	if (Stasis) Stasis->ClearEncounter();
 	GetWorld()->GetTimerManager().ClearTimer(UpdateTimer);
 	Boss->Health->SetInvulnerable(true);
@@ -274,6 +288,7 @@ void UJTSBossCombatComponent::ApproachLure(AActor* Source)
 }
 void UJTSBossCombatComponent::HoldStagger(float Seconds)
 {
+	if (IsScripted()) return;
 	if (!GetOwner()->HasAuthority() || !bEncounterActive || Boss->Health->IsDead()) return;
 	ActiveStaggerSeconds = FMath::Max(.1f, Seconds);
 	BeginAction(EJTSBossAction::Stagger);
@@ -578,6 +593,7 @@ void UJTSBossCombatComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(UJTSBossCombatComponent, bDormantIdle);
 	DOREPLIFETIME(UJTSBossCombatComponent, bEncounterActive);
 	DOREPLIFETIME(UJTSBossCombatComponent, ActiveStaggerSeconds);
+	DOREPLIFETIME(UJTSBossCombatComponent, ScriptedDuration);
 }
 void UJTSBossCombatComponent::EndPlay(const EEndPlayReason::Type Reason)
 {

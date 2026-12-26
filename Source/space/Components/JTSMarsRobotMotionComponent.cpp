@@ -1,6 +1,7 @@
 #include "space/Components/JTSMarsRobotMotionComponent.h"
 
 #include "Components/BoxComponent.h"
+#include "Components/MaterialBillboardComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SphereComponent.h"
@@ -52,7 +53,7 @@ UJTSMarsRobotMotionComponent::UJTSMarsRobotMotionComponent()
 void UJTSMarsRobotMotionComponent::Initialize(const FJTSRobotSetup& InSetup)
 {
     Setup=InSetup;
-    if (GetOwner()->HasAuthority() && !Setup.bFleet)
+    if (GetOwner()->HasAuthority())
     {
         Combat=NewObject<UJTSMarsRobotCombatComponent>(GetOwner());
         Combat->RegisterComponent();
@@ -107,6 +108,7 @@ void UJTSMarsRobotMotionComponent::Bind()
     }
     Mesh->SetVisibility(BodyIndex!=INDEX_NONE);
     if (Bot->State==EJTSForagerState::Dead) { Bot->OnRep_State(); return; }
+    if (BodyIndex!=INDEX_NONE) AssembleVisuals(*Mesh);
     if (!Setup.Beam) return;
     auto MakeSegments=[&](UMaterialInterface* Material)
     {
@@ -120,16 +122,16 @@ void UJTSMarsRobotMotionComponent::Bind()
         Parts->RegisterComponent();
         return Parts;
     };
-    auto* HeavyMaterial=P.ShockMaterial ? P.ShockMaterial.Get() : Setup.Burning.Get();
-    Effects=MakeSegments(Setup.Tier==EJTSRobotTier::Heavy ? HeavyMaterial : Setup.Burning.Get());
+    Effects=MakeSegments(Setup.Burning);
     Effects->SetNumCustomDataFloats(3);
-    Warning=MakeSegments(Setup.Warning);
+    if(!Setup.bFleet) Warning=MakeSegments(Setup.Warning);
 }
 
 void UJTSMarsRobotMotionComponent::StopForSalvage()
 {
     // Let the creature's shutdown clip drive the same pose that the ship will display.
     bBound=false;
+    if (TierMarker) TierMarker->SetVisibility(false);
     if (Effects) Effects->ClearInstances();
     if (Warning) Warning->ClearInstances();
     if (auto* Bot=Cast<AJTSPlanetSurfaceCreature>(GetOwner()))
@@ -154,10 +156,11 @@ float UJTSMarsRobotMotionComponent::DamageScale() const
 }
 
 // The settlement owns the route at 10 Hz. Move the visible unit between its samples.
-void UJTSMarsRobotMotionComponent::SetFleetTarget(const FVector& Point)
+void UJTSMarsRobotMotionComponent::SetFleetTarget(const FVector& Point,const FVector& Facing)
 {
     if (!Setup.bFleet || !GetOwner()->HasAuthority()) return;
     FleetTarget=Point;
+    FleetFacing=Facing;
     FleetRemaining=.1f;
 }
 
@@ -165,7 +168,7 @@ void UJTSMarsRobotMotionComponent::Advance(float Dt)
 {
     if (!bBound || !IsValid(Setup.Planet) || Dt<=0) return;
     const float Now=Clock();
-    if (Combat && GetOwner()->HasAuthority()) Combat->Simulate(*this,Now,Dt);
+    if (!Setup.bFleet && Combat && GetOwner()->HasAuthority()) Combat->Simulate(*this,Now,Dt);
     if (FleetRemaining>0)
     {
         AActor* Unit=GetOwner();
@@ -173,7 +176,7 @@ void UJTSMarsRobotMotionComponent::Advance(float Dt)
         const FVector Next=FMath::Lerp(Start,FleetTarget,FMath::Min(1.f,Dt/FleetRemaining));
         const FVector Up=AJTSInteriorZone::GetGameplayUp(*Setup.Planet,Next);
         const FVector Forward=Unit->GetActorForwardVector();
-        const FVector Facing=(Next-Start).GetSafeNormal(UE_SMALL_NUMBER,Forward);
+        const FVector Facing=FleetFacing.IsNearlyZero() ? (Next-Start).GetSafeNormal(UE_SMALL_NUMBER,Forward) : FleetFacing;
         const double Angle=FMath::RadiansToDegrees(FMath::Atan2(Up.Dot(Forward.Cross(Facing)),Forward.Dot(Facing)));
         const double Limit=Setup.Config().Gait(Setup.Tier).TurnDegreesPerSecond*Dt;
         Unit->SetActorLocationAndRotation(Next,FRotationMatrix::MakeFromZX(Up,
@@ -194,6 +197,15 @@ void UJTSMarsRobotMotionComponent::Advance(float Dt)
         if (Left>0)
             Weapon.Sweep=FMath::Lerp(PreviousSweep,-.5f*P.SweepDegrees,1-FMath::Square(Left/(Left+Dt)));
     }
+    // Slew the traversing mounts towards the replicated shot. The opposite
+    // medium pedestal stays on its own fixed saddle.
+    if(Setup.bFleet && Setup.Tier!=EJTSRobotTier::Heavy)
+    {
+        const FVector Target=GetOwner()->GetActorTransform().InverseTransformPosition(FleetEnds[0]);
+        const float Yaw=FleetFlash[0]+.25f>Now && FleetFlash[0]>0 ?
+            float(FMath::Clamp(Target.Rotation().Yaw,-15.,15.)) : 0.f;
+        Weapon.Sweep=FMath::FInterpTo(PreviousSweep,Yaw,Dt,13.f);
+    }
     UpdateStride(Dt,Now);
     auto* Creature=CastChecked<AJTSPlanetSurfaceCreature>(GetOwner());
     const auto& G=Setup.Config().Gait(Setup.Tier);
@@ -208,7 +220,11 @@ void UJTSMarsRobotMotionComponent::Advance(float Dt)
     }
     LocalAim=LocalAim.IsNearlyZero() || State.Aim.IsNearlyZero() ? FVector(State.Aim) :
         FMath::VInterpTo(LocalAim,FVector(State.Aim),Dt,24.f);
-    if (Effects) UpdateEffects(Now);
+    if (Effects)
+    {
+        if(Setup.bFleet) DrawFleetShots(Now);
+        else UpdateEffects(Now);
+    }
 }
 
 void UJTSMarsRobotMotionComponent::Shot_Implementation(FVector_NetQuantize10 LocalEnd)
@@ -227,8 +243,7 @@ void UJTSMarsRobotMotionComponent::UpdateEffects(float Now)
     const auto Action=State.Action;
     const FVector Size=(Setup.Beam->GetBounds().BoxExtent*2).ComponentMax(FVector(1));
     const bool bHeavy=Setup.Tier==EJTSRobotTier::Heavy;
-    const FLinearColor Tint=bHeavy ? FLinearColor(1,.018f,.045f) :
-        Setup.Tier==EJTSRobotTier::Light ? FLinearColor(.025f,.6f,1) : FLinearColor(1,.30f,.018f);
+    const FLinearColor Tint(1,.008f,.015f);
     FJTSRobotStrokes Bright{*Effects,Size,Tint}, Dim{*Warning,Size,Tint};
     auto Line=[&](FVector A,FVector B,float Width,bool bWarning=false)
     {

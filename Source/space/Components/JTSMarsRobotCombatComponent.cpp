@@ -1,6 +1,7 @@
 #include "space/Components/JTSMarsRobotCombatComponent.h"
 
 #include "Engine/World.h"
+#include "space/Core/JTSWorkshop.h"
 #include "EngineUtils.h"
 #include "space/Planets/Mars/JTSMineSettlement.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -37,6 +38,41 @@ void UJTSRobotImpactPattern::UpdateShakePatternImpl(const FCameraShakePatternUpd
 UJTSMarsRobotCombatComponent::UJTSMarsRobotCombatComponent()
 {
     PrimaryComponentTick.bCanEverTick=false;
+}
+
+float UJTSMarsRobotCombatComponent::FireFleet(UJTSMarsRobotMotionComponent& Motion,float Dt,float Power,
+    const FVector& Aim,float& ThroughDamage)
+{
+    ThroughDamage=0;
+    const auto& Loadout=Motion.Setup;
+    if(!GetOwner()->HasAuthority() || !Loadout.bFleet || Dt<=0) return 0;
+    const int32 Count=FMath::Min(Loadout.Weapons.Num(),2);
+    float PrimaryDamage=0;
+    const FVector Local=GetOwner()->GetActorTransform().InverseTransformPosition(Aim);
+    for(int32 Slot=0;Slot<Count;++Slot)
+    {
+        const int32 Kind=Loadout.Weapons[Slot];
+        // Preserve the chassis power budget across both medium hardpoints.
+        float Period=.65f, Scale=1.f;
+        switch(Kind)
+        {
+        case JTSShop::Gun: Period=.10f; Scale=1.12f; break;
+        case JTSShop::Laser: Period=.25f; Scale=1.20f; break;
+        case JTSShop::Cannon: Period=1.6f; Scale=1.35f; break;
+        case JTSShop::Pistol: break;
+        default: continue;
+        }
+        Reload[Slot]-=Dt;
+        if(Reload[Slot]>=-UE_KINDA_SMALL_NUMBER) continue;
+        const int32 Shots=FMath::CeilToInt((-Reload[Slot]-UE_KINDA_SMALL_NUMBER)/Period);
+        Reload[Slot]+=Period*Shots;
+        const float Amount=Power*(Loadout.bEnhanced?1.25f:1.f)*Scale*Period*Shots/Count;
+        PrimaryDamage+=Amount;
+        const bool Pierces=Kind==JTSShop::Cannon;
+        if(Pierces) ThroughDamage+=Amount*.75f;
+        Motion.FleetShot(Slot,Pierces?Local+Local.GetSafeNormal()*600:Local);
+    }
+    return PrimaryDamage;
 }
 
 void UJTSMarsRobotCombatComponent::Orders(const FVector& Anchor,const TArray<AJTSCharacter*>& Players)

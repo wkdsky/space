@@ -40,6 +40,9 @@ class SPACE_API UJTSMarsRobotCombatComponent : public UActorComponent
 public:
     UJTSMarsRobotCombatComponent();
     void Orders(const FVector& Anchor,const TArray<AJTSCharacter*>& Players);
+    // Returns damage to the primary target. Only rail rounds carry damage beyond it.
+    float FireFleet(UJTSMarsRobotMotionComponent& Motion,float Dt,float Power,const FVector& Aim,
+        float& ThroughDamage);
     void SetRoute(TArray<FVector> Points, const FVector& Facing, bool bRestored);
     bool HasRoute() const {return !Route.IsEmpty();}
     void Simulate(UJTSMarsRobotMotionComponent& Motion,float Now,float Dt);
@@ -48,6 +51,7 @@ public:
 private:
     TWeakObjectPtr<class AJTSMineSettlement> Mine;
     float NextMineSearch=0;
+    float Reload[2]={};
     bool Clear(const FVector& Start,AActor* Player) const;
     void Steer(const FJTSRobotSetup& Setup,const FVector& Direction,const FVector& Facing,float Dt);
     void Hit(UJTSMarsRobotMotionComponent& Motion,float PreviousAge,float Age);

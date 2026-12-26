@@ -9,6 +9,7 @@ enum class EJTSBMUpgrade : uint8
 {
     ExtraDropChance, TurnerSpeed, CritChance, BatchDepositBonus, DrainRate, Capacity, TurnerShockStun UMETA(Hidden), AverageBlockWeight,
     TripleDropChance, QuintupleDropChance, ExcavationFrequency, BlowerChain, StormSweep,
+    RidingTurner, RollerWidth, Stabilizer,
     Count UMETA(Hidden)
 };
 
@@ -68,7 +69,21 @@ struct SPACE_API FJTSBMBatteryState
     UPROPERTY() int32 PendingGrams = 0;
     UPROPERTY() int32 PendingBlocks = 0;
 
-    float PoolKg() const { return ReserveSeconds / 15.f; }
+    float MediumThreshold() const { return GetStacks(EJTSBMUpgrade::Stabilizer) ? .32f : MediumLightingRatio; }
+    float FullThreshold() const { return GetStacks(EJTSBMUpgrade::Stabilizer) ? .70f : FullLightingRatio; }
+    float RollerScale() const { return 1.f + .1f * GetStacks(EJTSBMUpgrade::RollerWidth); }
+    static constexpr float FuelPerKg = 15.f;
+    float PoolKg() const { return ReserveSeconds / FuelPerKg; }
+    bool CanSpendKg(float Kg) const
+    {
+        return Kg >= 0 && FMath::IsFinite(ReserveSeconds) && ReserveSeconds >= Kg * FuelPerKg;
+    }
+    void DebitKg(float Kg)
+    {
+        check(CanSpendKg(Kg));
+        ReserveSeconds -= Kg * FuelPerKg;
+        if (!HasFuel()) bPowered = false;
+    }
     float OverflowRuntime() const { return FMath::Max(0.f, ReserveSeconds - CapacitySeconds()) / DrainPerSecond(); }
     static FName BasePlanFlag() { return TEXT("Mars_B_BasePlan"); }
     static constexpr int32 ProductCount = 10;
@@ -86,8 +101,10 @@ struct SPACE_API FJTSBMBatteryState
     float ChainMultiplier() const;
     float SurgeChance(int32 Count) const;
     int32 RollGrams(FRandomStream& Random, bool& bAmber) const;
+    FJTSBMIntakeCue CreditMass(int32 Count, int32 Grams, FRandomStream& Random);
     FJTSBMIntakeCue DepositMass(int32 Count, int32 Grams, FRandomStream& Random);
     int32 GetStacks(EJTSBMUpgrade Upgrade) const;
+    static int32 UpgradeWeightKg(int32 Step, int32 Players);
     int32 NextLevelXP() const;
     int32 WeightToNextUpgrade() const;
     FText GetUpgradeProgressText() const;

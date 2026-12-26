@@ -58,7 +58,8 @@ enum class EJTSItemId : uint8
 	Vermicake UMETA(DisplayName = "Vermicake"),
 	ClimbingRope UMETA(DisplayName = "Climbing Rope"),
 	WormKingPheromone UMETA(DisplayName = "蠕王信息素"),
-	Fertilizer UMETA(DisplayName = "生物肥料")
+	Fertilizer UMETA(DisplayName = "生物肥料"),
+	NoctisEMP UMETA(DisplayName = "N1 EMP 爆弹")
 };
 
 /** Item behavior is composed from these capability bits instead of mutually exclusive item classes. */

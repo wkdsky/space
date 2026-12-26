@@ -1,42 +1,52 @@
 #include "space/Core/JTSWorkshop.h"
 #include "space/Core/JTSWorkshopHistory.h"
 
+#include "space/Core/JTSMineProgress.h"
+
 namespace JTSShop
 {
     const FDevice Devices[]={
-        {TEXT("机身"),3,3,{16,1}}, {TEXT("头部"),3,2,{14,1}}, {TEXT("足部"),3,2,{12,0}},
-        {TEXT("基础武器"),3,2,{16,1}}, {TEXT("强化台"),3,3,{22,1}},
-        {TEXT("轻型组装台"),6,4,{34,2}}, {TEXT("中型组装台"),6,5,{48,3}}, {TEXT("重型组装台"),6,5,{68,4}}
+        {TEXT("核心生产机"),20,3,3,36}, {TEXT("机身生产机"),21,3,3,42},
+        {TEXT("机足生产机"),22,3,3,32}, {TEXT("武器原型机"),24,3,3,36},
+        {TEXT("原型机组装台"),23,6,4,64}, {TEXT("中型组装台"),27,6,5,88},
+        {TEXT("重型组装台"),30,6,5,126}, {TEXT("手枪加工台"),25,3,3,32},
+        {TEXT("机关枪加工台"),28,3,3,48}, {TEXT("激光加工台"),29,3,3,68},
+        {TEXT("电磁炮加工台"),31,3,3,96}, {TEXT("武器装配台"),23,6,4,54},
+        {TEXT("零件制造机"),34,3,3,50}, {TEXT("增效信标"),43,3,3,100},
+        {TEXT("部位强化器"),41,1,1,24}, {TEXT("随机翻倍机"),42,1,1,36}
     };
     const FRecipe Recipes[]={
-        {TEXT("机身"),8,{5,0},{}},{TEXT("头部"),7,{4,1},{}},{TEXT("足部"),6,{4,0},{}},{TEXT("基础武器"),5,{3,0},{}},
-        {TEXT("强化机身"),12,{8,1},{0}},{TEXT("强化头部"),9,{7,1},{1}},{TEXT("强化足部"),12,{7,1},{2}},
-        {TEXT("机枪"),6,{3,0},{3}},{TEXT("激光枪"),8,{5,0},{3}},{TEXT("电磁炮"),12,{12,0},{3}},
-        {TEXT("轻型机"),14,{5,1},{0,1,2,7}},{TEXT("中型机"),20,{14,2},{0,5,2,7,8}},{TEXT("重型机"),28,{33,4},{4,1,6,8,9}}
+        {TEXT("核心"),7,{4,0},{}}, {TEXT("机身"),8,{5,0},{}}, {TEXT("机足"),6,{4,0},{}},
+        {TEXT("武器素坯"),5,{3,0},{}}, {TEXT("轻型原型底盘"),14,{0,2},{Core,Body,Feet}},
+        {TEXT("中型双槽底盘"),20,{0,4},{Light}}, {TEXT("重型三环底盘"),28,{0,10},{Medium}},
+        {TEXT("手枪"),6,{3,0},{Blank}}, {TEXT("机枪"),8,{5,0},{Blank}},
+        {TEXT("激光"),10,{8,0},{Blank}}, {TEXT("电磁炮"),14,{12,0},{Blank}},
+        {TEXT("武装出厂"),4,{0,0},{-1}}, {TEXT("机器人零件"),10,{8,0},{}},
+        {TEXT("增效光环"),1,{0,0},{}}, {TEXT("强化"),1,{0,0},{}}, {TEXT("翻倍"),1,{0,0},{}}
     };
-    const FIntPoint Upgrades[]={{28,1},{54,2}};
+    const int Upgrades[]={2,4,8};
     const TCHAR* const Destinations[]={TEXT("停用"),TEXT("待命"),TEXT("A 深脉采矿场"),TEXT("B 冷热调温站"),TEXT("C 双炉精炼厂"),TEXT("D 机件装配厂")};
-    static FIntPoint Investment(int Item)
+
+    bool Unlocked(const FJTSReclaimSkillState& Tree,int Kind)
     {
-        FIntPoint Sum=Recipes[Item].Fee;
-        for(int Input:Recipes[Item].Needs) Sum+=Investment(Input);
-        return Sum;
+        if(Kind<0 || Kind>=DeviceCount)return false;
+        const int Id=Devices[Kind].Skill;
+        return Tree.Unlocked(Id) && Tree.MeetsRequirements(*FJTSReclaimSkill::Find(Id));
     }
-    static bool Pay(FIntPoint& Bag,FIntPoint Cost)
+    bool Compatible(const FJTSReclaimSkillState& Tree,int Chassis,int Weapon)
     {
-        if(Bag.X<Cost.X || Bag.Y<Cost.Y)return false;
-        Bag-=Cost;
-        return true;
+        if(Chassis<Light || Chassis>Heavy || Weapon<Pistol || Weapon>Cannon || !Unlocked(Tree,Weapon))return false;
+        return Chassis==Heavy ? Weapon==Laser || Weapon==Cannon : Weapon!=Cannon;
     }
 }
-int FShopMachine::Product() const
+int FShopMachine::Outputs() const
 {
-    if(Kind==JTSShop::Enhancer)return Source<0?-1:Source==3?Weapon:Source+4;
-    return Kind<JTSShop::Enhancer?Kind:Kind+5;
+    if(Kind<=JTSShop::Blank)return Level==3?3:Level?2:1;
+    return Kind<=JTSShop::Heavy?1:0;
 }
 int FShopMachine::Inputs() const
 {
-    return Kind==JTSShop::Enhancer?1:JTSShop::Recipes[Product()].Needs.Num();
+    return JTSShop::Recipes[Kind].Needs.Num();
 }
 FIntPoint FShopMachine::Size() const
 {
@@ -46,7 +56,9 @@ FIntPoint FShopMachine::Size() const
 FIntPoint FShopMachine::Port(bool Output,int Index,bool Outside) const
 {
     auto D=JTSShop::Devices[Kind];
-    int N=Output?2:Inputs();
+    // Keep already wired output coordinates stable across all three upgrades.
+    int N=Output?1:Inputs();
+    if(Output && Index>0){N=2; --Index;}
     FIntPoint P(Output?D.W-1:0,N==1?(D.H-1)/2:FMath::RoundToInt(float((D.H-1)*Index)/(N-1)));
     if(Outside)P.X+=Output?1:-1;
     for(int I=0;I<Rotation;++I){P={D.H-1-P.Y,P.X};Swap(D.W,D.H);}
@@ -67,8 +79,39 @@ bool FJTSWorkshop::Free(FIntPoint P,int Ignore) const
     for(const auto& E:Belts)if(E.Cells.Contains(P))return false;
     return true;
 }
+void FJTSWorkshop::Restore()
+{
+    if(LayoutVersion!=8 || Arsenal.Num()!=4 || EnhancedStock.Num()!=4 ||
+        Machines.ContainsByPredicate([](const auto& M){
+            return M.Kind<0 || M.Kind>=JTSShop::DeviceCount || M.Level<0 || M.Level>3;
+        }) || Belts.ContainsByPredicate([this](const auto& E){
+            return !Find(E.From) || !Find(E.To) || E.Item<0 || E.Item>JTSShop::Heavy ||
+                E.Cells.IsEmpty() || E.Cells.Num()!=E.Cargo.Num();
+        }))
+    {
+        *this=FJTSWorkshop{};
+        LayoutVersion=8;
+        Arsenal.Init(0,4);
+        EnhancedStock.Init(0,4);
+    }
+}
+int FJTSWorkshop::RidingBelt(const FShopMachine& M) const
+{
+    int Id=0;
+    for(const auto& E:Belts)
+    {
+        int I=E.Cells.IndexOfByKey(M.Origin);
+        if(I<0)continue;
+        if(Id || I==0 || I+1>=E.Cells.Num() || E.Cells[I+1]-E.Cells[I]!=E.Cells[I]-E.Cells[I-1])return 0;
+        for(const auto& N:Machines)if(N.Id!=M.Id &&
+            (N.Origin==M.Origin || (N.BeltId==E.Id && N.Kind==M.Kind)))return 0;
+        Id=E.Id;
+    }
+    return Id;
+}
 bool FJTSWorkshop::Fits(const FShopMachine& M) const
 {
+    if(M.Rider())return RidingBelt(M)!=0;
     for(int Y=0;Y<M.Size().Y;++Y)for(int X=0;X<M.Size().X;++X)
         if(!Free(M.Origin+FIntPoint(X,Y),M.Id))return false;
     return true;
@@ -87,6 +130,7 @@ FString FJTSWorkshop::CheckPath(const TArray<FIntPoint>& Path) const
             return TEXT("路径越界、重叠或不连续");
         Seen.Add(P);
         if(Free(P))continue;
+        for(const auto& M:Machines)if(M.Rider() && P==M.Origin)return TEXT("跨带设备不可架桥");
         int Cross=0;
         for(const auto& E:Belts)
         {
@@ -102,12 +146,11 @@ TArray<int32> FJTSWorkshop::Loss(const FShopOrder& O) const
     TArray<int32> Counts;
     for(const auto& E:Belts)
     {
-        if(!(O.Op==EShopOp::Cut?E.Id==O.A:O.Op==EShopOp::Remove?(E.From==O.A || E.To==O.A):
-            O.Op==EShopOp::Weapon && E.From==O.A))continue;
+        if(!(O.Op==EShopOp::Cut?E.Id==O.A:O.Op==EShopOp::Remove && (E.From==O.A || E.To==O.A)))continue;
         for(uint8 C:E.Cargo)if(C)
         {
-            if(Counts.IsEmpty())Counts.SetNumZeroed(10);
-            ++Counts[E.Item];
+            if(Counts.IsEmpty())Counts.SetNumZeroed(JTSShop::Heavy+1);
+            Counts[E.Item]+=C&JTSShop::Extra?2:1;
         }
     }
     return Counts;
@@ -118,13 +161,13 @@ namespace JTSShop
     static bool Transfer(const TArray<uint8>& From,TArray<uint8>& To)
     {
         int Remaining=0;
-        for(auto C:From)Remaining+=C;
+        for(auto C:From)Remaining+=C!=0;
         if(Remaining>To.Num())return false;
         int Last=To.Num();
         for(int I=From.Num()-1;I>=0;--I)if(From[I])
         {
             Last=FMath::Max(--Remaining,FMath::Min(Last-1,To.Num()-From.Num()+I));
-            To[Last]=1;
+            To[Last]=From[I];
         }
         return true;
     }
@@ -159,63 +202,22 @@ namespace JTSShop
     }
 }
 
-FString FJTSWorkshop::Edit(const FShopOrder& O)
+FString FJTSWorkshop::Edit(const FShopOrder& O,const FJTSReclaimSkillState& Tree,FJTSMineProgress* Mine)
 {
     using namespace JTSShop;
     using Op=EShopOp;
     if(O.Revision!=Revision)return TEXT("布局已变化，请重试");
+    if(LayoutVersion!=8)Restore();
     auto* M=Machines.FindByPredicate([&](const auto& N){return N.Id==O.A;});
     const auto Invalid=TEXT("操作无效");
-    if(O.Op==Op::Starter)
-    {
-        if(!Machines.IsEmpty())return TEXT("快速建线需要空车间");
-        // Build through the same placement and connection checks as manual construction.
-        auto Copy=*this;
-        int Base=Serial;
-        if(O.A<0 || O.A>2)return Invalid;
-        const bool HeavyLine=O.A==2;
-        const int Count=O.A==0?6:HeavyLine?9:8;
-        const int Kinds[]={Light+O.A,Body,Head,Feet,Gun,Enhancer,Enhancer,Enhancer,Enhancer};
-        const int X=HeavyLine?23:22;
-        const FIntPoint Positions[]={{33,12},{16,8},{16,12},{16,15},{16,20},
-            {X,O.A==0?19:HeavyLine?8:12},{X,HeavyLine?15:19},{X,HeavyLine?19:22},{X,22}};
-        for(int I=0;I<Count;++I)
-        {
-            FShopOrder P; P.A=Kinds[I]; P.Point=Positions[I]; P.Revision=Copy.Revision;
-            FString Err=Copy.Edit(P);
-            if(!Err.IsEmpty())return Err;
-            Copy.Machines.Last().On=true;
-            if(I>=7)Copy.Machines.Last().Weapon=I+1;
-        }
-        struct FLink {int From,Out,To,In,Bend;};
-        TArray<FLink> Links;
-        if(O.A==0)Links={{5,0,6,0,21},{2,0,1,0,32},{3,0,1,1,31},{4,0,1,2,30},{6,0,1,3,31}};
-        else if(O.A==1)Links={{3,0,6,0,21},{5,0,7,0,21},{5,1,8,0,20},{2,0,1,0,32},
-            {6,0,1,1,31},{4,0,1,2,30},{7,0,1,3,31},{8,0,1,4,32}};
-        else Links={{2,0,6,0,22},{4,0,7,0,22},{5,0,8,0,22},{5,1,9,0,20},{6,0,1,0,32},
-            {3,0,1,1,31},{7,0,1,2,30},{8,0,1,3,31},{9,0,1,4,32}};
-        for(auto Link:Links)
-        {
-            FShopOrder P; P.Op=Op::Connect; P.Revision=Copy.Revision;
-            P.A=Base+Link.From; P.B=Base+Link.To; P.In=Link.In; P.Out=Link.Out;
-            auto Start=Copy.Find(P.A)->Port(true,P.Out,true), End=Copy.Find(P.B)->Port(false,P.In,true);
-            int Bend=Link.Bend;
-            for(int Col=Start.X;Col<=Bend;++Col)P.Path.Add({Col,Start.Y});
-            for(int Y=Start.Y;Y!=End.Y;){Y+=Y<End.Y?1:-1;P.Path.Add({Bend,Y});}
-            for(int Col=Bend+1;Col<=End.X;++Col)P.Path.Add({Col,End.Y});
-            FString Err=Copy.Edit(P);
-            if(!Err.IsEmpty())return Err;
-        }
-        *this=MoveTemp(Copy);
-        return {};
-    }
+    auto Mounted=[&](int Id){return Machines.ContainsByPredicate([Id](const auto& N){return N.BeltId==Id && Id!=0;});};
     if(O.Op==Op::Place)
     {
-        if(O.A<0 || O.A>=8 || O.B<0 || O.B>3 || !Inside(O.Point))return Invalid;
+        if(!Unlocked(Tree,O.A) || O.B<0 || O.B>3 || !Inside(O.Point))return TEXT("设备未解锁或位置无效");
         FShopMachine New; New.Origin=O.Point; New.Kind=O.A; New.Rotation=O.B;
-        if(!Fits(New))return TEXT("设备占地冲突");
-        if(!Pay(Stock,Devices[New.Kind].Price))return TEXT("建设资源不足");
-        if(New.Kind>=Light)New.Dest.Init(-1,4);
+        if(!Fits(New))return New.Rider()?TEXT("请放在无交叉的直带中段 · 每种限一台"):TEXT("设备占地冲突");
+        if(New.Rider())New.BeltId=RidingBelt(New);
+        if(New.Kind==Arming)New.Dest.Init(-1,4);
         New.Id=++Serial;
         Machines.Add(New);
     }
@@ -226,6 +228,7 @@ FString FJTSWorkshop::Edit(const FShopOrder& O)
     else if(O.Op==Op::Cut)
     {
         if(Loss(O)!=O.Consent)return TEXT("在途货物变化，请重新确认");
+        if(Mounted(O.A))return TEXT("请先拆除跨带设备");
         if(!Belts.RemoveAll([&](const auto& E){return E.Id==O.A;}))return Invalid;
     }
     else if(!M)return Invalid;
@@ -233,9 +236,9 @@ FString FJTSWorkshop::Edit(const FShopOrder& O)
     {
         auto* N=Machines.FindByPredicate([&](const auto& V){return V.Id==O.B;});
         int Item=M->Product();
-        if(!N || N==M || Item<0 || Item>=10 || O.Out<0 || O.Out>=2 || O.In<0 || O.In>=N->Inputs()
+        if(!N || N==M || Item<0 || Item>Heavy || O.Out<0 || O.Out>=M->Outputs() || O.In<0 || O.In>=N->Inputs()
             || O.Path.IsEmpty() || O.Path.Num()>Width*Height)return Invalid;
-        if(N->Kind==Enhancer ? Item>3 || (N->Source>=0 && N->Source!=Item) : Recipes[N->Product()].Needs[O.In]!=Item)
+        if(N->Kind==Arming ? Item<Light : Recipes[N->Product()].Needs[O.In]!=Item)
             return TEXT("部件不匹配，请检查入口配方");
         for(const auto& E:Belts)
             if((E.From==M->Id && E.Out==O.Out)||(E.To==N->Id && E.In==O.In))return TEXT("该端口已连接");
@@ -245,12 +248,28 @@ FString FJTSWorkshop::Edit(const FShopOrder& O)
         auto& E=Belts.AddDefaulted_GetRef();
         E.Id=++Serial; E.From=M->Id; E.To=N->Id; E.Out=O.Out; E.In=O.In;
         E.Item=Item; E.Cells=O.Path; E.Cargo.Init(0,E.Cells.Num());
-        if(N->Kind==Enhancer)N->Source=Item;
+        if(N->Kind==Arming)
+        {
+            N->Source=Item;
+            N->Weapons.Init(-1,Item==Medium?2:1);
+            for(int W=Pistol;W<=Cannon;++W)if(Compatible(Tree,Item,W))
+            {
+                N->Weapons.Init(W,Item==Medium?2:1);
+                break;
+            }
+        }
     }
     else if(O.Op==Op::Power)M->On=!M->On;
+    else if(O.Op==Op::Overclock && Tree.Unlocked(66))M->Overclock=!M->Overclock;
+    else if(O.Op==Op::Weapon && M->Kind==Arming && M->Weapons.IsValidIndex(O.B))
+    {
+        if(!Compatible(Tree,M->Source,O.Out))return TEXT("武器未解锁或不适配");
+        M->Weapons[O.B]=O.Out;
+    }
     else if(O.Op==Op::Upgrade)
     {
-        if(M->Level>=2 || !Pay(Stock,Upgrades[M->Level]))return TEXT("已满级或资源不足");
+        if(M->Level>=3 || !Tree.Unlocked(38+M->Level))return TEXT("已满级或未解锁改造");
+        if(!Mine || !Mine->SpendParts(Upgrades[M->Level]))return TEXT("机器人零件不足");
         ++M->Level;
     }
     else if(O.Op==Op::ExitRoute && M->Dest.IsValidIndex(O.B))
@@ -259,6 +278,7 @@ FString FJTSWorkshop::Edit(const FShopOrder& O)
     }
     else if(O.Op==Op::Move || O.Op==Op::Rotate)
     {
+        if(M->Rider())return TEXT("跨带设备请拆除后重新放置");
         auto Copy=*this;
         auto& Next=Copy.Machines[M-Machines.GetData()];
         if(O.Op==Op::Move)Next.Origin=O.Point;
@@ -268,36 +288,41 @@ FString FJTSWorkshop::Edit(const FShopOrder& O)
         if(!Inside(Next.Origin)||!Copy.Fits(Next))return TEXT("设备占地冲突");
         for(auto E:Belts)if(Attached(E))
         {
+            if(Mounted(E.Id))return TEXT("请先拆除跨带设备");
             if(!Reroute(Copy,E))return TEXT("无法保留带上货物或自动绕线，请调整位置");
             Copy.Belts.Add(MoveTemp(E));
         }
         *this=MoveTemp(Copy);
     }
-    else if(O.Op==Op::Remove || (O.Op==Op::Weapon && M->Kind==Enhancer && (M->Source==3 || M->Source<0)))
+    else if(O.Op==Op::Remove)
     {
         if(Loss(O)!=O.Consent)return TEXT("在途货物变化，请重新确认");
-        if(M->Work || M->Ready)Stock+=Investment(M->Product());
-        Belts.RemoveAll([&](const auto& E){return E.From==O.A || (O.Op==Op::Remove && E.To==O.A);});
-        if(O.Op==Op::Remove)
+        for(const auto& E:Belts)if((E.From==O.A || E.To==O.A) && Mounted(E.Id))return TEXT("请先拆除跨带设备");
+        if(M->Rider())for(auto& E:Belts)if(E.Id==M->BeltId)
         {
-            Stock+=Devices[M->Kind].Price;
-            for(int I=0;I<M->Level;++I)Stock+=Upgrades[I];
-            Machines.RemoveAll([&](const auto& N){return N.Id==O.A;});
+            int I=E.Cells.IndexOfByKey(M->Origin);
+            if(E.Cargo.IsValidIndex(I) && (E.Cargo[I]&Extra))return TEXT("请等待翻倍缓存送出");
         }
-        else { M->Weapon=M->Weapon==9?7:M->Weapon+1; M->Ready=false; M->Work=0; }
+        Belts.RemoveAll([&](const auto& E){return E.From==O.A || E.To==O.A;});
+        if(Mine)for(int I=0;I<M->Level;++I)Mine->CreditParts(Upgrades[I]);
+        Machines.RemoveAll([&](const auto& N){return N.Id==O.A;});
     }
     else return Invalid;
-    for(auto& N:Machines)if(N.Kind==Enhancer && !N.Work && !N.Ready &&
-        !Belts.ContainsByPredicate([&](const auto& E){return E.From==N.Id || E.To==N.Id;}))N.Source=-1;
+    for(auto& N:Machines)if(N.Kind==Arming &&
+        !Belts.ContainsByPredicate([&](const auto& E){return E.To==N.Id;}))
+    {
+        N.Source=-1; N.Weapons.Reset(); N.Work=0; N.MissingWeapon=false;
+    }
     ++Revision;
     return {};
 }
 
 
-FString FJTSWorkshopHistory::Apply(FJTSWorkshop& Live,const FShopOrder& Order)
+FString FJTSWorkshopHistory::Apply(FJTSMineProgress& Mine,const FShopOrder& Order)
 {
+    auto& Live=Mine.Workshop;
     auto Previous=Live;
-    FString Error=Live.Edit(Order);
+    FString Error=Live.Edit(Order,Mine.Skills,&Mine);
     if(!Error.IsEmpty())return Error;
     if(Previous.Revision!=Revision)Steps.Reset();
     if(Steps.Num()==50)Steps.RemoveAt(0);
@@ -316,15 +341,16 @@ TArray<int32> FJTSWorkshopHistory::Loss(const FJTSWorkshop& Live) const
         if(Steps.Last().Belts.ContainsByPredicate([&](const auto& E){return E.Id==B.Id;}))continue;
         for(uint8 C:B.Cargo)if(C)
         {
-            if(Counts.IsEmpty())Counts.SetNumZeroed(10);
-            ++Counts[B.Item];
+            if(Counts.IsEmpty())Counts.SetNumZeroed(JTSShop::Heavy+1);
+            Counts[B.Item]+=C&JTSShop::Extra?2:1;
         }
     }
     return Counts;
 }
 
-FString FJTSWorkshopHistory::Undo(FJTSWorkshop& Live,int Expected,const TArray<int32>& Consent)
+FString FJTSWorkshopHistory::Undo(FJTSMineProgress& Mine,int Expected,const TArray<int32>& Consent)
 {
+    auto& Live=Mine.Workshop;
     if(Steps.IsEmpty() || Expected!=Revision || Revision!=Live.Revision)return TEXT("没有可撤销的操作或其他玩家已修改布局");
     if(Loss(Live)!=Consent)return TEXT("在途货物变化，请重新确认");
     auto Previous=Steps.Last();
@@ -333,80 +359,36 @@ FString FJTSWorkshopHistory::Undo(FJTSWorkshop& Live,int Expected,const TArray<i
         auto* Current=Live.Belts.FindByPredicate([&](const auto& E){return E.Id==B.Id;});
         if(Current && !JTSShop::Transfer(Current->Cargo,B.Cargo))return TEXT("原路线放不下当前货物");
     }
-    auto Stock=Live.Stock;
-    auto Value=[](const FShopMachine& M)
+    // Undo layout only. Never roll back shared balances, weapon production or deliveries.
+    auto Cost=[](const FShopMachine& M)
     {
-        auto Sum=JTSShop::Devices[M.Kind].Price;
+        int Sum=0;
         for(int I=0;I<M.Level;++I)Sum+=JTSShop::Upgrades[I];
-        if(M.Work || M.Ready)Sum+=JTSShop::Investment(M.Product());
         return Sum;
     };
-    for(auto& M:Live.Machines)Stock+=Value(M);
+    int Delta=0;
+    for(const auto& M:Live.Machines)Delta-=Cost(M);
     for(auto& M:Previous.Machines)
     {
-        if(auto* Current=Live.Find(M.Id))
+        Delta+=Cost(M);
+        const auto* Current=Live.Find(M.Id);
+        // A dismantled processor can recover its paid batch. An existing one
+        // always keeps the live batch, so undo cannot reissue a delivered robot.
+        if(Current)
         {
             M.Cursor=Current->Cursor;
-            bool Compatible=M.Product()==Current->Product();
-            M.Work=Compatible?Current->Work:0;
-            M.Ready=Compatible && Current->Ready;
+            M.Work=Current->Source==M.Source?Current->Work:0;
+            M.Ready=Current->Ready;
+            M.Enhanced=Current->Enhanced;
         }
-        Stock-=Value(M);
+        else if(M.Rider() || M.Kind==JTSShop::Arming)M.Work=0;
+        M.MissingWeapon=false;
     }
-    if(Stock.X<0 || Stock.Y<0)return TEXT("库存不足，无法恢复已拆除的设备");
+    if(Delta>0 && !Mine.SpendParts(Delta))return TEXT("零件不足，无法恢复改造");
+    if(Delta<0)Mine.CreditParts(-Delta);
     Steps.Pop();
-    Live.Stock=Stock;
     Live.Machines=MoveTemp(Previous.Machines);
     Live.Belts=MoveTemp(Previous.Belts);
     Revision=++Live.Revision;
     return {};
-}
-
-void FJTSWorkshop::Advance(float Seconds,TFunctionRef<bool(int,int)> Emit)
-{
-    using namespace JTSShop;
-    if(Machines.IsEmpty())return;
-    Remainder+=Seconds;
-    while(Remainder+1.e-6f>=.05f)
-    {
-        Remainder-=.05f;
-        if(++Phase==9)
-        {
-            Phase=0;
-            for(auto& M:Machines)if(M.On && M.Ready && M.Kind>=Light)
-                for(int K=0;K<4;++K)
-                {
-                    int I=(K+M.Cursor)%4;
-                    if(M.Dest[I]==-2)continue;
-                    if(Emit(M.Kind-Light,M.Dest[I])){++Produced[M.Kind-Light]; M.Ready=false; M.Cursor=(I+1)%4;}
-                    break;
-                }
-            for(auto& E:Belts)
-                for(int I=E.Cargo.Num()-1;I>0;--I)
-                    if(!E.Cargo[I] && E.Cargo[I-1])Swap(E.Cargo[I],E.Cargo[I-1]);
-            for(auto& M:Machines)if(M.On && M.Ready && M.Kind<Light)
-                for(int K=0;K<2;++K)
-                {
-                    int I=(M.Cursor+K)%2;
-                    auto* E=Belts.FindByPredicate([&](const auto& B){return B.From==M.Id && B.Out==I;});
-                    if(!E || E->Cargo[0])continue;
-                    E->Cargo[0]=1; M.Ready=false; M.Cursor=1-I; break;
-                }
-        }
-        for(auto& M:Machines)
-        {
-            if(!M.On || M.Ready || M.Product()<0)continue;
-            const auto& R=Recipes[M.Product()];
-            if(!M.Work)
-            {
-                TArray<FShopBelt*,TInlineAllocator<5>> Loaded;
-                for(auto& E:Belts)if(E.To==M.Id && E.Cargo.Last() && R.Needs[E.In]==E.Item)Loaded.Add(&E);
-                if(Loaded.Num()!=R.Needs.Num() || !Pay(Stock,R.Fee))continue;
-                for(auto* E:Loaded)E->Cargo.Last()=0;
-            }
-            constexpr int Speed[]={4,6,9};
-            M.Work+=Speed[M.Level];
-            if(M.Work>=80*R.Seconds){M.Work=0;M.Ready=true;}
-        }
-    }
 }

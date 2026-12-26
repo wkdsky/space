@@ -1,0 +1,1356 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>诺克提斯复垦区 · 核心四出口渐进式技能树（完整终版）</title>
+<style>
+  :root {
+    --bg: #070c12;
+    --bg-panel: #0d1520;
+    --bg-card: #121c2a;
+    --border: #223247;
+    --text: #e6edf5;
+    --text-dim: #8aa0b8;
+    --amber: #f59e0b;
+    --emerald: #10b981;
+    --cyan: #38bdf8;
+    --violet: #a855f7;
+    --gold: #fbbf24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    user-select: none;
+  }
+  .app { display: flex; flex-direction: column; width: 100%; height: 100%; }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 16px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-dot {
+    width: 10px; height: 10px; border-radius: 2px;
+    background: var(--cyan); box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+  }
+  .brand h1 { font-size: 14px; font-weight: 600; color: #f1f5f9; }
+  .brand span {
+    font-size: 11px; color: var(--text-dim); background: #152132;
+    border: 1px solid var(--border); padding: 2px 7px; border-radius: 4px;
+  }
+  .controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .btn {
+    background: #131f2f; color: #cbd5e1; border: 1px solid #263850;
+    border-radius: 5px; padding: 5px 10px; font-size: 12px; cursor: pointer;
+    transition: all 0.15s ease; white-space: nowrap;
+  }
+  .btn:hover { background: #1c2d42; border-color: #3b5578; color: #fff; }
+  .btn.active { background: rgba(56, 189, 248, 0.18); border-color: var(--cyan); color: #e0f2fe; font-weight: 600; }
+  .btn.bm-active { background: rgba(245, 158, 11, 0.22); border-color: var(--amber); color: #fef3c7; font-weight: 600; }
+  .btn.t1-active { background: rgba(251, 191, 36, 0.18); border-color: var(--gold); color: #fef3c7; font-weight: 600; }
+  .btn.sim-active { background: rgba(16, 185, 129, 0.18); border-color: var(--emerald); color: #d1fae5; font-weight: 600; }
+  .sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+
+  .main { display: flex; flex: 1; min-height: 0; position: relative; }
+  .viewport {
+    flex: 1; position: relative; overflow: hidden; cursor: grab;
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(rgba(56, 189, 248, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56, 189, 248, 0.035) 1px, transparent 1px),
+      linear-gradient(rgba(56, 189, 248, 0.075) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56, 189, 248, 0.075) 1px, transparent 1px);
+    background-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px;
+  }
+  .viewport.dragging { cursor: grabbing; }
+  #canvas-svg { width: 100%; height: 100%; display: block; }
+
+  .stage-banner {
+    position: absolute; left: 14px; top: 14px;
+    background: rgba(13, 21, 32, 0.94);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--amber);
+    padding: 7px 12px; border-radius: 6px;
+    font-size: 11.5px; color: #fde68a;
+    display: none; pointer-events: none;
+  }
+  .stage-banner.visible { display: block; }
+
+  .legend {
+    position: absolute; left: 14px; bottom: 14px;
+    display: flex; flex-wrap: wrap; gap: 11px; align-items: center;
+    background: rgba(13, 21, 32, 0.94); border: 1px solid var(--border);
+    backdrop-filter: blur(6px); padding: 7px 12px; border-radius: 6px;
+    font-size: 11px; color: var(--text-dim); pointer-events: none;
+  }
+  .legend-item { display: flex; align-items: center; gap: 5px; }
+  .swatch { width: 10px; height: 10px; border-radius: 2px; }
+  .swatch-t1 { width: 14px; height: 10px; border-radius: 3px; background: #18293d; border: 2px solid #fbbf24; }
+  .swatch-t2 { width: 12px; height: 9px; border-radius: 2px; background: #132030; border: 1.5px solid #38bdf8; }
+  .swatch-t3 { width: 10px; height: 7px; border-radius: 2px; background: #0f1824; border: 1px dashed #64748b; }
+  .zoom-hud {
+    position: absolute; right: 14px; bottom: 14px; display: flex; gap: 4px;
+    background: rgba(13, 21, 32, 0.94); border: 1px solid var(--border);
+    padding: 4px; border-radius: 6px;
+  }
+  .zoom-hud .btn { padding: 4px 8px; font-size: 12px; }
+
+  .sidebar {
+    width: 360px; flex-shrink: 0; background: var(--bg-panel);
+    border-left: 1px solid var(--border); display: flex; flex-direction: column;
+    overflow-y: auto; padding: 16px; gap: 12px;
+  }
+  .side-header { padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .badge-row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; align-items: center; }
+  .node-id-badge {
+    display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 6px;
+    border-radius: 4px; background: #1b2a3e; color: var(--cyan);
+  }
+  .tier-pill {
+    display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px;
+  }
+  .tier-pill.t1 { background: rgba(251, 191, 36, 0.2); border: 1px solid rgba(251, 191, 36, 0.7); color: #fde68a; }
+  .tier-pill.t2 { background: rgba(56, 189, 248, 0.18); border: 1px solid rgba(56, 189, 248, 0.6); color: #bae6fd; }
+  .tier-pill.t3 { background: rgba(148, 163, 184, 0.14); border: 1px solid rgba(148, 163, 184, 0.45); color: #cbd5e1; }
+  .tier-pill.root { background: rgba(226, 232, 240, 0.16); border: 1px solid rgba(226, 232, 240, 0.6); color: #f8fafc; }
+  .bm-pill {
+    display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 7px;
+    border-radius: 4px; background: rgba(245, 158, 11, 0.2);
+    border: 1px solid rgba(245, 158, 11, 0.65); color: #fbbf24;
+  }
+  .scene-pill {
+    display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 7px;
+    border-radius: 4px; background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(16, 185, 129, 0.5); color: #34d399;
+  }
+  .side-title { font-size: 18px; font-weight: 700; color: #f8fafc; line-height: 1.25; }
+  .side-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .meta-box {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 10px;
+  }
+  .meta-label { font-size: 10px; color: var(--text-dim); margin-bottom: 2px; }
+  .meta-val { font-size: 12px; font-weight: 600; color: #f1f5f9; }
+  .section-title {
+    font-size: 11px; font-weight: 600; color: var(--text-dim);
+    letter-spacing: 0.4px; margin-bottom: 5px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .desc-box {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 6px; padding: 9px 11px; font-size: 12.5px; line-height: 1.55; color: #cbd5e1; white-space: pre-line;
+  }
+  .scene-box {
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px solid rgba(16, 185, 129, 0.4);
+    border-left: 3px solid var(--emerald);
+    border-radius: 6px; padding: 9px 11px; font-size: 12.5px; line-height: 1.55; color: #d1fae5;
+  }
+  .scene-none {
+    background: var(--bg-card); border: 1px dashed #253447;
+    border-radius: 6px; padding: 8px 11px; font-size: 12px; color: #64748b;
+  }
+  .bm-diff-box {
+    background: rgba(245, 158, 11, 0.09); border: 1px solid rgba(245, 158, 11, 0.45);
+    border-left: 3px solid var(--amber); border-radius: 6px; padding: 9px 11px;
+    font-size: 12px; line-height: 1.55; color: #fde68a;
+  }
+  .bm-diff-title { font-size: 11px; font-weight: 700; color: #fbbf24; margin-bottom: 4px; }
+  .chip-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    background: #152233; border: 1px solid #293d57; color: #e2e8f0;
+    border-radius: 5px; padding: 4px 8px; font-size: 11.5px; cursor: pointer; transition: all 0.15s;
+  }
+  .chip:hover { border-color: var(--cyan); background: #1c2f47; color: #fff; }
+  .chip.pre { border-left: 3px solid var(--amber); }
+  .chip.next { border-left: 3px solid var(--emerald); }
+  .empty-note { font-size: 11.5px; color: #64748b; font-style: italic; }
+
+  .sim-bar {
+    background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.35);
+    border-radius: 6px; padding: 9px 11px; font-size: 12px; line-height: 1.45;
+    color: #a7f3d0; display: none;
+  }
+  .sim-bar.visible { display: block; }
+  .sim-action-btn {
+    margin-top: 7px; width: 100%; padding: 6px 10px; border-radius: 5px;
+    border: 1px solid var(--emerald); background: rgba(16, 185, 129, 0.22);
+    color: #ecfdf5; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .sim-action-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .edge {
+    fill: none; stroke: #334861; stroke-width: 1.6;
+    transition: stroke 0.15s, stroke-width 0.15s, opacity 0.15s;
+  }
+  .edge.edge-spine { stroke: #7aa3cf; stroke-width: 3.1; }
+  .edge.edge-mid { stroke: #476382; stroke-width: 1.9; }
+  .edge.edge-sat { stroke: #2c4057; stroke-width: 1.3; stroke-dasharray: 4 3; }
+  .edge.edge-cross { stroke: #7aa3cf; stroke-dasharray: 7 4; stroke-width: 2.6; }
+  .edge.dimmed { opacity: 0.1; }
+  .edge.hidden-stage { display: none; }
+  .edge.hl-pre { stroke: var(--amber); stroke-width: 3.2; opacity: 1; stroke-dasharray: none; }
+  .edge.hl-next { stroke: var(--emerald); stroke-width: 3.2; opacity: 1; stroke-dasharray: none; }
+  .edge.sim-lit { stroke: var(--cyan); stroke-width: 2.8; opacity: 0.95; stroke-dasharray: none; }
+
+  .node-group { cursor: pointer; transition: opacity 0.15s; }
+  .node-group.dimmed { opacity: 0.14; }
+  .node-group.hidden-stage { display: none; }
+
+  .node-group.tier-root .node-rect {
+    fill: #152436; stroke: #e2e8f0; stroke-width: 2.4; rx: 10;
+    filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.3));
+  }
+  .node-group.tier-t1 .node-rect {
+    fill: #142234; stroke: #648cb5; stroke-width: 2.3; rx: 8;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+  }
+  .node-group.tier-t1.bm-node .node-rect { stroke: rgba(245, 158, 11, 0.85); }
+  .node-group.tier-t2 .node-rect {
+    fill: #111c2b; stroke: #344d6b; stroke-width: 1.6; rx: 6;
+  }
+  .node-group.tier-t2.bm-node .node-rect { stroke: rgba(245, 158, 11, 0.65); }
+  .node-group.tier-t3 .node-rect {
+    fill: #0d1622; stroke: #25374d; stroke-width: 1.2; rx: 5;
+  }
+  .node-group.tier-t3.bm-node .node-rect { stroke: rgba(245, 158, 11, 0.48); }
+
+  .node-group:hover .node-rect { fill: #1a2c42; stroke: #7aa3cf; }
+  .node-group.selected .node-rect {
+    fill: #1a304a; stroke: #38bdf8; stroke-width: 2.8;
+    filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.55));
+  }
+  .node-group.hl-pre .node-rect { stroke: var(--amber); stroke-width: 2.4; fill: #201f1b; }
+  .node-group.hl-next .node-rect { stroke: var(--emerald); stroke-width: 2.4; fill: #102620; }
+  .node-group.sim-unlocked .node-rect { fill: #132e40; stroke: var(--cyan); stroke-width: 2.4; }
+  .node-group.sim-avail .node-rect { fill: #112820; stroke: var(--emerald); stroke-width: 2.2; stroke-dasharray: 5 3; }
+  .node-group.sim-locked { opacity: 0.32; }
+
+  .macro-bg { fill: rgba(14, 23, 36, 0.42); stroke-width: 1.6; rx: 16; }
+  .macro-left { stroke: rgba(16, 185, 129, 0.35); }
+  .macro-right { stroke: rgba(56, 189, 248, 0.35); }
+  .macro-title { font-size: 15px; font-weight: 700; letter-spacing: 0.8px; }
+  .macro-sub { font-size: 11.5px; fill: #7c96b2; }
+
+  .zone-bg { fill: rgba(16, 26, 40, 0.45); stroke: rgba(45, 68, 96, 0.65); stroke-width: 1.1; rx: 12; }
+  .zone-bg.hidden-stage, .zone-label.hidden-stage, .macro-el.hidden-stage { display: none; }
+  .zone-label { font-size: 12px; font-weight: 700; fill: #7f9bb8; letter-spacing: 0.5px; }
+  .divider-line { stroke: rgba(148, 163, 184, 0.16); stroke-width: 1.5; stroke-dasharray: 8 8; }
+
+  @media (max-width: 900px) {
+    .main { flex-direction: column; }
+    .sidebar { width: 100%; height: 270px; border-left: none; border-top: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <h1>诺克提斯复垦区 · 核心四出口渐进式技能树</h1>
+      <span id="top-badge">复垦区完整树 · 65 节点（核心 4 出口 · 22 树干 / 11 次要 / 32 树枝）</span>
+    </div>
+    <div class="controls">
+      <button class="btn" id="btn-stage-bm">BM 阶段视图 (15)</button>
+      <button class="btn active" id="btn-stage-full">复垦区完整树 (65)</button>
+      <div class="sep"></div>
+      <button class="btn active" data-filter="all">全部 (65)</button>
+      <button class="btn" data-filter="spine-t1t2">仅看主干 T1+T2 (33)</button>
+      <button class="btn" data-filter="spine-t1">仅看纯树干 T1 (22)</button>
+      <button class="btn" data-filter="has-scene">有场景变化 (38)</button>
+      <button class="btn" data-filter="bm-only">BM 继承 (15)</button>
+      <div class="sep"></div>
+      <button class="btn" id="btn-sim-mode">模拟点亮：关</button>
+      <button class="btn" id="btn-sim-reset" style="display:none;">重置</button>
+      <button class="btn" id="btn-fit">适配视图</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="viewport" id="viewport">
+      <svg id="canvas-svg">
+        <defs>
+          <marker id="arrow-def" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4f6c8d" />
+          </marker>
+          <marker id="arrow-spine" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#89b4e0" />
+          </marker>
+          <marker id="arrow-pre" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#f59e0b" />
+          </marker>
+          <marker id="arrow-next" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#10b981" />
+          </marker>
+          <marker id="arrow-lit" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#38bdf8" />
+          </marker>
+        </defs>
+        <g id="world">
+          <g id="zones-layer"></g>
+          <g id="edges-layer"></g>
+          <g id="nodes-layer"></g>
+        </g>
+      </svg>
+
+      <div class="stage-banner" id="stage-banner">
+        BM 阶段模式：核心仅开启「手推翻土车（初始）→ 坐驾翻土车」与「工业供电网」2 个出口，所有滚轮与速度升级均全局累加、换代不强制点满旧枝干。
+      </div>
+
+      <div class="legend">
+        <div class="legend-item"><span class="swatch-t1"></span>T1 核心树干 (纯主干连通)</div>
+        <div class="legend-item"><span class="swatch-t2"></span>T2 次要机制/辅助</div>
+        <div class="legend-item"><span class="swatch-t3"></span>T3 扩展树枝 (全局累加·不卡主干)</div>
+        <div class="legend-item"><span class="swatch" style="background:#f59e0b"></span>BM 继承</div>
+        <div class="legend-item"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#34d399;"></span>绿点=场景变化</div>
+      </div>
+
+      <div class="zoom-hud">
+        <button class="btn" id="btn-zoom-out">－</button>
+        <button class="btn" id="btn-zoom-in">＋</button>
+      </div>
+    </div>
+
+    <aside class="sidebar">
+      <div class="side-header">
+        <div class="badge-row">
+          <span class="node-id-badge" id="d-id">ROOT 起点</span>
+          <span class="tier-pill root" id="d-tier-pill">中心枢纽</span>
+          <span class="bm-pill" id="d-bm" style="display:none;">BM 继承</span>
+          <span class="scene-pill" id="d-scene-pill" style="display:none;">有场景变化</span>
+        </div>
+        <div class="side-title" id="d-name">复垦核心</div>
+      </div>
+
+      <div class="sim-bar" id="sim-bar">
+        <div id="sim-status-text">已解锁</div>
+        <button class="sim-action-btn" id="sim-toggle-btn">解锁此节点</button>
+      </div>
+
+      <div class="bm-diff-box" id="d-bm-box" style="display:none;">
+        <div class="bm-diff-title">BM → 复垦区衔接变化</div>
+        <div id="d-bm-diff"></div>
+      </div>
+
+      <div class="side-meta">
+        <div class="meta-box">
+          <div class="meta-label">所属板块 / 主线</div>
+          <div class="meta-val" id="d-dir">双板块资源中枢</div>
+        </div>
+        <div class="meta-box">
+          <div class="meta-label">购买花费（资源直购）</div>
+          <div class="meta-val" id="d-curr">默认激活</div>
+        </div>
+        <div class="meta-box">
+          <div class="meta-label">可点次数</div>
+          <div class="meta-val" id="d-cap">初始状态</div>
+        </div>
+        <div class="meta-box">
+          <div class="meta-label">前置要求</div>
+          <div class="meta-val" id="d-req">无</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title">技能效果与机制说明</div>
+        <div class="desc-box" id="d-effect"></div>
+      </div>
+
+      <div>
+        <div class="section-title">点出时实际场景变化</div>
+        <div id="d-scene-wrap"></div>
+      </div>
+
+      <div>
+        <div class="section-title">上游前置节点 <span id="d-pre-count">0</span></div>
+        <div class="chip-list" id="d-pres"></div>
+      </div>
+
+      <div>
+        <div class="section-title">下游解锁节点 <span id="d-next-count">0</span></div>
+        <div class="chip-list" id="d-nexts"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+const TIER_SIZE = {
+  root: { w: 176, h: 76, label: "中心枢纽" },
+  t1:   { w: 176, h: 72, label: "T1 核心树干" },
+  t2:   { w: 152, h: 60, label: "T2 次要机制" },
+  t3:   { w: 132, h: 46, label: "T3 扩展树枝" }
+};
+
+const TRACK_META = {
+  root: { label: "中心 · 严格 4 出口中枢", color: "#e2e8f0" },
+  l1:   { label: "左板块 · 三代翻土车与吹风", color: "#f59e0b" },
+  l2:   { label: "左板块 · 土壤生态与喷肥", color: "#10b981" },
+  r1:   { label: "右板块 · 兵种与武装产线", color: "#38bdf8" },
+  r2:   { label: "右板块 · 供电·零件·改造", color: "#a855f7" }
+};
+
+const MACROS = [
+  { id: "m-left", bmVisible: true, x: 75, y: 110, w: 1430, h: 1345, cls: "macro-left", color: "#34d399",
+    title: "左侧板块 · 土壤与蠕虫生态（赚钱端 · 产蠕窝重量 kg）",
+    sub: "出口① 三代翻土车直连换代（手推→坐驾→零转弯，滚轮/速度枝干全局累加不卡换代）+ 吹风；出口② 土壤活化 → 生态繁殖 / 施肥爆发" },
+  { id: "m-right", bmVisible: true, x: 1805, y: 110, w: 1490, h: 1345, cls: "macro-right", color: "#38bdf8",
+    title: "右侧板块 · 机器人工厂（花钱端 · 耗蠕窝与零件产战力）",
+    sub: "出口③ 原型机组装台 → 独立武器线 & 中/重型兵种；出口④ 工业供电网 → 零件制造机 → 一/二/三级改造" }
+];
+
+const ZONES = [
+  { id: "z-l1", bmOnly: false, bmVisible: true,  x: 105,  y: 180, w: 1370, h: 495, title: "出口① 左上主线 · 三代翻土车换代（滚轮/速度全局累加）与吹风收割" },
+  { id: "z-l2", bmOnly: false, bmVisible: false, x: 105,  y: 705, w: 1370, h: 720, title: "出口② 左下主线 · 土壤活化 → 生态繁殖 / 手动施肥 → 自动化闭环" },
+  { id: "z-r1", bmOnly: false, bmVisible: false, x: 1835, y: 180, w: 1430, h: 495, title: "出口③ 右上主线 · 兵种与武装产线（底盘扣零件 · 武器纯吃蠕窝）" },
+  { id: "z-r2", bmOnly: false, bmVisible: false, x: 1835, y: 705, w: 1430, h: 720, title: "出口④ 右下主线 · 低/高级发电效率、稳压与超频信标、零件经济与设备改造" },
+  { id: "z-bm-r2", bmOnly: true, bmVisible: true, x: 1835, y: 705, w: 335, h: 255, title: "出口④ 低级发电效率与稳压（BM 封顶 2 级）" }
+];
+
+// Iron rules:
+// 1. ROOT has STRICTLY 4 exits: #48 手推翻土车(初始), #49 土壤活化, #23 原型机组装台, #51 工业供电网.
+// 2. Three tiller models (#48 手推 → #53 坐驾 → #54 零转弯) link directly on T1 trunk (resource-price gated, no forced maxing of old branches).
+// 3. Speed (#6 flat base speed × #57 +% multiplier) and Toothed Rollers (#55 加宽 / #56 双排 / #58 巨齿) all stack globally across models.
+const NODES = [
+  // CENTER HUB
+  { id: 0, name: "复垦核心", brief: "严格 4 出口 · 左赚钱 右花钱", tier: "root", track: "root", bm: true,
+    curr: "开局默认", cap: "初始", reqNote: "无", x: 1565, y: 700, pre: [],
+    effect: "技能树起点（全面取消等级与三选一，全部改为资源直购）。中心严格只生发 4 条一级主干入口（左 2 赚钱、右 2 花钱）；所有换代机型靠资源价格阶梯直接解锁，旧枝干全局累加不浪费。",
+    scene: null,
+    bmDiff: "BM 阶段核心仅开启左上「手推翻土车 → 坐驾翻土车」与右下「低级发电效率（BM 封顶 2 级）」2 个出口；进入复垦区后位置与连线 1:1 原样保留，继续向下展开「高级发电效率 → 超频供电模块 → 增效信标」，并同步展开左下「土壤活化」与右上「机器人工厂」。" },
+
+  // ==================== EXIT 1 (LEFT TOP): 三代翻土车换代与吹风收割 (14 节点) ====================
+  { id: 48, name: "手推翻土车", brief: "基础型 · 人力推拉防卡死(初始)", tier: "t1", track: "l1", bm: true,
+    curr: "开局自带", cap: "初始", reqNote: "核心（出口①）", x: 1265, y: 455, pre: [0],
+    effect: "基础型翻土车（开局默认激活，4 辆）：人力推拉操作，保证任何地形下都不会卡死；配备基础单排小齿滚轮。下方与上方挂出的速度、滚轮与产出树枝均全局累加，不点满也可直接攒钱换坐驾车。",
+    scene: null,
+    bmDiff: "BM 开局自带基础手推翻土车；进入复垦区后继承已解锁的车型与全部全局累加树枝。" },
+
+  { id: 6, name: "翻土车加速", brief: "基础移速与转向 +数值(全局)", tier: "t3", track: "l1", bm: true,
+    curr: "蠕窝直购", cap: "可重复", reqNote: "#48 手推翻土车", x: 1300, y: 345, pre: [48],
+    effect: "提高翻土车的「基础速度」与转向速率（移速 +0.315 m/s、转向 +12.6°/s，全局累加对三代车型全生效）；并与后期「作业增速（+X%）」形成基础值 × 百分比双乘区联动。",
+    scene: null,
+    bmDiff: "原 BM「涡轮翻土」更名直白化，1:1 继承等级，作为全局基础速度加法区。" },
+  { id: 55, name: "滚轮加宽", brief: "增大滚轮宽度/直径(全局)", tier: "t3", track: "l1", bm: true,
+    curr: "蠕窝直购", cap: "多级", reqNote: "#48 手推翻土车", x: 1300, y: 565, pre: [48],
+    effect: "增大车头带齿滚轮的宽度与直径，扩大单趟翻土覆盖面（全局累加，换更高级车型后依然叠加生效，不强制点满）。",
+    scene: "车辆部件变化：车头带齿滚轮实体肉眼加宽增大。",
+    bmDiff: "BM 与复垦区通用滚轮基础尺寸升级，1:1 继承。" },
+
+  { id: 1, name: "双份产出", brief: "2 块概率 35/60/85%", tier: "t3", track: "l1", bm: true,
+    curr: "蠕窝直购", cap: "Max 3", reqNote: "#48 手推翻土车", x: 1110, y: 295, pre: [48],
+    effect: "翻土每次产出 2 块蠕窝的概率提升至 35% / 60% / 85%（全局生效）。",
+    scene: null,
+    bmDiff: "原样继承已购等级；在复垦区对后续解锁的「成虫自动翻土」同样生效。" },
+  { id: 4, name: "挖掘频率", brief: "出料频率 5→20", tier: "t3", track: "l1", bm: true,
+    curr: "蠕窝直购", cap: "Max 3", reqNote: "#1 双份产出", x: 880, y: 215, pre: [1],
+    effect: "翻土出料频率 5 → 10 / 15 / 20，出料间距缩至 1/2、1/3、1/4。",
+    scene: null,
+    bmDiff: "取消原 BM 的 Lv.4/9/14 等级门槛，改为 #1 后置直购，等级 1:1 继承。" },
+  { id: 2, name: "三份产出", brief: "3 块概率 15/40/70%", tier: "t3", track: "l1", bm: true,
+    curr: "蠕窝直购", cap: "Max 3", reqNote: "#1 满级", x: 880, y: 295, pre: [1],
+    effect: "翻土每次产出 3 块蠕窝的概率提升至 15% / 40% / 70%。",
+    scene: null,
+    bmDiff: "原样继承已购等级；取消等级锁，改为 #1 满级后直接花蠕窝购买。" },
+  { id: 5, name: "蠕窝块增重", brief: "单块增重 + 高重暴击", tier: "t3", track: "l1", bm: true,
+    curr: "蠕窝直购", cap: "Max 4", reqNote: "#1 双份产出", x: 880, y: 375, pre: [1],
+    effect: "单块均重每级 +0.25kg（1.0→2.0kg），高重暴击率 6%/10%/14%/18%（2.5×/3×）。",
+    scene: "外观强化：翻出的增重/暴击蠕窝块模型体积肉眼增大。",
+    bmDiff: "原 BM「高能琥珀块」更名直白化，原样继承等级并直接结算为复垦区蠕窝重量（kg）。" },
+  { id: 3, name: "五份产出", brief: "5 块概率 10/25/45%", tier: "t3", track: "l1", bm: true,
+    curr: "蠕窝直购", cap: "Max 3", reqNote: "#2 满级", x: 645, y: 295, pre: [2],
+    effect: "翻土每次产出 5 块蠕窝的概率提升至 10% / 25% / 45%。",
+    scene: null,
+    bmDiff: "原样继承已购等级，作为中后期支撑高阶工厂改造的核心蠕窝来源。" },
+
+  { id: 53, name: "坐驾翻土车", brief: "中档型 · 可坐驾前进倒车(带转向角)", tier: "t1", track: "l1", bm: true,
+    curr: "蠕窝直购(中阶价)", cap: "解锁", reqNote: "#48 手推翻土车", x: 965, y: 455, pre: [48],
+    effect: "中档换代车型（靠蠕窝阶梯价直接解锁，不强制点满手推车枝干）：玩家可坐上去驾驶，支持前进与倒车，带真实转向角半径；保留 4 辆数量不变，完整继承所有已点速度/滚轮加成。",
+    scene: "车辆实体换代：东壁 4 车位凹槽内的 4 辆手推车整体更换为「坐驾式翻土车」实体模型（带驾驶座与转向轮）。",
+    bmDiff: "BM 中后期即可解锁并沿用至复垦区；解锁后同时开启「双排带齿滚轮」与「吹风链条」。" },
+  { id: 56, name: "双排带齿滚轮", brief: "前端滚轮数量 1→2 排(全局)", tier: "t3", track: "l1", bm: false,
+    curr: "蠕窝直购", cap: "解锁", reqNote: "#53 坐驾翻土车", x: 1005, y: 565, pre: [53],
+    effect: "将翻土车前端带齿滚轮从 1 排增至 2 排（全局累加，升级零转弯车后依然保留双排），单趟翻土采集密度直接跃升。",
+    scene: "车辆部件变化：翻土车车头实体加装第 2 排并列带齿滚轮。",
+    bmDiff: "" },
+
+  { id: 54, name: "零转弯翻土车", brief: "高级型 · 原地 360° 零半径转圈", tier: "t1", track: "l1", bm: false,
+    curr: "蠕窝直购(高阶价)", cap: "解锁", reqNote: "#53 坐驾翻土车", x: 525, y: 445, pre: [53],
+    effect: "高级换代车型（靠蠕窝阶梯价直接解锁，不强制点满坐驾车枝干）：支持原地 360° 零半径转圈，贴着 5 条 9m 吹风道与墙边零死角掉头，彻底消除倒车耗时；继承全部速度与滚轮累加加成。",
+    scene: "车辆实体换代：东壁 4 车位凹槽内的 4 辆坐驾车整体升级为履带差速式「零转弯重型翻土车」实体模型。",
+    bmDiff: "" },
+  { id: 58, name: "重型巨齿滚轮", brief: "大直径深齿滚轮 · 采集拉满(全局)", tier: "t3", track: "l1", bm: false,
+    curr: "蠕窝直购", cap: "多级", reqNote: "#54 零转弯翻土车", x: 315, y: 385, pre: [54],
+    effect: "换装大直径、深齿距的重型滚轮（与「滚轮加宽」「双排带齿滚轮」全局叠加），配合零转弯贴墙巡航实现单趟最大采集效率。",
+    scene: "车辆部件变化：零转弯翻土车车头滚轮升级为大直径重型深齿滚轮组。",
+    bmDiff: "" },
+  { id: 57, name: "作业增速", brief: "总速度额外 +X% 乘区加成(全局)", tier: "t3", track: "l1", bm: false,
+    curr: "蠕窝直购", cap: "多级", reqNote: "#54 零转弯翻土车", x: 315, y: 460, pre: [54],
+    effect: "提供翻土车「总作业速度的百分比额外加成（+15%/级）」：与「翻土车加速」增加的基础速度形成乘法双乘区（基础速度越高、本技能收益越大），显著提升整片土壤巡航采集效率。",
+    scene: null,
+    bmDiff: "" },
+
+  { id: 7, name: "吹风链条", brief: "逐排启动 5 台后墙吹风机", tier: "t1", track: "l1", bm: true,
+    curr: "蠕窝直购", cap: "Max 5", reqNote: "#53 坐驾翻土车", x: 750, y: 555, pre: [53],
+    effect: "收割主干（T1 直连）：每级激活 1 组吹风排（1→5 排），链速 1.0→1.4×；把翻出的蠕窝高效推入收集沟称重，同时直接作为「风道喷肥」的物理底座。",
+    scene: "新增实体运转：每升 1 级，后墙对应 1 台吹风机解锁启动运转（BM 阶段对应逐对开启侧壁吹风口与中央刮板链）。",
+    bmDiff: "BM 对应 10 侧风口+中央刮板链；复垦区映射为后墙 5 台大吹风机直吹收集沟，并直接作为「风道喷肥」前置。" },
+  { id: 8, name: "批量涌流", brief: "批量入沟发电加成", tier: "t3", track: "l1", bm: true,
+    curr: "蠕窝直购", cap: "可重复", reqNote: "#7 吹风链条", x: 525, y: 555, pre: [7],
+    effect: "+3.75 power/kg；单批 ≥ 3 块入沟额外 +3.75 power/kg，涌流率 +3%/级（吹风链条的发电扩展树枝）。",
+    scene: null,
+    bmDiff: "BM 对应收料槽发电涌流；复垦区映射为齐平收集沟批量结算加成，并同步补充机器人工厂供电。" },
+  { id: 9, name: "风暴清扫线", brief: "吹风终局高压脉冲形态", tier: "t2", track: "l1", bm: true,
+    curr: "蠕窝直购", cap: "Max 1", reqNote: "#7 吹风链条(5级)", x: 315, y: 555, pre: [7],
+    effect: "吹风终局形态（直连吹风主干）：吹风链速提至 1.5×，基础涌流率翻倍（12% → 24%）。",
+    scene: null,
+    bmDiff: "取消原 BM 等级门槛与非关键依赖，仅需「吹风链条 5 级」即可直购。" },
+
+  // ==================== EXIT 2 (LEFT BOTTOM): 土壤活化 → 生态繁殖 / 施肥爆发 (14 节点) ====================
+  { id: 49, name: "土壤活化", brief: "激活土壤生态 · 开启虫群统计屏", tier: "t1", track: "l2", bm: false,
+    curr: "蠕窝直购", cap: "解锁", reqNote: "核心（出口②）", x: 1265, y: 955, pre: [0],
+    effect: "左下主干总入口：将荒土转化为可承载活体蠕虫循环与施肥加成的活性土壤，是「蠕虫繁殖」与「手动施肥」的共同前置。",
+    scene: "新增场景交互：西侧前甲板「虫群统计屏」通电亮起，开始实时显示土壤承载上限与活体虫群计数。",
+    bmDiff: "" },
+  { id: 13, name: "虫群上限", brief: "提高土壤总承载量", tier: "t3", track: "l2", bm: false,
+    curr: "蠕窝直购", cap: "多级", reqNote: "#49 土壤活化", x: 1300, y: 1085, pre: [49],
+    effect: "围绕「土壤活化」的原生树枝：提高土壤中「成虫 + 幼虫」的总承载上限（实时反映在虫群统计屏）。",
+    scene: null, bmDiff: "" },
+
+  { id: 47, name: "手动施肥", brief: "处理机开第 3 出口 · 双模式切换", tier: "t1", track: "l2", bm: false,
+    curr: "蠕窝直购", cap: "解锁", reqNote: "#49 土壤活化", x: 995, y: 780, pre: [49],
+    effect: "施肥簇核心树干：解锁生物处理机「食物/水 ↔ 肥料」双模式切换，可将生物尸体/蠕虫投入处理机切出琥珀肥料包，手动撒土触发短时高倍产出 Buff。",
+    scene: "新增场景改造：前甲板左侧「生物处理机」改造出第 3 个琥珀肥料出口，并启用「食物/水产出」与「肥料产出」双模式切换面板。",
+    bmDiff: "" },
+  { id: 10, name: "制肥增量", brief: "单具生物尸体多出肥包", tier: "t3", track: "l2", bm: false,
+    curr: "蠕窝直购", cap: "多级", reqNote: "#47 手动施肥", x: 1060, y: 895, pre: [47],
+    effect: "围绕「手动施肥」的树枝：提升投入生物处理机的单只虫子/生物尸体切出的肥料包产出数量。",
+    scene: null, bmDiff: "" },
+  { id: 11, name: "肥效加成", brief: "施肥倍率与时长提升", tier: "t3", track: "l2", bm: false,
+    curr: "蠕窝直购", cap: "多级", reqNote: "#47 手动施肥", x: 905, y: 895, pre: [47],
+    effect: "围绕「手动施肥」的树枝：提高施肥后土壤的蠕窝产出加成倍率与持续时间（手动撒肥与后续风道喷肥均享加成）。",
+    scene: null, bmDiff: "" },
+  { id: 12, name: "风道喷肥", brief: "加料仓接吹风 · 整道爆发 Buff", tier: "t1", track: "l2", bm: false,
+    curr: "蠕窝直购", cap: "解锁", reqNote: "#47 + #7 双树干", x: 685, y: 780, pre: [47, 7],
+    effect: "核心爆发树干：把肥料包投入加料仓，经顶管由后墙已解锁吹风机按风道直接喷肥，触发 15–25 秒整道高倍爆产（自主蠕虫与翻土车同享）。",
+    scene: "新增场景设施：东出口门旁出现手动气动加料仓（带投料入口提示），沿东侧壁顶铺设输粉管道直连后墙 5 台吹风机上方的注粉漏斗。",
+    bmDiff: "" },
+  { id: 18, name: "自动制肥机", brief: "负压抽多余待命幼虫自动喷肥", tier: "t1", track: "l2", bm: false,
+    curr: "蠕窝直购", cap: "解锁", reqNote: "#12 + #15 双树干", x: 375, y: 850, pre: [12, 15],
+    effect: "双主干合流终局机制：成虫达目标比例后，自动负压吸走培养仓多余待命幼虫粉碎，走内管直喷后墙吹风，形成全自动爆发循环。",
+    scene: "新增场景设施：西壁凹槽第 4 舱位实体落位自动制肥模块，并在培养仓后方接通内部暗管直连后墙 5 台吹风机。",
+    bmDiff: "" },
+  { id: 19, name: "高能肥效", brief: "放大自动喷肥脉冲倍率", tier: "t3", track: "l2", bm: false,
+    curr: "蠕窝直购", cap: "多级", reqNote: "#18 自动制肥机", x: 145, y: 863, pre: [18],
+    effect: "围绕「自动制肥机」的树枝：进一步提高自动喷肥脉冲期间的土壤产出倍率。",
+    scene: null, bmDiff: "" },
+
+  { id: 50, name: "蠕虫繁殖", brief: "解锁土壤蠕虫自然产出幼虫", tier: "t1", track: "l2", bm: false,
+    curr: "蠕窝直购", cap: "解锁", reqNote: "#49 土壤活化", x: 995, y: 1125, pre: [49],
+    effect: "生态繁殖关键前置：激活土壤内蠕虫的自然繁殖机制，开始在土壤中持续产出新幼虫（未建培养仓前在土里缓慢孵化），为后续培养仓与制肥提供源源不断的生物来源。",
+    scene: "新增生态表现：土壤内开始出现新孵化的幼虫个体，虫群统计屏的「幼虫数量」开始动态增长。",
+    bmDiff: "" },
+  { id: 14, name: "繁殖加速", brief: "加快新幼虫生成速度", tier: "t3", track: "l2", bm: false,
+    curr: "蠕窝直购", cap: "多级", reqNote: "#50 蠕虫繁殖", x: 1017, y: 1255, pre: [50],
+    effect: "围绕「蠕虫繁殖」的树枝：加快新幼虫的繁殖速度，持续补充自然寿命退场与制肥消耗。",
+    scene: null, bmDiff: "" },
+  { id: 15, name: "幼虫培养仓", brief: "西壁落位快孵 · 3:7 调度与保种", tier: "t1", track: "l2", bm: false,
+    curr: "蠕窝直购", cap: "解锁(1号仓)", reqNote: "#50 蠕虫繁殖", x: 685, y: 1125, pre: [50],
+    effect: "有了幼虫后再建工业化培养仓：幼虫自动爬入西壁培养仓加速发育并建立成熟待命池；开放统计屏 3:7 比例滑条；基地遇袭时幼虫自动钻土休眠保种。",
+    scene: "新增场景设施：西壁原本空置的 20m×5.5m 凹槽内实体落位 1 号幼虫培养仓（带贴地闸口连通土壤），西侧虫群统计屏启用 3:7 比例调节。",
+    bmDiff: "" },
+  { id: 52, name: "培养仓扩容", brief: "增建 2 / 3 号培养仓位", tier: "t3", track: "l2", bm: false,
+    curr: "蠕窝直购", cap: "Max 2", reqNote: "#15 幼虫培养仓", x: 707, y: 1255, pre: [15],
+    effect: "围绕「幼虫培养仓」的树枝：在西壁凹槽依次加建 2 号、3 号培养仓，成倍扩大快孵并发量与待命幼虫池容量。",
+    scene: "新增场景设施：西壁培养仓凹槽内依次实体增建第 2 号与第 3 号幼虫培养仓。",
+    bmDiff: "" },
+  { id: 16, name: "成虫自动翻土", brief: "成年蠕虫自主翻出蠕窝块", tier: "t1", track: "l2", bm: false,
+    curr: "蠕窝直购", cap: "解锁", reqNote: "#15 幼虫培养仓", x: 375, y: 1125, pre: [15],
+    effect: "核心自动化树干：土壤中的成年蠕虫开始自主翻出蠕窝块，彻底解放双手（人工开翻土车仍完全保值并可叠加）。",
+    scene: "新增场景行为：土壤内成年蠕虫开始自主翻土，无人开翻土车时土面也会持续冒出蠕窝块。",
+    bmDiff: "" },
+  { id: 17, name: "成虫延寿", brief: "延长寿命 · 腾出制肥虫源", tier: "t3", track: "l2", bm: false,
+    curr: "蠕窝直购", cap: "多级", reqNote: "#16 成虫自动翻土", x: 145, y: 1138, pre: [16],
+    effect: "围绕「成虫自动翻土」的树枝：延长成年蠕虫 120–180s 工作寿命，降低补员消耗，腾出更多待命幼虫供给自动制肥。",
+    scene: null, bmDiff: "" },
+
+  // ==================== EXIT 3 (RIGHT TOP): 兵种与武装产线 (12 节点) ====================
+  { id: 23, name: "原型机组装台", brief: "3 进 1 出 · 扣 2 零件出轻型兵", tier: "t1", track: "r1", bm: false,
+    curr: "纯蠕窝", cap: "解锁", reqNote: "核心（出口③）", x: 1885, y: 465, pre: [0],
+    effect: "右上主干总入口：启动底盘生产线——汇集核心+身+足，扣 2 零件产轻型原型机（随带武器装配台）；未接武装台或双槽缺货时原地待机不出厂。",
+    scene: "新增工厂设备与兵种：沙盘新增「原型机组装台」与「武器装配台」；配装完成后，地窗下方黑盒待命舱首次出现幽蓝轻型机器人列阵。", bmDiff: "" },
+
+  { id: 24, name: "武器原型机", brief: "独立武器线总上游 · 纯吃蠕窝", tier: "t1", track: "r1", bm: false,
+    curr: "纯蠕窝", cap: "解锁", reqNote: "#23 原型机组装台", x: 1885, y: 240, pre: [23],
+    effect: "独立武器主干：解锁全厂唯一武器上游（0 进 / 1–3 出，全程纯吃蠕窝、不扣零件），独立产出全局武器库存，满足“无武器绝不出厂”硬约束。",
+    scene: "新增工厂设备：全息沙盘建造栏新增「武器原型机」，可在车间任意空地独立开辟武器产线。", bmDiff: "" },
+  { id: 25, name: "手枪加工台", brief: "轻型基础武器 · 飞入库存", tier: "t2", track: "r1", bm: false,
+    curr: "纯蠕窝", cap: "解锁", reqNote: "#24 武器原型机", x: 2145, y: 246, pre: [24],
+    effect: "1 进 0 出加工普通手枪（纯吃蠕窝），完工缩小飞入左上角全局武器库存。",
+    scene: "新增工厂设备：全息沙盘新增「手枪加工台」，左上角武器库存新增普通手枪条目。", bmDiff: "" },
+  { id: 28, name: "机关枪加工台", brief: "中型主力武器", tier: "t2", track: "r1", bm: false,
+    curr: "蠕窝 + 零件", cap: "解锁", reqNote: "#25 手枪加工台", x: 2390, y: 246, pre: [25],
+    effect: "解锁机关枪加工台（运转纯吃蠕窝，中型机器人主力武器）。",
+    scene: "新增工厂设备：全息沙盘新增「机关枪加工台」，左上角库存新增机关枪条目，出厂机器人可挂载机关枪。", bmDiff: "" },
+  { id: 29, name: "激光加工台", brief: "中/重共用高阶武器", tier: "t2", track: "r1", bm: false,
+    curr: "蠕窝 + 零件", cap: "解锁", reqNote: "#28 机关枪加工台", x: 2650, y: 246, pre: [28],
+    effect: "解锁激光加工台（运转纯吃蠕窝，中型/重型共用高阶武器）。",
+    scene: "新增工厂设备：全息沙盘新增「激光加工台」，左上角库存新增激光条目，出厂机器人可挂载激光武器。", bmDiff: "" },
+  { id: 31, name: "电磁炮加工台", brief: "终局重武器 · 仅重型可装", tier: "t2", track: "r1", bm: false,
+    curr: "蠕窝 + 零件", cap: "解锁", reqNote: "#29 + #30 重型台", x: 3030, y: 360, pre: [29, 30],
+    effect: "终局重武器加工台（高额蠕窝单耗与长耗时，仅重型机器人可装配）。",
+    scene: "新增工厂设备与外观：沙盘新增「电磁炮加工台」，左上角库存新增电磁炮条目，重型机出厂实体挂载大型电磁炮。", bmDiff: "" },
+
+  { id: 20, name: "核心生产机", brief: "底盘配套上游 · 产机器核心", tier: "t2", track: "r1", bm: false,
+    curr: "纯蠕窝", cap: "解锁", reqNote: "#23 原型机组装台", x: 2135, y: 355, pre: [23],
+    effect: "原型机底盘配套部件机（0 进 / 1–3 出），纯吃蠕窝产出机器核心。",
+    scene: "新增工厂设备：全息沙盘建造栏新增「核心生产机」，可在车间内放置并拉带接入原型机组装台。", bmDiff: "" },
+  { id: 26, name: "待命舱扩容", brief: "提高出兵容量上限", tier: "t3", track: "r1", bm: false,
+    curr: "双货币", cap: "多级", reqNote: "#23 原型机组装台", x: 2320, y: 362, pre: [23],
+    effect: "围绕底盘线的扩展树枝：提高基地可同时存放并调度的机器人上限（满编时组装台自动挂起停耗）。",
+    scene: "场景容量扩展：地窗下方黑盒待命舱可容纳并列阵显示的机器人数量上限提高。", bmDiff: "" },
+  { id: 21, name: "机身生产机", brief: "底盘配套上游 · 产机器身", tier: "t2", track: "r1", bm: false,
+    curr: "纯蠕窝", cap: "解锁", reqNote: "#23 原型机组装台", x: 2135, y: 570, pre: [23],
+    effect: "原型机底盘配套部件机（0 进 / 1–3 出），纯吃蠕窝产出机器身。",
+    scene: "新增工厂设备：全息沙盘建造栏新增「机身生产机」，可在车间内放置。", bmDiff: "" },
+  { id: 22, name: "机足生产机", brief: "底盘配套上游 · 产机器足", tier: "t2", track: "r1", bm: false,
+    curr: "纯蠕窝", cap: "解锁", reqNote: "#23 原型机组装台", x: 2305, y: 570, pre: [23],
+    effect: "原型机底盘配套部件机（0 进 / 1–3 出），纯吃蠕窝产出机器足。",
+    scene: "新增工厂设备：全息沙盘建造栏新增「机足生产机」，可在车间内放置。", bmDiff: "" },
+
+  { id: 27, name: "中型组装台", brief: "再扣 4 零件 · 双武器主力兵种", tier: "t1", track: "r1", bm: false,
+    curr: "蠕窝 + 零件", cap: "解锁", reqNote: "#23 原型机组装台", x: 2515, y: 465, pre: [23],
+    effect: "兵种跃迁树干（纯 T1 直连）：1 进 1 出接入轻型原型机，再扣 4 零件（累计 6）升格为双武器槽中型主力机器人。",
+    scene: "新增工厂设备与兵种：沙盘新增「中型组装台」；地窗下方待命舱开始出现双武器琥珀橙中型机器人。", bmDiff: "" },
+  { id: 30, name: "重型组装台", brief: "再扣 10 零件 · 1 槽重装电磁炮", tier: "t1", track: "r1", bm: false,
+    curr: "蠕窝 + 零件", cap: "解锁", reqNote: "#27 中型组装台", x: 2795, y: 465, pre: [27],
+    effect: "终局兵种树干（纯 T1 直连）：1 进 1 出再扣 10 零件（累计 12）升格重型机；只占 1 个容量槽，是唯一可装配电磁炮的重装兵种。",
+    scene: "新增工厂设备与兵种：沙盘新增「重型组装台」；地窗下方待命舱开始出现深猩红重型机器人。", bmDiff: "" },
+
+  // ==================== EXIT 4 (RIGHT BOTTOM): 工业供电、零件经济与设备改造 (16 节点) ====================
+  { id: 51, name: "低级发电效率", brief: "BM 亮度 2 级封顶 → 复垦区初阶供电", tier: "t1", track: "r2", bm: true,
+    curr: "蠕窝直购", cap: "Max 2 (BM封顶)", reqNote: "核心（出口④ · 0级初始）", x: 1910, y: 775, pre: [0],
+    effect: "右下主干总入口（0 级开局默认通电，本节点共 2 级）：\n• 0 级（初始）：BM 电池输出上限 30%（10% 启动，12% 低亮）；复垦区提供基础供电上限（支持首条轻型产线）。\n• Lv.1（BM 首次提升）：BM 突破 30% → 上限 70%（≥35% 触发 55% 中亮）；复垦区扩大基础多机总功耗。\n• Lv.2（BM 封顶）：BM 突破 70% → 上限 100%（≥80% 触发 100% 全亮）；复垦区支持双线与中型产线并行。",
+    scene: "光照实景变化：BM 阶段每升 1 级，B 层地下照明灯组由 12% 低亮逐级切至 55% 中亮与 100% 全亮。",
+    bmDiff: "BM 阶段最多开放至 Lv.2（取消旧版等级/技能数限制改为资源直购，超出上限的电量照常保留）；进入复垦区后 1:1 继承并向下解锁「高级发电效率」。" },
+  { id: 32, name: "降低耗电", brief: "BM 减缓掉电 → 工厂初阶降耗(全局)", tier: "t3", track: "r2", bm: true,
+    curr: "蠕窝直购", cap: "Max 2", reqNote: "#51 低级发电效率", x: 1845, y: 885, pre: [51],
+    effect: "前期全局节流树枝（2 级）：BM 阶段减缓 B 层照明掉电速度；复垦区初阶降低全厂每台设备的额定运行功耗（与后期「电力效率优化」全局累加）。",
+    scene: null,
+    bmDiff: "BM 阶段可点满 2 级，1:1 继承至复垦区，为后期「电力效率优化」留出继续成长空间。" },
+  { id: 62, name: "基础稳压", brief: "满载/全亮阈值 80% → 70%(全局)", tier: "t3", track: "r2", bm: true,
+    curr: "蠕窝直购", cap: "Max 1", reqNote: "#51 低级发电效率", x: 2015, y: 885, pre: [51],
+    effect: "初阶阈值保底树枝：将最高亮度（BM）与 100% 满载出力（复垦区）的电池电量门槛从 80% 降至 70%（中档阈值同步微降），拉宽有效满载续航窗口。",
+    scene: null,
+    bmDiff: "BM 阶段即可购买并 1:1 继承至复垦区，解决刚进深层电量略掉就立刻降档变暗的痛点。" },
+
+  { id: 63, name: "高级发电效率", brief: "复垦区补齐 Lv.3~5 工业满负荷供电", tier: "t1", track: "r2", bm: false,
+    curr: "蠕窝直购", cap: "Max 3 (至5级)", reqNote: "#51 低级发电效率", x: 1910, y: 990, pre: [51],
+    effect: "复垦区高阶电力主干（3 级，接续低级 2 级合计 5 级发电效率）：逐级大幅抬升机器人工厂总发电功耗上限，支撑多产线、重型组装台、Lv.1–3 改造设备与超频负载同时满载运转。",
+    scene: "电网实景变化：每升 1 级，机器人工厂配电母线与全息沙盘边缘功率指示灯带逐段亮起扩容。",
+    bmDiff: "" },
+  { id: 64, name: "电力效率优化", brief: "复垦区进一步全局压低设备功耗", tier: "t3", track: "r2", bm: false,
+    curr: "蠕窝直购", cap: "Max 4", reqNote: "#63 高级发电效率", x: 1845, y: 1105, pre: [63],
+    effect: "高阶全局节流树枝（4 级，与 BM「降低耗电」全局累加）：继续大幅压低全厂机台额定功耗，让同等发电效率下能并发运转更多台设备或承载更高超频负载。",
+    scene: null, bmDiff: "" },
+  { id: 65, name: "深度稳压", brief: "满载阈值 70%→50%→30%→10%", tier: "t3", track: "r2", bm: false,
+    curr: "蠕窝直购", cap: "Max 3", reqNote: "#63 高级发电效率", x: 2015, y: 1105, pre: [63],
+    effect: "高阶阈值稳压树枝（3 级）：将全厂维持 100% 满载发电效率的电量门槛逐级压低至 50% / 30% / 10%。基地遇袭幼虫休眠断粮期间，即便电池快见底，工厂依然能死守 100% 满载狂造兵。",
+    scene: null, bmDiff: "" },
+
+  { id: 66, name: "超频供电模块", brief: "单机常驻超频 · 以高功耗换高产速", tier: "t1", track: "r2", bm: false,
+    curr: "零件", cap: "解锁", reqNote: "#63 高级发电效率", x: 1910, y: 1215, pre: [63],
+    effect: "「以电换速」核心机制（零打工感 · 一次配置永久生效）：解锁全息沙盘单机常驻超频开关，消耗额外高额发电功耗换取核心机台产速暴涨；完美消化中后期满格沙盘下的富余电力上限。",
+    scene: "设备特效变化：开启常驻超频的机台亮起高能电弧脉冲光效与全息超频标徽。",
+    bmDiff: "" },
+  { id: 67, name: "超频功耗优化", brief: "降低单机超频与增效信标额外耗电", tier: "t3", track: "r2", bm: false,
+    curr: "零件", cap: "多级", reqNote: "#66 超频供电模块", x: 1930, y: 1335, pre: [66],
+    effect: "全局保值树枝：降低开启「单机超频」以及运行「增效信标」时的额外功耗惩罚倍率，让同等 5 级电网能同时超频更多核心设备与信标。",
+    scene: null, bmDiff: "" },
+
+  { id: 43, name: "增效信标", brief: "地面辐射塔 · 高耗电群体加速光环", tier: "t2", track: "r2", bm: false,
+    curr: "零件", cap: "解锁", reqNote: "#66 超频供电模块", x: 2210, y: 1220, pre: [66],
+    effect: "群体「以电换速」设备（由超频模块进化而来）：放置于车间地面，消耗高额电力为周围固定格数内的所有机台提供群体产速加速光环，倒逼围绕信标重构紧凑布局。",
+    scene: "新增工厂设备：全息沙盘新增「增效信标」，放置于地面后投射范围加速光环。",
+    bmDiff: "" },
+  { id: 68, name: "信标范围扩大", brief: "扩大增效信标辐射覆盖格数", tier: "t3", track: "r2", bm: false,
+    curr: "零件", cap: "多级", reqNote: "#43 增效信标", x: 2140, y: 1335, pre: [43],
+    effect: "扩大增效信标在全息沙盘中的辐射半径与覆盖格数，单座信标可同时罩住更多上游机与组装台。",
+    scene: "光环范围变化：增效信标投射的地面辐射光环肉眼扩大。",
+    bmDiff: "" },
+  { id: 69, name: "信标倍率提升", brief: "提高增效信标光环加速倍率", tier: "t3", track: "r2", bm: false,
+    curr: "零件", cap: "多级", reqNote: "#43 增效信标", x: 2305, y: 1335, pre: [43],
+    effect: "提高增效信标对覆盖范围内所有机台的产速加成倍率，配合三级改造拉满终局吞吐。",
+    scene: null, bmDiff: "" },
+
+  { id: 34, name: "零件制造机", brief: "前期高价纯蠕窝 · 工厂自产零件", tier: "t1", track: "r2", bm: false,
+    curr: "前期高价纯蠕窝", cap: "解锁", reqNote: "#51 + #23 双树干", x: 2200, y: 775, pre: [51, 23],
+    effect: "核心经济树干：前期即可纯靠高额蠕窝解锁，打破“只能出门打怪掉零件”的单一来源。运行后消耗较少蠕窝自产机器人零件，不限建造台数（受工厂总发电效率功耗约束）。",
+    scene: "新增工厂设备：全息沙盘建造栏新增「零件制造机」，可在车间任意空地放置并自产零件。", bmDiff: "" },
+  { id: 37, name: "击毁爆量", brief: "打怪掉零件倍增", tier: "t3", track: "r2", bm: false,
+    curr: "双货币", cap: "多级", reqNote: "#34 零件制造机", x: 2220, y: 885, pre: [34],
+    effect: "围绕零件获取的扩展树枝：在敌机 50% 基础掉落（1/1/3/6）之上额外提升零件掉落数量。",
+    scene: null, bmDiff: "" },
+  { id: 35, name: "零件提速", brief: "制造机产速提升", tier: "t3", track: "r2", bm: false,
+    curr: "双货币", cap: "多级", reqNote: "#34 零件制造机", x: 2180, y: 990, pre: [34],
+    effect: "围绕「零件制造机」的树枝：提高零件制造机产速（可与零件省料同时叠加）。",
+    scene: null, bmDiff: "" },
+  { id: 36, name: "零件省料", brief: "降低制造机蠕窝单耗", tier: "t3", track: "r2", bm: false,
+    curr: "双货币", cap: "多级", reqNote: "#34 零件制造机", x: 2335, y: 990, pre: [34],
+    effect: "围绕「零件制造机」的树枝：降低零件制造机单次蠕窝消耗（可与零件提速同时叠加）。",
+    scene: null, bmDiff: "" },
+
+  { id: 38, name: "一级改造", brief: "占地缩小 · 提速 · 上游 2 出口", tier: "t1", track: "r2", bm: false,
+    curr: "零件", cap: "解锁", reqNote: "#27 + #34 双树干", x: 2535, y: 775, pre: [27, 34],
+    effect: "工厂改造树干（一阶）：机台占地缩小、提速、上游机增至 2 出口（组装台保持 1 口），单件蠕窝耗量提高；新建时全档位自由可选。",
+    scene: "设备外观与规格变化：机台解锁 Lv.1 档位——实体占地缩小、换装幽蓝改造色条、上游机模型多出第 2 个输出口。", bmDiff: "" },
+  { id: 39, name: "二级改造", brief: "更瘦更快 · 上游保持 2 口", tier: "t1", track: "r2", bm: false,
+    curr: "零件", cap: "解锁", reqNote: "#38 一级改造", x: 2535, y: 975, pre: [38],
+    effect: "工厂改造树干（二阶 · 纯 T1 直连）：机台进一步变瘦与提速，单件蠕窝耗量继续上升，逼迫玩家搭配信标与省料工艺重构布局。",
+    scene: "设备外观与规格变化：机台解锁 Lv.2 档位——实体占地进一步缩小、换装琥珀改造色条。", bmDiff: "" },
+  { id: 40, name: "三级改造", brief: "极限紧凑 · 最高速 · 上游 3 出口", tier: "t1", track: "r2", bm: false,
+    curr: "零件", cap: "解锁", reqNote: "#39 + #30 双树干", x: 2815, y: 975, pre: [39, 30],
+    effect: "工厂改造树干（终阶 · 纯 T1 合流）：极限紧凑占地 + 最高产速 + 上游机增至 3 出口，单耗最高。",
+    scene: "设备外观与规格变化：机台解锁 Lv.3 档位——实体占地缩至最紧凑、换装猩红改造色条、上游机模型多出第 3 个输出口。", bmDiff: "" },
+
+  { id: 41, name: "部位强化器", brief: "传送带骑跨 · 部件加战斗属性", tier: "t2", track: "r2", bm: false,
+    curr: "零件", cap: "多级", reqNote: "#38 一级改造", x: 2547, y: 1165, pre: [38],
+    effect: "产线辅助设备（次要机制）：直段传送带骑跨吸附（单线限 1、防回环），给核心/身/足/武器加战斗属性，武器入库优先出强化版。",
+    scene: "新增工厂设备：全息沙盘新增「部位强化器」，可直接骑跨吸附在直段传送带上方运行。", bmDiff: "" },
+  { id: 42, name: "随机翻倍机", brief: "传送带骑跨 · 概率×2/销毁", tier: "t2", track: "r2", bm: false,
+    curr: "零件", cap: "多级", reqNote: "#38 一级改造", x: 2547, y: 1270, pre: [38],
+    effect: "产线辅助设备（次要机制）：直段传送带骑跨吸附（单线限 1、带防堵缓冲），概率 ×2 翻倍、小概率销毁（升级压低销毁率）。",
+    scene: "新增工厂设备：全息沙盘新增「随机翻倍机」，可直接骑跨吸附在直段传送带上方运行。", bmDiff: "" },
+
+  { id: 44, name: "省料工艺", brief: "一阶全局压低蠕窝单耗", tier: "t3", track: "r2", bm: false,
+    curr: "双货币", cap: "一阶", reqNote: "#38 一级改造", x: 3060, y: 786, pre: [38],
+    effect: "围绕设备改造的扩展树枝：一阶全局压低全厂单件蠕窝消耗，专门对冲一级改造负向耗重。",
+    scene: null, bmDiff: "" },
+  { id: 45, name: "精密制造", brief: "二阶全局降耗", tier: "t3", track: "r2", bm: false,
+    curr: "双货币", cap: "二阶", reqNote: "#44 省料工艺", x: 3060, y: 908, pre: [44],
+    effect: "二阶全局降耗，对冲二级改造与多武器线并行消耗。",
+    scene: null, bmDiff: "" },
+  { id: 46, name: "原料提纯", brief: "三阶终局全厂降耗", tier: "t3", track: "r2", bm: false,
+    curr: "双货币", cap: "三阶", reqNote: "#45 精密制造", x: 3060, y: 1030, pre: [45],
+    effect: "三阶终局降耗，支撑三级改造与电磁炮全厂满载运转。",
+    scene: null, bmDiff: "" }
+];
+
+const nodeMap = new Map(NODES.map(n => [n.id, n]));
+const childrenMap = new Map(NODES.map(n => [n.id, []]));
+NODES.forEach(n => {
+  n.pre.forEach(pid => { if (childrenMap.has(pid)) childrenMap.get(pid).push(n.id); });
+});
+
+let stageMode = "full";
+let selectedId = 0;
+let activeFilter = "all";
+let simMode = false;
+let unlockedSet = new Set([0, 48, 51]); // #48 手推翻土车与 #51 发电效率(0级初始)开局自带
+let panX = 20, panY = 20, scale = 0.45;
+let isDragging = false, dragStartX = 0, dragStartY = 0;
+
+const svg = document.getElementById("canvas-svg");
+const world = document.getElementById("world");
+const zonesLayer = document.getElementById("zones-layer");
+const edgesLayer = document.getElementById("edges-layer");
+const nodesLayer = document.getElementById("nodes-layer");
+const viewport = document.getElementById("viewport");
+
+function svgEl(tag, attrs = {}) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+}
+
+function getBox(n) {
+  const s = TIER_SIZE[n.tier];
+  return { x: n.x, y: n.y, w: s.w, h: s.h, cx: n.x + s.w / 2, cy: n.y + s.h / 2 };
+}
+
+function computeEdgePath(p, n) {
+  const pb = getBox(p), nb = getBox(n);
+  const dx = nb.cx - pb.cx, dy = nb.cy - pb.cy;
+  let x1, y1, x2, y2, c1x, c1y, c2x, c2y;
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    if (dx >= 0) {
+      x1 = pb.x + pb.w; y1 = pb.cy; x2 = nb.x - 4; y2 = nb.cy;
+      const pull = Math.max(40, Math.abs(dx) * 0.4);
+      c1x = x1 + pull; c1y = y1; c2x = x2 - pull; c2y = y2;
+    } else {
+      x1 = pb.x; y1 = pb.cy; x2 = nb.x + nb.w + 4; y2 = nb.cy;
+      const pull = Math.max(40, Math.abs(dx) * 0.4);
+      c1x = x1 - pull; c1y = y1; c2x = x2 + pull; c2y = y2;
+    }
+  } else {
+    if (dy < 0) {
+      x1 = pb.cx; y1 = pb.y; x2 = nb.cx; y2 = nb.y + nb.h + 4;
+      const pull = Math.max(36, Math.abs(dy) * 0.4);
+      c1x = x1; c1y = y1 - pull; c2x = x2; c2y = y2 + pull;
+    } else {
+      x1 = pb.cx; y1 = pb.y + pb.h; x2 = nb.cx; y2 = nb.y - 4;
+      const pull = Math.max(36, Math.abs(dy) * 0.4);
+      c1x = x1; c1y = y1 + pull; c2x = x2; c2y = y2 - pull;
+    }
+  }
+  return `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`;
+}
+
+function edgeTierClass(p, n) {
+  const isCross = (p.track !== n.track && p.track !== "root");
+  if ((p.tier === "t1" || p.tier === "root") && n.tier === "t1") {
+    return isCross ? "edge-cross" : "edge-spine";
+  }
+  if (n.tier === "t3") return "edge-sat";
+  return isCross ? "edge-cross" : "edge-mid";
+}
+
+function buildGraph() {
+  zonesLayer.innerHTML = "";
+  edgesLayer.innerHTML = "";
+  nodesLayer.innerHTML = "";
+
+  zonesLayer.appendChild(svgEl("line", {
+    class: "divider-line macro-el", "data-bmvis": "1",
+    x1: 1653, y1: 100, x2: 1653, y2: 1465
+  }));
+
+  MACROS.forEach(m => {
+    zonesLayer.appendChild(svgEl("rect", {
+      class: `macro-bg ${m.cls} macro-el`, "data-bmvis": m.bmVisible ? "1" : "0",
+      x: m.x, y: m.y, width: m.w, height: m.h
+    }));
+    const t = svgEl("text", {
+      class: "macro-title macro-el", "data-bmvis": m.bmVisible ? "1" : "0",
+      x: m.x + 18, y: m.y + 28, fill: m.color
+    });
+    t.textContent = m.title;
+    zonesLayer.appendChild(t);
+
+    const sub = svgEl("text", {
+      class: "macro-sub macro-el", "data-bmvis": m.bmVisible ? "1" : "0",
+      x: m.x + 18, y: m.y + 48
+    });
+    sub.textContent = m.sub;
+    zonesLayer.appendChild(sub);
+  });
+
+  ZONES.forEach(z => {
+    zonesLayer.appendChild(svgEl("rect", {
+      class: "zone-bg", "data-zone": z.id, "data-bmonly": z.bmOnly ? "1" : "0", "data-bmvis": z.bmVisible ? "1" : "0",
+      x: z.x, y: z.y, width: z.w, height: z.h
+    }));
+    const t = svgEl("text", {
+      class: "zone-label", "data-zone": z.id, "data-bmonly": z.bmOnly ? "1" : "0", "data-bmvis": z.bmVisible ? "1" : "0",
+      x: z.x + 14, y: z.y + 22
+    });
+    t.textContent = z.title;
+    zonesLayer.appendChild(t);
+  });
+
+  NODES.forEach(n => {
+    n.pre.forEach(pid => {
+      const p = nodeMap.get(pid);
+      const cls = edgeTierClass(p, n);
+      const marker = (cls === "edge-spine" || cls === "edge-cross") ? "url(#arrow-spine)" : "url(#arrow-def)";
+      const path = svgEl("path", {
+        class: `edge ${cls}`,
+        d: computeEdgePath(p, n),
+        "data-from": pid,
+        "data-to": n.id,
+        "data-def-marker": marker,
+        "marker-end": marker
+      });
+      edgesLayer.appendChild(path);
+    });
+  });
+
+  NODES.forEach(n => {
+    const s = TIER_SIZE[n.tier];
+    const accent = TRACK_META[n.track].color;
+    const g = svgEl("g", {
+      class: `node-group tier-${n.tier}${n.bm && n.id !== 0 ? " bm-node" : ""}`,
+      "data-id": n.id,
+      transform: `translate(${n.x}, ${n.y})`
+    });
+
+    g.appendChild(svgEl("rect", { class: "node-rect", width: s.w, height: s.h }));
+
+    const barW = n.tier === "t1" || n.tier === "root" ? 5 : (n.tier === "t2" ? 4 : 3);
+    g.appendChild(svgEl("rect", {
+      x: 0, y: 0, width: barW, height: s.h, rx: 2,
+      fill: (n.bm && n.id !== 0) ? "#f59e0b" : accent
+    }));
+
+    const idText = svgEl("text", {
+      x: barW + 6, y: n.tier === "t3" ? 14 : 16,
+      fill: "#8aa0b8", "font-size": n.tier === "t3" ? "9" : "10", "font-weight": "700"
+    });
+    idText.textContent = n.id === 0 ? "ROOT" : `#${n.id}`;
+    g.appendChild(idText);
+
+    let badgeX = barW + (n.id === 0 ? 40 : 32);
+
+    if (n.tier === "t1") {
+      g.appendChild(svgEl("rect", {
+        x: badgeX, y: 6, width: 42, height: 13, rx: 3,
+        fill: "rgba(251, 191, 36, 0.2)", stroke: "rgba(251, 191, 36, 0.75)", "stroke-width": "0.9"
+      }));
+      const t1T = svgEl("text", { x: badgeX + 21, y: 15.5, "text-anchor": "middle", fill: "#fde68a", "font-size": "8.5", "font-weight": "700" });
+      t1T.textContent = "核心树干";
+      g.appendChild(t1T);
+      badgeX += 46;
+    } else if (n.tier === "t2") {
+      g.appendChild(svgEl("rect", {
+        x: badgeX, y: 6, width: 32, height: 13, rx: 3,
+        fill: "rgba(56, 189, 248, 0.16)", stroke: "rgba(56, 189, 248, 0.55)", "stroke-width": "0.8"
+      }));
+      const t2T = svgEl("text", { x: badgeX + 16, y: 15.5, "text-anchor": "middle", fill: "#bae6fd", "font-size": "8.5", "font-weight": "700" });
+      t2T.textContent = "次要";
+      g.appendChild(t2T);
+      badgeX += 36;
+    }
+
+    if (n.bm && n.id !== 0) {
+      g.appendChild(svgEl("rect", {
+        x: badgeX, y: n.tier === "t3" ? 4.5 : 6, width: 22, height: 12.5, rx: 3,
+        fill: "rgba(245, 158, 11, 0.24)", stroke: "rgba(245, 158, 11, 0.75)", "stroke-width": "0.9"
+      }));
+      const bmT = svgEl("text", { x: badgeX + 11, y: n.tier === "t3" ? 13.5 : 15, "text-anchor": "middle", fill: "#fbbf24", "font-size": "8.5", "font-weight": "700" });
+      bmT.textContent = "BM";
+      g.appendChild(bmT);
+      badgeX += 26;
+    }
+
+    if (n.scene) {
+      g.appendChild(svgEl("circle", { cx: s.w - 10, cy: n.tier === "t3" ? 10.5 : 12, r: 3.5, fill: "#34d399" }));
+    }
+
+    const capT = svgEl("text", {
+      x: n.scene ? s.w - 18 : s.w - 8,
+      y: n.tier === "t3" ? 13.5 : 15.5,
+      "text-anchor": "end", fill: "#64748b", "font-size": "9"
+    });
+    capT.textContent = n.cap;
+    g.appendChild(capT);
+
+    const titleY = n.tier === "t1" || n.tier === "root" ? 39 : (n.tier === "t2" ? 36 : 31);
+    const titleSize = n.tier === "t1" || n.tier === "root" ? "14.5" : (n.tier === "t2" ? "12.5" : "11.5");
+    const nameT = svgEl("text", {
+      x: barW + 6, y: titleY, fill: "#f8fafc",
+      "font-size": titleSize, "font-weight": "700"
+    });
+    nameT.textContent = n.name;
+    g.appendChild(nameT);
+
+    if (n.tier === "t1" || n.tier === "root") {
+      const briefT = svgEl("text", {
+        x: barW + 6, y: 58, fill: "#94b0cc", "font-size": "9.8", "font-weight": "500"
+      });
+      briefT.textContent = n.brief;
+      g.appendChild(briefT);
+    } else if (n.tier === "t2") {
+      const briefT = svgEl("text", {
+        x: barW + 6, y: 51, fill: (n.bm && n.id !== 0) ? "#fbbf24" : "#8fb3d4", "font-size": "9.2"
+      });
+      briefT.textContent = n.brief;
+      g.appendChild(briefT);
+    } else {
+      const currT = svgEl("text", {
+        x: barW + 6, y: 41.5, fill: (n.bm && n.id !== 0) ? "#fbbf24" : accent, "font-size": "8.6", opacity: "0.85"
+      });
+      currT.textContent = n.brief;
+      g.appendChild(currT);
+    }
+
+    g.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (simMode) tryToggleSimNode(n.id);
+      selectNode(n.id);
+    });
+    nodesLayer.appendChild(g);
+  });
+}
+
+function nodeVisibleInStage(n) {
+  if (stageMode === "full") return true;
+  return n.bm === true;
+}
+
+function getAncestors(id, acc = new Set()) {
+  const n = nodeMap.get(id);
+  if (!n) return acc;
+  n.pre.forEach(p => { if (!acc.has(p)) { acc.add(p); getAncestors(p, acc); } });
+  return acc;
+}
+
+function isSimAvailable(id) {
+  if (unlockedSet.has(id)) return false;
+  const n = nodeMap.get(id);
+  if (!nodeVisibleInStage(n)) return false;
+  return n.pre.length > 0 && n.pre.every(p => unlockedSet.has(p));
+}
+
+function tryToggleSimNode(id) {
+  if (id === 0 || id === 48) return; // root & starter push tiller always unlocked
+  if (unlockedSet.has(id)) {
+    const toRemove = new Set([id]);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      unlockedSet.forEach(uid => {
+        if (uid !== 0 && uid !== 48 && !toRemove.has(uid)) {
+          const un = nodeMap.get(uid);
+          if (un.pre.some(p => toRemove.has(p))) { toRemove.add(uid); changed = true; }
+        }
+      });
+    }
+    toRemove.forEach(r => unlockedSet.delete(r));
+  } else if (isSimAvailable(id)) {
+    unlockedSet.add(id);
+  }
+  updateVisuals();
+  renderSidebar();
+}
+
+function selectNode(id) {
+  selectedId = id;
+  updateVisuals();
+  renderSidebar();
+}
+
+function matchesFilter(n) {
+  if (activeFilter === "all") return true;
+  if (activeFilter === "spine-t1t2") return n.tier === "root" || n.tier === "t1" || n.tier === "t2";
+  if (activeFilter === "spine-t1") return n.tier === "root" || n.tier === "t1";
+  if (activeFilter === "bm-only") return n.bm;
+  if (activeFilter === "has-scene") return Boolean(n.scene) || n.id === 0;
+  return true;
+}
+
+function updateVisuals() {
+  const sel = nodeMap.get(selectedId);
+  const directPre = new Set(sel ? sel.pre : []);
+  const directNext = new Set(childrenMap.get(selectedId) || []);
+  const allAnc = getAncestors(selectedId);
+
+  document.querySelectorAll(".macro-el").forEach(el => {
+    const bmVis = el.getAttribute("data-bmvis") === "1";
+    const show = stageMode === "bm" ? bmVis : true;
+    el.classList.toggle("hidden-stage", !show);
+  });
+
+  document.querySelectorAll("[data-zone]").forEach(el => {
+    const bmOnly = el.getAttribute("data-bmonly") === "1";
+    const bmVis = el.getAttribute("data-bmvis") === "1";
+    const show = stageMode === "bm" ? bmVis : !bmOnly;
+    el.classList.toggle("hidden-stage", !show);
+  });
+
+  document.querySelectorAll(".node-group").forEach(g => {
+    const id = Number(g.getAttribute("data-id"));
+    const n = nodeMap.get(id);
+    const inStage = nodeVisibleInStage(n);
+    g.classList.toggle("hidden-stage", !inStage);
+    g.classList.remove("selected", "hl-pre", "hl-next", "dimmed", "sim-unlocked", "sim-avail", "sim-locked");
+    if (!inStage) return;
+
+    if (simMode) {
+      if (unlockedSet.has(id)) g.classList.add("sim-unlocked");
+      else if (isSimAvailable(id)) g.classList.add("sim-avail");
+      else g.classList.add("sim-locked");
+      if (id === selectedId) g.classList.add("selected");
+      return;
+    }
+
+    if (activeFilter !== "all") {
+      if (!matchesFilter(n)) g.classList.add("dimmed");
+      if (id === selectedId) g.classList.add("selected");
+      return;
+    }
+
+    if (id === selectedId) g.classList.add("selected");
+    else if (directPre.has(id) || allAnc.has(id)) g.classList.add("hl-pre");
+    else if (directNext.has(id)) g.classList.add("hl-next");
+    else if (selectedId !== 0) g.classList.add("dimmed");
+  });
+
+  document.querySelectorAll(".edge").forEach(e => {
+    const from = Number(e.getAttribute("data-from"));
+    const to = Number(e.getAttribute("data-to"));
+    const nf = nodeMap.get(from), nt = nodeMap.get(to);
+    const inStage = nodeVisibleInStage(nf) && nodeVisibleInStage(nt);
+    e.classList.toggle("hidden-stage", !inStage);
+    e.classList.remove("dimmed", "hl-pre", "hl-next", "sim-lit");
+    e.setAttribute("marker-end", e.getAttribute("data-def-marker") || "url(#arrow-def)");
+    if (!inStage) return;
+
+    if (simMode) {
+      if (unlockedSet.has(from) && unlockedSet.has(to)) {
+        e.classList.add("sim-lit"); e.setAttribute("marker-end", "url(#arrow-lit)");
+      } else if (unlockedSet.has(from) && isSimAvailable(to)) {
+        e.classList.add("hl-next"); e.setAttribute("marker-end", "url(#arrow-next)");
+      } else {
+        e.classList.add("dimmed");
+      }
+      return;
+    }
+
+    if (activeFilter !== "all") {
+      if (!matchesFilter(nf) || !matchesFilter(nt)) e.classList.add("dimmed");
+      return;
+    }
+
+    if (to === selectedId || (allAnc.has(to) && allAnc.has(from))) {
+      e.classList.add("hl-pre"); e.setAttribute("marker-end", "url(#arrow-pre)");
+    } else if (from === selectedId) {
+      e.classList.add("hl-next"); e.setAttribute("marker-end", "url(#arrow-next)");
+    } else if (selectedId !== 0) {
+      e.classList.add("dimmed");
+    }
+  });
+}
+
+function renderSidebar() {
+  const n = nodeMap.get(selectedId);
+  if (!n) return;
+  document.getElementById("d-id").textContent = n.id === 0 ? "ROOT 起点" : `节点 #${n.id}`;
+
+  const tierPill = document.getElementById("d-tier-pill");
+  tierPill.className = `tier-pill ${n.tier}`;
+  tierPill.textContent = TIER_SIZE[n.tier].label;
+
+  document.getElementById("d-bm").style.display = (n.bm && n.id !== 0) ? "inline-block" : "none";
+  document.getElementById("d-scene-pill").style.display = n.scene ? "inline-block" : "none";
+  document.getElementById("d-name").textContent = n.name;
+  document.getElementById("d-dir").textContent = TRACK_META[n.track].label;
+  document.getElementById("d-curr").textContent = n.curr;
+  document.getElementById("d-cap").textContent = n.cap;
+  document.getElementById("d-req").textContent = n.reqNote;
+  document.getElementById("d-effect").textContent = n.effect;
+
+  const bmBox = document.getElementById("d-bm-box");
+  if (n.bm && n.bmDiff) {
+    bmBox.style.display = "block";
+    document.getElementById("d-bm-diff").textContent = n.bmDiff;
+  } else {
+    bmBox.style.display = "none";
+  }
+
+  const sceneWrap = document.getElementById("d-scene-wrap");
+  if (n.scene) {
+    sceneWrap.innerHTML = `<div class="scene-box">${n.scene}</div>`;
+  } else {
+    sceneWrap.innerHTML = `<div class="scene-none">无场景实体变化（纯数值提升）</div>`;
+  }
+
+  const preEl = document.getElementById("d-pres");
+  preEl.innerHTML = "";
+  document.getElementById("d-pre-count").textContent = n.pre.length;
+  if (n.pre.length === 0) {
+    preEl.innerHTML = '<span class="empty-note">无前置（起点）</span>';
+  } else {
+    n.pre.forEach(pid => {
+      const p = nodeMap.get(pid);
+      const chip = document.createElement("button");
+      chip.className = "chip pre";
+      chip.textContent = pid === 0 ? "复垦核心" : `#${pid} ${p.name}`;
+      chip.addEventListener("click", () => selectNode(pid));
+      preEl.appendChild(chip);
+    });
+  }
+
+  const nexts = (childrenMap.get(n.id) || []).filter(cid => nodeVisibleInStage(nodeMap.get(cid)));
+  const nextEl = document.getElementById("d-nexts");
+  nextEl.innerHTML = "";
+  document.getElementById("d-next-count").textContent = nexts.length;
+  if (nexts.length === 0) {
+    nextEl.innerHTML = '<span class="empty-note">当前视图分支终点</span>';
+  } else {
+    nexts.forEach(cid => {
+      const c = nodeMap.get(cid);
+      const chip = document.createElement("button");
+      chip.className = "chip next";
+      chip.textContent = `#${cid} ${c.name}`;
+      chip.addEventListener("click", () => selectNode(cid));
+      nextEl.appendChild(chip);
+    });
+  }
+
+  const simBar = document.getElementById("sim-bar");
+  const simStatus = document.getElementById("sim-status-text");
+  const simBtn = document.getElementById("sim-toggle-btn");
+  const totalInStage = stageMode === "bm" ? 15 : 65;
+  const count = [...unlockedSet].filter(uid => uid !== 0 && nodeVisibleInStage(nodeMap.get(uid))).length;
+  if (simMode) {
+    simBar.classList.add("visible");
+    if (n.id === 0 || n.id === 48) {
+      simStatus.textContent = `开局自带已解锁（模拟进度 ${count} / ${totalInStage}）。点击虚线绿框节点模拟直购。`;
+      simBtn.style.display = "none";
+    } else if (unlockedSet.has(n.id)) {
+      simStatus.textContent = `已点亮（进度 ${count} / ${totalInStage}）`;
+      simBtn.style.display = "block";
+      simBtn.disabled = false;
+      simBtn.textContent = "取消点亮（连带回退下游）";
+    } else if (isSimAvailable(n.id)) {
+      simStatus.textContent = `前置已满足，可直购解锁（进度 ${count} / ${totalInStage}）`;
+      simBtn.style.display = "block";
+      simBtn.disabled = false;
+      simBtn.textContent = `点亮 #${n.id} ${n.name}`;
+    } else {
+      simStatus.textContent = `未解锁：需先点亮 ${n.reqNote}`;
+      simBtn.style.display = "block";
+      simBtn.disabled = true;
+      simBtn.textContent = "前置未满足";
+    }
+  } else {
+    simBar.classList.remove("visible");
+  }
+}
+
+function applyTransform() {
+  world.setAttribute("transform", `translate(${panX}, ${panY}) scale(${scale})`);
+}
+
+function fitToView() {
+  const rect = viewport.getBoundingClientRect();
+  let minX, minY, contentW, contentH;
+  if (stageMode === "bm") {
+    minX = 270; minY = 155; contentW = 1940; contentH = 1020;
+  } else {
+    minX = 65; minY = 100; contentW = 3250; contentH = 1320;
+  }
+  const sx = (rect.width - 36) / contentW;
+  const sy = (rect.height - 64) / contentH;
+  scale = Math.max(0.2, Math.min(1.05, Math.min(sx, sy)));
+  panX = (rect.width - contentW * scale) / 2 - minX * scale;
+  panY = (rect.height - contentH * scale) / 2 - minY * scale;
+  applyTransform();
+}
+
+function setStage(mode) {
+  stageMode = mode;
+  document.getElementById("btn-stage-bm").classList.toggle("bm-active", mode === "bm");
+  document.getElementById("btn-stage-full").classList.toggle("active", mode === "full");
+  document.getElementById("stage-banner").classList.toggle("visible", mode === "bm");
+  document.getElementById("top-badge").textContent = mode === "bm"
+    ? "BM 阶段 · 核心 2 出口 / 15 节点"
+    : "复垦区完整树 · 65 节点（核心 4 出口 · 22 树干 / 11 次要 / 32 树枝）";
+  if (!nodeVisibleInStage(nodeMap.get(selectedId))) selectedId = 0;
+  updateVisuals();
+  renderSidebar();
+  fitToView();
+}
+
+viewport.addEventListener("mousedown", (e) => {
+  if (e.button !== 0) return;
+  isDragging = true;
+  viewport.classList.add("dragging");
+  dragStartX = e.clientX - panX;
+  dragStartY = e.clientY - panY;
+});
+window.addEventListener("mousemove", (e) => {
+  if (!isDragging) return;
+  panX = e.clientX - dragStartX;
+  panY = e.clientY - dragStartY;
+  applyTransform();
+});
+window.addEventListener("mouseup", () => {
+  isDragging = false;
+  viewport.classList.remove("dragging");
+});
+viewport.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const rect = viewport.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  const factor = e.deltaY < 0 ? 1.12 : 0.89;
+  const nextScale = Math.max(0.18, Math.min(2.0, scale * factor));
+  panX = mx - (mx - panX) * (nextScale / scale);
+  panY = my - (my - panY) * (nextScale / scale);
+  scale = nextScale;
+  applyTransform();
+}, { passive: false });
+
+svg.addEventListener("click", () => { if (!simMode) selectNode(0); });
+
+document.getElementById("btn-stage-bm").addEventListener("click", () => setStage("bm"));
+document.getElementById("btn-stage-full").addEventListener("click", () => setStage("full"));
+
+document.querySelectorAll("[data-filter]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-filter]").forEach(b => b.classList.remove("active", "bm-active", "t1-active"));
+    const f = btn.getAttribute("data-filter");
+    if (f === "bm-only") btn.classList.add("bm-active");
+    else if (f === "spine-t1" || f === "spine-t1t2") btn.classList.add("t1-active");
+    else btn.classList.add("active");
+    activeFilter = f;
+    if (simMode) {
+      simMode = false;
+      document.getElementById("btn-sim-mode").classList.remove("sim-active");
+      document.getElementById("btn-sim-mode").textContent = "模拟点亮：关";
+      document.getElementById("btn-sim-reset").style.display = "none";
+    }
+    updateVisuals();
+    renderSidebar();
+  });
+});
+
+document.getElementById("btn-sim-mode").addEventListener("click", () => {
+  simMode = !simMode;
+  const btn = document.getElementById("btn-sim-mode");
+  btn.classList.toggle("sim-active", simMode);
+  btn.textContent = simMode ? "模拟点亮：开" : "模拟点亮：关";
+  document.getElementById("btn-sim-reset").style.display = simMode ? "inline-block" : "none";
+  updateVisuals();
+  renderSidebar();
+});
+
+document.getElementById("btn-sim-reset").addEventListener("click", () => {
+  unlockedSet = new Set([0, 48]);
+  selectNode(0);
+});
+
+document.getElementById("sim-toggle-btn").addEventListener("click", () => tryToggleSimNode(selectedId));
+document.getElementById("btn-fit").addEventListener("click", fitToView);
+document.getElementById("btn-zoom-in").addEventListener("click", () => {
+  const rect = viewport.getBoundingClientRect();
+  const cx = rect.width / 2, cy = rect.height / 2;
+  const nextScale = Math.min(2.0, scale * 1.2);
+  panX = cx - (cx - panX) * (nextScale / scale);
+  panY = cy - (cy - panY) * (nextScale / scale);
+  scale = nextScale;
+  applyTransform();
+});
+document.getElementById("btn-zoom-out").addEventListener("click", () => {
+  const rect = viewport.getBoundingClientRect();
+  const cx = rect.width / 2, cy = rect.height / 2;
+  const nextScale = Math.max(0.18, scale * 0.82);
+  panX = cx - (cx - panX) * (nextScale / scale);
+  panY = cy - (cy - panY) * (nextScale / scale);
+  scale = nextScale;
+  applyTransform();
+});
+
+window.addEventListener("resize", fitToView);
+
+buildGraph();
+setStage("full");
+selectNode(0);
+</script>
+</body>
+</html>

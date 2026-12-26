@@ -207,9 +207,10 @@ FVector AJTSControlTerminal::GetInteractionPromptAnchor_Implementation() const
 
 FText AJTSControlTerminal::GetInteractionPrompt_Implementation(APawn* Pawn) const
 {
-    const auto RequiredReserve = []
+    const auto RequiredReserve = [this]
     {
-        return FMath::RoundToInt(FJTSBMBatteryState::MediumLightingRatio * 100.f);
+        const auto* GS = GetWorld()->GetGameState<AJTSGameState>();
+        return FMath::RoundToInt((GS ? GS->GetMarsBMBattery().MediumThreshold() : FJTSBMBatteryState::MediumLightingRatio) * 100.f);
     };
     if (bAggregationTerminal && !DockedItem.IsEmpty())
     {
@@ -623,8 +624,12 @@ void AJTSControlTerminal::InitializeScreen()
                         if (!Terminal.IsValid()) return FText::GetEmpty();
                         if (Terminal->bRestarted) return NSLOCTEXT("JTS", "TerminalScreenOnline", "在线");
                         if (!Terminal->HasRequiredReadPower())
+                        {
+                            const auto* GS = Terminal->GetWorld()->GetGameState<AJTSGameState>();
+                            const float At = GS ? GS->GetMarsBMBattery().MediumThreshold() : FJTSBMBatteryState::MediumLightingRatio;
                             return FText::Format(NSLOCTEXT("JTS", "BMBadgeScreenNeedsPower", "BM 电量需达 {0}%"),
-                                FMath::RoundToInt(FJTSBMBatteryState::MediumLightingRatio * 100.f));
+                                FMath::RoundToInt(At * 100.f));
+                        }
                         if (!Terminal->IsActivating()) return NSLOCTEXT("JTS", "TerminalScreenDormant", "休眠");
                         return Terminal->bReadPaused ? NSLOCTEXT("JTS", "TerminalScreenPausedStatus", "激活暂停")
                             : NSLOCTEXT("JTS", "TerminalScreenActivatingStatus", "正在激活");

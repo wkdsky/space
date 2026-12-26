@@ -1,5 +1,6 @@
 #include "space/Planets/Mars/JTSMineSettlement.h"
 #include "space/Components/JTSWorkshopProjectionComponent.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -64,6 +65,7 @@ void AJTSMineStation::BeginPlay()
 {
     Super::BeginPlay();
     SetupScreen();
+    if(Action==EJTSMineAction::Research) Title=FText::FromString(TEXT("SKILL TREE"));
     IdleMaterial=Mesh->GetMaterial(0);
     IdleGeometry=Mesh->GetStaticMesh();
     Refresh();
@@ -75,14 +77,32 @@ void AJTSMineStation::SetWormBody(USkeletalMesh* Skin,UAnimSequence* Pose)
     Refresh();
     ForceNetUpdate();
 }
+bool AJTSMineStation::FacilityAvailable() const
+{
+    using A=EJTSMineAction;
+    if(IsReclaimPanel()) return Mine && Mine->IsFacilityActive(Slot);
+    if(Action==A::Doser) return Mine && Mine->IsSkillUnlocked(12);
+    if((Action==A::BioMode && Slot==1) || (Action==A::BioOutlet && Slot==2) || Action==A::Spread)
+        return Mine && Mine->IsSkillUnlocked(47);
+    return true;
+}
+
 void AJTSMineStation::Refresh()
 {
+    if(IsReclaimPanel() && Slot==49) RefreshReadings();
+    if(!FacilityAvailable() || ActorHasTag(TEXT("RH.Dock")))
+    {
+        Mesh->SetVisibility(false);
+        Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        if(Hardware) Hardware->SetVisibility(false);
+        return;
+    }
     const bool Worm=Action==EJTSMineAction::Worm;
     const bool Spread=Action==EJTSMineAction::Spread;
     const bool Outlet=Action==EJTSMineAction::BioOutlet;
-    Mesh->SetVisibility(Shown && !Worm && !Spread && !Outlet && !IsTable() && Action!=EJTSMineAction::BioFeed,false);
+    Mesh->SetVisibility(Shown && !IsReclaimPanel() && !Worm && !Spread && !Outlet && !IsTable() && Action!=EJTSMineAction::BioFeed,false);
     if(Spread) Mesh->SetCollisionResponseToChannel(ECC_Visibility,ECR_Overlap);
-    Mesh->SetCollisionEnabled(Shown && (Action<EJTSMineAction::Indicator || IsBioStation()) && (Action!=EJTSMineAction::Lever || Enabled)
+    Mesh->SetCollisionEnabled(Shown && (Action<EJTSMineAction::Indicator || IsBioStation() || IsReclaimPanel()) && (Action!=EJTSMineAction::Lever || Enabled)
         ?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
     if(Worm)
     {
@@ -173,8 +193,8 @@ FVector AJTSMineStation::InteractionPoint(const APawn* Pawn) const
 bool AJTSMineStation::CanInteract_Implementation(APawn* Pawn) const
 {
     const auto* C=Cast<AJTSCharacter>(Pawn);
-    if(!Shown || !C || C->IsBoarded() || C->GetHealthComponent()->IsDead() ||
-        (Action==EJTSMineAction::Lever && !Enabled) || (Action>=EJTSMineAction::Indicator && !IsBioStation() && Action!=EJTSMineAction::Authority))return false;
+    if(!Shown || !FacilityAvailable() || !C || C->IsBoarded() || C->GetHealthComponent()->IsDead() ||
+        (Action==EJTSMineAction::Lever && !Enabled) || (Action>=EJTSMineAction::Indicator && !IsBioStation() && !IsReclaimPanel() && Action!=EJTSMineAction::Authority))return false;
     if(Action==EJTSMineAction::Authority && (!IsValid(AuthorityTrigger) || !AuthorityTrigger->GetActorEnableCollision()))return false;
     if(Action==EJTSMineAction::Spread)
     {
@@ -236,6 +256,9 @@ void AJTSMineSettlement::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AJTSMineSettlement,ProductionState);
+    DOREPLIFETIME(AJTSMineSettlement,Skills);
+    DOREPLIFETIME(AJTSMineSettlement,WorkshopScope);
+    DOREPLIFETIME(AJTSMineSettlement,ReclaimTimers);
 }
 void AJTSMineSettlement::BindAuthorityStations()
 {
@@ -295,7 +318,13 @@ void AJTSMineSettlement::BindTunnelPatrols()
 void AJTSMineSettlement::BeginPlay()
 {
     Super::BeginPlay();
+    if(GetNetMode()!=NM_DedicatedServer && Berths.Num()>=12) BuildBayTrim();
     RefreshProduction();
+    for (TActorIterator<AJTSWindrowTurner> It(GetWorld()); It; ++It)
+        if (It->GetLevel()==GetLevel() && It->ActorHasTag(TEXT("RH.Turner"))) ReclaimTurners.Add(*It);
+    OnReclaimSkillUnlocked.AddUObject(this,&ThisClass::HandleTurnerUnlock);
+    RefreshTurners();
+    RefreshFacilities();
     if (!HasAuthority() || GetNetMode()==NM_Client || !GetGameInstance() || !Planet) return;
     Expedition=GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
     if (!Expedition.IsValid() || Roads.Num()!=4 || Models.Num()!=3 || ReaderFlags.Num()!=2 || Carts.IsEmpty()
@@ -313,6 +342,8 @@ void AJTSMineSettlement::BeginPlay()
                 break;
             }
     Initialize(State());
+    State().Skills.MergeBattery(Expedition->GetMutableSnapshot().MarsBMBattery);
+    PublishSkills();
     Expedition->GetMutableSnapshot().RefreshMineAuthority();
     if(State().Guards.Num()!=Guards.Num())
     {
@@ -367,17 +398,30 @@ AJTSCharacter* AJTSMineSettlement::Nearest(FVector Point,float Radius) const
 }
 void AJTSMineSettlement::StepWorkshop(float Dt)
 {
+    if(!HasAuthority() || !Expedition.IsValid())return;
     auto& S=State();
-    S.Workshop.Advance(Dt,[&](int Model,int Target)
+    if(!S.Workshop.Machines.IsEmpty())Expedition->AdvanceMarsBMBattery();
+    auto& Snapshot=Expedition->GetMutableSnapshot();
+    auto& Battery=Snapshot.MarsBMBattery;
+    const float Before=Battery.ReserveSeconds;
+    S.Workshop.Advance(Dt,S,Battery,S.FleetLimit(),[&](const FJTSWorkshopProducedRobot& Robot)
     {
-        if(S.Fleet.Num()>=FMath::Min(36,Berths.Num()))return false;
+        if(S.Fleet.Num()>=S.FleetLimit() || !Models.IsValidIndex(Robot.Model) || Robot.Weapons.IsEmpty())return false;
         auto& B=S.Fleet.AddDefaulted_GetRef();
-        B.Model=Model;
-        B.Tech=S.Tech[Model];
-        B.Target=Target;
-        B.HP=FMath::Lerp(Models[Model].Hull.X,Models[Model].Hull.Y,B.Tech.Y*.5);
+        B.Model=Robot.Model;
+        B.Weapons=Robot.Weapons;
+        B.bEnhanced=Robot.bEnhanced;
+        B.Target=Robot.Target;
+        B.HP=Models[B.Model].Hull.X*B.StatScale();
+        B.Bay=EJTSMineBay::Queued;
+        B.Berth=FreeBerth();
         return true;
     });
+    if(Before!=Battery.ReserveSeconds)
+    {
+        if(!Battery.HasFuel())Snapshot.FacilityFlagIds.Remove(UJTSMarsPerceptionSubsystem::UndergroundPowerFlag);
+        Expedition->SyncProgression();
+    }
     // The middle station remains visible to nearby clients even with both consoles closed.
     for(AJTSMineStation* Panel:Stations)
     {
@@ -389,7 +433,7 @@ void AJTSMineSettlement::StepWorkshop(float Dt)
             View->SetIsReplicated(true);
             View->RegisterComponent();
         }
-        View->Publish(S.Workshop,S.Fleet.Num()>=FMath::Min(36,Berths.Num()));
+        View->Publish(S.Workshop,S.Fleet.Num()>=S.FleetLimit());
         break;
     }
 }
@@ -399,7 +443,9 @@ void AJTSMineSettlement::Advance()
     const float Now=GetWorld()->GetTimeSeconds();
     const float Dt=FMath::Clamp(Now-LastStep,0.f,.5f);
     LastStep=Now;
-    if (!Expedition.IsValid() || !Flag(Breach) || Dt<=0) return;
+    if (!Expedition.IsValid()) return;
+    PublishSkills(); // BM upgrades can arrive before the breach opens.
+    if (!Flag(Breach) || Dt<=0) return;
     // A host can load or replace the expedition after BeginPlay.
     if(State().Plants.IsEmpty() || State().Guards.Num()!=Guards.Num())
     {
@@ -438,6 +484,18 @@ void AJTSMineSettlement::Advance()
     }
     if(Players.IsEmpty())
     {
+        // Keep production and the bay moving while the crew is aboard. Field combat stays paused.
+        if(!State().Workshop.Machines.IsEmpty())
+        {
+            StepWorkshop(Dt);
+            if(Now>NextSave) { NextSave=Now+30; Expedition->RequestSave(); }
+        }
+        if(!State().Fleet.IsEmpty()) StepHangar(Dt);
+        if(ReclaimBed.IsValid() && (State().Skills.Unlocked(49) || State().Skills.Unlocked(7)))
+        {
+            StepReclaim(Dt);
+            if(Now>NextSave) { NextSave=Now+30; Expedition->RequestSave(); }
+        }
         if(State().PlayerProduction() && (State().Batch+=Dt)>=5.f)
         {
             State().Batch-=5.f;
@@ -483,7 +541,7 @@ void AJTSMineSettlement::Advance()
         StepFleet(Dt);
     }
     UpdateStations();
-    if (Now>NextSave && (State().PlayerProduction() || !State().Fleet.IsEmpty() || State().Worms>0 || !State().Workshop.Machines.IsEmpty()))
+    if (Now>NextSave && (State().PlayerProduction() || !State().Fleet.IsEmpty() || State().Worms>0 || State().Skills.Unlocked(49) || !State().Workshop.Machines.IsEmpty()))
     {
         NextSave=Now+30;
         Expedition->RequestSave();
@@ -501,11 +559,11 @@ void AJTSMineSettlement::KillGuard(int32 I)
     if(Sentries[I].Actor.IsValid()) Sentries[I].Actor->Destroy();
     Sentries[I]={};
     State().Guards[I]=0;
-    State().Wallet.X+=G.Model+1;
+    State().AwardRobotParts(G.Model);
     if(G.Model>0) State().Wallet[G.District==0||G.District==3?1:2]++;
     Expedition->RequestSave();
 }
-AJTSPlanetSurfaceCreature* AJTSMineSettlement::SpawnRobot(int32 Model,const FVector& Point,const FQuat& Facing,bool bFleet)
+AJTSPlanetSurfaceCreature* AJTSMineSettlement::SpawnRobot(int32 Model,const FVector& Point,const FQuat& Facing,const FJTSMineUnit* Allied)
 {
     if (!HasAuthority() || !Models.IsValidIndex(Model) || Model>2) return nullptr;
     UClass* Recipe=Models[Model].GuardClass.Get();
@@ -520,32 +578,47 @@ AJTSPlanetSurfaceCreature* AJTSMineSettlement::SpawnRobot(int32 Model,const FVec
     Setup.Planet=Planet;
     Setup.Tier=static_cast<EJTSRobotTier>(Model);
     Setup.Profile=RobotProfile;
-    Setup.bFleet=bFleet;
-    if (!bFleet)
+    Setup.bFleet=Allied!=nullptr;
+    Setup.Beam=Block;
+    Setup.Warning=Warning;
+    Setup.Burning=Burning;
+    if (Allied)
     {
-        Setup.Beam=Block;
-        Setup.Warning=Warning;
-        Setup.Burning=Burning;
+        Setup.Weapons=Allied->Weapons;
+        Setup.bEnhanced=Allied->bEnhanced;
+        auto* Health=Bot->FindComponentByClass<UJTSHealthComponent>();
+        Health->SetInvulnerable(true);
+        Health->SetMaxHealth(Models[Model].MaxHull(*Allied));
     }
-    else Bot->FindComponentByClass<UJTSHealthComponent>()->SetInvulnerable(true);
     if (!Bot->InstallMarsRobot(Setup)) { Bot->Destroy(); return nullptr; }
     return Bot;
 }
 
-void AJTSMineSettlement::MoveFleetUnit(int32 Index,int32 Model,const FVector& Point)
+void AJTSMineSettlement::MoveFleetUnit(int32 Index,int32 Model,const FVector& Point,const FVector& Facing)
 {
     if (Units.Num()<=Index) Units.SetNum(Index+1);
     auto* Bot=Units[Index].Get();
-    if (Bot && int32(Bot->GetMarsRobot()->GetTier())!=Model)
+    const auto& Allied=State().Fleet[Index];
+    if (Bot && !Bot->GetMarsRobot()->MatchesFleet(Allied))
     {
         Bot->Destroy();
         Bot=nullptr;
     }
-    if (Bot) Bot->GetMarsRobot()->SetFleetTarget(Point);
+    if (Bot) Bot->GetMarsRobot()->SetFleetTarget(Point,Facing);
     else
     {
         const FVector Up=AJTSInteriorZone::GetGameplayUp(*Planet,Point);
-        Units[Index]=SpawnRobot(Model,Point,FRotationMatrix::MakeFromZX(Up,GetActorForwardVector()).ToQuat(),true);
+        Units[Index]=SpawnRobot(Model,Point,FRotationMatrix::MakeFromZX(Up,GetActorForwardVector()).ToQuat(),&Allied);
+        Bot=Units[Index].Get();
+    }
+    if(Bot)
+    {
+        auto* Health=Bot->FindComponentByClass<UJTSHealthComponent>();
+        const float Hull=Models[Model].MaxHull(Allied);
+        if(Health->GetMaxHealth()!=Hull) Health->SetMaxHealth(Hull,false);
+        // A disabled ally walks back for repair instead of entering creature death.
+        const float Current=FMath::Clamp(Allied.HP,.01f,Hull);
+        if(Current!=Health->GetHealth()) Health->RestoreAuthoritativeHealth(Current);
     }
 }
 
@@ -581,7 +654,7 @@ bool AJTSMineSettlement::Defend(FJTSMineSentry& U,FVector Point,float& HP,int32 
             && FVector::Dist(Floor.ImpactPoint,Point)<120) Point=Floor.ImpactPoint;
         const FVector Up=AJTSInteriorZone::GetGameplayUp(*Planet,Point);
         const FQuat Facing=FRotationMatrix::MakeFromZX(Up,C->GetActorLocation()-Point).ToQuat();
-        Bot=SpawnRobot(Model,Point,Facing,false);
+        Bot=SpawnRobot(Model,Point,Facing);
         if(!Bot) return false;
         Bot->FindComponentByClass<UJTSHealthComponent>()->SetMaxHealth(HP,true);
         SpawnedEnemies.RemoveAll([](const auto& A){return !A.IsValid();});

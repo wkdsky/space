@@ -15,6 +15,7 @@
 #include "space/Core/JTSBMBatteryState.h"
 #include "space/Core/JTSBMRecyclerState.h"
 #include "space/Core/JTSMineProgress.h"
+#include "space/Core/JTSNoctisProgress.h"
 #include "JTSExpeditionTypes.generated.h"
 
 class AJTSPlayerState;
@@ -343,6 +344,7 @@ struct SPACE_API FJTSExpeditionSnapshot
 	/** A released wave's retired slots, keyed by the director's stable ID. */
 	UPROPERTY() TMap<FName, int32> BreachSwarmDefeatedSlots;
 	UPROPERTY() FJTSMineProgress Mine;
+	UPROPERTY() FJTSNoctisProgress Noctis;
 	UPROPERTY() TSet<FName> LoadedCoordinateIds;
 	UPROPERTY() TSet<FName> FacilityFlagIds;
 	/** Restore old chip saves without granting any unclaimed NX terminals. */

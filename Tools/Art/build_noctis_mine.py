@@ -12,9 +12,14 @@ terrain_parts={'Trim','Walk','Drift','Concourse','DistrictD'}
 if maze:
     import noctis_maze as maze_pass
     terrain_parts=set(maze_pass.parts)
-if '--reclaim' in sys.argv:
+facilities='--reclaim-facilities' in sys.argv
+hub_parts=set('Reclaim Detail Signal RHBay RHDoser RHDoserLight RHPort RHPortLight RHSeal RHSwarm RHSwarmLight RHRatioLight RHNursery RHNurseryLight RHGlass RHComposter RHComposterLight RHReturn RHReturnLight RHFanLight RHPush RHTrack RHSingle RHWide RHTwin RHGiant'.split())
+if facilities:
     terrain_only=True
-    terrain_parts={'Walk','Reclaim','Detail','Signal','DeckGlass','Viewport','Fertilizer'}
+    terrain_parts=hub_parts
+elif '--reclaim' in sys.argv:
+    terrain_only=True
+    terrain_parts=hub_parts|{'Walk','DeckGlass','Viewport','Fertilizer'}
 if '--rail' in sys.argv:
     sys.path.insert(0,str(Path(__file__).parent))
     from noctis_rail import pieces
@@ -32,7 +37,7 @@ if 'bpy' in sys.modules:
         mesh.update()
         if maze and file.stem[6:] not in maze_pass.apron:
             tint=maze_pass.uv_materials(bpy,mesh,d,file.stem[6:])
-        elif file.stem.startswith('SM_NM_Rail') or file.stem[6:] in {'Trim','Detail','Reclaim','Signal','DeckGlass','Walk','Fertilizer'}:
+        elif file.stem.startswith(('SM_NM_Rail','SM_NM_RH')) or file.stem[6:] in {'Trim','Detail','Reclaim','Signal','DeckGlass','Walk','Fertilizer'}:
             # Planar projection per triangle preserves a valid tangent basis on vertical faces.
             tri=(d['v']*[1,-1,1])[d['f'][:,::-1]]
             normal=np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0])
@@ -50,8 +55,20 @@ if 'bpy' in sys.modules:
         bpy.context.scene.collection.objects.link(obj)
         obj.select_set(True)
         bpy.context.view_layer.objects.active=obj
+        boxes=[]
+        if file.stem=='SM_NM_RHBay':
+            # One simple collision box per watertight slab, never hull the opening.
+            for i,points in enumerate(d['v'].reshape(-1,8,3)):
+                lo,hi=points.min(0),points.max(0)
+                bpy.ops.mesh.primitive_cube_add(size=1,location=(lo+hi)*[.5,-.5,.5])
+                hit=bpy.context.object
+                hit.dimensions=hi-lo
+                hit.name='UBX_'+file.stem+'_%02d'%i
+                boxes.append(hit)
+            for selected in [obj,*boxes]:selected.select_set(True)
+            bpy.context.view_layer.objects.active=obj
         bpy.ops.export_scene.fbx(filepath=str(file.with_suffix('.fbx')),use_selection=True,axis_forward='-Y',axis_up='Z',mesh_smooth_type='FACE',colors_type='LINEAR',use_tspace=maze and file.stem[6:] not in maze_pass.apron)
-        bpy.data.objects.remove(obj,do_unlink=True)
+        for item in [obj,*boxes]:bpy.data.objects.remove(item,do_unlink=True)
     sys.exit(0)
 
 src=next((root/'Docs/Mars/Noctis').glob('*/mesh/Mine.glb')).parent
@@ -127,7 +144,7 @@ def save():
 stone='332320';steel='283340';black='0a0d13';gold='ef6514';blue='0b79b8';mint='09d869'
 def deck_point(key):
     # The rear of the flat room overlaps the curved approach in X only.
-    if key in ('Reclaim','Detail','Signal','DeckGlass','Viewport','Touch','Fertilizer'):
+    if key.startswith('RH') or key in ('Reclaim','Detail','Signal','DeckGlass','Viewport','Touch','Fertilizer'):
         return lambda x,y,z: np.array([x,y,z])
     return pt
 def box(key,p,size,c=steel,yaw=0,tilt=0):
@@ -266,7 +283,11 @@ wall(-111.92 if maze else -112.3,-111.085,-14.5,-12.35,-.55,0,'39241b')
 wall(-132,-120,14,22,-.34,-.07)
 sys.path.insert(0,str(Path(__file__).parent))
 from noctis_reclaim import build_hub
-pads=build_hub(add,box,sweep,data,external_rails=not maze)
+pads=build_hub(add,box,sweep,data,external_rails=not (maze or facilities))
+if facilities:
+    assert hub_parts<=parts.keys(),hub_parts-parts.keys()
+    save()
+    sys.exit(0)
 if not maze:(out/'reclaim.json').write_text(json.dumps(pads))
 
 # Keep 25 mm running clearance on all sides of the 5.13 x 5.15 m cabin.

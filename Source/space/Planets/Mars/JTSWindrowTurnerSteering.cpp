@@ -114,7 +114,7 @@ void AJTSWindrowTurner::UpdateWheelPresentation()
 }
 
 bool AJTSSoilBed::ConsumeExcavationCell(const FVector& Location, double Now, double RecoverySeconds,
-    FVector Travel, double Spacing)
+    FVector Travel, double Spacing, double WidthScale)
 {
     if (!HasAuthority()) return false;
     // Cover the swath between samples. A frequency upgrade shortens both the stride and its
@@ -124,7 +124,7 @@ bool AJTSSoilBed::ConsumeExcavationCell(const FVector& Location, double Now, dou
     const FVector Across(-Along.Y, Along.X, 0.);
     const FIntPoint Cell(FMath::RoundToInt(Local.X / SoilCellSize), FMath::RoundToInt(Local.Y / SoilCellSize));
     const double HalfLength = FMath::Max(SoilCellSize, Spacing) * .5;
-    constexpr double HalfWidth = WheelHalfTrackCm + SoilCellSize * .5;
+    const double HalfWidth = WheelHalfTrackCm * WidthScale + SoilCellSize * .5;
     const int32 Radius = FMath::CeilToInt((HalfWidth + HalfLength) / SoilCellSize);
     const double Recovery = FMath::Max(1., RecoverySeconds);
     double Yield = 0.;
@@ -238,7 +238,16 @@ void AJTSWindrowTurner::RecordSteeredStep(AJTSCharacter& Player, double Step, co
         RefreshHeadlight();
         ForceNetUpdate();
     }
-    if (ExcavatedItem != EJTSItemId::None) ExcavateWhileSteering(FMath::Abs(Step), Pose);
+    // The mine consumes accepted travel, excluding grip clearance, pivot swing and network corrections.
+    if (ReclaimMine.IsValid()) ReclaimTravel += FMath::Abs(Step);
+    else if (ExcavatedItem != EJTSItemId::None) ExcavateWhileSteering(FMath::Abs(Step), Pose);
+}
+
+double AJTSWindrowTurner::TakeReclaimTravel()
+{
+    const double Travel = ReclaimTravel;
+    ReclaimTravel = 0.;
+    return Travel;
 }
 
 void AJTSWindrowTurner::ExcavateWhileSteering(double Step, const FTransform& Pose)
@@ -342,7 +351,7 @@ void AJTSWindrowTurner::ExcavateWhileSteering(double Step, const FTransform& Pos
                 if (!CanDropAt(Origin)) continue;
             }
         }
-        if (!bExcavated && !SoilBed->ConsumeExcavationCell(Soil.ImpactPoint, Now, SoilRecoverySeconds, ChuteForward, Spacing))
+        if (!bExcavated && !SoilBed->ConsumeExcavationCell(Soil.ImpactPoint, Now, SoilRecoverySeconds, ChuteForward, Spacing, RollerWidthScale))
         {
             NextExcavationDistance += Spacing;
             return;

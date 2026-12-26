@@ -9,7 +9,7 @@ constexpr int32 BlockSpreadGrams = BaseBlockGrams / 4;
 constexpr int32 BlockWeightStepGrams = BlockSpreadGrams;
 constexpr int32 BatchMinimumItems = 3;
 constexpr float BaseCapacity = 180.f;
-constexpr float BaseChargePerKilogram = 15.f;
+constexpr float BaseChargePerKilogram = FJTSBMBatteryState::FuelPerKg;
 // Match the original first upgrade at the base operating point.
 constexpr float ChargeStep = BaseChargePerKilogram * .25f;
 constexpr float CapacityStep = BaseCapacity * .25f;
@@ -70,6 +70,11 @@ int32 FJTSBMBatteryState::GetStacks(EJTSBMUpgrade Upgrade) const
 
 int32 FJTSBMBatteryState::NextLevelXP() const
 {
+    return XPPerKilogram * UpgradeWeightKg(Level, GetCrewSize());
+}
+
+int32 FJTSBMBatteryState::UpgradeWeightKg(int32 Step, int32 Players)
+{
     static constexpr int32 Kg[][4] = {
         {3, 6, 8, 9},
         {6, 12, 16, 19},
@@ -92,9 +97,9 @@ int32 FJTSBMBatteryState::NextLevelXP() const
         {1030, 1908, 2178, 2355},
         {1310, 2425, 2765, 2990},
     };
-    const int32 Base = Kg[FMath::Clamp(Level, 0, 19)][GetCrewSize()-1];
-    const double Scale = FMath::Pow(1.27, FMath::Clamp(Level - 19, 0, 32));
-    return XPPerKilogram * FMath::RoundToInt(FMath::Min(2000000., Base * Scale));
+    const int32 Base = Kg[FMath::Clamp(Step, 0, 19)][FMath::Clamp(Players, 1, 4)-1];
+    const double Scale = FMath::Pow(1.27, FMath::Clamp(Step - 19, 0, 32));
+    return FMath::RoundToInt(FMath::Min(2000000., Base * Scale));
 }
 int32 FJTSBMBatteryState::GetOfferLevel() const { return PendingOffers.IsEmpty() ? 0 : PendingOffers[0].Level; }
 float FJTSBMBatteryState::CapacitySeconds() const { return BaseCapacity + CapacityStep * GetStacks(EJTSBMUpgrade::Capacity); }
@@ -197,8 +202,8 @@ EJTSBMLightingTier FJTSBMBatteryState::LightingTier() const
     if (!bPowered || !HasFuel()) return EJTSBMLightingTier::Off;
     const float Available = FMath::Min(ReserveSeconds, UnlockedCapacitySeconds());
     const float Capacity = CapacitySeconds();
-    if (Available >= Capacity * FullLightingRatio) return EJTSBMLightingTier::Full;
-    if (Available >= Capacity * MediumLightingRatio) return EJTSBMLightingTier::Medium;
+    if (CapacityStage == EJTSBMCapacityStage::Full && Available >= Capacity * FullThreshold()) return EJTSBMLightingTier::Full;
+    if (Available >= Capacity * MediumThreshold()) return EJTSBMLightingTier::Medium;
     return EJTSBMLightingTier::Low;
 }
 
@@ -242,7 +247,10 @@ int32 FJTSBMBatteryState::GetOfferWeight(EJTSBMUpgrade Upgrade, int32 OfferLevel
     case EJTSBMUpgrade::TurnerSpeed: return OfferLevel >= 2 ? 5 : 0;
     case EJTSBMUpgrade::AverageBlockWeight: return GetStacks(Upgrade) < 4 ? 5 : 0;
     case EJTSBMUpgrade::Capacity: return OfferLevel % 2 ? 4 : 0;
-    case EJTSBMUpgrade::DrainRate: return OfferLevel % 2 && DrainPerSecond() > MinDrain + UE_KINDA_SMALL_NUMBER ? 3 : 0;
+    case EJTSBMUpgrade::DrainRate: return OfferLevel % 2 && GetStacks(Upgrade) < 2 ? 3 : 0;
+    case EJTSBMUpgrade::RidingTurner: return OfferLevel >= 2 && !GetStacks(Upgrade) ? 4 : 0;
+    case EJTSBMUpgrade::RollerWidth: return 4;
+    case EJTSBMUpgrade::Stabilizer: return !GetStacks(Upgrade) ? 3 : 0;
     case EJTSBMUpgrade::BatchDepositBonus: return 5;
     case EJTSBMUpgrade::BlowerChain:
         return OfferLevel < 4 || ChainTier() >= 5 ? 0 : OfferLevel < 7 ? 3 : OfferLevel < 10 ? 5 : OfferLevel < 13 ? 7 : 10;
@@ -312,7 +320,8 @@ float FJTSBMBatteryState::ChainMultiplier() const
 
 float FJTSBMBatteryState::SurgeChance(int32 Count) const
 {
-    return FMath::Min(1.f, BaseSurgeChance * (GetStacks(EJTSBMUpgrade::StormSweep) ? 2.f : 1.f)
+    const bool Storm = ChainTier() >= 5 && GetStacks(EJTSBMUpgrade::StormSweep) > 0;
+    return FMath::Min(1.f, BaseSurgeChance * (Storm ? 2.f : 1.f)
         + (Count >= BatchMinimumItems ? .03f * GetStacks(EJTSBMUpgrade::BatchDepositBonus) : 0.f));
 }
 
@@ -324,7 +333,7 @@ int32 FJTSBMBatteryState::RollGrams(FRandomStream& Random, bool& bAmber) const
     return bAmber ? FMath::RoundToInt(Grams * (Rank >= 3 ? 3.f : 2.5f)) : Grams;
 }
 
-FJTSBMIntakeCue FJTSBMBatteryState::DepositMass(int32 Count, int32 Grams, FRandomStream& Random)
+FJTSBMIntakeCue FJTSBMBatteryState::CreditMass(int32 Count, int32 Grams, FRandomStream& Random)
 {
     FJTSBMIntakeCue Cue;
     if (Count <= 0 || Grams <= 0) return Cue;
@@ -333,6 +342,16 @@ FJTSBMIntakeCue FJTSBMBatteryState::DepositMass(int32 Count, int32 Grams, FRando
     Cue.bBatchPulse = Count >= BatchMinimumItems && BatchChargeBonusPerKilogram() > 0;
     const float Charge = ChargePerKilogram() + (Count >= BatchMinimumItems ? BatchChargeBonusPerKilogram() : 0.f)
         + (Cue.bSurge ? BaseChargePerKilogram : 0.f);
+    const float AddedFuel = Cue.WeightGrams / float(GramsPerKilogram) * Charge;
+    ReserveSeconds += AddedFuel;
+    Cue.GrantedSeconds = AddedFuel / DrainPerSecond();
+    return Cue;
+}
+
+FJTSBMIntakeCue FJTSBMBatteryState::DepositMass(int32 Count, int32 Grams, FRandomStream& Random)
+{
+    const auto Cue = CreditMass(Count, Grams, Random);
+    if (!Cue.WeightGrams) return Cue;
     const int64 Credit = int64(Cue.WeightGrams) * XPPerKilogram + XPFraction;
     XP += int32(Credit / GramsPerKilogram);
     XPFraction = int32(Credit % GramsPerKilogram);
@@ -341,9 +360,6 @@ FJTSBMIntakeCue FJTSBMBatteryState::DepositMass(int32 Count, int32 Grams, FRando
         XP -= NextLevelXP();
         GrantUpgradePoint(Random);
     }
-    const float AddedFuel = Cue.WeightGrams / float(GramsPerKilogram) * Charge;
-    ReserveSeconds += AddedFuel;
-    Cue.GrantedSeconds = AddedFuel / DrainPerSecond();
     return Cue;
 }
 
@@ -408,6 +424,9 @@ FText FJTSBMBatteryState::UpgradeName(EJTSBMUpgrade Upgrade)
 {
     switch (Upgrade)
     {
+    case EJTSBMUpgrade::RidingTurner: return FText::FromString(TEXT("坐驾翻土车"));
+    case EJTSBMUpgrade::RollerWidth: return FText::FromString(TEXT("滚轮加宽"));
+    case EJTSBMUpgrade::Stabilizer: return FText::FromString(TEXT("基础稳压"));
     case EJTSBMUpgrade::ExtraDropChance: return NSLOCTEXT("BM", "DoubleExcavationYield", "双份产出");
     case EJTSBMUpgrade::TripleDropChance: return NSLOCTEXT("BM", "TripleExcavationYield", "三份产出");
     case EJTSBMUpgrade::QuintupleDropChance: return NSLOCTEXT("BM", "QuintupleExcavationYield", "五份产出");
@@ -428,6 +447,9 @@ FText FJTSBMBatteryState::UpgradeDescription(EJTSBMUpgrade Upgrade) const
     const int32 Stacks = GetStacks(Upgrade);
     switch (Upgrade)
     {
+    case EJTSBMUpgrade::RidingTurner: return FText::FromString(TEXT("解锁坐驾驾驶与倒车"));
+    case EJTSBMUpgrade::RollerWidth: return FText::FromString(TEXT("作业宽度增加 10% 基础值"));
+    case EJTSBMUpgrade::Stabilizer: return FText::FromString(TEXT("中亮门槛降至 32%，全亮降至 70%"));
     case EJTSBMUpgrade::ExtraDropChance:
     case EJTSBMUpgrade::TripleDropChance:
     case EJTSBMUpgrade::QuintupleDropChance:

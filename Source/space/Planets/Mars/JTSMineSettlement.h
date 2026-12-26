@@ -6,6 +6,7 @@
 #include "JTSMineSettlement.generated.h"
 
 class AJTSMineSettlement;
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnReclaimSkillUnlocked, int32 /*Id*/, int32 /*NewLevel*/);
 class AJTSPlanetSurfaceCreature;
 class AJTSCharacter;
 class UJTSExpeditionSubsystem;
@@ -28,6 +29,8 @@ public:
     UFUNCTION() void BindAuthorityTrigger();
     void SetupScreen();
     FVector InteractionPoint(const APawn* Pawn) const;
+    bool IsReclaimPanel() const { return Action==EJTSMineAction::Visual && ActorHasTag(TEXT("RH.Console")); }
+    bool FacilityAvailable() const;
     bool IsTable() const { return Action==EJTSMineAction::Manufacture && Slot==2; }
     bool IsBioStation() const { return Action>=EJTSMineAction::BioFeed && Action<=EJTSMineAction::Doser; }
     UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Mesh;
@@ -43,7 +46,8 @@ public:
     UPROPERTY(ReplicatedUsing=Refresh) TObjectPtr<class UAnimSequence> ClosedPose;
     UPROPERTY(Transient) TObjectPtr<class USkeletalMeshComponent> WormBody;
     UPROPERTY(ReplicatedUsing=RefreshField) TObjectPtr<class AJTSSoilBed> Field;
-    UPROPERTY(ReplicatedUsing=RefreshField) TArray<int32> Readings;
+    UPROPERTY(ReplicatedUsing=RefreshReadings) TArray<int32> Readings;
+    UFUNCTION() void RefreshReadings();
     UFUNCTION() void RefreshField();
     UPROPERTY(Transient) TArray<TObjectPtr<class UTextRenderComponent>> Readouts;
     UPROPERTY(Transient) TObjectPtr<class UInstancedStaticMeshComponent> Hardware;
@@ -60,6 +64,9 @@ public:
 protected:
     virtual void BeginPlay() override;
 private:
+    friend class AJTSMineSettlement;
+    UPROPERTY(Transient) TObjectPtr<class UJTSNewIndicatorComponent> Notice;
+    UPROPERTY(Transient) TObjectPtr<class UWidgetComponent> Census;
     UPROPERTY() TObjectPtr<UMaterialInterface> IdleMaterial;
     UPROPERTY() TObjectPtr<UStaticMesh> IdleGeometry;
     UPROPERTY(Transient) TObjectPtr<class UBoxComponent> AuthorityQuery;
@@ -100,6 +107,10 @@ struct FJTSMineModel
     UPROPERTY(EditAnywhere) FVector2D Hull=FVector2D::ZeroVector;
     UPROPERTY(EditAnywhere) FVector2D Load=FVector2D::ZeroVector;
     UPROPERTY(EditAnywhere) TSubclassOf<AJTSPlanetSurfaceCreature> GuardClass;
+    float MaxHull(const FJTSMineUnit& Unit) const
+    {
+        return FMath::Lerp(Hull.X,Hull.Y,Unit.Tech.Y*.5)*Unit.StatScale();
+    }
 };
 
 struct FJTSMineSentry
@@ -127,12 +138,22 @@ class SPACE_API AJTSMineSettlement : public AJTSPlanetEnemySettlement
     GENERATED_BODY()
 public:
     AJTSMineSettlement();
+    int32 GetSkillLevel(int32 Id) const { return Skills.Level(Id); }
+    bool IsSkillUnlocked(int32 Id) const { return Skills.Unlocked(Id); }
+    FOnReclaimSkillUnlocked OnReclaimSkillUnlocked;
+    UPROPERTY(ReplicatedUsing=OnRep_Skills) FJTSReclaimSkillState Skills;
+    UPROPERTY(Replicated) FJTSReclaimTimers ReclaimTimers;
+    UFUNCTION() void OnRep_Skills(const FJTSReclaimSkillState& Previous);
+    bool IsFacilityActive(int32 Slot) const;
+    FString WorkshopKey(int32 Device=INDEX_NONE) const;
+    void ReadFacility(AJTSCharacter& Player, int32 Slot) const;
     UPROPERTY(ReplicatedUsing=RefreshProduction) uint8 ProductionState=0;
     bool IsPlantHeld(int32 I) const { return I>=0 && I<4 && (ProductionState & (1<<I))!=0; }
     bool IsPlantAuthorized(int32 I) const { return I>=0 && I<4 && (ProductionState & (16<<I))!=0; }
     bool IsProductionOnline() const { return ProductionState==0xff; }
     UFUNCTION() void RefreshProduction();
     void PublishProduction();
+    void StopFoundryWaves();
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
     UPROPERTY(EditInstanceOnly) TObjectPtr<AJTSPlanetAnchor> Planet;
     UPROPERTY(EditInstanceOnly) TArray<FJTSMineGuard> Guards;
@@ -182,7 +203,6 @@ public:
 private:
     friend class AJTSMineTerminal;
     void StepWorkshop(float Dt);
-    double NextManualSupply=0;
     friend class FJTSMineFlowTest;
     friend class FJTSMarsRobotDeckTest;
     TWeakObjectPtr<UJTSExpeditionSubsystem> Expedition;
@@ -199,9 +219,11 @@ private:
     bool AuthorityAreaClear(int32 Slot);
     TArray<FJTSMineCargo> Cargo;
     void StepReclaim(float Dt);
+    void CreditHarvest(int32 Count,int32 Grams);
     void UpdateBioStation(AJTSMineStation& Station);
     bool UseBioStation(AJTSMineStation& Station,AJTSCharacter& Player);
-    double NextDose=0;
+    float ReclaimSyncElapsed=0;
+    float HarvestSaveDelay=0;
     struct FDriver
     {
         TWeakObjectPtr<class AJTSWindrowTurner> Cart;
@@ -229,9 +251,14 @@ private:
     void MoveCargo(float Dt);
     void StepFactory(float Dt);
     void StepFleet(float Dt);
+    int32 FreeBerth(int32 Preferred=INDEX_NONE) const;
+    FVector FactoryGate() const;
+    FVector TransferPoint() const;
+    void BuildBayTrim();
+    void StepHangar(float Dt);
     void StepWaves(float Dt);
-    AJTSPlanetSurfaceCreature* SpawnRobot(int32 Model,const FVector& Point,const FQuat& Facing,bool bFleet);
-    void MoveFleetUnit(int32 Index,int32 Model,const FVector& Point);
+    AJTSPlanetSurfaceCreature* SpawnRobot(int32 Model,const FVector& Point,const FQuat& Facing,const FJTSMineUnit* Allied=nullptr);
+    void MoveFleetUnit(int32 Index,int32 Model,const FVector& Point,const FVector& Facing=FVector::ZeroVector);
     bool Defend(FJTSMineSentry& Unit,FVector Point,float& HP,int32 Model);
     TWeakObjectPtr<class AJTSSoilBed> ReclaimBed;
     void KillGuard(int32 Index);
@@ -239,7 +266,14 @@ private:
     void Dispatch(int32 Index,bool Sealed);
     FVector FleetPoint(const FJTSMineUnit& Unit) const;
     FVector WavePoint(const FJTSMineWave& Wave) const;
-    bool Pay(FIntVector Price,bool Commit);
+    void PublishSkills();
+    FString PurchaseSkill(int32 Id,int32 ExpectedLevel);
+    FString FacilityKey(int32 Slot) const;
+    UPROPERTY(ReplicatedUsing=RefreshFacilities) FString WorkshopScope;
+    UFUNCTION() void RefreshFacilities();
+    void RefreshTurners();
+    void HandleTurnerUnlock(int32 Id, int32 Rank);
+    TArray<TWeakObjectPtr<class AJTSWindrowTurner>> ReclaimTurners;
     AJTSCharacter* Nearest(FVector Point,float Radius) const;
     bool Flag(FName Id) const;
     bool Defeated(FName Id) const;

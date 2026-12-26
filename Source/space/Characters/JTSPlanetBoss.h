@@ -83,5 +83,6 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UBoxComponent>> DamageBodies;
 	UPROPERTY() TArray<TObjectPtr<UJTSBossHealthWidget>> HudWidgets;
 	float BaseHealth = 0;
+	TOptional<FVector> ScriptedImpact;
 	FJTSReplicatedMotionBuffer MotionBuffer;
 };

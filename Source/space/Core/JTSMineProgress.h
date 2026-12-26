@@ -1,14 +1,29 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "JTSWorkshop.h"
+#include "JTSReclaimSkillTree.h"
 #include "JTSMineProgress.generated.h"
+
+UENUM()
+enum class EJTSMineBay : uint8
+{
+    Legacy, Queued, Parking, Parked, Direct, Departing, Field, Returning, Storing, Reserve
+};
 
 USTRUCT()
 struct FJTSMineUnit
 {
     GENERATED_BODY()
     UPROPERTY() int32 Model=0;
+    UPROPERTY() TArray<int32> Weapons;
+    UPROPERTY() bool bEnhanced=false;
+    // Fleet index is the command ID. Physical parking can change after dispatch.
+    UPROPERTY() EJTSMineBay Bay=EJTSMineBay::Legacy;
+    UPROPERTY() int32 Berth=INDEX_NONE;
+    UPROPERTY() int32 HomeBerth=INDEX_NONE;
+    UPROPERTY() float BayDistance=0;
     UPROPERTY() int32 Route=-1;
+    float StatScale() const { return bEnhanced ? 1.25f : 1.f; }
     UPROPERTY() int32 Target=-1;
     UPROPERTY() float Distance=0;
     UPROPERTY() float HP=0;
@@ -20,6 +35,13 @@ struct FJTSMineUnit
     UPROPERTY() int32 Post=-1;
     UPROPERTY() float Inside=0;
 };
+
+inline FString JTSFleetSummary(const TArray<FJTSMineUnit>& Fleet,int32 Limit)
+{
+    int32 Reserve=0;
+    for(const auto& Unit:Fleet) Reserve+=Unit.Bay==EJTSMineBay::Reserve;
+    return FString::Printf(TEXT("在役 %d  储备 %d  总计 %d/%d"),Fleet.Num()-Reserve,Reserve,Fleet.Num(),Limit);
+}
 
 USTRUCT()
 struct FJTSMineWave
@@ -57,14 +79,52 @@ struct FJTSMineLine
 };
 
 USTRUCT()
+struct FJTSReclaimTimers
+{
+    GENERATED_BODY()
+    UPROPERTY() float Birth=0;
+    UPROPERTY() float Maturation=0;
+    UPROPERTY() float Aging=0; // Accumulated adult-seconds.
+    UPROPERTY() float Tilling=0; // Activity-weighted work.
+    UPROPERTY() float Compost=0;
+    UPROPERTY() float Doser=5; // First loaded dose can fire immediately.
+};
+
+USTRUCT()
 struct FJTSMineProgress
 {
     GENERATED_BODY()
     UPROPERTY() FJTSWorkshop Workshop;
+    UPROPERTY() FJTSReclaimSkillState Skills;
+    int32 FleetLimit() const
+     {
+         return int32(FMath::Min<int64>(36,12+4LL*Skills.Level(26)));
+     }
+     void CreditParts(int32 Count)
+    {
+        Product.Y+=FMath::Clamp(Count,0,MAX_int32-AvailableParts());
+    }
+    void AwardRobotParts(int32 Model)
+     {
+         const int64 Count=(1LL+FMath::Clamp(Model,0,2))*(1LL+Skills.Level(37));
+         Wallet.X=int32(FMath::Min<int64>(MAX_int32,Wallet.X+Count));
+     }
+     int32 AvailableParts() const
+    {
+        return int32(FMath::Min<int64>(MAX_int32, int64(FMath::Max(Product.Y,0)) + FMath::Max(Wallet.X,0)));
+    }
+    bool SpendParts(int32 Count)
+    {
+        if (Count < 0 || Count > AvailableParts()) return false;
+        const int32 FromProduct = FMath::Min(FMath::Max(Product.Y,0), Count);
+        Product.Y -= FromProduct;
+        Wallet.X -= Count - FromProduct;
+        return true;
+    }
     UPROPERTY() FIntVector Wallet=FIntVector(32,5,3);
     UPROPERTY() FIntPoint Product=FIntPoint::ZeroValue;
     UPROPERTY() FIntPoint Depot=FIntPoint::ZeroValue;
-    UPROPERTY() TArray<FIntVector> Tech;
+    UPROPERTY() TArray<FIntVector> Tech; // Legacy 3x3 save payload only.
     UPROPERTY() TArray<FJTSMineUnit> Fleet;
     UPROPERTY() TArray<FJTSMinePlant> Plants;
     // Occupation follows the relays. The shared licenses survive a plant being retaken.
@@ -100,7 +160,18 @@ struct FJTSMineProgress
     UPROPERTY() TArray<float> Patrol;
     UPROPERTY() int32 Split=2;
     UPROPERTY() float Batch=0;
+    // Worms remains the total used by delivered worms, old saves and debug controls.
     UPROPERTY() int32 Worms=0;
+    UPROPERTY() int32 LarvaeCount=0;
+    UPROPERTY() int32 AdultCount=0;
+    UPROPERTY() int32 SwarmRatioIndex=0;
+    UPROPERTY() FJTSReclaimTimers ReclaimTimers;
+    UPROPERTY() TArray<float> FertilizerSeconds;
+    UPROPERTY() TArray<float> CompostSeconds;
+    UPROPERTY() int32 NextTillingCell=0;
+    int32 SwarmCapacity() const { return int32(FMath::Min<int64>(MAX_int32,24+6LL*Skills.Level(13))); }
+    int32 LarvaeTenths() const { return Skills.Unlocked(15) ? 3+2*FMath::Clamp(SwarmRatioIndex,0,2) : 3; }
+    int32 AdultTarget() const { return int32((int64(SwarmCapacity())*(10-LarvaeTenths())+5)/10); }
     UPROPERTY() int32 Harvest=0;
     UPROPERTY() int32 Plow=1;
     UPROPERTY() TArray<float> SoilActivity;

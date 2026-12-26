@@ -1,14 +1,28 @@
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Editor.h"
+#include "Camera/CameraComponent.h"
+#include "Engine/GameViewportClient.h"
+#include "Framework/Application/SlateApplication.h"
+#include "ImageUtils.h"
+#include "HAL/FileManager.h"
+#include "Layout/WidgetPath.h"
+#include "Widgets/SViewport.h"
+#include "Widgets/SWindow.h"
+#include "UnrealClient.h"
+#include "space/Components/JTSNewIndicatorComponent.h"
 #include "Camera/CameraActor.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/StaticMeshActor.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/MaterialBillboardComponent.h"
+#include "Curves/CurveFloat.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "space/Components/JTSWallClimbComponent.h"
 #include "space/UI/JTSWorkshopGeometry.h"
+#include "space/Tests/JTSWorkshopFixture.h"
 #include "EngineUtils.h"
 #include "Engine/TriggerBox.h"
 #include "Components/CapsuleComponent.h"
@@ -18,6 +32,7 @@
 #include "space/Characters/JTSPlanetBoss.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Core/JTSGameState.h"
+#include "space/Modes/JTSGameplayGameModeBase.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSCreatureTacticsComponent.h"
 #include "space/World/JTSRoomAmbushSettlement.h"
@@ -30,8 +45,12 @@
 #include "space/Interaction/InteractionComponent.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSWorldPickupActor.h"
-#include "space/Items/JTSExpeditionKeyPickup.h"
+#include "space/World/JTSNoctisInteraction.h"
+#include "space/World/JTSNoctisComponent.h"
+#include "Engine/GameInstance.h"
+#include "UObject/Package.h"
 #include "space/Planets/Mars/JTSMineSettlement.h"
+#include "space/Planets/Mars/JTSReclaimEcology.h"
 #include "space/Planets/Mars/JTSMineTerminal.h"
 #include "Animation/AnimSequence.h"
 #include "Engine/SkeletalMesh.h"
@@ -40,12 +59,192 @@
 #include "space/Player/JTSPlayerController.h"
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
+#include "space/Systems/JTSExpeditionSaveGame.h"
 #include "space/World/Facility/JTSPhysicalElevator.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/Facility/JTSInteriorTransit.h"
 #include "space/World/Facility/JTSAutomaticAccessDoor.h"
 #include "space/World/JTSNestBossEncounter.h"
 #include "space/World/JTSPlanetAnchor.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSReclaimSkillTest,"JTS.Mars.Mine.ReclaimSkills",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::ProductFilter)
+bool FJTSReclaimSkillTest::RunTest(const FString&)
+{
+    FJTSMineProgress Mine;
+    auto& Tree=Mine.Skills;
+    int32 BM=0, Scene=0, Locked=0;
+    for(const auto& Node:FJTSReclaimSkill::All())
+    {
+        BM+=Node.Id!=0 && Node.bBM;
+        Scene+=*Node.Scene!=0;
+        Locked+=!Tree.Unlocked(Node.Id);
+        TestTrue(TEXT("Unique ID"),FJTSReclaimSkill::Find(Node.Id)==&Node);
+        for(int32 Parent:Node.Parents) TestNotNull(TEXT("Valid parent"),FJTSReclaimSkill::Find(Parent));
+    }
+    TestTrue(TEXT("65 branch nodes plus hub"),FJTSReclaimSkill::All().Num()==66 && BM==15 && Scene==38);
+    TestTrue(TEXT("Initial ranks"),Locked==63 && Tree.Level(0)==1 && Tree.Level(48)==1 &&
+        Tree.Unlocked(51) && !Tree.Level(51) && !Tree.Unlocked(33));
+    Tree.Levels[1]=2;
+    TestFalse(TEXT("Triple requires max double"),Tree.MeetsRequirements(*FJTSReclaimSkill::Find(2)));
+    Tree.Levels[1]=3;
+    TestTrue(TEXT("Triple unlocked at max double"),Tree.MeetsRequirements(*FJTSReclaimSkill::Find(2)));
+    Tree.Levels[47]=1;
+    TestFalse(TEXT("Both parents required"),Tree.MeetsRequirements(*FJTSReclaimSkill::Find(12)));
+    FJTSBMBatteryState Battery;
+    Battery.UpgradeStacks.SetNumZeroed(int32(EJTSBMUpgrade::Count));
+    Battery.UpgradeStacks[int32(EJTSBMUpgrade::BlowerChain)]=4;
+    Battery.UpgradeStacks[int32(EJTSBMUpgrade::CritChance)]=1;
+    Tree.Levels[8]=2;
+    Tree.Levels[51]=2;
+    Tree.Levels[62]=1;
+    Tree.MergeBattery(Battery);
+    Tree.MergeBattery(Battery);
+    TestTrue(TEXT("Idempotent bridge"),Tree.Level(7)==4 && Battery.GetStacks(EJTSBMUpgrade::ExtraDropChance)==3 &&
+        Battery.GetStacks(EJTSBMUpgrade::BatchDepositBonus)==2 && Battery.CapacityStage==EJTSBMCapacityStage::Full &&
+        Battery.FullThreshold()==.70f && Tree.MeetsRequirements(*FJTSReclaimSkill::Find(12)));
+    TestFalse(TEXT("Storm needs five rows"),Tree.MeetsRequirements(*FJTSReclaimSkill::Find(9)));
+    Mine.Product={50,2};
+    Mine.Wallet.X=3;
+    TestTrue(TEXT("Insufficient parts cannot consume steel"),!Mine.SpendParts(6) && Mine.AvailableParts()==5);
+    TestTrue(TEXT("Parts debit spans sources once"),Mine.SpendParts(4) && Mine.Product==FIntPoint(50,0) &&
+        Mine.Wallet.X==1 && Mine.AvailableParts()==1);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSReclaimEcologyTest,"JTS.Mars.Mine.ReclaimEcology",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::ProductFilter)
+bool FJTSReclaimEcologyTest::RunTest(const FString&)
+{
+    using namespace Reclaim;
+    FJTSMineProgress S;
+    auto& L=S.Skills.Levels;
+    auto Advance=[](FJTSMineProgress& Bed,int Steps)
+    {
+        for(int I=0;I<Steps;++I) AdvanceSoil(Bed,.25f);
+    };
+    Advance(S,80);
+    TestTrue(TEXT("Dormant bed, hand cart only"),!S.Worms && S.SoilActivity[0]==0 &&
+        S.ReclaimTimers.Birth==0 && Fertility(S,0)==1 && WindSpeed(S.Skills)==0);
+    for(int Gen=0; Gen<3; ++Gen)
+    {
+        const auto Drive=FJTSReclaimDrive::Evaluate(105.f,Gen>0,Gen==2,2,1);
+        const float Base=Gen==2 ? 240.f : Gen ? 170.f : 105.f;
+        TestTrue(TEXT("Each generation stacks flat speed before the percentage"),
+            FMath::IsNearlyEqual(Drive.Speed,(Base+63.f)*1.15f) && Drive.bZeroTurn==(Gen==2));
+    }
+    const auto Small=FRoller::For(S.Skills);
+    L[55]=1;
+    const auto Wide=FRoller::For(S.Skills);
+    L[56]=1;
+    const auto Twin=FRoller::For(S.Skills);
+    L[58]=1;
+    const auto Heavy=FRoller::For(S.Skills);
+    TestTrue(TEXT("Wider heads and denser work"),Small.Width<Wide.Width && Wide.Width<Twin.Width &&
+        Twin.Width<Heavy.Width && Small.Spacing>Wide.Spacing && Wide.Spacing>Twin.Spacing && Twin.Spacing>Heavy.Spacing);
+    L[4]=3;
+    L[55]=L[58]=MAX_int32;
+    const auto MaxRoller=FRoller::For(S.Skills);
+    TestTrue(TEXT("Finite distance floor"),MaxRoller.Spacing>=15. && MaxRoller.Spacing<Heavy.Spacing && MaxRoller.Width<340.);
+    for(int I=0; I<Rows; ++I)
+        TestEqual(TEXT("01 to 05 in local Y"),Row(-1800.+900.*I,2250.),I);
+    L[7]=4;
+    const double Four=WindSpeed(S.Skills);
+    L[9]=1;
+    TestEqual(TEXT("Cannot storm on four lanes"),WindSpeed(S.Skills),Four);
+    L[7]=5;
+    const double Storm=WindSpeed(S.Skills);
+    L[8]=1;
+    TestTrue(TEXT("Storm and batch speed"),Storm>Four*1.9 && WindSpeed(S.Skills)>Storm);
+
+    FJTSBMBatteryState Batch;
+    S.Skills.MergeBattery(Batch);
+    TestTrue(TEXT("Batch and five-lane surge"),FMath::IsNearlyEqual(Batch.SurgeChance(3),.27f,1.e-6f) &&
+        FMath::IsNearlyEqual(Batch.BatchChargeBonusPerKilogram(),3.75f));
+    Batch.UpgradeStacks[int32(EJTSBMUpgrade::BlowerChain)]=4;
+    TestTrue(TEXT("Debug downgrade disables storm surge too"),FMath::IsNearlyEqual(Batch.SurgeChance(3),.15f,1.e-6f));
+
+    FJTSMineProgress Soil;
+    auto& Levels=Soil.Skills.Levels;
+    Levels[49]=Levels[50]=1;
+    TestTrue(TEXT("Default target"),Soil.SwarmCapacity()==24 && Soil.LarvaeTenths()==3 && Soil.AdultTarget()==17);
+    for(int Pods=0; Pods<=3; ++Pods)
+    {
+        auto Copy=Soil;
+        Copy.Skills.Levels[15]=Pods ? 1 : 0;
+        Copy.Skills.Levels[52]=FMath::Max(0,Pods-1);
+        Advance(Copy,32);
+        TestEqual(TEXT("One natural birth plus one per nursery"),Copy.LarvaeCount,1+Pods);
+    }
+    Levels[15]=1;
+    Levels[52]=2;
+    Levels[13]=1;
+    Levels[14]=MAX_int32;
+    Advance(Soil,5);
+    TestTrue(TEXT("Safe cooldown at unlimited rank"),Soil.Worms==0 && Soil.SwarmCapacity()==30);
+    Advance(Soil,1);
+    TestTrue(TEXT("Birth at floor, no instant maturation"),Soil.LarvaeCount==4 && Soil.AdultCount==0);
+    for(int Ratio=0;Ratio<3;++Ratio)
+    {
+        auto Copy=Soil;
+        Copy.SwarmRatioIndex=Ratio;
+        Advance(Copy,240);
+        TestTrue(TEXT("Ratio caps adult jobs without overflowing bed"),Copy.AdultTarget()==21-6*Ratio &&
+            Copy.AdultCount<=Copy.AdultTarget() && Copy.AdultCount>=Copy.AdultTarget()-1 &&
+            Copy.Worms==Copy.LarvaeCount+Copy.AdultCount && Copy.Worms<=Copy.SwarmCapacity());
+    }
+    Soil.AdultCount=Soil.Worms=10;
+    Soil.LarvaeCount=0;
+    Soil.ReclaimTimers.Aging=118.f;
+    auto LongLived=Soil;
+    LongLived.Skills.Levels[17]=1;
+    Advance(Soil,1);
+    Advance(LongLived,1);
+    TestTrue(TEXT("Longevity delays loss"),Soil.AdultCount==9 && LongLived.AdultCount==10);
+    Levels[10]=2;
+    Levels[47]=Levels[12]=Levels[16]=Levels[18]=1;
+    Levels[11]=4;
+    Levels[19]=2;
+    Soil.FeederStock=2;
+    Soil.ReclaimTimers.Compost=CompostPeriod;
+    Soil.SoilActivity.Init(0,Cells);
+    Advance(Soil,1);
+    TestTrue(TEXT("No spray without a blower"),Soil.FeederStock==2 && Soil.CompostSeconds[0]==0);
+    Levels[7]=1;
+    Soil.LarvaeCount=3;
+    Soil.Worms=Soil.AdultCount+Soil.LarvaeCount;
+    Advance(Soil,1);
+    TestTrue(TEXT("East and west stack on lane 01 only"),FertilizerYield(Soil,3)==5 && Soil.FeederStock==1 &&
+        Soil.LarvaeCount==2 && Soil.FertilizerSeconds[2]==20 && Soil.CompostSeconds[2]==20 &&
+        Fertility(Soil,2)>3.f && Fertility(Soil,3)==1 && Soil.SoilActivity[0]==100.f);
+    Levels[7]=5;
+    Advance(Soil,32);
+    // At +5 s the second east dose raises row 02. At +8 s the west line
+    // selects the three remaining low-activity rows, leaving row 01 to decay.
+    TestTrue(TEXT("Second east dose on row 02"),Soil.FeederStock==0 && Soil.FertilizerSeconds[Cols]==17.f);
+    for(int Cell=0; Cell<Cells; ++Cell)
+    {
+        const float Remaining=Cell<Cols ? 12.f : Cell<2*Cols ? 0.f : 20.f;
+        TestEqual(FString::Printf(TEXT("West coverage at cell %d"),Cell),Soil.CompostSeconds[Cell],Remaining);
+    }
+    TestTrue(TEXT("Real adult work"),Soil.ReclaimTimers.Tilling>=1 && ChooseTillingCell(Soil,5)!=INDEX_NONE);
+    Soil.SwarmRatioIndex=2;
+    auto* Envelope=NewObject<UJTSExpeditionSaveGame>();
+    Envelope->Snapshot.Mine=Soil;
+    TArray<uint8> Bytes;
+    if(!TestTrue(TEXT("Serialize ecology"),UGameplayStatics::SaveGameToMemory(Envelope,Bytes))) return false;
+    auto* Reload=Cast<UJTSExpeditionSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
+    if(!TestNotNull(TEXT("Reload expedition in memory"),Reload)) return false;
+    const auto& Saved=Reload->Snapshot.Mine;
+    TestTrue(TEXT("Census, timers and both buffs survive reload"),Saved.LarvaeCount==Soil.LarvaeCount &&
+        Saved.AdultCount==Soil.AdultCount && Saved.SwarmRatioIndex==2 && Saved.CompostSeconds==Soil.CompostSeconds &&
+        Saved.FertilizerSeconds==Soil.FertilizerSeconds && Saved.ReclaimTimers.Tilling==Soil.ReclaimTimers.Tilling &&
+        Saved.ReclaimTimers.Birth==Soil.ReclaimTimers.Birth && Saved.ReclaimTimers.Aging==Soil.ReclaimTimers.Aging);
+    Levels[12]=0;
+    Advance(Soil,81);
+    TestEqual(TEXT("Both sources expire"),Fertility(Soil,0),1.f);
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMineEconomyTest,"JTS.Mars.Mine.Production",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::ProductFilter)
@@ -90,6 +289,7 @@ public:
     FJTSMineFlowTest(FAutomationTestBase& InTest,bool InRight,bool KeyOnly=false):Test(InTest),First(InRight?1:0),bKeyOnly(KeyOnly){}
     ~FJTSMineFlowTest()
     {
+        FWorldDelegates::OnWorldTickStart.Remove(Admission);
         if(!Settings)return;
         auto* D=GetMutableDefault<UJTSExpeditionSubsystem>();
         D->SaveSlotPrefix=OldPrefix; D->SaveSlotName=OldName;
@@ -308,7 +508,7 @@ public:
         const auto Axis=Mine->GetActorForwardVector();
         const auto Side=Mine->GetActorRightVector();
         const auto Origin=Mine->Stairs.Points[2]-Up*40;
-        auto* Guard=Mine->SpawnRobot(0,Origin,FRotationMatrix::MakeFromZX(Up,-Axis).ToQuat(),false);
+        auto* Guard=Mine->SpawnRobot(0,Origin,FRotationMatrix::MakeFromZX(Up,-Axis).ToQuat());
         if(!Test.TestNotNull(TEXT("D1 test guard"),Guard))return;
         auto* Motion=Guard->GetMarsRobot();
         auto* Combat=Motion->Combat.Get();
@@ -357,12 +557,23 @@ public:
     }
     void BuildRobot(int Model)
     {
-        auto& Shop=Mine->State().Workshop;
+        auto& S=Mine->State();
+        auto& Shop=S.Workshop;
+        auto& Battery=Exp->GetMutableSnapshot().MarsBMBattery;
+        const auto Previous=Battery;
+        const auto Product=S.Product;
+        const auto Tree=S.Skills;
+        const int Before=S.Fleet.Num();
         Shop=FJTSWorkshop{};
-        Shop.Stock={2000,200};
-        FShopOrder O; O.Op=EShopOp::Starter; O.A=Model;
-        Test.TestTrue(TEXT("Build assembly line"),Shop.Edit(O).IsEmpty());
-        Mine->StepWorkshop(Model==0?32.f:Model==1?47.f:59.f);
+        Battery.ReserveSeconds=30000;
+        if(!Test.TestTrue(TEXT("Build armed line"),WorkshopTest::Build(S,Model)))return;
+        for(int I=0;I<180 && S.Fleet.Num()==Before;++I)Mine->StepWorkshop(1.f);
+        Test.TestTrue(TEXT("Armed handoff"),S.Fleet.Num()==Before+1 && S.Fleet.Last().Model==Model &&
+            S.Fleet.Last().Weapons.Num()==(Model==1?2:1));
+        Battery=Previous;
+        S.Product=Product;
+        S.Skills=Tree;
+        Exp->SyncProgression();
         Mine->UpdateStations();
         Shop=FJTSWorkshop{};
     }
@@ -377,12 +588,16 @@ public:
         {
             Press(FString::Printf(TEXT("Assign%c"),'A'+I));
             if(!Test.TestEqual(TEXT("Assigned to factory"),S.Fleet[0].Target,I))return;
-            for(int T=0;T<4000 && !S.Plants[I].Held();T++) Mine->StepFleet(.25f);
+            for(int T=0;T<4000 && !S.Plants[I].Held();T++)
+            {
+                Mine->StepFleet(.25f);
+                if(Mine->Units[0].IsValid()) Mine->Units[0]->GetMarsRobot()->Advance(.25f);
+            }
             auto* Allied=Mine->Units[0].Get();
             const auto* Motion=Allied ? Allied->GetMarsRobot() : nullptr;
             if (!Test.TestTrue(TEXT("Manufactured heavy uses the friendly rig without hostile combat"),
                 Motion && Motion->GetTier()==EJTSRobotTier::Heavy && Motion->IsFleetUnit()
-                && !Motion->Combat && !Allied->GetActorEnableCollision())) return;
+                && Motion->Combat && !Motion->Combat->IsEngaged() && !Allied->GetActorEnableCollision())) return;
             if(!Test.TestTrue(*FString::Printf(TEXT("Capture %c"),'A'+I),
                 S.Plants[I].Held() && S.Plants[I].Locks<=0 && Mine->Cleared(I,5)))return;
         }
@@ -391,7 +606,11 @@ public:
         Press(TEXT("Split"));
         Test.TestEqual(TEXT("Joint production enabled"),S.Split,3);
         Press(TEXT("Recall"));
-        for(int T=0;T<1000 && S.Fleet[0].Route>=0;T++) Mine->StepFleet(.25f);
+        for(int T=0;T<1000 && S.Fleet[0].Route>=0;T++)
+        {
+            Mine->StepFleet(.25f);
+            if(Mine->Units[0].IsValid()) Mine->Units[0]->GetMarsRobot()->Advance(.25f);
+        }
         Test.TestEqual(TEXT("Returned to berth"),S.Fleet[0].Route,-1);
     }
     bool RideShaft(int Shaft, bool Up)
@@ -520,6 +739,16 @@ public:
         Use(TEXT("BioWater"));
         Test.TestTrue(TEXT("Independent outlets"),S.BioOutput==FIntVector(2,0,0) &&
             Bag->GetItemCount(EJTSItemId::Food)==1 && Bag->GetItemCount(EJTSItemId::Water)==1);
+        auto& Fuel=Exp->GetMutableSnapshot().MarsBMBattery.ReserveSeconds;
+        Fuel=15.f*20;
+        const auto Before=Fuel;
+        Mine->PurchaseSkill(47,0);
+        Test.TestTrue(TEXT("Missing parent charges nothing"),Fuel==Before && !S.Skills.Unlocked(47));
+        Mine->PurchaseSkill(49,0);
+        Mine->PurchaseSkill(47,0);
+        Test.TestTrue(TEXT("Fertilizer unlocked for 3+10 kg"),Mine->IsSkillUnlocked(47) && Fuel==Before-15.f*13);
+        Mine->PurchaseSkill(47,0);
+        Test.TestEqual(TEXT("Stale duplicate is free"),Fuel,Before-15.f*13);
         Use(TEXT("BioCompost"));
         Bag->RestoreItems({Corpse},0);
         Use(TEXT("BioFeed"));
@@ -529,14 +758,25 @@ public:
         Use(TEXT("BioFertilizer"));
         Use(TEXT("BioSupply"));
         Test.TestTrue(TEXT("Mode keeps pending stock"),!S.bFertilizerMode && S.BioOutput.Z==1);
-        Press(TEXT("Doser"),{-62,0,110});
-        Test.TestTrue(TEXT("No automatic feeding at T1"),!S.FeederStock && Bag->GetItemCount(EJTSItemId::Fertilizer)==2);
-        MoveTo({-151,0,5});
-        AimAndUse(Find<AJTSMineStation>(TEXT("NM_Spread")));
-        Test.TestTrue(TEXT("Manual application to center cell"),S.SoilActivity[7]==40 && S.SoilStock[7]==1 &&
-            S.SoilActivity[0]==0 && Bag->GetItemCount(EJTSItemId::Fertilizer)==1);
+        auto* Doser=Find<AJTSMineStation>(TEXT("NM_Doser"));
+        if(!Test.TestNotNull(TEXT("Doser"),Doser))return;
         S.Plow=2;
         Mine->UpdateStations();
+        Test.TestTrue(TEXT("Legacy T2 cannot unlock the feeder"),!Doser->Shown &&
+            Doser->Mesh->GetCollisionEnabled()==ECollisionEnabled::NoCollision && !Mine->UseBioStation(*Doser,*Host));
+        S.Plow=1;
+        Test.TestTrue(TEXT("No feeding without #12"),!S.FeederStock && Bag->GetItemCount(EJTSItemId::Fertilizer)==2);
+        MoveTo({-151,0,5});
+        const float BeforeDose=S.SoilStock[7];
+        AimAndUse(Find<AJTSMineStation>(TEXT("NM_Spread")));
+        Test.TestTrue(TEXT("Manual application to center cell"),S.SoilActivity[7]==40 && S.SoilStock[7]==BeforeDose+1.f && S.FertilizerSeconds[7]==15.f &&
+            S.SoilActivity[0]==0 && Bag->GetItemCount(EJTSItemId::Fertilizer)==1);
+        Fuel=15.f*1000;
+        Mine->PurchaseSkill(53,0);
+        Mine->PurchaseSkill(7,0);
+        Mine->PurchaseSkill(12,0);
+        Test.TestTrue(TEXT("Only the first blower and the feeder are active at chain rank one"),
+            Mine->IsFacilityActive(701) && !Mine->IsFacilityActive(702) && Doser->Shown && Doser->Enabled);
         Use(TEXT("Doser"));
         Test.TestTrue(TEXT("Automatic feeder accepts one dose"),S.FeederStock==1 && !Bag->GetItemCount(EJTSItemId::Fertilizer));
         Mine->StepReclaim(.1f);
@@ -544,6 +784,7 @@ public:
         S.Plow=1;
         S.SoilActivity.Init(0,15);
         S.SoilStock.Init(0,15);
+        S.FertilizerSeconds.Init(0,15);
     }
     void RunHub()
     {
@@ -575,9 +816,10 @@ public:
             TArray<UInstancedStaticMeshComponent*> Batches;
             Table->GetComponents(Batches);
             int Expected[Count]={};
-            for(const auto& M:S.Workshop.Machines)++Expected[M.Kind];
+            for(const auto& M:S.Workshop.Machines)
+                Machine(M,Pose(M.Center(),0,M.Rotation*90),0,[&](int Kind,const FTransform&){++Expected[Kind];});
             for(const auto& E:S.Workshop.Belts)
-                for(auto Occupied:E.Cargo)Expected[Body+E.Item]+=Occupied!=0;
+                for(auto Occupied:E.Cargo)Expected[Payload(E.Item)]+=Occupied!=0;
             int Tracks=0;
             for(const auto& E:S.Workshop.Belts)Tracks+=E.Cells.Num();
             int Found=0;
@@ -590,7 +832,7 @@ public:
                     if(I<=Heavy)
                     {
                         int Index=0;
-                        for(const auto& M:S.Workshop.Machines)if(M.Kind==I)
+                        for(const auto& M:S.Workshop.Machines)if(Housing(M.Kind)==I)
                         {
                             FTransform X;
                             Test.TestTrue(TEXT("Real machine pose"),Batch->GetInstanceTransform(Index++,X)
@@ -630,6 +872,11 @@ public:
                 }
             Test.TestTrue(TEXT("All four sides open placement"),Opened);
         }
+        const auto SavedBattery=Exp->GetSnapshot().MarsBMBattery;
+        const auto SavedTree=S.Skills;
+        const auto SavedProduct=S.Product;
+        WorkshopTest::UnlockLine(S);
+        Exp->GetMutableSnapshot().MarsBMBattery.ReserveSeconds=30000;
         for(int Index:{0,2})
         {
             if(Index){MoveTo({-115,-3.1,5});AimAndUse(Find<AJTSMineStation>(TEXT("NM_Make2")));}
@@ -641,16 +888,18 @@ public:
             Test.TestEqual(TEXT("Correct side"),Terminal->Station->Slot,Index);
             Test.TestEqual(TEXT("No instant manufacture"),S.Fleet.Num(),0);
             FShopOrder O;
-            O.Op=EShopOp::Starter;
+            O.Op=EShopOp::Place; O.A=JTSShop::Light; O.Revision=S.Workshop.Revision;
             Terminal->Submit(O);
-            Test.TestEqual(TEXT("Only factory screen edits layout"),S.Workshop.Machines.Num(),Index?6:0);
+            Test.TestEqual(TEXT("Only factory screen edits layout"),S.Workshop.Machines.Num(),Index?1:0);
             O.Op=EShopOp::Close;
             Terminal->Submit(O);
             if(Index)
             {
+                S.Workshop=FJTSWorkshop{};
+                if(!Test.TestTrue(TEXT("Wire real line"),WorkshopTest::Build(S,0)))return;
                 Mine->StepWorkshop(9);
                 CheckProjection();
-                Mine->StepWorkshop(23);
+                for(int T=0;T<90 && S.Fleet.IsEmpty();++T)Mine->StepWorkshop(1);
                 Test.TestEqual(TEXT("Closed screen keeps producing"),S.Fleet.Num(),1);
                 S.Fleet.Reset();
                 auto& E=S.Workshop.Belts[0];
@@ -665,6 +914,10 @@ public:
                             [](const auto& Vtx){return Vtx.Color==FColor(255,22,9);}));
                 else Test.AddError(TEXT("Missing projection signals"));
                 S.Workshop=FJTSWorkshop{};
+                S.Product=SavedProduct;
+                S.Skills=SavedTree;
+                Exp->GetMutableSnapshot().MarsBMBattery=SavedBattery;
+                Exp->SyncProgression();
                 Mine->StepWorkshop(0);
                 CheckProjection();
                 if(Signals)Test.TestEqual(TEXT("Empty table clears signals"),Signals->GetNumSections(),0);
@@ -701,12 +954,20 @@ public:
         if(!Test.TestNotNull(TEXT("Feedstock"),Drop))return;
         Drop->InitializeItemInstance(UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::Vermicake));
         Drop->FinishSpawning(Pose);
-        const int Before=S.Wallet.X;
+        const float Before=BM.ReserveSeconds;
+        const int32 Harvested=S.Harvest;
+        const int32 PartsBefore=S.AvailableParts();
         for(int I=0;I<60;++I) Mine->StepReclaim(.1f);
-        Test.TestEqual(TEXT("Unpowered chain credits workshop once"),S.Wallet.X,Before+1);
+        Test.TestTrue(TEXT("Chain credits one drop once, including possible surge"),S.Harvest==Harvested+1 &&
+            S.AvailableParts()==PartsBefore && (BM.ReserveSeconds==Before+BM.ChargePerKilogram() ||
+            BM.ReserveSeconds==Before+BM.ChargePerKilogram()+BM.FuelPerKg));
         for(int I=0;I<3;++I)BuildRobot(I);
         if(!Test.TestEqual(TEXT("Three assembled robots"),S.Fleet.Num(),3))return;
-        Mine->StepFleet(.1f);
+        for(int Tick=0;Tick<180;++Tick)
+        {
+            Mine->StepFleet(.1f);
+            for(auto& U:Mine->Units)if(U.IsValid()) U->GetMarsRobot()->Advance(.1f);
+        }
         for(int I=0;I<3;++I)
             if(!Test.TestTrue(TEXT("Standing by under glass"),Mine->Units[I].IsValid() &&
                 Mine->Units[I]->GetActorLocation().Equals(Mine->Berths[I],1.)))return;
@@ -738,7 +999,7 @@ public:
         };
         Test.TestTrue(TEXT("Commands accepted"),S.Fleet[0].Target==0 && S.Fleet[1].Target==2);
         int Crossed=0;
-        for(int Tick=0;Tick<210;++Tick)
+        for(int Tick=0;Tick<360;++Tick)
         {
             AdvanceFleet();
             for(int I=0;I<2;++I)
@@ -752,7 +1013,7 @@ public:
         Test.TestTrue(TEXT("Independent orders"),S.Fleet[0].Route==0 && S.Fleet[1].Route==2 &&
             Mine->Units[2]->GetActorLocation().Equals(Mine->Berths[2],1.));
         Press(TEXT("Select")); Press(TEXT("Select")); Press(TEXT("Recall"));
-        for(int I=0;I<400 && (S.Fleet[0].Route>=0 || S.Fleet[1].Route>=0);++I)AdvanceFleet();
+        for(int I=0;I<800 && (S.Fleet[0].Route>=0 || S.Fleet[1].Route>=0);++I)AdvanceFleet();
         Mine->StepFleet(.1f);
         for(auto& U:Mine->Units)if(U.IsValid())U->GetMarsRobot()->Advance(.1f);
         for(int I=0;I<3;++I)Test.TestTrue(TEXT("Returned to original parking slot"),
@@ -830,10 +1091,41 @@ public:
             OldPrefix=D->SaveSlotPrefix;OldName=D->SaveSlotName;
             D->SaveSlotPrefix=D->SaveSlotName=Prefix;
             Settings.Reset(DuplicateObject(GetDefault<ULevelEditorPlaySettings>(),GetTransientPackage()));
-            Settings->SetPlayNetMode(PIE_Standalone);
-            Settings->SetPlayNumberOfClients(1);
+            bWalkoutListen=bWalkout && FParse::Param(FCommandLine::Get(),TEXT("WalkoutListen"));
+            if(bWalkoutListen)
+            {
+                // Direct-map PIE has no lobby travel URL. Match the project's other
+                // listen tests for the initial connection, then close admission.
+                Settings->bLaunchSeparateServer=false;
+                Admission=FWorldDelegates::OnWorldTickStart.AddLambda([](UWorld* W,ELevelTick,float)
+                {
+                    if(W->WorldType!=EWorldType::PIE || W->GetNetMode()!=NM_ListenServer)return;
+                    if(auto* Mode=W->GetAuthGameMode<AJTSGameplayGameModeBase>())
+                        if(auto* Flag=FindFProperty<FBoolProperty>(Mode->GetClass(),TEXT("bRequireMatchingBuildVersion")))
+                            Flag->SetPropertyValue_InContainer(Mode,false);
+                    if(auto* GS=W->GetGameState<AJTSGameState>())
+                    {
+                        GS->SetGameplayPhase(EJTSGameplayPhase::WaitingToStart);
+                        GS->SetAcceptingNewPlayers(true);
+                    }
+                });
+            }
+            Settings->SetPlayNetMode(bWalkoutListen ? PIE_ListenServer : PIE_Standalone);
+            Settings->SetPlayNumberOfClients(bWalkoutListen ? 2 : 1);
             Settings->SetRunUnderOneProcess(true);
             Settings->EnableGameSound=false;
+            if(bWalkout)
+            {
+                Settings->NewWindowWidth=1440;
+                Settings->NewWindowHeight=800;
+                Settings->SetClientWindowSize({1440,800});
+            }
+            else if(bSkillReview)
+            {
+                Settings->NewWindowWidth=1920;
+                Settings->NewWindowHeight=1080;
+                Settings->SetClientWindowSize({1920,1080});
+            }
             FRequestPlaySessionParams R;
             R.EditorPlaySettings=Settings.Get();
             R.GlobalMapOverride=TEXT("/Game/Space/Maps/L_SpaceWorld");
@@ -846,22 +1138,47 @@ public:
         {
             Test.AddError(FString::Printf(TEXT("Mine timeout stage %d"),Step));Finish();return false;
         }
-        if(!World)World=GEditor->PlayWorld;
+        if(!World && bWalkoutListen)
+        {
+            for(const auto& C:GEngine->GetWorldContexts())
+                if(C.WorldType==EWorldType::PIE && C.World() && C.World()->GetNetMode()==NM_ListenServer) World=C.World();
+        }
+        else if(!World)World=GEditor->PlayWorld;
         if(!World || !World->HasBegunPlay() || World->GetTimeSeconds()<After)return false;
+        if(bWalkout && Step>0){ReviewWalkout();return false;}
+        if(bEcologyOnly && Step>0){CheckReclaimLoop();return false;}
+        if(bSkillReview && Step>0){ReviewSkills();return false;}
         auto Next=[this](float Delay=0.f){After=World->GetTimeSeconds()+Delay;Test.AddInfo(FString::Printf(TEXT("Mine stage %d"),++Step));};
         if(Step==0)
         {
             auto* PC=Cast<AJTSPlayerController>(World->GetFirstPlayerController());
             auto* GS=World->GetGameState<AJTSGameState>();
             if(!PC||!GS)return false;
+            APlayerController* Guest=nullptr;
+            if(bWalkoutListen)
+            {
+                for(auto It=World->GetPlayerControllerIterator();It;++It)
+                    if(It->Get() && !It->Get()->IsLocalController()) Guest=It->Get();
+                if(!Guest || !Guest->GetPawn())return false;
+            }
             if(!Exp)
             {
+                if(bWalkoutListen)
+                {
+                    FWorldDelegates::OnWorldTickStart.Remove(Admission);
+                    GS->SetGameplayPhase(EJTSGameplayPhase::SpaceFlight);
+                    GS->SetAcceptingNewPlayers(false);
+                }
                 Exp=World->GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
                 Exp->BeginNewExpeditionInSlot(4,TEXT("Mine regression"));
                 PC->ServerRequestDebugPlanet(TEXT("Mars"),false);return false;
             }
             if(GS->GetCurrentPlanetId()!=TEXT("Mars"))return false;
-            if(auto* Ship=GS->GetActiveSpacecraft())Ship->TryDisembarkPlayerForController(PC);
+            if(auto* Ship=GS->GetActiveSpacecraft())
+            {
+                Ship->TryDisembarkPlayerForController(PC);
+                if(Guest) Ship->TryDisembarkPlayerForController(Guest);
+            }
             Host=Cast<AJTSCharacter>(PC->GetPawn());
             if(!Host||Host->IsBoarded())return false;
             Mine=Find<AJTSMineSettlement>(TEXT("NM_Settlement"));
@@ -874,10 +1191,116 @@ public:
                 && Mine->Roads.Num()==4 && !Mine->Guards.IsEmpty() && Mine->Sentries.Num()==Mine->Guards.Num())){Finish();return false;}
             Host->SetGameplayPlanet(Mine->Planet);Host->InitializePlanetFrame();
             Host->GetHealthComponent()->SetInvulnerable(true);
+            if(bWalkout || bSkillReview)
+            {
+                Exp->SetFacilityFlag(Mine->Breach);
+                auto& B=Exp->GetMutableSnapshot().MarsBMBattery;
+                B.bPowered=false;
+                B.ReserveSeconds=100*B.FuelPerKg;
+                Exp->SyncProgression();
+                // Offscreen PIE can clamp the initial window to its virtual desktop.
+                if(!ReviewDir.IsEmpty() && FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")))
+                {
+                    auto* Client=World->GetGameViewport();
+                    if(auto Window=Client->GetWindow())
+                    {
+                        const FIntPoint Delta=((bWalkout || bWorkshopReview)?FIntPoint(1440,800):FIntPoint(1920,1080))-Client->Viewport->GetSizeXY();
+                        Window->ReshapeWindow(FVector2f::ZeroVector,FVector2f(Window->GetSizeInScreen())+FVector2f(Delta));
+                    }
+                }
+                if(Guest)
+                {
+                    auto* Other=Cast<AJTSCharacter>(Guest->GetPawn());
+                    if(!Other || Other->IsBoarded())return false;
+                    Other->SetGameplayPlanet(Mine->Planet);
+                    Other->InitializePlanetFrame();
+                    Other->GetHealthComponent()->SetInvulnerable(true);
+                    Other->SetActorLocation(Mine->GetActorTransform().TransformPosition(FVector(-11600,-580,600)),false,nullptr,ETeleportType::TeleportPhysics);
+                    Other->GetCharacterMovement()->DisableMovement();
+                }
+                if(bWalkout)MoveTo({-115.5,1.05,5});
+                else if(bWorkshopReview)MoveTo({-117.5,0,5});
+                else MoveTo({-114.2,-6.7,5});
+                Next(1.5f);
+                return false;
+            }
+            if(bEcologyOnly)
+            {
+                Exp->SetFacilityFlag(Mine->Breach);
+                auto& Battery=Exp->GetMutableSnapshot().MarsBMBattery;
+                Battery.bPowered=false;
+                Battery.ReserveSeconds=Battery.FuelPerKg*5000;
+                Exp->SyncProgression();
+                MoveTo({-125.9,-19.6,5});
+                Next(.5f);
+                return false;
+            }
             if(bHubOnly){RunHub();Finish();return false;}
             for(FName Flag:{FName("Mars_Power"),FName("Mars_BR_Authorized"),FName("Mars_SeedVault_Open")})Exp->SetFacilityFlag(Flag);
+            if (bUnitOnly)
+            {
+                Exp->SetFacilityFlag(Mine->Breach);
+                Exp->SetFacilityFlag(Mine->KeyFlag);
+                for (FName Reader : Mine->ReaderFlags) Exp->SetFacilityFlag(Reader);
+                Exp->SetFacilityFlag(Mine->AccessFlag);
+                for (int I=1; I<=3; ++I) Exp->SetFacilityFlag(FJTSMineProgress::AuthFlag(I));
+                Deadline=FPlatformTime::Seconds()+45;
+                Place(Boss->GetActorLocation()+Boss->GetActorForwardVector()*2200);
+                Next();
+                return false;
+            }
             Place(BR->ActivationVolume->GetActorLocation()-BR->ActivationVolume->GetActorUpVector()*90);
             Next();
+        }
+        else if (bUnitOnly)
+        {
+            using M = ENocAction;
+            auto* N = Boss->Noctis.Get();
+            auto* Unit = Boss->ActiveBoss.Get();
+            if (!Unit || !N->IsConfigured()) return false;
+            if (Step == 1 && N->Action == M::Volley)
+            {
+                Test.TestTrue(TEXT("Outer player draws cannon"),Unit->Combat->GetAction()==EJTSBossAction::CryoBlast);
+                Test.TestTrue(TEXT("Muzzle on forward barrel"),Unit->Mesh->DoesSocketExist(TEXT("muzzleR")) &&
+                    Unit->GetActorTransform().InverseTransformPosition(Unit->Mesh->GetSocketLocation(TEXT("muzzleR"))).X > 450);
+                const auto* Asset = Unit->Mesh->GetSkeletalMeshAsset();
+                Test.TestTrue(TEXT("Tower fills hall below hatch"),Asset && Asset->GetBounds().BoxExtent.Z > 900
+                    && Asset->GetBounds().BoxExtent.Z < 1175);
+                Next();
+            }
+            else if (Step == 2 && N->Action == M::FollowUp)
+            {
+                Test.TestTrue(TEXT("Relock grants dodge time"),N->ActionEnd-N->ActionStart-N->TrackTime>.7);
+                Place(Boss->GetActorLocation()+Boss->GetActorForwardVector()*880);
+                Next();
+            }
+            else if (Step == 3 && N->Action == M::Low)
+            {
+                Test.TestTrue(TEXT("Close sweep"),Unit->Combat->GetAction()==EJTSBossAction::Sweep);
+                Next();
+            }
+            else if (Step == 4 && N->Action == M::Press)
+            {
+                Test.TestTrue(TEXT("Close press"),Unit->Combat->GetAction()==EJTSBossAction::Slam);
+                Test.TestTrue(TEXT("Anvil bait keeps press"),N->SelectStrike(M::Press,1800,true)==M::Press);
+                Test.TestTrue(TEXT("Outer sweep reaches retreating players"),N->SelectStrike(M::Low,2100,false)==M::High);
+                Unit->Health->ApplyDamage(Unit->Health->GetMaxHealth(),Host->GetController(),Host,true);
+                Test.TestEqual(TEXT("Armor holds through first transition"),N->Phase,2);
+                Next();
+            }
+            else if (Step == 5 && N->Action == M::Flood)
+            {
+                Unit->Health->ApplyDamage(Unit->Health->GetMaxHealth(),Host->GetController(),Host,true);
+                Test.TestEqual(TEXT("Pressure escalates"),N->Phase,3);
+                Next();
+            }
+            else if (Step == 6 && N->Action == M::Wave && N->Now()-N->ActionStart > 1.5)
+            {
+                Test.TestFalse(TEXT("Final phase drops armor"),N->ArmorClosed());
+                Defeat(*Boss);
+                Test.TestTrue(TEXT("Victory clears action"),N->Action==M::Idle);
+                Finish();
+            }
         }
         else if(Step==1 && BR->ActiveBoss && BR->ActiveBoss->Combat->IsEncounterActive())
         {
@@ -1008,7 +1431,10 @@ public:
         }
         else if(Step==15 && Boss->ActiveBoss)
         {
+            Test.TestTrue(TEXT("N locks both doors"),Boss->bArenaClosed && !Door->bOpen);
+            Test.TestTrue(TEXT("N rejects EMP during wake"),Boss->Noctis->IsConfigured() && !Boss->Noctis->CanThrow());
             Defeat(*Boss);
+            Test.TestTrue(TEXT("N leaves open after victory"),Door->bOpen);
             Test.TestFalse(TEXT("Doorway unsealed"),Boss->bArenaClosed);
             Test.TestFalse(TEXT("Defeat alone does not grant AUTH-N1"),Mine->Flag(FJTSMineProgress::AuthFlag(0)));
             Next();
@@ -1019,14 +1445,16 @@ public:
             const FName Chip=FJTSMineProgress::LogisticsChip();
             if(!Snapshot.ImportantItemIds.Contains(Chip))
             {
-                AJTSExpeditionKeyPickup* Pickup=nullptr;
-                for(TActorIterator<AJTSExpeditionKeyPickup> It(World);It;++It)
-                    if(It->ImportantItemId==Chip){Pickup=*It;break;}
-                if(!Pickup)return false;
-                Test.TestTrue(TEXT("Logistics chip dropped on N"),FMath::Abs(Mine->GetActorTransform()
-                    .InverseTransformPosition(Pickup->GetActorLocation()).Z+5500.)<120.);
-                Place(Pickup->GetActorLocation()+Mine->GetActorForwardVector()*85);
-                if(IsValid(Pickup))Activate(Pickup);
+                auto* Fixture = Boss->Noctis->Fixture(TEXT("Terminal"));
+                if (!Test.TestNotNull(TEXT("N chip terminal bound"),Fixture)) { Finish(); return false; }
+                AJTSNoctisInteraction* Receiver=nullptr;
+                for (TActorIterator<AJTSNoctisInteraction> It(World); It; ++It)
+                    if (It->GetOwner()==Boss && FVector::Dist(It->GetActorLocation(),Fixture->GetActorLocation())<200.)
+                        { Receiver=*It; break; }
+                if (!Test.TestNotNull(TEXT("N terminal awaits signature"),Receiver)) { Finish(); return false; }
+                Place(Fixture->GetActorLocation()+Fixture->GetActorForwardVector()*115);
+                Activate(Receiver);
+                Test.TestFalse(TEXT("No duplicate signature"),IsValid(Receiver));
             }
             Test.TestTrue(TEXT("Chip retained and all four authorities granted"),Snapshot.ImportantItemIds.Contains(Chip)
                 && Mine->Flag(FJTSMineProgress::AuthFlag(0)) && Mine->State().HasFullAuthority());
@@ -1062,9 +1490,331 @@ public:
         }
         return false;
     }
+    bool bSkillReview=false;
+    bool bWorkshopReview=false;
+    bool bWalkout=false,bWalkoutListen=false,bLineShot=false;
+    FString LocalCard,RemoteCard;
+    FDelegateHandle Admission;
+    FString ReviewDir;
     bool bHubOnly=false;
+    bool bEcologyOnly=false;
+    bool bUnitOnly=false;
 private:
+    void ReviewWalkout();
+    TSet<int32> Observed,UnderGlass;
+    FVector WalkPrevious=FVector::ZeroVector;
+    int32 WalkFrames=0;
+    bool bCapturedWalk=false,bLiftSeen=false,bRefillSeen=false,bDirectRear=false,bDirectFront=false;
+    bool bObservedCake=false;
+    float ReserveBefore=0;
     void Finish(){GEditor->RequestEndPlayMap();Step=-1;}
+    void CheckReclaimLoop()
+    {
+        auto& S=Mine->State();
+        auto& Battery=Exp->GetMutableSnapshot().MarsBMBattery;
+        auto* Panel=Find<AJTSMineStation>(TEXT("NM_Swarm"));
+        if(!Test.TestNotNull(TEXT("Census console"),Panel)){Finish();return;}
+        if(Step==1)
+        {
+            Test.TestTrue(TEXT("No initial census, wind or ecology"),!Panel->Shown && !S.Worms && !S.Harvest && !S.Skills.Level(7));
+            Mine->PurchaseSkill(49,0);
+            AimAndUse(Panel);
+            Test.TestTrue(TEXT("Read only before nursery"),S.SwarmRatioIndex==0 && Panel->Readings.Num()==4 &&
+                Panel->Readings[2]==24 && Panel->Readings[3]==3);
+            if(!Test.TestNotNull(TEXT("Field for lane checks"),Mine->ReclaimBed.Get())){Finish();return;}
+            auto* Bounds=Mine->ReclaimBed->Bounds.Get();
+            const FVector Extent=Bounds->GetUnscaledBoxExtent();
+            const FTransform Field=Bounds->GetComponentTransform();
+            for(int Lane=0; Lane<5; ++Lane)
+            {
+                const FVector Point(Extent.X-12,Extent.Y*((2*Lane+1.)/5.-1.),30.);
+                const FTransform Pose(Field.GetRotation(),Field.TransformPosition(Point));
+                auto* Drop=World->SpawnActorDeferred<AJTSWorldPickupActor>(AJTSWorldPickupActor::StaticClass(),
+                    Pose,Mine,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+                if(!Test.TestNotNull(TEXT("Lane probe"),Drop)){Finish();return;}
+                Drop->InitializeItemInstance(UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::Vermicake));
+                Drop->FinishSpawning(Pose);
+            }
+            Mine->PurchaseSkill(53,0);
+            for(int Tier=0; Tier<=5; ++Tier)
+            {
+                if(Tier) Mine->PurchaseSkill(7,Tier-1);
+                Mine->StepReclaim(.1f);
+                Test.TestEqual(TEXT("Only the next enabled lane credits its probe"),S.Harvest,Tier);
+            }
+            for(int Id:{50,15,52,52,14,13,47,8,9,12,18,19,16,17,1,5,5,5,5})
+                Mine->PurchaseSkill(Id,S.Skills.Level(Id));
+            Test.TestTrue(TEXT("Bought ecology, five lanes, storm and weight"),S.Skills.Unlocked(18) && S.Skills.Unlocked(16) &&
+                S.Skills.Level(7)==5 && S.Skills.Unlocked(9) && S.Skills.Level(5)==4);
+            ReserveBefore=Battery.ReserveSeconds;
+        }
+        else if(Step<=4)
+        {
+            AimAndUse(Panel);
+            const int Index=(Step-1)%3;
+            Test.TestTrue(TEXT("Server cycles 5:5, 7:3, 3:7"),S.SwarmRatioIndex==Index && Panel->Readings.Num()==4 &&
+                Panel->Readings[2]==30 && Panel->Readings[3]==3+2*Index);
+        }
+        else
+        {
+            if(!bObservedCake)
+                for(TActorIterator<AJTSWorldPickupActor> It(World);It;++It)
+                    if(It->GetOwner()==Mine && It->IsGroundFeedstock())
+                    {
+                        const auto Stack=It->GetItemInstance();
+                        bObservedCake=Stack.BlockGrams.Num()==Stack.StackCount && Stack.FeedstockGrams()>=1750*Stack.StackCount &&
+                            (Stack.bAmberBlock || Stack.SampleSpanCm>0.f);
+                        if(bObservedCake) break;
+                    }
+            if(S.Harvest<=5) return;
+            Test.TestTrue(TEXT("Unattended weighted pickup reaches shared reserve"),bObservedCake &&
+                Battery.ReserveSeconds>ReserveBefore && S.Plow==1 && S.AdultCount>0);
+            Test.TestTrue(TEXT("Census refreshed and west line sprayed without east input"),Panel->Readings.Num()==4 &&
+                Panel->Readings[0]==S.LarvaeCount && Panel->Readings[1]==S.AdultCount && !S.FeederStock &&
+                S.CompostSeconds.ContainsByPredicate([](float Time){return Time>0.f;}));
+            Finish();
+            return;
+        }
+        ++Step;
+        After=World->GetTimeSeconds()+.4f;
+    }
+
+    void ReviewWorkshop(TSharedPtr<SWidget> Screen,TFunctionRef<void(const TCHAR*)> Capture)
+    {
+        auto& S=Mine->State();
+        auto& Shop=S.Workshop;
+        auto* Pad=Find<AJTSMineStation>(TEXT("NM_Make2"));
+        auto* Table=Find<AJTSMineStation>(TEXT("NM_Make1"));
+        auto* New=Table?Table->FindComponentByClass<UJTSNewIndicatorComponent>():nullptr;
+        auto IsPanel=[&](){return Screen && Screen->GetTypeAsString()==TEXT("SJTSWorkshop");};
+        auto Click=[&](FVector2D Position)
+        {
+            const auto G=Screen->GetCachedGeometry();
+            auto P=G.LocalToAbsolute(Position*FMath::Min(G.GetLocalSize().X/1440.,G.GetLocalSize().Y/800.));
+            Screen->OnMouseButtonDown(G,FPointerEvent(0,P,P,{EKeys::LeftMouseButton},EKeys::LeftMouseButton,0.f,{}));
+            Screen->OnMouseButtonUp(G,FPointerEvent(0,P,P,{},EKeys::LeftMouseButton,0.f,{}));
+        };
+        if(!Test.TestTrue(TEXT("H02 anchors"),Pad && Table)){Finish();return;}
+        if(Step==1)AimAndUse(Pad);
+        else if(Step==2)
+        {
+            if(!Test.TestTrue(TEXT("Blank H02"),IsPanel() && !S.Skills.Unlocked(23) && Shop.Machines.IsEmpty()))
+                {Finish();return;}
+            Capture(TEXT("01_Empty.jpg"));
+            Screen->OnKeyDown(Screen->GetCachedGeometry(),FKeyEvent(EKeys::E,{},0,false,0,0));
+            auto& Battery=Exp->GetMutableSnapshot().MarsBMBattery;
+            Battery.ReserveSeconds=2500*Battery.FuelPerKg;
+            if(!Test.TestTrue(TEXT("Wire medium line"),WorkshopTest::Build(S,1,true,{8,5}))){Finish();return;}
+            S.Skills.MergeBattery(Battery);
+            Mine->PublishSkills();
+            Exp->SyncProgression();
+            auto Edit=[&](EShopOp Op,int A,FIntPoint P=FIntPoint::ZeroValue)
+            {
+                FShopOrder O; O.Revision=Shop.Revision; O.Op=Op; O.A=A; O.Point=P;
+                const auto Error=Shop.Edit(O,S.Skills,&S);
+                if(!Error.IsEmpty())Test.AddError(Error);
+                return Shop.Serial;
+            };
+            auto AddLine=[&](int X,int Weapon)
+            {
+                const int From=Edit(EShopOp::Place,JTSShop::Blank,{X,26});
+                const int To=Edit(EShopOp::Place,Weapon,{X+8,26});
+                FShopOrder O; O.Revision=Shop.Revision; O.Op=EShopOp::Connect; O.A=From; O.B=To;
+                for(int I=X+3;I<X+8;++I)O.Path.Add({I,27});
+                Test.TestTrue(TEXT("Weapon feed"),Shop.Edit(O,S.Skills,&S).IsEmpty());
+            };
+            AddLine(10,JTSShop::Gun);
+            AddLine(26,JTSShop::Laser);
+            Edit(EShopOp::Place,JTSShop::Beacon,{26,16});
+            Edit(EShopOp::Place,JTSShop::Parts,{30,21});
+            Edit(EShopOp::Place,JTSShop::Enhancer,{14,9});
+            for(const auto& M:Shop.Machines)
+            {
+                if(M.Kind==JTSShop::Arming || M.Kind==JTSShop::Core)
+                {
+                    for(int L=0;L<3;++L)Edit(EShopOp::Upgrade,M.Id);
+                    Edit(EShopOp::Overclock,M.Id);
+                }
+                if(M.Kind==JTSShop::Medium)for(int L=0;L<2;++L)Edit(EShopOp::Upgrade,M.Id);
+                if(M.Kind==JTSShop::Light)Edit(EShopOp::Upgrade,M.Id);
+            }
+            Edit(EShopOp::PowerAll,1);
+            Mine->StepWorkshop(79.f);
+        }
+        else if(Step==3)
+        {
+            Test.TestTrue(TEXT("H02 NEW after unlock"),New && New->IsVisible());
+            AimAndUse(Pad);
+        }
+        else if(Step==4)
+        {
+            if(!Test.TestTrue(TEXT("Running H02"),IsPanel() && !S.Fleet.IsEmpty())){Finish();return;}
+            Test.TestTrue(TEXT("Opened H02 clears scene NEW"),New && !New->IsVisible());
+            Test.TestTrue(TEXT("Enhanced delivery"),S.Fleet[0].bEnhanced && S.Fleet[0].Weapons.Num()==2);
+            Test.AddInfo(FString::Printf(TEXT("H02 delivered=%d stock=%d/%d/%d/%d demand=%.1f capacity=%.1f"),
+                S.Fleet.Num(),Shop.Arsenal[0],Shop.Arsenal[1],Shop.Arsenal[2],Shop.Arsenal[3],Shop.Demand,Shop.Capacity));
+            Capture(TEXT("02_Production.jpg"));
+            // Framed line spans [10,46) x [8,29), with the arming table centred at (43,13).
+            Click(FVector2D(228,63)+(FVector2D(28,17)+FVector2D(15,-5.5)*1.44)*21.);
+        }
+        else if(Step==5 && IsPanel())Click({92,451});
+        else if(Step==6)
+        {
+            const auto* Arm=Shop.Machines.FindByPredicate([](const auto& M){return M.Kind==JTSShop::Arming;});
+            if(!Test.TestTrue(TEXT("Arming details visible"),IsPanel())){Finish();return;}
+            Test.TestTrue(TEXT("Slate changed slot two to machine gun"),Arm && Arm->Level==3 && Arm->Overclock &&
+                Arm->Weapons.Num()==2 && Arm->Weapons[1]==JTSShop::Gun);
+            Capture(TEXT("03_Arming.jpg"));
+            Click({135,737});
+        }
+        else
+        {
+            auto* Reader=Cast<AJTSPlayerController>(World->GetFirstPlayerController());
+            if(!Test.TestTrue(TEXT("Back to shelf"),Reader && IsPanel())){Finish();return;}
+            const FString Card=Mine->WorkshopKey(JTSShop::Light);
+            const FString Other=Mine->WorkshopKey(JTSShop::Arming);
+            Test.TestTrue(TEXT("Opening the table leaves cards unread"),!Card.IsEmpty() &&
+                !Reader->ReadFacilityUpdates.Contains(Card) && !Reader->ReadFacilityUpdates.Contains(Other));
+            Click({85,445});
+            Test.TestTrue(TEXT("Reading prototype keeps bundled arming card NEW"),
+                Reader->ReadFacilityUpdates.Contains(Card) && !Reader->ReadFacilityUpdates.Contains(Other));
+            Screen->OnKeyDown(Screen->GetCachedGeometry(),FKeyEvent(EKeys::E,{},0,false,0,0));
+            Finish();
+            return;
+        }
+        ++Step;
+        After=World->GetTimeSeconds()+(Step==2 || Step==4?2.f:.55f);
+    }
+
+    // Exercise the real E interaction, focused Slate widget and owner RPC, in an isolated expedition.
+    void ReviewSkills()
+    {
+        auto* PC=World->GetFirstPlayerController();
+        auto* View=World->GetGameViewport();
+        auto& Slate=FSlateApplication::Get();
+        auto Screen=Slate.GetKeyboardFocusedWidget();
+        const auto& Battery=Exp->GetSnapshot().MarsBMBattery;
+        auto Capture=[&](const TCHAR* File,bool UI)
+        {
+            if(ReviewDir.IsEmpty())return;
+            TArray<FColor> Pixels;
+            FIntPoint Size=View->Viewport->GetSizeXY();
+            if(UI)
+            {
+                FIntVector Dim=FIntVector::ZeroValue;
+                auto Widget=View->GetGameViewportWidget();
+                if(Widget && Slate.TakeScreenshot(Widget.ToSharedRef(),Pixels,Dim)) Size={Dim.X,Dim.Y};
+            }
+            else View->Viewport->ReadPixels(Pixels);
+            for(auto& Pixel:Pixels) Pixel.A=255;
+            Test.TestTrue(File,Size.X>0 && Size.Y>0 && Pixels.Num()==Size.X*Size.Y &&
+                FImageUtils::SaveImageByExtension(*(ReviewDir/File),FImageView(Pixels.GetData(),Size.X,Size.Y),bWorkshopReview?82:0));
+        };
+        if(bWorkshopReview)
+        {
+            ReviewWorkshop(Screen,[&](const TCHAR* File){Capture(File,true);});
+            return;
+        }
+        auto Point=[&](int32 Id,bool Click)
+        {
+            if(!Screen || Screen->GetTypeAsString()!=TEXT("SJTSReclaimSkillTree"))return false;
+            FWidgetPath FocusPath;
+            if(!Slate.GeneratePathToWidgetUnchecked(Screen.ToSharedRef(),FocusPath))return false;
+            // Slate pointer routing requires a cursor entry for every widget along the path.
+            TArray<FWidgetAndPointer> Widgets;
+            for(int32 Index=0;Index<FocusPath.Widgets.Num();++Index) Widgets.Emplace(FocusPath.Widgets[Index]);
+            const FWidgetPath Path{MakeArrayView(Widgets)};
+            const auto G=Screen->GetCachedGeometry();
+            const auto& Node=*FJTSReclaimSkill::Find(Id);
+            const FVector2D Size=G.GetLocalSize();
+            const double Scale=FMath::Min(Size.X/1600.,Size.Y/900.);
+            const FVector2D Center=FVector2D(614,449)+(Node.Position+Node.Size*.5-FVector2D(1675,780))*.365;
+            const FVector2D P=G.LocalToAbsolute(Size*.5+(Center-FVector2D(800,450))*Scale);
+            Slate.RoutePointerMoveEvent(Path,FPointerEvent(0,P,P,{},EKeys::Invalid,0.f,{}),false);
+            if(Click)
+            {
+                Slate.RoutePointerDownEvent(Path,FPointerEvent(0,P,P,{EKeys::LeftMouseButton},EKeys::LeftMouseButton,0.f,{}));
+                Slate.RoutePointerUpEvent(Path,FPointerEvent(0,P,P,{},EKeys::LeftMouseButton,0.f,{}));
+            }
+            return true;
+        };
+        auto Close=[&]()
+        {
+            if(Screen)Screen->OnKeyDown(Screen->GetCachedGeometry(),FKeyEvent(EKeys::E,{},0,false,0,0));
+        };
+        auto Check=[&](bool Success,const TCHAR* What)
+        {
+            if(!Test.TestTrue(What,Success)){Finish();return false;}
+            Test.AddInfo(What);
+            return true;
+        };
+        const auto Frame=Mine->GetActorTransform();
+        auto* Feed=Find<AJTSMineStation>(TEXT("NM_BioFeed"));
+        auto* Mode=Find<AJTSMineStation>(TEXT("NM_BioCompost"));
+        auto* Marker=Feed?Feed->FindComponentByClass<UJTSNewIndicatorComponent>():nullptr;
+        float Delay=.5f;
+        Test.AddInfo(FString::Printf(TEXT("Skill review %d / %s / %.2f kg / %d parts"),Step,
+            Screen?*Screen->GetTypeAsString():TEXT("none"),Battery.PoolKg(),Mine->State().AvailableParts()));
+        switch(Step)
+        {
+        case 1:
+            AimAndUse(Find<AJTSMineStation>(TEXT("NM_Tech11")));
+            break;
+        case 2:
+            if(!Check(Point(47,true),TEXT("Selected locked #47 on the skill tree")))return;
+            break;
+        case 3:
+            Capture(TEXT("01_SkillTree_47.png"),true);
+            if(!Check(Point(49,true) && Mine->IsSkillUnlocked(49) && Battery.PoolKg()==97,TEXT("#49 cost 3 kg")))return;
+            break;
+        case 4:
+            if(!Check(Point(47,true) && Mine->IsSkillUnlocked(47) && Battery.PoolKg()==87 && Mine->State().AvailableParts()==32,
+                TEXT("#47 cost 10 kg and zero parts")))return;
+            break;
+        case 5:
+        {
+            Close();
+            if(!Check(Feed && Mode && Marker && Marker->IsVisible(),TEXT("Bio processor NEW visible")))return;
+            const FVector Eye=Frame.TransformPosition(FVector(-11435,365,678));
+            const FVector Target=Frame.TransformPosition(FVector(-11422,797,638));
+            auto* Camera=World->SpawnActor<ACameraActor>(Eye,FRotationMatrix::MakeFromXZ(Target-Eye,Mine->GetActorUpVector()).Rotator());
+            Camera->GetCameraComponent()->SetFieldOfView(68);
+            Camera->GetCameraComponent()->SetConstraintAspectRatio(false);
+            PC->SetViewTarget(Camera);
+            Delay=2.5f;
+            break;
+        }
+        case 6:
+            Capture(TEXT("02_BioProcessor_NEW.png"),false);
+            if(!Check(Mode && Marker && Marker->IsVisible(),TEXT("NEW persisted until E")))return;
+            {
+                const auto Local=Frame.InverseTransformPosition(Mode->GetActorLocation())*.01;
+                MoveTo({Local.X,Local.Y-1.55,5});
+                AimAndUse(Mode);
+                MoveTo({-114.2,-6.7,5});
+            }
+            Delay=1.f;
+            break;
+        case 7:
+            if(!Check(Mine->State().bFertilizerMode && Marker && !Marker->IsVisible(),TEXT("E enabled fertilizer and cleared NEW")))return;
+            Capture(TEXT("03_BioProcessor_Read.png"),false);
+            PC->SetViewTarget(Host);
+            MoveTo({-117.5,0,5});
+            break;
+        case 8:
+            AimAndUse(Find<AJTSMineStation>(TEXT("NM_Make2")));
+            Delay=2.f;
+            break;
+        case 9:
+            if(!Check(Screen && Screen->GetTypeAsString()==TEXT("SJTSWorkshop"),TEXT("Factory opened")))return;
+            Capture(TEXT("04_RobotFactory.png"),true);
+            Close();
+            Finish();
+            return;
+        }
+        ++Step;
+        After=World->GetTimeSeconds()+Delay;
+    }
     FAutomationTestBase& Test;
     int32 RidePhase=0,LeverStep=0;
     FVector InitialLiner=FVector::ZeroVector;
@@ -1083,6 +1833,50 @@ private:
     AJTSPhysicalElevator* Lift=nullptr;
     AJTSAutomaticAccessDoor* Door=nullptr;
 };
+
+#include "space/Tests/JTSRobotWalkout.inl"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSUnitPressureTest,"JTS.Mars.Mine.UnitPressure",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::ProductFilter)
+bool FJTSUnitPressureTest::RunTest(const FString&)
+{
+    auto Run=MakeShared<FJTSMineFlowTest>(*this,false);
+    Run->bUnitOnly=true;
+    FAutomationTestFramework::Get().EnqueueLatentCommand(Run);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMineWorkshopReview,"JTS.Mars.Mine.H02PanelPIE",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::ProductFilter)
+bool FJTSMineWorkshopReview::RunTest(const FString&)
+{
+    auto Run=MakeShared<FJTSMineFlowTest>(*this,false);
+    Run->bSkillReview=Run->bWorkshopReview=true;
+    FParse::Value(FCommandLine::Get(),TEXT("ReclaimShots="),Run->ReviewDir);
+    FAutomationTestFramework::Get().EnqueueLatentCommand(Run);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMineSkillReview,"JTS.Mars.Mine.SkillPanelPIE",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::ProductFilter)
+bool FJTSMineSkillReview::RunTest(const FString&)
+{
+    auto Run=MakeShared<FJTSMineFlowTest>(*this,false);
+    Run->bSkillReview=true;
+    FParse::Value(FCommandLine::Get(),TEXT("ReclaimShots="),Run->ReviewDir);
+    FAutomationTestFramework::Get().EnqueueLatentCommand(Run);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMineEcologyPIETest,"JTS.Mars.Mine.ReclaimLoopPIE",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::ProductFilter)
+bool FJTSMineEcologyPIETest::RunTest(const FString&)
+{
+    auto Run=MakeShared<FJTSMineFlowTest>(*this,false);
+    Run->bEcologyOnly=true;
+    FAutomationTestFramework::Get().EnqueueLatentCommand(Run);
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMineHubTest,"JTS.Mars.Mine.ReclaimHub",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::ProductFilter)

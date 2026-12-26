@@ -3,6 +3,7 @@
 #include "space/Items/JTSItemDefinitionLibrary.h"
 
 #include "Misc/PackageName.h"
+#include "UObject/Package.h"
 #include "UObject/UObjectGlobals.h"
 #include "UObject/StrongObjectPtr.h"
 #include "space/Items/JTSItemDefinition.h"
@@ -406,6 +407,17 @@ namespace
             Definition->PrimaryCategory = EJTSItemCategory::Utility;
             Definition->AccentColor = FLinearColor(1.f,.52f,.08f);
             Definition->CombatDamage = 0;
+            break;
+        case EJTSItemId::NoctisEMP:
+            Definition->DisplayName = NSLOCTEXT("JTS", "NoctisEMP", "N1 EMP 爆弹");
+            Definition->Description = NSLOCTEXT("JTS", "NoctisEMPDescription", "N 铸造大厅自检结束后按攻击键抛投。命中核心可穿甲，落在外围可清除杂兵。个人专用。");
+            Definition->PrimaryCategory = EJTSItemCategory::Utility;
+            Definition->CapabilityMask = CapabilityMask({ EJTSItemCapability::Holdable, EJTSItemCapability::StackableResource });
+            Definition->MaxStackSize = 10;
+            Definition->CombatDamage = 0;
+            Definition->MiningWork = 0;
+            Definition->bDropOnDeath = false;
+            Definition->AccentColor = FLinearColor(.1f,.8f,1.f);
             break;
         case EJTSItemId::Fertilizer:
             SetResource(TEXT("生物肥料"),ItemId,EJTSItemCategory::Resources,FLinearColor(1.f,.53f,.05f));

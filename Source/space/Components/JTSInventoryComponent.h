@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Engine/NetSerialization.h"
 #include "space/Items/JTSItemTypes.h"
 
 #include "JTSInventoryComponent.generated.h"
@@ -127,6 +128,8 @@ public:
 	bool TryRemoveItem(EJTSItemId ItemId, int32 Count);
 	/** Authority-only: consume exclusively from the currently held physical stack. */
 	bool TryConsumeActiveItem(EJTSItemId ItemId, int32 Count);
+	UFUNCTION(Server, Reliable)
+	void ServerThrowNoctisEMP(FGuid ExpectedId, FVector_NetQuantizeNormal Aim);
 	/** Server-only exact-slot transfer; preserves the instance payload for ship storage. */
 	bool TryExtractItemAtSlot(int32 SlotIndex, FGuid ExpectedInstanceId, FJTSItemInstance& OutItem);
 	/** Server-only exact-slot replacement used by an atomic ship locker exchange. */
@@ -175,6 +178,7 @@ public:
 	FOnJTSInventoryChanged OnInventoryChanged;
 
 private:
+	double NextNoctisThrow = 0;
 	bool InsertIntoSlots(TArray<FJTSItemInstance>& InOutSlots, const FJTSItemInstance& Item, int32 Capacity, int32& OutRemaining) const;
 	int32 GetRemainingSupplyCapacity(EJTSItemId ItemId, int32 ReplacedCount = 0) const;
 	void EnsureSlotCount();

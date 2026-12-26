@@ -1200,6 +1200,7 @@ private:
         if (!AreAllLights(Server, true) || !AreAllLights(Client, true)) return;
         auto& Live = Expedition->GetMutableSnapshot().MarsBMBattery;
         Live.ReserveSeconds = 1.5f;
+        SetStacks(Live, EJTSBMUpgrade::RidingTurner, 1);
         SetStacks(Live, EJTSBMUpgrade::TurnerSpeed, 2);
         SetStacks(Live, EJTSBMUpgrade::ExtraDropChance, 0);
         Expedition->SyncProgression();

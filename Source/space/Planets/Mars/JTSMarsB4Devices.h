@@ -28,7 +28,7 @@ public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Soil") TObjectPtr<UBoxComponent> Bounds;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Soil") TObjectPtr<UStaticMeshComponent> SoilMesh;
     bool ConsumeExcavationCell(const FVector& Location, double Now, double RecoverySeconds,
-        FVector Travel = FVector::ZeroVector, double Spacing = 0.);
+        FVector Travel = FVector::ZeroVector, double Spacing = 0., double WidthScale = 1.);
 
 protected:
     virtual void BeginPlay() override;
@@ -44,6 +44,25 @@ private:
     TMap<FIntPoint, FSoilCell> ExcavatedCells;
 };
 
+// Shared between server movement and client prediction. TravelSpeed comes from the authored push chassis.
+struct FJTSReclaimDrive
+{
+    float Speed;
+    float TurnDegrees;
+    bool bZeroTurn;
+
+    static FJTSReclaimDrive Evaluate(float BaseSpeed, bool Seated, bool Tracked, int32 SpeedLevel, int32 WorkLevel)
+    {
+        const bool ZeroTurn = Seated && Tracked;
+        const float Base = FMath::Max(1.f, BaseSpeed) + (ZeroTurn ? 135.f : Seated ? 65.f : 0.f);
+        const float Rate = ZeroTurn ? 180.f : Seated ? 65.f : 95.f;
+        const float Flat = 31.5f * FMath::Max(0, SpeedLevel);
+        // Bound travel and rotation per collision substep even with unlimited ranks.
+        return { FMath::Min(900.f, (Base + Flat) * (1.f + .15f * FMath::Max(0, WorkLevel))),
+            FMath::Min(300.f, Rate + .4f * Flat), ZeroTurn };
+    }
+};
+
 // Purpose: Run the soil-bed turner and light its path.
 // Responsibility: Replicate operating state and the beam direction from server travel.
 // Dependency: Soil bed, facility power and an authored spotlight.
@@ -54,6 +73,7 @@ class SPACE_API AJTSWindrowTurner : public AActor, public IInteractable
 
 public:
     AJTSWindrowTurner();
+    void ApplyReclaimAppearance(class AJTSMineSettlement& Mine);
     static const FName PowerFlag;
     static const FName RestartingFlag;
     static const FName RestartedFlag;
@@ -99,6 +119,8 @@ public:
     virtual FVector GetInteractionPromptAnchor_Implementation() const override;
     UFUNCTION(BlueprintPure, Category="Turner") FVector GetHandleAnchor(const APawn* Pawn) const;
     UFUNCTION(BlueprintPure, Category="Turner") float GetEffectiveTravelSpeed() const;
+    TOptional<FJTSReclaimDrive> GetReclaimDrive() const;
+    double TakeReclaimTravel();
     AJTSCharacter* GetOperator() const { return Operator.Get(); }
     static AJTSWindrowTurner* FindReachablePushHandle(AJTSCharacter& Player);
     bool CanGrab(AJTSCharacter* Player) const;
@@ -126,7 +148,15 @@ protected:
     UFUNCTION(BlueprintImplementableEvent, Category="Turner") void OperatingStateChanged();
 
 private:
+    TWeakObjectPtr<class AJTSMineSettlement> ReclaimMine;
+    double ReclaimTravel = 0.;
     void UpdateTurner();
+    // Keep the authored seat capability separate from the operator's current driving mode.
+    bool bSeatConfigured = false;
+    UPROPERTY(ReplicatedUsing=ApplyTurnerUpgrades) bool bSeatEnabled = false;
+    UPROPERTY(ReplicatedUsing=ApplyTurnerUpgrades) float RollerWidthScale = 1.f;
+    float AppliedRollerScale = 1.f;
+    UFUNCTION() void ApplyTurnerUpgrades();
     void RefreshOperatingState();
     void UpdateTerminal() const;
     void MoveAlongBed(double DeltaSeconds);

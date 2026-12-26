@@ -14,6 +14,7 @@ class AJTSMineTerminal : public AActor
     GENERATED_BODY()
 public:
     AJTSMineTerminal();
+    float AvailableKg() const;
     static void Open(AJTSMineStation& Panel,APawn& Pawn);
     UPROPERTY(Replicated) TObjectPtr<AJTSMineStation> Station;
     UPROPERTY(Replicated) FJTSWorkshop Shop;
@@ -24,6 +25,7 @@ public:
     UPROPERTY(Replicated) int32 Capacity=0;
     UPROPERTY(Replicated) FString Notice;
     UPROPERTY(Replicated) TArray<int32> UndoLoss;
+    UFUNCTION(Server,Reliable) void ServerTryPurchaseReclaimSkill(int32 SkillId,int32 ExpectedLevel);
     UFUNCTION(Server,Reliable) void Undo(int32 Revision,const TArray<int32>& Consent);
     UFUNCTION(Server,Reliable) void Submit(const FShopOrder& Order);
     virtual void BeginPlay() override;

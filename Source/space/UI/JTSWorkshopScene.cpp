@@ -119,7 +119,7 @@ FJTSWorkshopScene::FStage::FStage()
     Light({-52,54,0},2.25f,{1,.94f,.86f},true);
     Light({-32,-134,0},.97f,{.74f,.84f,1},false);
     // Pools of light from the overhead service rails break up the steel floor.
-    auto ServiceLight=[this](V P,FLinearColor Color)
+    auto ServiceLight=[this](V P,FLinearColor Color,float Intensity=1.65f)
     {
         auto* L=NewObject<UPointLightComponent>();
         L->SetMobility(EComponentMobility::Movable);
@@ -129,7 +129,7 @@ FJTSWorkshopScene::FStage::FStage()
         L->SetAttenuationRadius(1840);
         L->SetLightColor(Color);
         L->SetSourceRadius(110);
-        L->SetIntensity(1.65f);
+        L->SetIntensity(Intensity);
         Scene.AddComponent(L,FTransform(WorkshopStage::World(P,8)));
     };
     ServiceLight({14,9},{1,.85f,.63f});
@@ -155,25 +155,31 @@ FJTSWorkshopScene::FStage::FStage()
     PP.bOverride_DynamicGlobalIlluminationMethod=true; PP.DynamicGlobalIlluminationMethod=EDynamicGlobalIlluminationMethod::None;
     PP.bOverride_ReflectionMethod=true; PP.ReflectionMethod=EReflectionMethod::None;
     PP.bOverride_VignetteIntensity=true; PP.VignetteIntensity=.19f;
-    // A second camera framing of the very same equipment, in recessed bays.
-    const V Shelf(-14,17);
-    Add(RackFrame,Pose(Shelf,0));
-    for(int I=0;I<8;++I)
+    // A square, independently lit atlas. Only unlocked tiles are submitted to Slate.
+    const V Shelf(-18,17);
+    ServiceLight(Shelf,{1,.98f,.92f},5.f);
+    Camera->ShowFlags.SetDynamicShadows(false);
+    PP.AutoExposureBias=1.15f;
+    PP.VignetteIntensity=0;
+    for(int I=0;I<JTSShop::DeviceCount;++I)
     {
-        V P=Shelf+V(-2.61,-15.5+3.66*I);
-        double K=I>=5?.553:.909;
-        Add(I,Pose(P,.25,0,K));
-        if(I>=5)Add(Arm,Pose(P-V(0,.43),1.04,0,K));
+        FShopMachine M;
+        M.Kind=I;
+        V P=Shelf+V(-6.+4*(I%4),-6.+4*(I/4));
+        Machine(M,Pose(P,0,0,M.Size().X>3?.59:1.12),0,
+            [this](int Kind,const FTransform& T){Add(Kind,T);},true);
     }
     Add(Deck,Pose({28,17},0));
     for(auto& Part:Parts)Part.Commit();
-    Camera->OrthoWidth=960;
-    RackTarget.Reset(Target(384,1600,RackImage));
+    Camera->OrthoWidth=1600;
+    RackTarget.Reset(Target(640,640,RackImage));
     Camera->TextureTarget=RackTarget.Get();
     Scene.AddComponent(Camera,FTransform(FRotator(-90,-90,0),World(Shelf,15)));
     Camera->CaptureScene();
-    for(int I=0;I<=Heavy;++I)Parts[I].Mesh->ClearInstances();
-    Parts[Arm].Mesh->ClearInstances();
+    Camera->ShowFlags.SetDynamicShadows(true);
+    PP.AutoExposureBias=0;
+    PP.VignetteIntensity=.19f;
+    for(int I=0;I<Count;++I)if(I!=Deck)Parts[I].Commit();
     Camera->TextureTarget=Target(2088,1296,DeckImage);
     bReady=true;
 }
@@ -235,8 +241,8 @@ void FJTSWorkshopScene::FStage::Refresh(const FJTSWorkshop& Shop,const FShopMach
     bool Changed=Layout || Zoom!=LastZoom || Pan!=LastPan || (Preview!=nullptr)!=Ghost->IsVisible();
     if(Preview)
     {
-        UStaticMesh* Asset=Parts[Preview->Kind].Mesh->GetStaticMesh();
-        const auto T=Pose(V(Preview->Origin)+V(Preview->Size())*.5,1.97,Preview->Rotation*90,.984);
+        UStaticMesh* Asset=Parts[Housing(Preview->Kind)].Mesh->GetStaticMesh();
+        const auto T=Pose(V(Preview->Origin)+V(Preview->Size())*.5,1.97,Preview->Rotation*90,BodyScale(*Preview));
         Changed|=Ghost->GetStaticMesh()!=Asset || !T.Equals(Ghost->GetComponentTransform());
         Ghost->SetStaticMesh(Asset);
         Ghost->SetWorldTransform(T);
@@ -253,12 +259,12 @@ void FJTSWorkshopScene::FStage::Refresh(const FJTSWorkshop& Shop,const FShopMach
     {
         auto& T=Tracks[I];
         const auto& E=Shop.Belts[I];
-        if(E.Cargo.Num()!=T.Positions.Num() || E.Item<0 || E.Item>=10)continue;
+        if(E.Cargo.Num()!=T.Positions.Num() || E.Item<0 || E.Item>JTSShop::Heavy)continue;
         if(Layout || Phase!=Shop.Phase)T.Sync(E,Time);
         for(auto& Pack:T.Loads)
         {
             double A=FMath::Clamp((Time-Pack.When)/.43,0.,1.);
-            Add(Body+E.Item,FTransform(FMath::Lerp(Pack.From,Pack.To,A)));
+            Add(Payload(E.Item),FTransform(FMath::Lerp(Pack.From,Pack.To,A)));
         }
     }
     Phase=Shop.Phase;

@@ -25,6 +25,8 @@ class SPACE_API AJTSAutomaticAccessDoor : public AActor, public IInteractable
     GENERATED_BODY()
 public:
     AJTSAutomaticAccessDoor();
+    // The room replicates the lock, the door replicates the actual leaf positions.
+    void SetEncounterLocked(bool bLocked);
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<USceneComponent> SceneRoot;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Frame;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> LeftLeaf;
@@ -112,6 +114,7 @@ private:
     double LastPresenceTime=0;
     double LastSlideTime=0;
     bool bPresentationReady=false;
+    bool bEncounterLocked=false;
     FTimerHandle PresenceTimer;
     FTimerHandle SlideTimer;
     FTimerHandle ReaderTimer;

@@ -1,4 +1,6 @@
 #include "space/Planets/Mars/JTSMineSettlement.h"
+#include "space/Planets/Mars/JTSReclaimEcology.h"
+#include "space/Items/JTSItemDefinition.h"
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Systems/JTSWorldPickupRegistrySubsystem.h"
@@ -12,26 +14,73 @@
 #include "space/Player/JTSPlayerController.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Items/JTSBiologicalYield.h"
+#include "space/Core/JTSGameState.h"
 
 namespace Reclaim
 {
-    constexpr int Rows=5, Cols=3, Cells=Rows*Cols;
-    int Row(double Y,double Half)
+    // Each roll is one physical stack. Keep its individual gram values intact when
+    // carried to the processor or blown into the trough.
+    static bool Excavate(AActor& Source,FJTSMineProgress& S,const FJTSBMBatteryState& Battery,
+        const FTransform& Frame,const FVector& E,int Cell,FVector Local,int& Loose,double Cost=1.)
     {
-        return FMath::Clamp(int((Y+Half)*Rows/(2*Half)),0,Rows-1);
+        if(Cell==INDEX_NONE || S.SoilStock[Cell]<Cost) return false;
+        FRandomStream Roll(FMath::Rand());
+        const float Multiplier=Fertility(S,Cell);
+        const int Whole=FMath::FloorToInt(Multiplier);
+        const int Rolls=Whole+(Roll.FRand()<Multiplier-Whole ? 1 : 0);
+        const auto* Definition=UJTSItemDefinitionLibrary::GetItemDefinition(&Source,EJTSItemId::Vermicake);
+        const float Scale=FMath::Min(1.4f,1.f+.1f*S.Skills.Level(5));
+        const double Margin=FMath::Min(E.X*.25,150.);
+        Local.X=FMath::Clamp(Local.X,-E.X+Margin,E.X-Margin);
+        Local.Y=FMath::Clamp(Local.Y,-.98*E.Y,.98*E.Y);
+        Local.Z=95.;
+        bool Spawned=false;
+        for(int I=0; I<Rolls; ++I)
+        {
+            const int Count=Battery.RollExcavationYield(Roll.RandRange(0,99));
+            auto Item=UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::Vermicake,Count);
+            for(int Piece=0; Piece<Count; ++Piece)
+            {
+                bool Amber=false;
+                Item.BlockGrams.Add(Battery.RollGrams(Roll,Amber));
+                Item.bAmberBlock|=Amber;
+            }
+            // SampleSpanCm is replicated with the item. Critical blocks already
+            // use the pickup's 1.65x amber presentation instead of multiplying again.
+            if(Definition && Scale>1.f && !Item.bAmberBlock)
+                Item.SampleSpanCm=Definition->WorldPickupWidth*Scale;
+            const FVector Point=Local-FVector(I*34.,0.,0.);
+            const FTransform Outlet(Frame.GetRotation(),Frame.TransformPosition(Point));
+            if(AJTSWorldPickupActor::SpawnDispensedPickup(Source,Item,Outlet,-Frame.GetUnitAxis(EAxis::Z)*980))
+            {
+                Spawned=true;
+                ++Loose;
+            }
+        }
+        if(Spawned)
+        {
+            S.SoilStock[Cell]-=float(Cost);
+            S.SoilActivity[Cell]=FMath::Max(0.f,S.SoilActivity[Cell]-22.f*float(Cost));
+        }
+        return Spawned;
     }
 
-    constexpr int Capacity=30;
-    constexpr float Dose=40.f;
-    int CellAt(const FVector& P,const FVector& E)
+    static int SampleRoller(const FJTSMineProgress& S,const FRoller& Roller,const FVector& Center,
+        const FVector& Across,const FVector& E,FVector& Point)
     {
-        if(FMath::Abs(P.X)>=E.X || FMath::Abs(P.Y)>=E.Y)return INDEX_NONE;
-        return Row(P.Y,E.Y)*Cols+FMath::Clamp(int((E.X-P.X)*Cols/(2*E.X)),0,Cols-1);
-    }
-    void ApplyDose(FJTSMineProgress& S,int Cell)
-    {
-        S.SoilActivity[Cell]=FMath::Min(100.f,S.SoilActivity[Cell]+Dose);
-        S.SoilStock[Cell]=FMath::Min(3.f,S.SoilStock[Cell]+1.f);
+        int Best=INDEX_NONE;
+        for(double Fraction:{0.,-.5,.5,-1.,1.})
+        {
+            const FVector Sample=Center+Across*(Roller.Width*.5*Fraction);
+            const int Cell=CellAt(Sample,E);
+            if(Cell==INDEX_NONE || S.SoilStock[Cell]<Roller.StockCost()) continue;
+            if(Best==INDEX_NONE || S.SoilStock[Cell]>S.SoilStock[Best])
+            {
+                Best=Cell;
+                Point=Sample;
+            }
+        }
+        return Best;
     }
 }
 
@@ -39,15 +88,21 @@ void AJTSMineSettlement::UpdateBioStation(AJTSMineStation& P)
 {
     using A=EJTSMineAction;
     const auto& S=State();
+    const bool Fertilizer=S.Skills.Unlocked(49) && S.Skills.Unlocked(47);
+    if(!P.FacilityAvailable())
+    {
+        P.Display(false,false,false,FString());
+        return;
+    }
     bool Lit=false, Can=true;
     FString Info;
     switch(P.Action)
     {
     case A::BioFeed:
-        Info=S.bFertilizerMode?TEXT("尸体 ×1 → 肥料"):TEXT("尸体 ×1 → 食物和水");
+        Info=Fertilizer && S.bFertilizerMode?TEXT("尸体 ×1 → 肥料"):TEXT("尸体 ×1 → 食物和水");
         break;
     case A::BioMode:
-        Lit=S.bFertilizerMode==(P.Slot==1);
+        Lit=(Fertilizer && S.bFertilizerMode)==(P.Slot==1);
         Can=!Lit;
         Info=Lit?TEXT("当前模式"):TEXT("切换模式");
         break;
@@ -60,10 +115,9 @@ void AJTSMineSettlement::UpdateBioStation(AJTSMineStation& P)
         Info=TEXT("给脚下土壤施肥 ×1");
         break;
     case A::Doser:
-        Can=S.Plow>=2 && S.FeederStock<Reclaim::Capacity;
-        Lit=S.Plow>=2 && S.FeederStock>0;
-        Info=S.Plow<2?TEXT("翻土车 T2 解锁 · 先在土里手动施肥"):
-            FString::Printf(TEXT("自动施肥 %d/%d · 优先低活性地块"),S.FeederStock,Reclaim::Capacity);
+        Can=S.FeederStock<Reclaim::Capacity;
+        Lit=S.FeederStock>0;
+        Info=FString::Printf(TEXT("风道喷肥 %d/%d · 优先低活性地块"),S.FeederStock,Reclaim::Capacity);
         break;
     default:return;
     }
@@ -74,9 +128,11 @@ bool AJTSMineSettlement::UseBioStation(AJTSMineStation& P,AJTSCharacter& C)
 {
     using A=EJTSMineAction;
     using namespace Reclaim;
+    if(!HasAuthority() || !P.FacilityAvailable())return false;
     auto* Bag=C.GetInventoryComponent();
     if(!Bag)return false;
     auto& S=State();
+    const bool Fertilizer=S.Skills.Unlocked(49) && S.Skills.Unlocked(47);
     const auto Fail=[&](const TCHAR* Message)
     {
         if(auto* PC=Cast<AJTSPlayerController>(C.GetController()))
@@ -86,7 +142,7 @@ bool AJTSMineSettlement::UseBioStation(AJTSMineStation& P,AJTSCharacter& C)
     switch(P.Action)
     {
     case A::BioMode:
-        if(P.Slot!=0 && P.Slot!=1)return false;
+        if(P.Slot!=0 && (P.Slot!=1 || !Fertilizer))return false;
         S.bFertilizerMode=P.Slot==1;
         return true;
     case A::BioFeed:
@@ -94,7 +150,7 @@ bool AJTSMineSettlement::UseBioStation(AJTSMineStation& P,AJTSCharacter& C)
         const auto Item=Bag->GetActiveItem();
         if(!Item.IsBiologicalCorpse())return Fail(TEXT("请先选中生物尸体"));
         const auto Yield=FJTSBiologicalYield::ForCorpse(Item.CreatureLifeStage);
-        const FIntVector Output=S.bFertilizerMode?FIntVector(0,0,Yield.Food):FIntVector(Yield.Food,Yield.Water,0);
+        const FIntVector Output=Fertilizer && S.bFertilizerMode?FIntVector(0,0,FertilizerYield(S,Yield.Food)):FIntVector(Yield.Food,Yield.Water,0);
         for(int I=0;I<3;++I)if(S.BioOutput[I]>MAX_int32-Output[I])return false;
         if(!Bag->TryConsumeActiveItem(Item.ItemId,1))return false;
         S.BioOutput+=Output;
@@ -103,27 +159,26 @@ bool AJTSMineSettlement::UseBioStation(AJTSMineStation& P,AJTSCharacter& C)
     case A::BioOutlet:
     {
         constexpr EJTSItemId Items[]={EJTSItemId::Food,EJTSItemId::Water,EJTSItemId::Fertilizer};
-        if(P.Slot<0 || P.Slot>2 || S.BioOutput[P.Slot]<=0)return false;
+        if(P.Slot<0 || P.Slot>2 || (P.Slot==2 && !Fertilizer) || S.BioOutput[P.Slot]<=0)return false;
         const bool Taken=P.Slot==2?Bag->TryTakeIntoQuickbar(Items[P.Slot]):Bag->TryAddItemById(Items[P.Slot],1);
         if(!Taken)return Fail(TEXT("背包或补给已满"));
         --S.BioOutput[P.Slot];
         return true;
     }
     case A::Doser:
-        if(S.Plow<2 || S.FeederStock>=Capacity)return false;
+        if(!Fertilizer || !S.Skills.Unlocked(12) || !S.Skills.Unlocked(7) || S.FeederStock>=Capacity)return false;
         if(!Bag->TryRemoveItem(EJTSItemId::Fertilizer,1))return Fail(TEXT("需要 1 份生物肥料"));
         ++S.FeederStock;
         return true;
     case A::Spread:
     {
-        if(!ReclaimBed.IsValid())return false;
+        if(!Fertilizer || !ReclaimBed.IsValid())return false;
         const auto* Bounds=ReclaimBed->Bounds.Get();
         const auto Local=Bounds->GetComponentTransform().InverseTransformPosition(C.GetActorLocation());
         const int Cell=CellAt(Local,Bounds->GetUnscaledBoxExtent());
         if(Cell==INDEX_NONE || Local.Z<0 || Local.Z>155)return false;
-        S.SoilActivity.SetNumZeroed(Cells);
-        S.SoilStock.SetNumZeroed(Cells);
-        if(S.SoilActivity[Cell]>=100 && S.SoilStock[Cell]>=3)return Fail(TEXT("这片土壤已经饱和"));
+        PrepareSoil(S);
+        if(S.SoilActivity[Cell]>=100 && S.SoilStock[Cell]>=6 && S.FertilizerSeconds[Cell]>10.f)return Fail(TEXT("这片土壤已经饱和"));
         if(!Bag->TryConsumeActiveItem(EJTSItemId::Fertilizer,1))return false;
         ApplyDose(S,Cell);
         if(auto* PC=Cast<AJTSPlayerController>(C.GetController()))
@@ -134,41 +189,38 @@ bool AJTSMineSettlement::UseBioStation(AJTSMineStation& P,AJTSCharacter& C)
     }
 }
 
+void AJTSMineSettlement::CreditHarvest(int32 Count,int32 Grams)
+{
+    // Reclaim produces spendable mass, not extra BM XP or a second payout in parts.
+    Expedition->AdvanceMarsBMBattery();
+    auto& Battery=Expedition->GetMutableSnapshot().MarsBMBattery;
+    State().Harvest=int32(FMath::Min<int64>(MAX_int32,int64(State().Harvest)+Count));
+    FRandomStream Roll(FMath::Rand());
+    Battery.CreditMass(Count,Grams,Roll);
+    if(auto* GS=GetWorld()->GetGameState<AJTSGameState>()) GS->PublishMarsBMBattery(Battery);
+    // RequestSave restarts the expedition's one-second debounce. Batch streaming
+    // deposits on a fixed window so continuous arrivals cannot postpone it forever.
+    if(HarvestSaveDelay<=0.f) HarvestSaveDelay=2.f;
+}
+
 void AJTSMineSettlement::StepReclaim(float Dt)
 {
     using namespace Reclaim;
+    if(!HasAuthority() || !Expedition.IsValid() || !ReclaimBed.IsValid() || Dt<=0.f) return;
     auto& S=State();
     auto* Bed=ReclaimBed.Get();
     Bed->bReclaim=true;
     const auto Frame=Bed->Bounds->GetComponentTransform();
     const FVector E=Bed->Bounds->GetUnscaledBoxExtent();
     const auto& Battery=Expedition->GetSnapshot().MarsBMBattery;
-    const int Tier=FMath::Clamp(Battery.ChainTier(),0,Rows);
-    S.SoilActivity.SetNumZeroed(Cells);
-    S.SoilStock.SetNumZeroed(Cells);
-    if(S.Plow>=2 && S.FeederStock>0 && (NextDose-=Dt)<=0)
-    {
-        NextDose=5;
-        int Target=0;
-        for(int I=1;I<Cells;++I)
-            if(S.SoilActivity[I]<S.SoilActivity[Target])Target=I;
-        if(S.SoilActivity[Target]<=100.f-Dose)
-        {
-            ApplyDose(S,Target);
-            --S.FeederStock;
-            Expedition->RequestSave();
-        }
-    }
+    const int Tier=FMath::Clamp(S.Skills.Level(7),0,Rows);
+    if(E.X<=0 || E.Y<=0) return;
+    const int StockBefore=S.FeederStock;
+    AdvanceSoil(S,Dt);
+    if(HarvestSaveDelay>0.f && (HarvestSaveDelay-=Dt)<=0.f) Expedition->RequestSave();
+    if(StockBefore!=S.FeederStock) Expedition->RequestSave();
     TArray<int32> Values={S.Worms,Tier};
-    for(int I=0; I<Cells; ++I)
-    {
-        float& A=S.SoilActivity[I];
-        float& Stock=S.SoilStock[I];
-        const float Gain=2.f*FMath::Sqrt(float(FMath::Max(0,S.Worms)));
-        A=FMath::Clamp(A+Dt*(Gain-(Stock<1.f?.6f:0.f)),0.f,100.f);
-        Stock=FMath::Min(3.f,Stock+Dt*A/1200.f);
-        Values.Add(FMath::RoundToInt(A));
-    }
+    for(float Activity:S.SoilActivity) Values.Add(FMath::RoundToInt(Activity));
     for(AJTSMineStation* P:Stations)
     {
         if(!P || (P->Action!=EJTSMineAction::Harvest && P->Action!=EJTSMineAction::Plow)) continue;
@@ -194,31 +246,58 @@ void AJTSMineSettlement::StepReclaim(float Dt)
         Drivers.Sort([](const FDriver& A,const FDriver& B){return A.Last.X<B.Last.X;});
     }
     TArray<AJTSWorldPickupActor*> Items;
-    if(Tier || S.Plow>=2)
+    const bool AutoTill=S.Skills.Unlocked(49) && S.Skills.Unlocked(16) && S.AdultCount>0;
+    if(Tier || S.Plow>=2 || AutoTill)
         GetWorld()->GetSubsystem<UJTSWorldPickupRegistrySubsystem>()->GetRegisteredPickups(Items);
-    // Pause unattended harvesting if uncovered lanes are full.
-    int Loose=0;
+    // Count airborne drops as well. A full uncovered field must not create
+    // an unbounded backlog or block the blower from clearing existing piles.
+    int Loose=0, Collectible=0;
     for(auto* Item:Items)
-        if(Item && Item->IsGroundFeedstock() && Bed->Bounds->Bounds.GetBox().IsInside(Item->GetActorLocation()))
-            ++Loose;
+    {
+        if(!Item || Item->GetItemType()!=EJTSWorldPickupItemType::Vermicake) continue;
+        const FVector P=Frame.InverseTransformPosition(Item->GetActorLocation());
+        if(FMath::Abs(P.Z)>E.Z || CellAt(P,E)==INDEX_NONE) continue;
+        ++Loose;
+        if(Row(P.Y,E.Y)<Tier) ++Collectible;
+    }
+    constexpr int LooseLimit=Cells*4;
+    if(AutoTill && (Tier ? Collectible : Loose)<LooseLimit && S.ReclaimTimers.Tilling>=1.f)
+    {
+        const int Cell=ChooseTillingCell(S,Tier);
+        if(Cell!=INDEX_NONE)
+        {
+            const FVector Center(E.X*(1.-(2*(Cell%Cols)+1.)/Cols),
+                E.Y*((2*(Cell/Cols)+1.)/Rows-1.),0.);
+            const FVector Point=Center+FVector(FMath::FRandRange(-.6f,.6f)*E.X/Cols,
+                FMath::FRandRange(-.6f,.6f)*E.Y/Rows,0.);
+            if(Excavate(*this,S,Battery,Frame,E,Cell,Point,Loose))
+            {
+                S.NextTillingCell=(Cell+1)%Cells;
+                S.ReclaimTimers.Tilling-=1.f;
+            }
+        }
+    }
+    const FRoller Roller=FRoller::For(S.Skills);
     for(int32 Index=0;Index<Drivers.Num();++Index)
     {
         auto& D=Drivers[Index];
         auto* T=D.Cart.Get();
         if(!T) continue;
         FVector Pos=Frame.InverseTransformPosition(T->GetActorLocation());
-        if(S.Plow>=2 && Loose<Cells*4 && !T->GetOperator() && (D.Rest-=Dt)<=0)
+        double Step=T->TakeReclaimTravel();
+        if(S.Plow>=2 && Loose<LooseLimit && !T->GetOperator() && (D.Rest-=Dt)<=0)
         {
             // Each machine covers a separate longitudinal strip across all five jets.
             const double Width=2*E.X/Drivers.Num();
             const double Center=-E.X+Width*(Index+.5);
             const bool Outbound=D.Goal.Y>0;
             FTransform Dest=T->GetActorTransform();
-            const FVector Next=FMath::VInterpConstantTo(Pos,D.Goal,Dt,S.Plow==2?55.:115.);
+            const FVector Next=FMath::VInterpConstantTo(Pos,D.Goal,Dt,T->GetEffectiveTravelSpeed()*(S.Plow==2?.52:1.));
             Dest.SetLocation(Frame.TransformPosition(Next));
             if(T->CanMoveChassis(nullptr,T->GetActorTransform(),Dest))
             {
                 T->SetActorLocation(Dest.GetLocation());
+                Step+=FVector::Dist2D(Next,Pos);
                 Pos=Next;
             }
             else D.Rest=1;
@@ -230,26 +309,35 @@ void AJTSMineSettlement::StepReclaim(float Dt)
                 if(D.Rest<=0) D.Rest=S.Plow==2?8:S.Plow==3?3:0;
             }
         }
-        const double Step=FVector::Dist2D(Pos,D.Last);
+        const FVector Previous=D.Last;
         D.Last=Pos;
-        if(Step>150 || FMath::Abs(Pos.X)>=E.X || FMath::Abs(Pos.Y)>=E.Y) continue;
-        D.Travel+=Step;
-        if(D.Travel<190) continue;
-        D.Travel-=190;
-        const int Cell=CellAt(Pos,E);
-        if(S.SoilActivity[Cell]<=0 || S.SoilStock[Cell]<1) continue;
-        auto Item=UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::Vermicake);
-        FRandomStream Roll(FMath::Rand());
-        Item.BlockGrams.Add(Battery.RollGrams(Roll,Item.bAmberBlock));
-        const FTransform Outlet(Frame.GetRotation(),Frame.TransformPosition(FVector(Pos.X,Pos.Y,95)));
-        if(AJTSWorldPickupActor::SpawnDispensedPickup(*T,Item,Outlet,-Frame.GetUnitAxis(EAxis::Z)*980))
+        if(Step<=0. || (S.Plow>=2 && !T->GetOperator() && Loose>=LooseLimit)) continue;
+        const FVector Across=Frame.InverseTransformVectorNoScale(T->GetActorRightVector());
+        const FVector Forward=Frame.InverseTransformVectorNoScale(T->GetActorForwardVector());
+        const FVector Head=Forward*Roller.HeadOffset;
+        const FVector Reach=Across.GetAbs()*(Roller.Width*.5);
+        if(CellAt(Pos+Head,E+Reach)==INDEX_NONE && CellAt(Previous+Head,E+Reach)==INDEX_NONE) continue;
+        // A fast drive can cross several spacings in one mine step. Sample
+        // each crossing on the actual path, without credit for attaching or turning.
+        D.Travel=FMath::Fmod(D.Travel,Roller.Spacing)+Step;
+        while(D.Travel>=Roller.Spacing)
         {
-            --S.SoilStock[Cell];
-            S.SoilActivity[Cell]=FMath::Max(0.f,S.SoilActivity[Cell]-22.f);
+            D.Travel-=Roller.Spacing;
+            const FVector Center=FMath::Lerp(Previous,Pos,1.-D.Travel/Step)+Head;
+            FVector Point=Center;
+            const int Cell=SampleRoller(S,Roller,Center,Across,E,Point);
+            if(Cell!=INDEX_NONE) Excavate(*T,S,Battery,Frame,E,Cell,Point,Loose,Roller.StockCost());
         }
     }
+    ReclaimSyncElapsed+=Dt;
+    if(ReclaimSyncElapsed>=1.f)
+    {
+        ReclaimSyncElapsed=0;
+        ReclaimTimers=S.ReclaimTimers;
+    }
     if(!Tier) return;
-    const double Rate=Battery.GetStacks(EJTSBMUpgrade::StormSweep)?1.5:.9+.1*Tier;
+    int32 Collected=0, TotalGrams=0;
+    const double Rate=WindSpeed(S.Skills);
     for(auto* Item:Items)
     {
         if(!Item || !Item->IsGroundFeedstock()) continue;
@@ -257,15 +345,21 @@ void AJTSMineSettlement::StepReclaim(float Dt)
         if(FMath::Abs(P.Z)>100 || FMath::Abs(P.X)>E.X+1 || FMath::Abs(P.Y)>E.Y+1) continue;
         // All active rows blow directly toward the full-width flush collector.
         if(Row(P.Y,E.Y)>=Tier) continue;
-        P.X+=Dt*320*Rate;
+        P.X+=Dt*Rate;
         if(P.X>=E.X)
         {
-            const int Count=Item->GetItemInstance().StackCount;
-            if(Item->Destroy()) { S.Harvest+=Count; S.Wallet.X+=Count; }
+            const auto Stack=Item->GetItemInstance();
+            const int Grams=Stack.FeedstockGrams();
+            if(Grams>0 && Item->Destroy())
+            {
+                Collected+=Stack.StackCount;
+                TotalGrams+=Grams;
+            }
             continue;
         }
         Item->SetActorLocation(Frame.TransformPosition(P));
     }
+    if(Collected) CreditHarvest(Collected,TotalGrams);
 }
 
 void AJTSMineStation::RefreshField()
@@ -323,6 +417,7 @@ void AJTSMineStation::RefreshField()
         const bool Fan=I>=Cells;
         const int N=Fan?(I-Cells<Readings[1]?100:0):Readings[I+2];
         auto* Label=Readouts[I+1].Get();
+        Label->SetVisibility((Fan ? I-Cells : I/Cols)<Readings[1]);
         Label->SetText(FText::FromString(Fan?FString(N?TEXT(">>>"):TEXT("---")):FString::Printf(TEXT("%d%%"),N)));
         Label->SetTextRenderColor(FColor(255-2*N,110+N,85+N));
     }

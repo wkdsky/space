@@ -5,7 +5,9 @@
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Algo/Reverse.h"
-#include "Algo/Count.h"
+#include "space/Player/JTSPlayerController.h"
+#include "space/Systems/JTSLocalProfileSubsystem.h"
+#include "Engine/GameInstance.h"
 
 namespace WorkshopView
 {
@@ -18,10 +20,10 @@ namespace WorkshopView
     float Scale(const FGeometry& G){return FMath::Max(.01f,float(FMath::Min(G.GetLocalSize().X/1440.,G.GetLocalSize().Y/800.)));}
     V Offset(const FGeometry& G){return (V(G.GetLocalSize())-V(1440,800)*Scale(G))*.5;}
     V Mouse(const FGeometry& G,const FPointerEvent& E){return (G.AbsoluteToLocal(E.GetScreenSpacePosition())-Offset(G))/Scale(G);}
-    bool Affordable(const FJTSWorkshop& Shop,int Kind)
+    Color Grade(int Level)
     {
-        auto Fee=JTSShop::Devices[Kind].Price;
-        return Shop.Stock.X>=Fee.X && Shop.Stock.Y>=Fee.Y;
+        const Color Colors[]={Edge,{.1f,.55f,1},Gold,Red};
+        return Colors[Level];
     }
     FString DestinationLabel(int Site)
     {
@@ -95,7 +97,7 @@ void SJTSWorkshop::Send(FShopOrder O)
     auto& Shop=Session->Shop;
     O.Revision=Shop.Revision;
     Hint.Empty();
-    if(O.Op==Op::Remove || O.Op==Op::Cut || O.Op==Op::Weapon)
+    if(O.Op==Op::Remove || O.Op==Op::Cut)
     {
         O.Consent=Shop.Loss(O);
         if(!O.Consent.IsEmpty())
@@ -135,7 +137,7 @@ void SJTSWorkshop::Confirm()
     {
         auto Preview=Session->Shop;
         Wire.Revision=Preview.Revision;
-        Hint=Preview.Edit(Wire);
+        Hint=Preview.Edit(Wire,Session->Station->Mine->Skills);
         if(Hint.IsEmpty()){Send(Wire);ResetTools();}
     }
 }
@@ -189,6 +191,11 @@ void SJTSWorkshop::ClampPan()
 FReply SJTSWorkshop::OnMouseWheel(const FGeometry& G,const FPointerEvent& E)
 {
     using namespace WorkshopView;
+    if(Monitor && Mouse(G,E).X<192)
+    {
+        ShelfPage=E.GetWheelDelta()<0?1:0;
+        return FReply::Handled();
+    }
     V P=Mouse(G,E)-GridOrigin;
     if(Monitor && P.X>=-Cell && P.X<57*Cell && P.Y>=-Cell && P.Y<35*Cell)
     {
@@ -291,7 +298,7 @@ void SJTSWorkshop::ClickGrid()
     {
         const auto D=Hover-M.Origin;
         if(D.X<0 || D.Y<0 || D.X>=M.Size().X || D.Y>=M.Size().Y)continue;
-        for(bool Out:{true,false})for(int I=0;I<(Out?(M.Kind<5?2:0):M.Inputs());++I)
+        for(bool Out:{true,false})for(int I=0;I<(Out?M.Outputs():M.Inputs());++I)
         {
             if(M.Port(Out,I)!=Hover)continue;
             auto End=M.Port(Out,I,true);
@@ -312,7 +319,7 @@ void SJTSWorkshop::ClickGrid()
             if(Wire.A && Wire.B)
             {
                 auto Preview=S; Wire.Revision=S.Revision;
-                Hint=Preview.Edit(Wire);
+                Hint=Preview.Edit(Wire,Session->Station->Mine->Skills);
             }
             return;
         }
@@ -356,13 +363,14 @@ void SJTSWorkshop::Button(FWorkshopCanvas& C,int X,int Y,int W,FString Text,TFun
 }
 void SJTSWorkshop::Tick(const FGeometry&,double Time,float)
 {
-    if(!Monitor || !Session.IsValid())return;
+    if(!Monitor || !Session.IsValid() || !Session->Station || !Session->Station->Mine)return;
     if(!Opened)Opened=Time;
     const auto& S=Session->Shop;
     FShopMachine Ghost;
     if(PreviousCount<=0 && S.Machines.Num()>1)FrameLine();
     if(PreviousCount>0 && S.Machines.IsEmpty()){Zoom=1;Pan=WorkshopView::V::ZeroVector;}
     PreviousCount=S.Machines.Num();
+    if(Tool>=0 && !JTSShop::Unlocked(Session->Station->Mine->Skills,Tool))ResetTools();
     const bool Show=PreviewMachine(Ghost);
     Monitor->Update(S,Show?&Ghost:nullptr,Pan/WorkshopView::Cell,Zoom,Time);
     Fade=1.f-FMath::SmoothStep(.14,.57,Time-Opened);
@@ -390,7 +398,7 @@ void SJTSWorkshop::Draw(FWorkshopCanvas& C)
     {
         C.Box({0,0},{1440,70},Panel);
         C.Text({22,15},TEXT("01   /   战略指挥"),22,Mint);
-        C.Text({1010,21},FString::Printf(TEXT("在役   %d / %d"),Session->Team.Num(),Session->Capacity),15,Mint);
+        C.Text({884,21},JTSFleetSummary(Session->Team,Session->Capacity),15,Mint);
         DrawMap(C);
         C.Text({192,754},Session->Notice,14,Gold);
         Button(C,1258,17,156,TEXT("退出    E / Esc"),[this]{Order(Op::Close);});
@@ -402,15 +410,24 @@ void SJTSWorkshop::Draw(FWorkshopCanvas& C)
         return;
     }
     const auto& S=Session->Shop;
-    C.Feed({0,0},{192,800},Monitor->Rack());
+    C.Box({0,41},{192,759},Panel);
     C.Feed(View,Extent,Monitor->Floor());
     C.Layer+=2;
-    C.Text({17,14},TEXT("H–02"),19,Gold);
-    C.Text({95,20},TEXT("设备架"),13,White);
-    C.Text({207,10},TEXT("●   车间监控"),13,Mint);
-    C.Text({352,10},FString::Printf(TEXT("物料  %d      零件  %d"),S.Stock.X,S.Stock.Y),13,White);
-    C.Text({602,10},FString::Printf(TEXT("出厂   轻 %d    中 %d    重 %d"),S.Produced.X,S.Produced.Y,S.Produced.Z),13,White);
-    C.Text({872,10},FString::Printf(TEXT("在役  %d / %d"),Session->Team.Num(),Session->Capacity),13,Mint);
+    C.Box({0,0},{1020,41},Panel);
+    C.Box({9,9},{3,23},Mint);
+    C.Text({22,9},FString::Printf(TEXT("蠕窝  %.2f kg"),Session->AvailableKg()),14,Gold);
+    C.Text({204,9},FString::Printf(TEXT("机器人零件  %d"),Session->Supply.Y),14,{.1f,.78f,1});
+    C.Box({372,9},{1,23},Edge);
+    C.Text({387,10},TEXT("H–02"),13,Mint);
+    const Color Load=S.Rate<1?Red:S.Demand>.85f*S.Capacity?Gold:Mint;
+    C.Box({452,14},{10,10},Load);
+    C.Text({472,6},FString::Printf(TEXT("%.0f / %.0f W"),S.Demand,S.Capacity),12,Load);
+    C.Box({472,30},{142,4},Edge);
+    C.Box({472,30},{142.*FMath::Clamp(S.Demand/FMath::Max(1.f,S.Capacity),0.f,1.f),4},Load);
+    C.Text({632,10},S.Rate<1?FString::Printf(TEXT("过载 · 降速至 %.0f%%"),100*S.Rate):
+        FString::Printf(TEXT("稳压阈值 %.0f%%"),100*S.Threshold),12,Load);
+    C.Text({776,10},JTSFleetSummary(Session->Team,Session->Capacity),12,
+        Session->Team.Num()>=Session->Capacity?Gold:Mint);
     Button(C,1024,3,90,TEXT("全开"),[this]{Order(Op::PowerAll,1);});
     Button(C,1118,3,86,TEXT("全停"),[this]{Order(Op::PowerAll);});
     Button(C,1208,3,93,TEXT("撤销"),[this]{Undo();});
@@ -425,10 +442,10 @@ void SJTSWorkshop::Draw(FWorkshopCanvas& C)
     bool Connect=Wire.A && Wire.B;
     if(Message.IsEmpty())
     {
-        if(Tool>=0 && !Affordable(S,Tool))Message=TEXT("建造资源不足    可从设备架下方取料或转入库存");
+        if(Tool==Enhancer || Tool==Doubler)Message=TEXT("放置在直带中段    避开弯道与桥面    同种设备每条带限一台");
         else if(Tool>=0 || Moving)Message=TEXT("空格旋转    右键取消    绿色可放置");
         else if(!Wire.Path.IsEmpty())Message=Connect?TEXT("按 Enter 接通传送带"):TEXT("单击设拐点    Tab 换方向    退格撤回    右键取消");
-        else if(!Selected && !Belt && S.Machines.IsEmpty())Message=TEXT("拖入设备    圆口出 · 方口进    滚轮变焦    中键平移");
+        else if(!Selected && !Belt && S.Machines.IsEmpty() && Session->Station->Mine->IsSkillUnlocked(23))Message=TEXT("拖入设备    圆口出 · 方口进    滚轮变焦    中键平移");
     }
     if(!Message.IsEmpty())
     {
@@ -452,74 +469,152 @@ void SJTSWorkshop::DrawShelf(FWorkshopCanvas& C)
     using namespace WorkshopView;
     using namespace JTSShop;
     const auto& S=Session->Shop;
+    const auto& Mine=*Session->Station->Mine;
+    const auto& Tree=Mine.Skills;
+    C.Text({13,50},TEXT("全局武器库"),12,Mint);
+    for(int I=0;I<4;++I)
+    {
+        const int Count=S.Arsenal.IsValidIndex(I)?S.Arsenal[I]:0;
+        C.Text(V(13+I%2*87,76+I/2*23),FString::Printf(TEXT("%s %d"),Recipes[Pistol+I].Name,Count),
+            11,Count?White:Muted);
+    }
+    C.Box({10,125},{172,1},Edge);
     const auto* M=S.Find(Selected);
     if(M && !Moving)
     {
-        C.Box({6,54},{180,585},Panel);
-        C.Text({16,70},FString::Printf(TEXT("%s   T%d"),Devices[M->Kind].Name,M->Level+1),15,Gold);
-        Button(C,12,106,168,M->On?TEXT("停机"):TEXT("开机"),[this]{Order(Op::Power,Selected);},M->On);
-        int Item=M->Product();
-        if(Item>=0)
+        const auto& R=Recipes[M->Kind];
+        C.Box({9,135},{174,3},Grade(M->Level));
+        C.Text({13,143},FString::Printf(TEXT("%s  Lv.%d"),Devices[M->Kind].Name,M->Level),13,White);
+        C.Text({13,170},FString::Printf(TEXT("%.1f W    ×%.2f"),M->Watts,M->Speed),12,Mint);
+        Button(C,10,199,79,M->On?TEXT("停机"):TEXT("开机"),[this]{Order(Op::Power,Selected);},M->On);
+        if(Tree.Unlocked(66))Button(C,92,199,92,M->Overclock?TEXT("超频 ON"):TEXT("超频 OFF"),
+            [this]{Order(Op::Overclock,Selected);},M->Overclock);
+        if(M->Level<3 && Tree.Unlocked(38+M->Level))
+            Button(C,10,239,174,FString::Printf(TEXT("改造 Lv.%d  ·  %d 零件"),M->Level+1,Upgrades[M->Level]),
+                [this]{Order(Op::Upgrade,Selected);});
+        else C.Text({13,247},M->Level==3?TEXT("三级改造完成"):
+            FString::Printf(TEXT("改造需解锁 #%d"),38+M->Level),11,Muted);
+        const float Progress=M->Ready?1.f:FMath::Clamp(M->Work/R.Seconds,0.f,1.f);
+        C.Box({12,282},{169,4},Edge);
+        C.Box({12,282},{169.*Progress,4},Mint);
+        C.Text({13,293},M->MissingWeapon?TEXT("缺武器 · 等待入库"):!M->On?TEXT("已暂停"):
+            M->Ready?TEXT("等待出口"):M->Watts<=0?TEXT("待命舱已满"):M->Work?TEXT("加工中"):
+            M->Kind==Beacon?TEXT("增效中"):TEXT("等待进料"),12,M->MissingWeapon?Red:Gold);
+        if(M->Kind==Arming)
         {
-            auto& R=Recipes[Item];
-            int Pct=M->Ready?100:M->Work*100/(80*R.Seconds);
-            C.Text({16,157},FString::Printf(TEXT("%s  %d%%"),R.Name,Pct),13,Mint);
-            C.Box({16,187},{158,4},Edge);
-            C.Box({16,187},{1.58*Pct,4},Mint);
-            C.Text({16,198},FString::Printf(TEXT("消耗  %d / %d"),R.Fee.X,R.Fee.Y),11,Muted);
-            bool Missing=false;
-            for(int I=0;I<R.Needs.Num();++I)
+            C.Text({13,323},M->Source<0?TEXT("请先接入底盘"):Recipes[M->Source].Name,12,White);
+            for(int I=0;I<M->Weapons.Num();++I)
             {
-                const auto* E=S.Belts.FindByPredicate([&](const auto& B){return B.To==Selected && B.In==I;});
-                bool Loaded=E && !E->Cargo.IsEmpty() && E->Cargo.Last();
-                Missing|=!Loaded;
-                C.Text({16.,234.+I*23},FString::Printf(TEXT("%d   %s   %s"),I+1,Recipes[R.Needs[I]].Name,Loaded?TEXT("就绪"):E?TEXT("等料"):TEXT("未接")),11,Loaded?Mint:Gold);
+                int X=10;
+                C.Text(V(13,351+I*65),FString::Printf(TEXT("武器槽 %d"),I+1),10,Muted);
+                for(int W=Pistol;W<=Cannon;++W)if(Compatible(Tree,M->Source,W))
+                {
+                    int Width=W==Cannon?85:57;
+                    Button(C,X,371+I*65,Width,Recipes[W].Name,[this,I,W]
+                    {
+                        FShopOrder O; O.Op=Op::Weapon; O.A=Selected; O.B=I; O.Out=W; Send(O);
+                    },M->Weapons[I]==W);
+                    X+=Width+1;
+                }
+                if(X==10)C.Text(V(13,374+I*65),TEXT("尚无适配武器"),11,Red);
             }
-            C.Text({16,235.+23.*R.Needs.Num()},!M->On?TEXT("已暂停"):M->Ready?TEXT("等待出口"):M->Work?TEXT("加工中"):Missing?TEXT("等待部件"):TEXT("等待资源"),12,White);
+            C.Text({13,482},TEXT("轮流派往"),11,Muted);
+            for(int I=0;I<M->Dest.Num();++I)
+                Button(C,10,504+I*38,174,FString::Printf(TEXT("%d   %s"),I+1,*DestinationLabel(M->Dest[I])),
+                    [this,I]{Order(Op::ExitRoute,Selected,I);});
         }
-        else C.Text({16,164},TEXT("请接入基础部件"),12,Gold);
-        if(M->Kind==Enhancer && (M->Source<0 || M->Source==3))
-            Button(C,12,351,168,FString::Printf(TEXT("武器   %s"),Recipes[M->Weapon].Name),[this]{Order(Op::Weapon,Selected);});
-        for(int I=0;I<M->Dest.Num();++I)
-            Button(C,12,380+I*39,168,FString::Printf(TEXT("%d   %s"),I+1,*DestinationLabel(M->Dest[I])),[this,I]{Order(Op::ExitRoute,Selected,I);});
-        Button(C,12,542,80,TEXT("移动"),[this]{Moving=true;});
-        Button(C,100,542,80,TEXT("旋转"),[this]{Turn(false);});
-        Button(C,12,584,80,TEXT("拆除"),[this]{Order(Op::Remove,Selected);});
-        Button(C,100,584,80,TEXT("返回"),[this]{ResetTools();});
-        if(M->Level<2)Button(C,12,645,168,FString::Printf(TEXT("升级   %d / %d"),Upgrades[M->Level].X,Upgrades[M->Level].Y),[this]{Order(Op::Upgrade,Selected);});
-    }
-    else
-    {
-        for(int I=0;I<8;++I)
+        else if(M->Kind==Beacon)
         {
-            float Y=90+73.2f*I;
-            const auto& D=Devices[I];
-            if(Pointer.X<188 && FMath::Abs(Pointer.Y-Y)<35)C.Box({6,Y-33},{4,66},Gold);
-            if(Tool==I)C.Box({6,Y-33},{179,66},Color(.06f,.94f,.72f,.18f));
-            C.Text({91,Y-25},D.Name,12,White);
-            C.Text({91,Y+1},FString::Printf(TEXT("%d / %d"),D.Price.X,D.Price.Y),11,Affordable(S,I)?Gold:Muted);
-            Hits.Add({FSlateRect(5,Y-35,188,Y+35),[this,I]{ResetTools();Tool=I;PaletteDrag=true;}});
-        }
-        auto* E=S.Belts.FindByPredicate([this](auto& B){return B.Id==Belt;});
-        if(E)
-        {
-            C.Text({15,645},FString::Printf(TEXT("%s   %d / %d"),Recipes[E->Item].Name,int32(Algo::Count(E->Cargo,uint8(1))),E->Cells.Num()),12,Gold);
-            Button(C,12,675,168,TEXT("拆除传送带"),[this]{Order(Op::Cut,Belt);});
+            C.Text({13,326},FString::Printf(TEXT("半径 %.0f 格"),S.Radius),12,Mint);
+            C.Text({13,352},TEXT("重叠取最高增益"),11,Muted);
         }
         else
         {
-            if(!S.Machines.Num())
-                for(int I=0;I<3;++I)Button(C,10+I*58,648,56,FString::Printf(TEXT("建%s"),I==0?TEXT("轻"):I==1?TEXT("中"):TEXT("重")),[this,I]{ResetTools();Order(Op::Starter,I);});
-            else Button(C,12,648,168,Zoom>1?TEXT("车间全景"):TEXT("聚焦产线"),[this]
+            C.Text({13,325},FString::Printf(TEXT("%s  ·  %d s"),R.Name,R.Seconds),11,White);
+            C.Text({13,352},FString::Printf(TEXT("%.2f kg   /   %d 零件"),MaterialKg(*M,Tree),R.Fee.Y),11,Muted);
+            for(int I=0;I<R.Needs.Num();++I)
             {
-                if(Zoom>1){Pan=V::ZeroVector;Zoom=1;}
-                else FrameLine();
-            });
-            Button(C,12,692,168,TEXT("手动取料   +20"),[this]{Order(Op::Deposit,2);});
+                auto* E=S.Belts.FindByPredicate([&](const auto& B){return B.To==Selected && B.In==I;});
+                const bool Has=E && !E->Cargo.IsEmpty() && E->Cargo.Last();
+                C.Text(V(13,386+I*25),FString::Printf(TEXT("%d   %s   %s"),I+1,Recipes[R.Needs[I]].Name,
+                    Has?TEXT("就绪"):E?TEXT("等料"):TEXT("未接")),11,Has?Mint:Gold);
+            }
+            if(M->Outputs())C.Text({13,478},FString::Printf(TEXT("输出口 × %d"),M->Outputs()),11,Mint);
         }
+        if(!M->Rider())
+        {
+            Button(C,10,680,84,TEXT("移动"),[this]{Moving=true;});
+            Button(C,98,680,86,TEXT("旋转"),[this]{Turn(false);});
+        }
+        Button(C,10,722,84,TEXT("拆除"),[this]{Order(Op::Remove,Selected);});
+        Button(C,98,722,86,TEXT("返回"),[this]{ResetTools();});
+        return;
     }
-    Button(C,10,738,84,FString::Printf(TEXT("转钢坯 %d"),Session->Supply.X),[this]{Order(Op::Deposit);});
-    Button(C,98,738,84,FString::Printf(TEXT("转零件 %d"),Session->Supply.Y),[this]{Order(Op::Deposit,1);});
+
+    auto* PC=Cast<AJTSPlayerController>(Session->GetOwner());
+    auto* Local=PC && PC->GetGameInstance()?PC->GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>():nullptr;
+    TArray<int,TInlineAllocator<DeviceCount>> Cards;
+    for(int I=0;I<DeviceCount;++I)if(Unlocked(Tree,I))Cards.Add(I);
+    C.Text({13,135},TEXT("设备架"),13,White);
+    if(Cards.IsEmpty())
+    {
+        C.Text({13,202},TEXT("尚未解锁设备"),14,Gold);
+        C.Text({13,241},TEXT("前往左侧 SKILL TREE"),11,Muted);
+        C.Text({13,268},TEXT("解锁 #23 原型机组装台"),11,White);
+        return;
+    }
+    if(Cards.Num()<=8)ShelfPage=0;
+    bool OtherNew=false;
+    for(int Row=0;Row<Cards.Num();++Row)
+    {
+        const int I=Cards[Row];
+        const FString Key=Mine.WorkshopKey(I);
+        const bool Fresh=!Key.IsEmpty() && !(Local && Local->Profile && Local->Profile->ReadWorkshopUpdates.Contains(Key))
+            && !(PC && PC->ReadFacilityUpdates.Contains(Key));
+        if(Row/8!=ShelfPage){OtherNew|=Fresh;continue;}
+        const int Y=168+Row%8*62;
+        const auto& D=Devices[I];
+        const bool Hovered=Pointer.X<188 && Pointer.Y>=Y && Pointer.Y<Y+60;
+        C.Box(V(6,Y),{182,59},Hovered || Tool==I?Edge:Ink);
+        C.Box(V(6,Y),{3,59},Tool==I?Mint:Hovered?Gold:Edge);
+        FSlateBrush Tile=Monitor->Rack();
+        FVector2D UV(I%4*.25,I/4*.25);
+        Tile.SetUVRegion(FBox2d(UV,UV+V(.25,.25)));
+        C.Feed(V(11,Y+2),{55,55},Tile);
+        C.Text(V(70,Y+6),D.Name,11,White);
+        C.Text(V(70,Y+31),FString::Printf(TEXT("%d W"),D.Watts),10,Muted);
+        if(Fresh)
+        {
+            C.Box(V(140,Y+31),{41,21},Gold);
+            C.Text(V(144,Y+32),TEXT("NEW"),10,Ink);
+        }
+        Hits.Add({FSlateRect(6,Y,188,Y+60),[this,I,Key]
+        {
+            ResetTools();
+            Tool=I;
+            PaletteDrag=true;
+            if(auto* Reader=Cast<AJTSPlayerController>(Session->GetOwner()))Reader->ClientReadFacilityUpdate(Key);
+        }});
+    }
+    if(Cards.Num()>8)Button(C,10,669,174,FString::Printf(TEXT("%d / 2   翻页  %s"),ShelfPage+1,
+        OtherNew?TEXT("NEW"):TEXT("")),[this]{ShelfPage=1-ShelfPage;},OtherNew);
+    auto* E=S.Belts.FindByPredicate([this](const auto& B){return B.Id==Belt;});
+    if(E)
+    {
+        int Count=0;
+        for(auto Item:E->Cargo)if(Item)Count+=Item&Extra?2:1;
+        C.Text({12,708},FString::Printf(TEXT("%s  %d / %d"),Recipes[E->Item].Name,Count,E->Cells.Num()),11,Gold);
+        Button(C,10,733,174,TEXT("拆除传送带"),[this]{Order(Op::Cut,Belt);});
+    }
+    else if(!S.Machines.IsEmpty())
+    {
+        Button(C,10,714,174,Zoom>1?TEXT("车间全景"):TEXT("聚焦产线"),[this]
+        {
+            if(Zoom>1){Pan=V::ZeroVector;Zoom=1;}
+            else FrameLine();
+        });
+        C.Text({12,759},FString::Printf(TEXT("轻 %d   中 %d   重 %d"),S.Produced.X,S.Produced.Y,S.Produced.Z),11,Muted);
+    }
 }
 
 void SJTSWorkshop::DrawOverlay(FWorkshopCanvas& C)
@@ -537,22 +632,37 @@ void SJTSWorkshop::DrawOverlay(FWorkshopCanvas& C)
             C.Line(P,P+V(0,J?-13:13),T,2.5f);
         }
     };
+    auto Halo=[&](const FShopMachine& Tower)
+    {
+        V Center=GridOrigin+Pan+Tower.Center()*(Cell*Zoom);
+        double R=S.Radius*Cell*Zoom;
+        V Last=Center+V(R,0);
+        for(int I=1;I<=72;++I)
+        {
+            double A=I*UE_PI/36.;
+            V Next=Center+V(FMath::Cos(A),FMath::Sin(A))*R;
+            C.Line(Last,Next,Color(.1f,.94f,.76f,.55f),2);
+            Last=Next;
+        }
+    };
+    for(const auto& M:S.Machines)if(M.Kind==JTSShop::Beacon && (M.On || M.Id==Selected))Halo(M);
     FShopMachine Ghost;
     if(PreviewMachine(Ghost))
     {
+        if(Ghost.Kind==JTSShop::Beacon)Halo(Ghost);
         auto Space=S;
         if(Moving)Space.Belts.RemoveAll([&](const auto& E){return E.From==Selected || E.To==Selected;});
         const auto Size=Ghost.Size();
-        bool Paid=Moving || Affordable(S,Ghost.Kind);
+        const bool Fits=Space.Fits(Ghost);
         for(int X=0;X<Size.X;++X)for(int Y=0;Y<Size.Y;++Y)
         {
             FIntPoint P=Hover+FIntPoint(X,Y);
-            auto T=Paid && Space.Free(P,Ghost.Id)?Mint:Red;
+            auto T=Fits?Mint:Red;
             T.A=.32f;
             C.Box(At(P)+V(1,1),V(1,1)*(Zoom*Cell-2),T);
         }
-        Brackets(At(Hover),V(Size)*Cell*Zoom,Paid && Space.Fits(Ghost)?Mint:Red);
-        for(bool Out:{true,false})for(int I=0;I<(Out?(Ghost.Kind<5?2:0):Ghost.Inputs());++I)
+        Brackets(At(Hover),V(Size)*Cell*Zoom,Fits?Mint:Red);
+        for(bool Out:{true,false})for(int I=0;I<(Out?Ghost.Outputs():Ghost.Inputs());++I)
         {
             auto Q=Mid(Ghost.Port(Out,I));
             C.Box(Q-V(6,6),{12,12},Out?Gold:Mint);
@@ -576,29 +686,56 @@ void SJTSWorkshop::DrawOverlay(FWorkshopCanvas& C)
         if(E.Id==Belt)for(int I=1;I<E.Cells.Num();++I)C.Line(Mid(E.Cells[I-1]),Mid(E.Cells[I]),Mint,2);
         int I=E.Cells.IndexOfByKey(Hover);
         if(E.Cargo.IsValidIndex(I) && E.Cargo[I])
-            C.Text(Mid(Hover)+V(7,-29),JTSShop::Recipes[E.Item].Name,12,White);
+            C.Text(Mid(Hover)+V(7,-29),FString(E.Cargo[I]&JTSShop::Enhanced?TEXT("强化 · "):TEXT(""))+
+                JTSShop::Recipes[E.Item].Name,12,White);
     }
     for(const auto& M:S.Machines)
     {
         auto Size=V(M.Size())*(Cell*Zoom);
         auto P=At(M.Origin);
+        if(M.Level)
+        {
+            const Color Border=Grade(M.Level);
+            C.Line(P,P+V(Size.X,0),Border,3);
+            C.Line(P,P+V(0,Size.Y),Border,3);
+            C.Line(P+V(Size.X,0),P+Size,Border,3);
+            C.Line(P+V(0,Size.Y),P+Size,Border,3);
+        }
         if(M.Id==Selected)Brackets(P,Size,Gold);
+        if(M.Overclock)
+        {
+            C.Box(P+V(0,-18),{32,18},Ink);
+            C.Text(P+V(3,-19),TEXT("OC"),10,Mint);
+            if(M.On)for(int I=0;I<5;++I)
+                C.Line(P+V(I*Size.X/5.,(S.Phase+I)%2*6),P+V((I+1)*Size.X/5.,(S.Phase+I+1)%2*6),Mint);
+        }
+        if(M.MissingWeapon)
+        {
+            Brackets(P,Size,Red);
+            C.Box(P+V(3,8),{64,23},Ink);
+            C.Text(P+V(8,9),TEXT("缺武器"),12,Red);
+        }
+        if(M.Flash!=0)
+        {
+            C.Box(P,Size,Color(1,1,1,.45f*FMath::Abs(M.Flash)));
+            C.Text(P+V(-4,-24),M.Flash>0?TEXT("×2"):TEXT("销毁"),13,M.Flash>0?Mint:Red);
+        }
         if(M.On && (M.Work || M.Ready) && M.Product()>=0)
         {
-            double Ratio=M.Ready?1.:M.Work/(80.*JTSShop::Recipes[M.Product()].Seconds);
+            double Ratio=M.Ready?1.:M.Work/JTSShop::Recipes[M.Product()].Seconds;
             C.Box(P+V(2,Size.Y-3),{Size.X-4,3},Ink);
             C.Box(P+V(2,Size.Y-3),{(Size.X-4)*Ratio,3},M.Ready?Gold:Mint);
         }
-        for(bool Out:{false,true})for(int I=0;I<(Out?(M.Kind<5?2:0):M.Inputs());++I)
+        for(bool Out:{false,true})for(int I=0;I<(Out?M.Outputs():M.Inputs());++I)
         {
             if(M.Port(Out,I)!=Hover)continue;
-            int Item=Out?M.Product():M.Kind==4?M.Source:JTSShop::Recipes[M.Product()].Needs[I];
+            int Item=Out?M.Product():M.Kind==JTSShop::Arming?M.Source:JTSShop::Recipes[M.Product()].Needs[I];
             auto Q=Mid(Hover);
             Q.X=FMath::Clamp(Q.X-48.,View.X,View.X+Extent.X-156);
             Q.Y=Q.Y<View.Y+54?Q.Y+19:Q.Y-46;
             C.Box(Q,{152,29},Ink);
             C.Text(Q+V(8,4),FString::Printf(TEXT("%s%d   %s"),Out?TEXT("出"):TEXT("入"),I+1,
-                Item<0?TEXT("基础部件"):JTSShop::Recipes[Item].Name),11,White);
+                Item<0?TEXT("任意底盘"):JTSShop::Recipes[Item].Name),11,White);
         }
     }
 }
@@ -673,7 +810,7 @@ void SJTSWorkshop::DrawMap(FWorkshopCanvas& C)
     for(int I=0;I<Team.Num();++I)
     {
         auto& B=Team[I];
-        const FString Target=B.Returning?TEXT("<"):B.Target<0?TEXT("-"):FString::Printf(TEXT("N%d"),B.Target+1);
+        const FString Target=B.Bay==EJTSMineBay::Reserve?TEXT("储"):B.Returning?TEXT("<"):B.Target<0?TEXT("-"):FString::Printf(TEXT("N%d"),B.Target+1);
         Button(C,1065+I%4*86,142+I/4*38,82,FString::Printf(TEXT("%c%d  %s"),"LMH"[B.Model],I+1,*Target),[this,I]{Unit=I;},Unit==I);
     }
     C.Text({26,724},TEXT("青色 主路 / 复产    橙色 巡逻 / 敌控    红字 锁权    红点 敌军    L 轻型    M 中型    H 重型    选中机体后点击右侧目的地"),13,Muted);

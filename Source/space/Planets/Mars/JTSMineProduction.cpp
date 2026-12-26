@@ -4,6 +4,8 @@
 #include "LevelSequencePlayer.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSMarsRobotTypes.h"
+#include "space/Components/JTSMarsRobotCombatComponent.h"
+#include "space/Components/JTSMarsRobotMotionComponent.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 
 void AJTSMineSettlement::Initialize(FJTSMineProgress& S)
@@ -12,11 +14,19 @@ void AJTSMineSettlement::Initialize(FJTSMineProgress& S)
     S.Plants.SetNum(4);
     S.Plants[1].Buffer=S.Plants[2].Buffer=2;
     S.Plants[3].Buffer=4;
-    S.Tech.Init(FIntVector::ZeroValue,3);
     S.Patrol={4.2f,8.f};
     constexpr int Sizes[]={5,4,6,3,4};
     constexpr int Initial[]={-1,-1,-4,0,-4};
     for(int I=0;I<5;++I) S.Lines.AddDefaulted_GetRef().Loads.Init(Initial[I],Sizes[I]);
+}
+
+void AJTSMineSettlement::StopFoundryWaves()
+{
+    if (!HasAuthority() || !Expedition.IsValid()) return;
+    for (auto& Guard : Mobile)
+        if (auto* Body = Guard.Actor.Get()) Body->Destroy();
+    Mobile.Reset();
+    State().Waves.Reset();
 }
 
 void AJTSMineSettlement::PublishProduction()
@@ -24,6 +34,14 @@ void AJTSMineSettlement::PublishProduction()
     if(!HasAuthority() || !Expedition.IsValid())return;
     const auto& S=State();
     if(S.Plants.Num()!=4)return;
+    auto& Progress = Expedition->GetMutableSnapshot().Noctis;
+    const bool bSealed = S.Plants[3].Held() || S.Plants[3].Restart > 0;
+    if (Progress.bNorthSealed != bSealed)
+    {
+        Progress.bNorthSealed = bSealed;
+        Expedition->SyncProgression();
+        Expedition->RequestSave();
+    }
     uint8 Next=static_cast<uint8>(S.AuthorityMask<<4);
     for(int I=0;I<4;++I)
         if(S.Plants[I].Held())Next|=1<<I;
@@ -192,6 +210,7 @@ void AJTSMineSettlement::StepWaves(float Dt)
 {
     auto& S=State();
     const auto* Profile=RobotProfile ? RobotProfile.Get() : GetDefault<UJTSMarsRobotProfile>();
+    if (Defeated(FinalBoss)) { StopFoundryWaves(); return; }
     // Match patrol pace to the slowest surviving member, including restored pairs.
     float Pace[2]={BIG_NUMBER,BIG_NUMBER};
     for (const auto& W:S.Waves)
@@ -208,7 +227,7 @@ void AJTSMineSettlement::StepWaves(float Dt)
             const FVector Actual=Mobile[I].Actor.IsValid()?Mobile[I].Actor->GetActorLocation():WavePoint(W);
             bool Blocked=false;
             for(auto& B:S.Fleet)
-                if(B.HP>0 && B.Route>=0 && B.Distance>=0 && FVector::Dist(FleetPoint(B),Actual)<760 && W.HP>0)
+                if(B.HP>0 && B.Bay==EJTSMineBay::Field && B.Route>=0 && B.Distance>=0 && FVector::Dist(FleetPoint(B),Actual)<760 && W.HP>0)
                 {
                     B.HP-=Dt*4;Blocked=true;break;
                 }
@@ -223,6 +242,7 @@ void AJTSMineSettlement::StepWaves(float Dt)
         }
         else W.Distance+=Dt*W.Speed;
         if(W.HP>0 && !Done) continue;
+        if(W.HP<=0 && W.Model>=0)S.AwardRobotParts(W.Model);
         if(W.Path<0)S.Patrol[-1-W.Path]=35;
         if(Mobile[I].Actor.IsValid()) Mobile[I].Actor->Destroy();
         Mobile.RemoveAt(I);S.Waves.RemoveAt(I);
@@ -236,95 +256,79 @@ FVector AJTSMineSettlement::FleetPoint(const FJTSMineUnit& B) const
 void AJTSMineSettlement::StepFleet(float Dt)
 {
     auto& S=State();
-    // Negative distance is the remaining approach to road zero, preserved in
-    // the expedition snapshot. Both banks share one reversible centre aisle.
-    const FVector Hub=Roads[0].Points[0];
-    const FVector Axis=GetActorForwardVector();
-    auto Approach=[&](int Index)
-    {
-        const FVector Park=Berths[Index];
-        FJTSMineRoute Path;
-        Path.Points={Park,Hub+Axis*FVector::DotProduct(Park-Hub,Axis),Hub};
-        Path.Measure();
-        return Path;
-    };
+    StepHangar(Dt);
     const auto* Profile=RobotProfile ? RobotProfile.Get() : GetDefault<UJTSMarsRobotProfile>();
-    bool AisleBusy=S.Fleet.ContainsByPredicate([](const FJTSMineUnit& Unit)
-        {return Unit.Route>=0 && Unit.Distance<0;});
+    auto WaveLocation=[&](int32 K)
+    {
+        const auto* Active=Mobile[K].Actor.Get();
+        return Active?Active->GetActorLocation():WavePoint(S.Waves[K]);
+    };
+    auto GuardLocation=[&](int32 K)
+    {
+        const auto* Active=Sentries[K].Actor.Get();
+        return Active?Active->GetActorLocation():Guards[K].Point;
+    };
     for(int I=0;I<S.Fleet.Num();++I)
     {
         auto& B=S.Fleet[I];
+        if(B.Bay!=EJTSMineBay::Field) continue;
         auto& M=Models[B.Model];
         const float Speed=100*FMath::Lerp(M.Speed.X,M.Speed.Y,B.Tech.X*.5)*Profile->Gait(static_cast<EJTSRobotTier>(B.Model)).DriveScale;
-        const float Damage=FMath::Lerp(M.Power.X,M.Power.Y,B.Tech.Y*.5);
-        const float Hull=FMath::Lerp(M.Hull.X,M.Hull.Y,B.Tech.Y*.5);
-        if(B.Route>=0 && B.Distance<0)
-        {
-            const auto Path=Approach(I);
-            B.Distance=FMath::Clamp(B.Distance+(B.Returning?-Speed:Speed)*Dt,-Path.Length(),0.f);
-            MoveFleetUnit(I,B.Model,Path.At(Path.Length()+B.Distance));
-            if(B.Returning && B.Distance<=-Path.Length())
-            {
-                B.Route=-1;
-                B.Distance=0;
-                B.Returning=false;
-                if(B.Repair) B.Wait=6;
-            }
-            continue;
-        }
-        FVector Pos=B.Route<0?Berths[I]:FleetPoint(B);
+        const float Power=FMath::Lerp(M.Power.X,M.Power.Y,B.Tech.Y*.5);
+        const float Hull=M.MaxHull(B);
+        const FVector Pos=FleetPoint(B);
         MoveFleetUnit(I,B.Model,Pos);
-        FJTSMineWave* Threat=nullptr;
-        for(int32 K=0; K<S.Waves.Num(); ++K)
-        {
-            auto& W=S.Waves[K];
-            if(W.Distance<0 || W.HP<=0) continue;
-            const auto* Active=Mobile[K].Actor.Get();
-            if(FVector::Dist(Pos,Active ? Active->GetActorLocation() : WavePoint(W))<760) {Threat=&W; break;}
-        }
-        if(B.HP<=0 && B.Route>=0){B.Repair=true;B.Returning=true;}
-        if(B.Wait>0)
-        {
-            if(Threat && !B.Repair) Threat->HP-=Damage*Dt;
-            B.Wait-=Dt;
-            if(B.Wait<=0)
-            {
-                if(!B.Repair)B.Tech=B.Installing;
-                B.Repair=false;
-                B.HP=FMath::Lerp(M.Hull.X,M.Hull.Y,B.Tech.Y*.5);
-            }
-            continue;
-        }
+        if(!Units[I].IsValid()) continue;
+        auto* Motion=Units[I]->GetMarsRobot();
+        if(B.HP<=0){B.Repair=true;B.Returning=true;}
         if(B.Returning)
         {
             if(B.Inside>0){B.Inside=FMath::Max(0.f,B.Inside-Dt*Speed);continue;}
             B.Post=-1;
             B.Distance=FMath::Max(B.Distance-Speed*Dt,0.f);
-            if(B.Distance<=0 && !AisleBusy)
-            {
-                AisleBusy=true;
-                B.Distance=-KINDA_SMALL_NUMBER;
-            }
             continue;
         }
-        if(Threat){Threat->HP-=Dt*Damage;continue;}
+        auto Fire=[&](FVector Point,int32 Wave,int32 Guard)
+        {
+            const FVector Aim=Point+GetActorUpVector()*65;
+            const FVector From=Units[I]->GetActorLocation();
+            const FVector Direction=(Aim-From).GetSafeNormal();
+            Motion->SetFleetTarget(Pos,FVector::VectorPlaneProject(Direction,GetActorUpVector()).GetSafeNormal());
+            float Through=0;
+            const float Damage=Motion->Combat->FireFleet(*Motion,Dt,Power,Aim,Through);
+            if(Through>0)
+            {
+                auto Behind=[&](FVector Other)
+                {
+                    const FVector Delta=Other-Point;
+                    const double Along=Delta.Dot(Direction);
+                    return Along>0 && Along<=600 && (Delta-Direction*Along).SizeSquared()<=80.*80.;
+                };
+                for(int32 K=0;K<S.Waves.Num();++K)
+                    if(K!=Wave && S.Waves[K].HP>0 && S.Waves[K].Distance>=0 && Behind(WaveLocation(K)))
+                        S.Waves[K].HP-=Through;
+                for(int32 K=0;K<Guards.Num();++K)
+                    if(K!=Guard && Guards[K].District==B.Route && S.Guards[K]>0 && Behind(GuardLocation(K)))
+                    {
+                        S.Guards[K]-=Through;
+                        if(S.Guards[K]<=0) KillGuard(K);
+                    }
+            }
+            return Damage;
+        };
+        bool Blocked=false;
+        for(int32 K=0;K<S.Waves.Num();++K)
+        {
+            auto& W=S.Waves[K];
+            if(W.Distance<0 || W.HP<=0) continue;
+            const FVector Enemy=WaveLocation(K);
+            if(FVector::Dist(Pos,Enemy)>=760) continue;
+            W.HP-=Fire(Enemy,K,-1);
+            Blocked=true;
+            break;
+        }
+        if(Blocked) continue;
         const bool Holding=B.Route>=0 && S.Plants[B.Route].Held() && B.Distance>=Roads[B.Route].Length();
-        if((B.Route<0 || Holding) && B.Tech!=S.Tech[B.Model])
-        {
-            B.Installing=S.Tech[B.Model];
-            const auto Diff=B.Installing-B.Tech;
-            B.Wait=8+4*(Diff.X+Diff.Y+Diff.Z);continue;
-        }
-        if(B.Route<0)
-        {
-            if(B.Target>=0 && !AisleBusy)
-            {
-                B.Route=B.Target;
-                B.Distance=-Approach(I).Length();
-                AisleBusy=true;
-            }
-            continue;
-        }
         auto& F=S.Plants[B.Route];
         const float End=Roads[B.Route].Length();
         if(Holding)
@@ -357,10 +361,15 @@ void AJTSMineSettlement::StepFleet(float Dt)
                 if(B.Inside<Posts[Post].Length()){B.Inside=FMath::Min(Posts[Post].Length(),B.Inside+Speed*Dt);continue;}
             }
             B.HP-=Dt*(1.8f+Guards[Target].Model*1.4f);
-            S.Guards[Target]-=Damage*Dt;
+            S.Guards[Target]-=Fire(GuardLocation(Target),-1,Target);
             if(S.Guards[Target]<=0)KillGuard(Target);
         }
-        else if(F.Locks>0) F.Locks-=Damage*Dt;
+        else if(F.Locks>0)
+        {
+            const auto* Relay=Stations.FindByPredicate([&](const auto& Panel)
+                {return IsValid(Panel) && Panel->Action==EJTSMineAction::Relay && Panel->Slot==B.Route;});
+            F.Locks-=Fire(Relay?(*Relay)->GetActorLocation():Pos+Units[I]->GetActorForwardVector()*150,-1,-1);
+        }
         else if((F.Relay-=Dt)<=0) Expedition->RequestSave();
     }
 }

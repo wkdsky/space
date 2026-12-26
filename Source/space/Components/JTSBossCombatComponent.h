@@ -42,6 +42,8 @@ public:
 	UJTSBossCombatComponent();
 	void Initialize(AJTSPlanetAnchor* InPlanet, AJTSInteriorZone* InArenaZone, bool bStartDormant = false);
 	void Wake();
+	void PlayScriptedAction(EJTSBossAction Clip, double Start, float Seconds);
+	bool IsScripted() const { return ScriptedDuration > 0; }
 	void ResetCombat();
 	void OnPhaseChanged();
 	bool IsEncounterActive() const { return bEncounterActive; }
@@ -74,6 +76,7 @@ public:
 	bool IsDamageable() const;
 	AJTSPlanetAnchor* GetPlanet() const { return Planet; }
 	UPROPERTY(EditDefaultsOnly, Category="Boss|Combat") TMap<EJTSBossAction, FJTSBossAttack> Attacks;
+	UPROPERTY(EditDefaultsOnly, Category="Boss|Combat") TMap<EJTSBossAction, TObjectPtr<class USoundBase>> ScriptedCues;
 	UPROPERTY(EditDefaultsOnly, Category="Boss|Combat") float AggroRadius = 7500;
 	UPROPERTY(EditDefaultsOnly, Category="Boss|Combat") float LeashRadius = 6500;
 	UPROPERTY(EditDefaultsOnly, Category="Boss|Combat") float WalkSpeed = 190;
@@ -111,6 +114,7 @@ private:
 	UPROPERTY(Replicated) bool bArenaBound = false;
 	UPROPERTY(Replicated) bool bDormantIdle = false;
 	UPROPERTY(ReplicatedUsing=OnRep_Action) float ActiveStaggerSeconds = 0;
+	UPROPERTY(ReplicatedUsing=OnRep_Action) float ScriptedDuration = 0;
 	TWeakObjectPtr<AJTSPlanetBoss> Boss;
 	TWeakObjectPtr<AActor> Lure;
 	double LureUntil = 0;

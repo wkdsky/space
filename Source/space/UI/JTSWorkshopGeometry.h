@@ -109,27 +109,60 @@ namespace WorkshopStage
         for(auto P:E.Cells)Used.Add(P);
     }
 
-    inline void Machine(const FShopMachine& M,const FTransform& Base,double Time,
-        TFunctionRef<void(int,const FTransform&)> Add)
+    inline int Housing(int Kind)
     {
+        constexpr int Mesh[]={Optics,Chassis,Joints,Arsenal,Rover,Spider,Heavy,
+            Arsenal,Arsenal,Arsenal,Arsenal,Rover,Chassis,Forge,Forge,Optics};
+        static_assert(UE_ARRAY_COUNT(Mesh)==JTSShop::DeviceCount);
+        return Mesh[Kind];
+    }
+    inline int Payload(int Item)
+    {
+        constexpr int Mesh[]={Head,Body,Legs,Receiver,Sensor,Armor,Treads};
+        return Mesh[Item];
+    }
+    inline double BodyScale(const FShopMachine& M)
+    {
+        return (M.Rider()?.31:1.)*(1.-.045*M.Level);
+    }
+    inline void Machine(const FShopMachine& M,FTransform Base,double Time,
+        TFunctionRef<void(int,const FTransform&)> Add,bool Icon=false)
+    {
+        const int Shell=Housing(M.Kind);
         const double Z=Base.GetLocation().Z*.01;
-        Add(M.Kind,Base);
+        if(!Icon)
+        {
+            Base.SetScale3D(Base.GetScale3D()*BodyScale(M));
+            if(M.Rider())Base.AddToTranslation(FVector(0,0,72));
+        }
+        Add(Shell,Base);
         auto Local=[&](int Kind,double X,double Y,double H,double Angle=0,double Scale=1)
         {
             Add(Kind,FTransform(FRotator(0,Angle,0),FVector(X,Y,H)*100,FVector(Scale))*Base);
         };
-        bool Working=M.On && M.Work>0 && !M.Ready;
-        if(M.Kind>=Rover)Local(Arm,0,Working?.75*FMath::Sin(Time*2.6):-.91,1.34);
-        if(M.Kind==Chassis || M.Kind==Forge)
-            Local(Rotor,0,0,1.57,Working?Time*95:0,M.Kind==Forge?.67:1);
-        if(Working && M.Kind>=Optics && M.Kind<=Arsenal)
+        const bool Working=M.On && M.Work>0 && !M.Ready;
+        if(Shell>=Rover)Local(Arm,0,Working?.75*FMath::Sin(Time*2.6):-.91,1.34);
+        if(Shell==Chassis || Shell==Forge)
+            Local(Rotor,0,0,1.57,Working?Time*95:0,Shell==Forge?.67:1);
+        if(M.Kind>=JTSShop::Pistol && M.Kind<=JTSShop::Cannon)
+        {
+            constexpr int Weapons[]={Receiver,Gatling,Laser,Coil};
+            Local(Weapons[M.Kind-JTSShop::Pistol],0,0,1.68,0,2.25);
+        }
+        if(M.Kind==JTSShop::Arming)Local(Gatling,0,.55,1.8,0,3);
+        if(M.Kind==JTSShop::Beacon)Local(Lamp,0,0,1.85,0,3.4);
+        if(M.Kind==JTSShop::Parts)Local(Treads,0,0,1.82,0,2.2);
+        if(M.Kind==JTSShop::Doubler)
+            for(double X:{-.6,.6})Local(Pin,X,0,1.75,0,2.);
+        if(Icon)return;
+        if(Working && Shell>=Optics && Shell<=Arsenal)
         {
             auto Sweep=FTransform(FVector(86*FMath::Sin(Time*3.2),0,154));
             Sweep.SetScale3D(FVector(.044,1.24,.4));
             Add(Scan,Sweep*Base);
         }
-        if(M.On)Local(Lamp,0,JTSShop::Devices[M.Kind].H*.5-.17,1.58,0,M.Ready?1.65:1);
+        if(M.On)Local(Lamp,0,M.Rider()?1.:JTSShop::Devices[M.Kind].H*.5-.17,1.58,0,M.Ready?1.65:1);
         for(int I=0;I<M.Inputs();++I)Add(Socket,Pose(Cell(M.Port(false,I)),Z+1.54,0,1.38));
-        if(M.Kind<Rover)for(int I=0;I<2;++I)Add(Pin,Pose(Cell(M.Port(true,I)),Z+1.54,0,1.36));
+        for(int I=0;I<M.Outputs();++I)Add(Pin,Pose(Cell(M.Port(true,I)),Z+1.54,0,1.36));
     }
 }

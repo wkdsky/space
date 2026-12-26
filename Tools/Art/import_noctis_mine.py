@@ -53,11 +53,11 @@ def deck_glass():
         n.set_editor_properties(values)
         assert ml.connect_material_property(n,'',prop)
     mp=u.MaterialProperty
-    channel(u.MaterialExpressionConstant3Vector,mp.MP_BASE_COLOR,-260,constant=u.LinearColor(.057,.228,.306,1))
-    channel(u.MaterialExpressionConstant,mp.MP_ROUGHNESS,0,r=.18)
-    channel(u.MaterialExpressionConstant,mp.MP_SPECULAR,160,r=.72)
-    channel(u.MaterialExpressionConstant3Vector,mp.MP_EMISSIVE_COLOR,320,constant=u.LinearColor(.018,.078,.112,1))
-    channel(u.MaterialExpressionFresnel,mp.MP_OPACITY,520,exponent=3.65,base_reflect_fraction=.31)
+    channel(u.MaterialExpressionConstant3Vector,mp.MP_BASE_COLOR,-260,constant=u.LinearColor(.043,.092,.105,1))
+    channel(u.MaterialExpressionConstant,mp.MP_ROUGHNESS,0,r=.26)
+    channel(u.MaterialExpressionConstant,mp.MP_SPECULAR,160,r=.12)
+    channel(u.MaterialExpressionConstant3Vector,mp.MP_EMISSIVE_COLOR,320,constant=u.LinearColor(.004,.012,.018,1))
+    channel(u.MaterialExpressionFresnel,mp.MP_OPACITY,520,exponent=5.5,base_reflect_fraction=.078)
     ml.recompile_material(m)
     assert lib.save_loaded_asset(m)
     return m
@@ -155,6 +155,11 @@ for p in files:
                 socket.set_editor_property('socket_name','WormCargoSocket')
                 mesh.add_socket(socket)
             socket.set_editor_property('relative_location',u.Vector(0,0,54))
+    elif p.stem.startswith('SM_NM_RH'):
+        if p.stem=='SM_NM_RHGlass':material=clear_panel(True)
+        elif p.stem.endswith('Light'):material=make('M_NM_Signal',3.)
+        else:material=make('M_NM_Enamel',.065)
+        mesh.set_material(0,material)
     elif p.stem=='SM_NM_DeckGlass':
         mesh.set_material(0,deck_glass())
     elif p.stem in ('SM_NM_Viewport','SM_NM_Touch'):
@@ -164,6 +169,11 @@ for p in files:
     elif p.stem in ('SM_NM_Reclaim','SM_NM_Detail','SM_NM_Fertilizer'):mesh.set_material(0,make('M_NM_Enamel',.065))
     else:mesh.set_material(0,make('M_NM_Ore',0.))
     mesh.get_editor_property('body_setup').set_editor_properties(dict(collision_trace_flag=u.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE,double_sided_geometry=True))
+    if p.stem=='SM_NM_RHBay':
+        boxes=mesh.get_editor_property('body_setup').get_editor_property('agg_geom').get_editor_property('box_elems')
+        assert len(boxes)==6,len(boxes)
+        mesh.get_editor_property('body_setup').set_editor_property('collision_trace_flag',
+            u.CollisionTraceFlag.CTF_USE_SIMPLE_AS_COMPLEX)
     if p.stem=='SM_NM_DeckGlass':
         sub=u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
         sub.remove_collisions(mesh)

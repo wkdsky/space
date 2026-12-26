@@ -36,6 +36,7 @@ UCLASS(Blueprintable)
 class SPACE_API AJTSPlanetSurfaceCreature : public AActor, public IJTSPlanetSettlementEnemy, public IJTSMeleeTarget, public IInteractable
 {
 	GENERATED_BODY()
+    friend class UJTSNoctisAdds;
     friend class UJTSCreatureTacticsComponent;
     friend class UJTSMarsRobotMotionComponent;
 public:

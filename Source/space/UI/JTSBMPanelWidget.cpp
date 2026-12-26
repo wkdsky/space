@@ -59,9 +59,12 @@ public:
 
     void Construct(const FArguments&) {}
 
-    void SetReserve(float InCharge, float InCapacity, int32 InMediumLevel, int32 InFullLevel)
+    void SetReserve(float InCharge, float InCapacity, int32 InMediumLevel, int32 InFullLevel, const FBattery& Source)
     {
-        if (Charge == InCharge && Capacity == InCapacity && MediumLevel == InMediumLevel && FullLevel == InFullLevel) return;
+        if (Charge == InCharge && Capacity == InCapacity && MediumLevel == InMediumLevel && FullLevel == InFullLevel
+            && MediumAt == Source.MediumThreshold() && FullAt == Source.FullThreshold()) return;
+        MediumAt = Source.MediumThreshold();
+        FullAt = Source.FullThreshold();
         Charge = InCharge;
         Capacity = InCapacity;
         MediumLevel = InMediumLevel;
@@ -94,10 +97,10 @@ public:
             FSlateDrawElement::MakeText(Elements, Layer + 3,
                 Geometry.ToPaintGeometry(Size, FSlateLayoutTransform(FVector2D(Left, Y))), Value, Font, ESlateDrawEffect::None, Tint);
         };
-        const auto BandTint = [](float Fraction)
+        const auto BandTint = [this](float Fraction)
         {
-            if (Fraction >= FBattery::FullLightingRatio) return Green;
-            return Fraction >= FBattery::MediumLightingRatio ? Cyan : Yellow;
+            if (Fraction >= FullAt && Capacity >= 1.f) return Green;
+            return Fraction >= MediumAt ? Cyan : Yellow;
         };
 
         Box(0, X(0.f), Top - 2.f, Width, Bottom - Top + 4.f, Surface);
@@ -125,8 +128,8 @@ public:
             Caption(At, 1.f, FText::Format(NSLOCTEXT("BM", "LightingThreshold", "{0}% {1}"), Percent(At), Label), DisplayTint);
         };
         Threshold(FBattery::IgnitionRatio, NSLOCTEXT("BM", "IgnitionThreshold", "启动"), Yellow);
-        Threshold(FBattery::MediumLightingRatio, NSLOCTEXT("BM", "MediumLightAccessThreshold", "中亮 · 权限"), Cyan);
-        Threshold(FBattery::FullLightingRatio, NSLOCTEXT("BM", "FullLightThreshold", "全亮"), Green);
+        Threshold(MediumAt, NSLOCTEXT("BM", "MediumLightAccessThreshold", "中亮 · 权限"), Cyan);
+        Threshold(FullAt, NSLOCTEXT("BM", "FullLightThreshold", "全亮"), Green);
 
         const auto CapacityBoundary = [&](float At, int32 UnlockLevel)
         {
@@ -148,6 +151,7 @@ public:
     }
 
 private:
+    float MediumAt = FBattery::MediumLightingRatio, FullAt = FBattery::FullLightingRatio;
     float Charge = 0.f;
     float Capacity = FBattery::StartingCapacityRatio;
     int32 MediumLevel = FBattery().MediumCapacityLevel();
@@ -390,7 +394,7 @@ void UJTSBMPanelWidget::Refresh(const FJTSBMBatteryState& Battery, bool bSolarPo
         const auto Error = Battery.PurchaseError(I,Inv && Inv->GetItemCount(EJTSItemId::WormKingPheromone) > 0, bHasPlan);
         auto After = Battery;
         const bool Affordable = After.Purchase(I,true,bHasPlan);
-        const bool Low = After.ReserveRatio() < .35f;
+        const bool Low = After.ReserveRatio() < After.MediumThreshold();
         const bool Owned = Battery.Owns(I);
         const bool Short = Battery.PoolKg() < Battery.Price(I);
         const auto Color = Owned ? Green : !Error.IsEmpty() ? (Short ? Muted : Red)
@@ -408,7 +412,7 @@ void UJTSBMPanelWidget::Refresh(const FJTSBMBatteryState& Battery, bool bSolarPo
             *Battery.FormatTime(After.OverflowRuntime()).ToString(), Percent(After.ReserveRatio()))) : FText::GetEmpty());
         Labels[5]->SetColorAndOpacity(Color);
         Labels[5]->SetText(!Error.IsEmpty() ? Error : FText::FromString(!After.HasFuel() ? TEXT("警告 · 购买后断电")
-            : Low ? TEXT("注意 · 购买后电量低于 35%") : TEXT("可兑换 · 全队共享")));
+            : Low ? TEXT("注意 · 购买后电量低于中亮门槛") : TEXT("可兑换 · 全队共享")));
         Labels[6]->SetText(FText::FromString(TEXT("<                 OK                 >")));
         return;
     }
@@ -423,7 +427,7 @@ void UJTSBMPanelWidget::Refresh(const FJTSBMBatteryState& Battery, bool bSolarPo
         else if (Tier >= EJTSBMLightingTier::Medium)
         {
             const float ReadWindow = Battery.RemainingRuntime()
-                - FBattery::MediumLightingRatio * Battery.CapacitySeconds() / Battery.DrainPerSecond();
+                - Battery.MediumThreshold() * Battery.CapacitySeconds() / Battery.DrainPerSecond();
             Status = FText::Format(Tier == EJTSBMLightingTier::Full
                 ? NSLOCTEXT("BM", "FullLightingReadWindow", "供电中 · 全亮    权限可读 {0}")
                 : NSLOCTEXT("BM", "MediumLightingReadWindow", "供电中 · 中亮    权限可读 {0}"),
@@ -464,7 +468,7 @@ void UJTSBMPanelWidget::Refresh(const FJTSBMBatteryState& Battery, bool bSolarPo
                 ? NSLOCTEXT("BM", "MediumCapacityGoal", "中档扩容  ·  Lv.{0}  ·  已应用 {1}/{2} 项升级")
                 : NSLOCTEXT("BM", "FullCapacityGoal", "全亮扩容  ·  Lv.{0}  ·  已应用 {1}/{2} 项升级"),
                 NeededLevel, FMath::Min(NeededPicks, Battery.AppliedUpgradeCount()), NeededPicks));
-        ChargeGauge->SetReserve(Ratio, Capacity, Battery.MediumCapacityLevel(), Battery.FullCapacityLevel());
+        ChargeGauge->SetReserve(Ratio, Capacity, Battery.MediumCapacityLevel(), Battery.FullCapacityLevel(), Battery);
         Bars[0]->SetPercent(Battery.UpgradeProgress());
     }
     else if (Panel == EJTSBMPanel::Upgrades)

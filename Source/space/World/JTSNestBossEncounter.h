@@ -30,6 +30,8 @@ class SPACE_API AJTSNestBossEncounter : public AActor
 public:
 	AJTSNestBossEncounter();
 	void GrantDebugDefeat();
+    UPROPERTY(VisibleAnywhere) TObjectPtr<class UJTSNoctisComponent> Noctis;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<class UJTSNoctisAdds> Adds;
 	bool TryWakeFromHit(AJTSPlanetBoss* Boss, const APawn* Attacker);
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UJTSFacilityConditionComponent> Conditions;
 	UPROPERTY(EditAnywhere) bool bRoomTrigger=false;

@@ -2,6 +2,10 @@
 #include "space/Planets/Mars/JTSMineSettlement.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/UI/SJTSWorkshop.h"
+#include "space/Player/JTSPlayerController.h"
+#include "space/Core/JTSGameState.h"
+#include "Engine/World.h"
+#include "space/UI/SJTSReclaimSkillTree.h"
 #include "Engine/GameViewportClient.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -90,6 +94,9 @@ void AJTSMineTerminal::BeginPlay()
     Super::BeginPlay();
     GetWorldTimerManager().SetTimer(Timer,this,&ThisClass::Refresh,.2f,true);
     Refresh();
+    if(HasAuthority() && !IsActorBeingDestroyed() && IsValid(Station) && Station->IsTable())
+        if(auto* Reader=Cast<AJTSPlayerController>(GetOwner()))
+            Reader->ClientReadFacilityUpdate(Station->Mine->WorkshopKey());
 }
 void AJTSMineTerminal::Refresh()
 {
@@ -98,19 +105,42 @@ void AJTSMineTerminal::Refresh()
         if(!Allowed()){Destroy();return;}
         auto& Mine=*Station->Mine;
         const auto& S=Mine.State();
-        Team=S.Fleet;
-        Capacity=FMath::Min(36,Mine.Berths.Num());
-        if(Station->Slot==0){Sites=S.Plants;Enemies=S.Waves;}
-        else {Shop=S.Workshop;UndoLoss=History.Loss(Shop);Supply={S.Product.X,S.Product.Y+S.Wallet.X};}
+        if(Station->Action==EJTSMineAction::Research)
+        {
+            Supply={0,S.AvailableParts()};
+            Mine.PublishSkills();
+        }
+        else
+        {
+            Team=S.Fleet;
+            Capacity=S.FleetLimit();
+            if(Station->Slot==0){Sites=S.Plants;Enemies=S.Waves;}
+            else
+            {
+                Mine.PublishSkills();
+                if(!S.Workshop.LayoutVersion)Mine.State().Workshop.Restore();
+                Shop=S.Workshop;
+                Shop.Power(S.Skills,Mine.Expedition->GetSnapshot().MarsBMBattery,Team.Num()>=Capacity);
+                UndoLoss=History.Loss(Shop);
+                Supply={0,S.AvailableParts()};
+            }
+        }
     }
     if(!Screen && IsValid(Station) && Station->Mine)Show();
 }
+float AJTSMineTerminal::AvailableKg() const
+{
+    const auto* GS=GetWorld()->GetGameState<AJTSGameState>();
+    return GS ? GS->GetMarsBMBattery().PoolKg() : 0.f;
+}
+
 void AJTSMineTerminal::Show()
 {
     auto* PC=Cast<APlayerController>(GetOwner());
     auto* View=GetWorld()->GetGameViewport();
     if(!View || !PC || !PC->IsLocalController())return;
-    Screen=SNew(SJTSWorkshop).Session(this);
+    if(Station->Action==EJTSMineAction::Research) Screen=SNew(SJTSReclaimSkillTree).Session(this);
+    else Screen=SNew(SJTSWorkshop).Session(this);
     View->AddViewportWidgetContent(Screen.ToSharedRef(),500);
     PreviousCursor=PC->bShowMouseCursor;
     PC->bShowMouseCursor=true;
@@ -131,11 +161,19 @@ void AJTSMineTerminal::EndPlay(EEndPlayReason::Type Reason)
     }
     Super::EndPlay(Reason);
 }
+void AJTSMineTerminal::ServerTryPurchaseReclaimSkill_Implementation(int32 SkillId,int32 ExpectedLevel)
+{
+    if(!Allowed() || Station->Action!=EJTSMineAction::Research || !Station->Mine->Stations.Contains(Station))return;
+    Notice=Station->Mine->PurchaseSkill(SkillId,ExpectedLevel);
+    Refresh();
+    ForceNetUpdate();
+}
+
 void AJTSMineTerminal::Undo_Implementation(int32 Revision,const TArray<int32>& Consent)
 {
-    if(!Allowed() || Station->Slot==0)return;
+    if(!Allowed() || !Station->IsTable())return;
     auto& Mine=*Station->Mine;
-    Notice=History.Undo(Mine.State().Workshop,Revision,Consent);
+    Notice=History.Undo(Mine.State(),Revision,Consent);
     if(Notice.IsEmpty())Mine.Expedition->RequestSave();
     Refresh();
     ForceNetUpdate();
@@ -144,6 +182,7 @@ void AJTSMineTerminal::Undo_Implementation(int32 Revision,const TArray<int32>& C
 void AJTSMineTerminal::Submit_Implementation(const FShopOrder& O)
 {
     if(O.Op==EShopOp::Close || !Allowed()){Destroy();return;}
+    if(Station->Action!=EJTSMineAction::Manufacture)return;
     auto& Mine=*Station->Mine;
     auto& S=Mine.State();
     Notice.Empty();
@@ -160,31 +199,8 @@ void AJTSMineTerminal::Submit_Implementation(const FShopOrder& O)
             }
         }
     }
-    else if(O.Op==EShopOp::Deposit)
-    {
-        if(O.A==2)
-        {
-            // Shared by all operators, including after closing and reopening either screen.
-            const double Now=GetWorld()->GetTimeSeconds();
-            if(Now<Mine.NextManualSupply)
-                Notice=FString::Printf(TEXT("取料冷却中，还需 %d 秒"),FMath::CeilToInt(Mine.NextManualSupply-Now));
-            else
-            {
-                Mine.NextManualSupply=Now+40;
-                S.Workshop.Stock.X+=20;
-            }
-        }
-        else if(O.A==0 || O.A==1)
-        {
-            int& From=O.A==0?S.Product.X:S.Product.Y>0?S.Product.Y:S.Wallet.X;
-            int Count=FMath::Clamp(From,0,O.A==0?20:5);
-            From-=Count;
-            S.Workshop.Stock[O.A]+=Count;
-            if(!Count)Notice=TEXT("仓库没有可转入的资源");
-        }
-        else return;
-    }
-    else Notice=History.Apply(S.Workshop,O);
+    else if(Station->IsTable())Notice=History.Apply(S,O);
+    else return;
     if(Notice.IsEmpty())Mine.Expedition->RequestSave();
     Refresh();
     ForceNetUpdate();

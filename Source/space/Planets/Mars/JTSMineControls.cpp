@@ -19,20 +19,6 @@
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/Planets/Mars/JTSMineTerminal.h"
 
-bool AJTSMineSettlement::Pay(FIntVector Price,bool Commit)
-{
-    auto W=State().Wallet;
-    auto P=State().Product;
-    for(int I:{2,1,0})
-    {
-        const int Used=FMath::Min(W[I],Price[I]);
-        W[I]-=Used;
-        (I?P.Y:P.X)-=Price[I]-Used;
-    }
-    if(P.X<0 || P.Y<0) return false;
-    if(Commit){State().Wallet=W;State().Product=P;}
-    return true;
-}
 void AJTSMineSettlement::DropScent(const AActor& Boss)
 {
     if (!HasAuthority() || !Planet || !Expedition.IsValid()) return;
@@ -162,6 +148,27 @@ void AJTSMineSettlement::UpdateStations()
     for(AJTSMineStation* P:Stations)
     {
         if(!P) continue;
+        if(P->IsReclaimPanel())
+        {
+            const bool Active=IsFacilityActive(P->Slot);
+            FString Status;
+            if(P->Slot==49 && Active)
+            {
+                const int32 Share=S.LarvaeTenths();
+                const int32 Limit=S.SwarmCapacity();
+                if(P->Readings.Num()!=4 || P->Readings[0]!=S.LarvaeCount || P->Readings[1]!=S.AdultCount
+                    || P->Readings[2]!=Limit || P->Readings[3]!=Share)
+                {
+                    P->Readings={S.LarvaeCount,S.AdultCount,Limit,Share};
+                    P->RefreshReadings();
+                    P->ForceNetUpdate();
+                }
+                if(IsSkillUnlocked(15))
+                    Status=FString::Printf(TEXT("切换繁育比例 · 当前 %d:%d"),Share,10-Share);
+            }
+            P->Display(Active,false,Active,Status);
+            continue;
+        }
         if(P->IsBioStation()){ UpdateBioStation(*P); continue; }
         bool Show=true,On=false,Can=false;
         FString Text;
@@ -215,22 +222,21 @@ void AJTSMineSettlement::UpdateStations()
         }
         case A::Harvest:
             Can=true;
-            Text=FString::Printf(TEXT("投入 1 蠕窝 → 1 零件 · 累计 %d"),S.Harvest);
+            Text=FString::Printf(TEXT("投入 1 蠕窝 → 按重量入库 · 累计 %d"),S.Harvest);
             break;
         case A::Plow:
-            Can=S.Plow<4 && Pay({2,0,0},false);
+            Can=S.Plow<4 && S.AvailableParts()>=2;
             Text=FString::Printf(TEXT("T%d · %s"),S.Plow,S.Plow>=4?TEXT("连续巡航"):
                 S.Plow==3?TEXT("连续巡航 · 2 零件"):S.Plow==2?TEXT("提速 / 休息 3 秒 · 2 零件"):TEXT("自动慢行 / 休息 8 秒 · 2 零件"));break;
         case A::Manufacture:
             Show=Can=I!=1;
-            Text=I==0?FString::Printf(TEXT("在役 %d"),S.Fleet.Num()):
-                FString::Printf(TEXT("物料 %d · 零件 %d"),S.Workshop.Stock.X,S.Workshop.Stock.Y);
+            Text=I==0?JTSFleetSummary(S.Fleet,S.FleetLimit()):
+                FString::Printf(TEXT("蠕窝 %.2f kg · 零件 %d"),Expedition->GetSnapshot().MarsBMBattery.PoolKg(),S.AvailableParts());
             break;
         case A::Research:
-        {
-            const int L=S.Tech[I/3][I%3]; Can=L<2 && Pay({2+L,0,0},false);
-            Text=FString::Printf(TEXT("Lv%d/2 · %d 件"),L,L<2?2+L:0);break;
-        }
+            Can=Flag(Breach);
+            Text=TEXT("打开复垦技能树");
+            break;
         case A::Select: Can=!S.Fleet.IsEmpty(); Text=Selected<0?TEXT("全队"):FString::Printf(TEXT("机体 %d"),Selected+1);break;
         case A::Assign:
             for(int J=0;J<S.Fleet.Num();++J)
@@ -261,8 +267,21 @@ void AJTSMineSettlement::Use(AJTSMineStation& P,AJTSCharacter& C)
     using A=EJTSMineAction;
     auto& S=State();
     int I=P.Slot;
+    if(P.IsReclaimPanel())
+    {
+        ReadFacility(C,I);
+        if(I==49 && S.Skills.Unlocked(49) && S.Skills.Unlocked(15))
+        {
+            S.SwarmRatioIndex=(FMath::Clamp(S.SwarmRatioIndex,0,2)+1)%3;
+            UpdateStations();
+            Expedition->RequestSave();
+        }
+        return;
+    }
     if(P.IsBioStation())
     {
+        if(P.Action<=A::BioOutlet) ReadFacility(C,47);
+        else if(P.Action==A::Doser) ReadFacility(C,12);
         if(UseBioStation(P,C))
         {
             Expedition->RequestSave();
@@ -341,22 +360,20 @@ void AJTSMineSettlement::Use(AJTSMineStation& P,AJTSCharacter& C)
         break;
     }
     case A::Harvest:
-        if(C.GetInventoryComponent()->TryRemoveItem(EJTSItemId::Vermicake,1))
+        for(const auto& Item:C.GetInventoryComponent()->GetItemSlots())
         {
-            ++S.Harvest;
-            ++S.Wallet.X;
+            if(Item.ItemId!=EJTSItemId::Vermicake || Item.IsEmpty())continue;
+            const int Grams=Item.BlockGrams.IsEmpty()?1000:Item.BlockGrams[0];
+            if(Grams>0 && C.GetInventoryComponent()->TryRemoveItem(EJTSItemId::Vermicake,1))
+                CreditHarvest(1,Grams);
+            break;
         }
         break;
-    case A::Plow:if(Pay({2,0,0},true))S.Plow++;break;
+    case A::Plow:if(S.SpendParts(2))S.Plow++;break;
+    case A::Research:
     case A::Manufacture:
         AJTSMineTerminal::Open(P,C);
         return;
-    case A::Research:
-    {
-        auto& L=S.Tech[I/3][I%3];
-        if(Pay({2+L,0,0},true))L++;
-        break;
-    }
     case A::Select:
         do { if(++Selected>=S.Fleet.Num()) Selected=-1; }
         while(Selected>=0 && S.Fleet[Selected].Wait>0);
@@ -511,7 +528,16 @@ void AJTSMineSettlement::MoveCargo(float Dt)
             {
                 if(X.Mode==W::Planting)
                 {
-                    ++State().Worms;
+                    auto& Soil=State();
+                    if(Soil.Worms>=Soil.SwarmCapacity())
+                    {
+                        // A birth can fill the last slot during the burrow animation.
+                        X.Mode=W::Guide;
+                        Next=X.Surface;
+                        P->SetActorLocation(Next);
+                        continue;
+                    }
+                    ++Soil.Worms;
                     Expedition->RequestSave();
                 }
                 X={};
@@ -560,7 +586,7 @@ void AJTSMineSettlement::MoveCargo(float Dt)
                         Step+Up*FMath::Max(0.,FVector::DotProduct(Pos-Step,Up)),ECC_WorldStatic,FCollisionQueryParams(NAME_None,false,P)))
                     Next=Hit.ImpactPoint+Up*36;
             }
-            if(OnSoil(Next))
+            if(OnSoil(Next) && State().Worms<State().SwarmCapacity())
             {
                 X={}; X.Mode=W::Planting; X.Surface=Next; X.Delay=1.5f;
             }

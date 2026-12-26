@@ -136,6 +136,8 @@ private:
 	UPROPERTY(Transient, Replicated) TArray<FName> DebugChartShown;
 	UPROPERTY(Transient, Replicated) TArray<FName> DebugChartHidden;
 public:
+	UPROPERTY(ReplicatedUsing=OnRep_Noctis, BlueprintReadOnly) FJTSNoctisProgress Noctis;
+	UFUNCTION() void OnRep_Noctis();
 	UPROPERTY(ReplicatedUsing=OnRep_ExpeditionState, BlueprintReadOnly) TArray<FName> FacilityFlagIds;
 	UPROPERTY(ReplicatedUsing=OnRep_ExpeditionState, BlueprintReadOnly) TArray<FName> BlockedEntranceIds;
 	UPROPERTY(ReplicatedUsing=OnRep_ExpeditionState, BlueprintReadOnly) TArray<FName> DefeatedEncounterIds;

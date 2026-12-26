@@ -24,6 +24,7 @@
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSPlanetAnchor.h"
 #include "space/World/JTSNestBossEncounter.h"
+#include "space/World/JTSNoctisComponent.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
 #include "space/Components/JTSInventoryComponent.h"
@@ -161,6 +162,15 @@ float AJTSPlanetBoss::TakeDamage(float Damage, const FDamageEvent& Event, AContr
 	{
 		auto* Encounter = Cast<AJTSNestBossEncounter>(GetOwner());
 		if (!Encounter || !Encounter->TryWakeFromHit(this, Attacker)) return 0;
+	}
+	if (Combat->IsScripted())
+	{
+		TOptional<FVector> Point;
+		if (Event.IsOfType(FPointDamageEvent::ClassID))
+			Point = static_cast<const FPointDamageEvent&>(Event).HitInfo.ImpactPoint;
+		TGuardValue<TOptional<FVector>> Guard(ScriptedImpact, Point);
+		// The final damage filter owns armor and thresholds, including bypass hits.
+		return Super::TakeDamage(Damage, Event, EventInstigator, Causer);
 	}
     if (auto* P=FindComponentByClass<UJTSBossPhaseComponent>()) { if (!P->AllowsDamageFrom(Causer)) return 0; P->DamageArmor(Damage); }
 	float Multiplier = 1;
@@ -340,6 +350,17 @@ void AJTSPlanetBoss::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 { Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(AJTSPlanetBoss,bCorpseSeparated); DOREPLIFETIME(AJTSPlanetBoss,bKeepIntactCorpse); }
 void AJTSPlanetBoss::OnDamaged(float, float, float Damage, AActor*)
 {
+	if (Combat->IsScripted())
+	{
+		if (const auto* Encounter = Cast<AJTSNestBossEncounter>(GetOwner()))
+			if (auto* Director = Encounter->FindComponentByClass<UJTSNoctisComponent>())
+			{
+				if (Encounter->ActiveBoss != this) return;
+				Director->HitFX(ScriptedImpact.Get(Mesh->Bounds.Origin), Director->ArmorClosed());
+				Director->UpdateThreshold();
+			}
+		return;
+	}
 	// Switch before another hit (including another pellet in this frame) can see the old armor.
 	if (FindComponentByClass<UJTSBossStasisCombatComponent>()) PhaseComponent->EvaluateHealthPhase();
 	Combat->ReactToDamage(Damage);

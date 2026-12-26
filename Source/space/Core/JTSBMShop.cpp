@@ -69,7 +69,7 @@ FText FJTSBMBatteryState::PurchaseError(int32 Index, bool bHasScent, bool bHasPl
     if ((Index == 5 || Index == 8) && !Owns(Index - 1))
         return FText::FromString(TEXT("锁定 · 需先购买 ") + Product(Index - 1).ToString());
     if (Index == 9 && !bHasScent) return FText::FromString(TEXT("锁定 · 需背包携带蠕王信息素"));
-    if (ReserveSeconds < 15.f * Price(Index))
+    if (!CanSpendKg(Price(Index)))
         return FText::FromString(FString::Printf(TEXT("还差 %.2f kg"), Price(Index) - PoolKg()));
     return FText::GetEmpty();
 }
@@ -77,8 +77,7 @@ FText FJTSBMBatteryState::PurchaseError(int32 Index, bool bHasScent, bool bHasPl
 bool FJTSBMBatteryState::Purchase(int32 Index, bool bHasScent, bool bHasPlan)
 {
     if (!PurchaseError(Index, bHasScent, bHasPlan).IsEmpty()) return false;
-    ReserveSeconds -= 15.f * Price(Index);
-    if (!HasFuel()) bPowered = false;
+    DebitKg(Price(Index));
     PurchasedShopFlags |= 1 << Index;
     return true;
 }

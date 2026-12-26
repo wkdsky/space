@@ -32,11 +32,15 @@ UCLASS(ClassGroup=(Creature))
 class SPACE_API UJTSMarsRobotMotionComponent : public UActorComponent
 {
     GENERATED_BODY()
+    friend class UJTSNoctisAdds;
 public:
     UJTSMarsRobotMotionComponent();
     void Initialize(const FJTSRobotSetup& InSetup);
     void Advance(float Dt);
-    void SetFleetTarget(const FVector& Point);
+    void SetFleetTarget(const FVector& Point,const FVector& Facing=FVector::ZeroVector);
+    bool MatchesFleet(const struct FJTSMineUnit& Allied) const;
+    UFUNCTION(NetMulticast,Unreliable) void FleetShot(uint8 Slot,FVector_NetQuantize10 LocalEnd);
+    void BeginTransfer() { State.bInTransfer=true; }
     void StopForSalvage();
     bool IsFleetUnit() const {return Setup.bFleet;}
     void ApplyPose(USkeletalMeshComponent& Mesh);
@@ -69,7 +73,13 @@ private:
     void PoseLeg(int32 Index, TArray<FTransform>& Pose, const FTransform& Frame, const FTransform& Chassis);
     FVector Previous=FVector::ZeroVector, LocalAim=FVector::ZeroVector, ShotEnd=FVector::ZeroVector;
     FVector Travel=FVector::ZeroVector, PreviousForward=FVector::ZeroVector;
-    FVector FleetTarget=FVector::ZeroVector;
+    FVector FleetTarget=FVector::ZeroVector, FleetFacing=FVector::ZeroVector;
+    void AssembleVisuals(USkeletalMeshComponent& Mesh);
+    UPROPERTY(Transient) TObjectPtr<class UMaterialBillboardComponent> TierMarker;
+    void DrawFleetShots(float Now);
+    UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> Mounts;
+    FVector FleetEnds[2]={};
+    float FleetFlash[2]={};
     float FleetRemaining=0, TurnRate=0, Bank=0;
     bool bStepping=false;
     FVector Spread=FVector::ZeroVector;

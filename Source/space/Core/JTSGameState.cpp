@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "space/Core/JTSGameState.h"
+#include "space/World/JTSNoctisInteraction.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "space/UI/JTSCommunicatorScreen.h"
@@ -231,6 +232,12 @@ void AJTSGameState::SetCredentialTracking(const FJTSCredentialTracking& Tracking
 
 void AJTSGameState::OnRep_GameplayPhase() { OnGameplayPhaseChanged.Broadcast(GameplayPhase); }
 void AJTSGameState::OnRep_EarthCollectionDeadline() { OnEarthCollectionTimeChanged.Broadcast(GetEarthCollectionRemainingTime()); }
+void AJTSGameState::OnRep_Noctis()
+{
+	AJTSNoctisInteraction::RefreshPickups(this);
+	OnExpeditionStateChanged.Broadcast();
+}
+
 void AJTSGameState::OnRep_ExpeditionState() { OnExpeditionStateChanged.Broadcast(); }
 
 FJTSBMBatteryState AJTSGameState::GetMarsBMBattery() const
@@ -273,6 +280,7 @@ void AJTSGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AJTSGameState, LoadedCoordinateIds);
 	DOREPLIFETIME(AJTSGameState, DebugChartShown);
 	DOREPLIFETIME(AJTSGameState, DebugChartHidden);
+	DOREPLIFETIME(AJTSGameState, Noctis);
 	DOREPLIFETIME(AJTSGameState, FacilityFlagIds);
 	DOREPLIFETIME(AJTSGameState, MarsBMBattery);
 	DOREPLIFETIME(AJTSGameState, CredentialTracking);

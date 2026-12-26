@@ -1,4 +1,5 @@
 #include "space/Planets/Mars/JTSMarsB4Devices.h"
+#include "space/Planets/Mars/JTSMineSettlement.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -111,15 +112,13 @@ void AJTSWindrowTurner::OnConstruction(const FTransform& Transform)
 void AJTSWindrowTurner::BeginPlay()
 {
     Super::BeginPlay();
-    if (bRideable)
+    bSeatConfigured = bRideable && CanSteer();
+    if (bSeatConfigured)
     {
         SteeringWheel = FindComponentByTag<UStaticMeshComponent>(TEXT("SteeringWheel"));
-        if (auto* Wheel = SteeringWheel.Get())
-        {
-            LeftHandleAnchor->AttachToComponent(Wheel, FAttachmentTransformRules::KeepRelativeTransform);
-            RightHandleAnchor->AttachToComponent(Wheel, FAttachmentTransformRules::KeepRelativeTransform);
-        }
+        bRideable = !bSeatEnabled; // Apply even when a late join received the seat before BeginPlay.
     }
+    ApplyTurnerUpgrades();
     bTravelReverse = !bRideable && bInitiallyReverse;
     if (CanSteer()) SteeringRoom = AJTSInteriorZone::FindAt(GetWorld(), GetActorLocation());
     RefreshHeadlight();
@@ -157,8 +156,49 @@ bool AJTSWindrowTurner::HasPower() const
     return Perception && Perception->HasFacilityFlag(PowerFlag);
 }
 
+void AJTSWindrowTurner::ApplyTurnerUpgrades()
+{
+    if (bSeatConfigured && bRideable != bSeatEnabled)
+    {
+        bRideable = bSeatEnabled;
+        USceneComponent* Mount = bRideable && SteeringWheel.IsValid() ? SteeringWheel.Get() : GetRootComponent();
+        LeftHandleAnchor->AttachToComponent(Mount, FAttachmentTransformRules::KeepRelativeTransform);
+        RightHandleAnchor->AttachToComponent(Mount, FAttachmentTransformRules::KeepRelativeTransform);
+        RefreshGripAnchors();
+    }
+    if (AppliedRollerScale == RollerWidthScale) return;
+    const double Ratio = RollerWidthScale / AppliedRollerScale;
+    TInlineComponentArray<UStaticMeshComponent*> Meshes(this);
+    for (auto* Mesh : Meshes)
+    {
+        if (!Mesh->GetName().StartsWith(TEXT("Drum"))) continue;
+        if (Mesh->GetAttachParent() && Mesh->GetAttachParent()->GetName().StartsWith(TEXT("Drum"))) continue;
+        Mesh->SetRelativeScale3D(Mesh->GetRelativeScale3D() * Ratio);
+    }
+    AppliedRollerScale = RollerWidthScale;
+}
+
 void AJTSWindrowTurner::UpdateTurner()
 {
+    if (bBidirectional)
+    {
+        if (const auto* Battery = GetBattery(*this))
+        {
+            // Do not change grip / capsule attachments in the middle of a drive.
+            const auto* Mine = ReclaimMine.Get();
+            const bool SeatUnlocked = Mine ? Mine->IsSkillUnlocked(53) : Battery->GetStacks(EJTSBMUpgrade::RidingTurner) > 0;
+            const bool Seat = Operator ? bSeatEnabled : bSeatConfigured && SeatUnlocked;
+            // Reclaim kits own the authored head and its bounded scale, including #55.
+            const float LegacyWidth = Mine ? 1.f : Battery->RollerScale();
+            if (Seat != bSeatEnabled || RollerWidthScale != LegacyWidth)
+            {
+                bSeatEnabled = Seat;
+                RollerWidthScale = LegacyWidth;
+                ApplyTurnerUpgrades();
+                ForceNetUpdate();
+            }
+        }
+    }
     const double Now = GetWorld()->GetTimeSeconds();
     const double Delta = FMath::Max(0., Now - LastUpdate);
     LastUpdate = Now;
@@ -350,8 +390,17 @@ bool AJTSWindrowTurner::IsAtTravelLimit(bool bReverse) const
     return bReverse ? PushDistance <= .01 : PushDistance >= TravelLength - .01;
 }
 
+TOptional<FJTSReclaimDrive> AJTSWindrowTurner::GetReclaimDrive() const
+{
+    if (const auto* Mine = ReclaimMine.Get())
+        return FJTSReclaimDrive::Evaluate(TravelSpeed, bRideable, Mine->IsSkillUnlocked(54),
+            Mine->GetSkillLevel(6), Mine->GetSkillLevel(57));
+    return {};
+}
+
 float AJTSWindrowTurner::GetEffectiveTravelSpeed() const
 {
+    if (const auto Drive = GetReclaimDrive(); Drive.IsSet()) return Drive->Speed;
     if (bBidirectional)
     {
         if (HasAuthority())
@@ -475,6 +524,7 @@ bool AJTSWindrowTurner::TryGrab(AJTSCharacter& Player)
     bTravelReverse = bReverse;
     Operator = &Player;
     Player.SetActiveWindrowTurner(this, Forward);
+    if (ReclaimMine.IsValid()) ReclaimMine->ReadFacility(Player,53);
     RefreshOperatingState();
     ForceNetUpdate();
     return true;
@@ -594,7 +644,7 @@ void AJTSWindrowTurner::Excavate(double Now, double Distance, const FJTSBMBatter
     const FVector TrackLocation = TrackCenter + TrackForward * (Distance - TravelLength * .5);
     const auto* Room = AJTSInteriorZone::FindAt(GetWorld(), TrackLocation);
     if (!Room || !Room->Planet || !IsValid(Bed) || !Bed->ConsumeExcavationCell(TrackLocation, Now, SoilRecoverySeconds, TrackForward,
-        ExcavationSpacing * FJTSBMBatteryState::BaseExcavationFrequency / (Battery ? Battery->ExcavationFrequency() : FJTSBMBatteryState::BaseExcavationFrequency))) return;
+        ExcavationSpacing * FJTSBMBatteryState::BaseExcavationFrequency / (Battery ? Battery->ExcavationFrequency() : FJTSBMBatteryState::BaseExcavationFrequency), RollerWidthScale)) return;
 
     const FVector Up = Room->GetGravityUp(TrackLocation);
     const FVector Right = FVector::CrossProduct(Up, TrackForward).GetSafeNormal();
@@ -716,6 +766,8 @@ FText AJTSWindrowTurner::GetInteractionPrompt_Implementation(APawn* Pawn) const
     if (!HasPower()) return NSLOCTEXT("BM", "TurnerSolarRequired", "需要地表太阳能供电");
     if (bWalkBehind)
     {
+        if (bRideable && !Operator && ReclaimMine.IsValid() && ReclaimMine->IsSkillUnlocked(54))
+            return FText::FromString(TEXT("[鼠标左键] 驾驶翻土车 · W/S 前进倒车 · A/D 可原地转向"));
         if (bRideable && !Operator) return FText::FromString(TEXT("[鼠标左键] 驾驶翻土车 · W/S 前进倒车 · A/D 转向"));
         if (bRideable && Operator == Pawn) return FText::FromString(TEXT("W/S 前进倒车 · A/D 转向 · [鼠标左键] 下车"));
         if (Operator && Operator == Pawn)
@@ -769,6 +821,8 @@ void AJTSWindrowTurner::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AJTSWindrowTurner, Bed);
+    DOREPLIFETIME(AJTSWindrowTurner, bSeatEnabled);
+    DOREPLIFETIME(AJTSWindrowTurner, RollerWidthScale);
     DOREPLIFETIME(AJTSWindrowTurner, Operator);
     DOREPLIFETIME(AJTSWindrowTurner, PushDistance);
     DOREPLIFETIME(AJTSWindrowTurner, TrackCenter);

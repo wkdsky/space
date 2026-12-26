@@ -234,22 +234,5 @@
       }
     ],
     "flip_clearance_cm": 319.7
-  },
-  "Fabricator": {
-    "mesh": "SK_MP_Fabricator",
-    "bones": 10,
-    "triangles": 12680,
-    "clips": [
-      "Emerge",
-      "Idle",
-      "Walk",
-      "Slam",
-      "Sweep",
-      "Charge",
-      "Stagger",
-      "Death",
-      "TurnLeft",
-      "TurnRight"
-    ]
   }
 }

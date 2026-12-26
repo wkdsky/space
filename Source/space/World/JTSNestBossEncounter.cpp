@@ -1,14 +1,18 @@
 #include "space/World/JTSNestBossEncounter.h"
 #include "EngineUtils.h"
+#include "space/World/JTSNoctisComponent.h"
+#include "space/World/JTSNoctisAdds.h"
 #include "space/Planets/Mars/JTSMineSettlement.h"
 #include "Engine/TriggerBox.h"
 #include "space/World/Facility/JTSFacilityController.h"
+#include "space/World/Facility/JTSAutomaticAccessDoor.h"
 #include "space/Components/JTSFacilityConditionComponent.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
 #include "Math/RotationMatrix.h"
 #include "Net/UnrealNetwork.h"
 #include "ProceduralMeshComponent.h"
@@ -30,6 +34,8 @@ AJTSNestBossEncounter::AJTSNestBossEncounter()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	bReplicates = true;
+    Noctis = CreateDefaultSubobject<UJTSNoctisComponent>(TEXT("Noctis"));
+    Adds = CreateDefaultSubobject<UJTSNoctisAdds>(TEXT("NoctisAdds"));
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 	Conditions=CreateDefaultSubobject<UJTSFacilityConditionComponent>(TEXT("Conditions"));
 	Ridges = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("SurfaceRidges"));
@@ -58,6 +64,12 @@ void AJTSNestBossEncounter::BeginPlay()
 		}
 	}
 	RebuildRidges();
+    if (Noctis->IsConfigured())
+    {
+        bAlwaysRelevant = true;
+        SetNetUpdateFrequency(30);
+        OnRep_ArenaClosed();
+    }
 	RewardOrigin = GetActorLocation();
 	if (bRoomTrigger && !bLockArenaOnEnter) OnRep_ArenaClosed();
 	if (HasAuthority() && GetGameInstance())
@@ -86,7 +98,9 @@ bool AJTSNestBossEncounter::HasLivingParticipant(bool bCheckActivation) const
 		const auto* Controller = It->Get();
 		const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
 		if (!UJTSBossCombatComponent::IsLivingParticipant(Pawn) || !TriggerRoom->Contains(Pawn->GetActorLocation())) continue;
-		if (!bCheckActivation || !IsValid(ActivationVolume)) return true;
+		// Keep the entrant clear of the closing door but allow the entire deck during combat.
+        if (bCheckActivation && Noctis->IsConfigured() && !TriggerRoom->Contains(Pawn->GetActorLocation(), 140)) continue;
+        if (!bCheckActivation || !IsValid(ActivationVolume)) return true;
 		const auto* Box = CastChecked<UBoxComponent>(ActivationVolume->GetCollisionComponent());
 		const FVector Local = Box->GetComponentTransform().InverseTransformPosition(Pawn->GetActorLocation()).GetAbs();
 		const FVector Extent = Box->GetUnscaledBoxExtent();
@@ -98,11 +112,16 @@ void AJTSNestBossEncounter::OnRep_ArenaClosed()
 {
     for (const auto& Door : ArenaDoors) if (IsValid(Door))
     {
+        if (auto* Leaves = Cast<AJTSAutomaticAccessDoor>(Door))
+        {
+            Leaves->SetEncounterLocked(bArenaClosed);
+            continue;
+        }
         // Keep the room's blocker open even if planet streaming re-enables its actor.
         if (auto* Blocker = Cast<UStaticMeshComponent>(Door->GetRootComponent()))
         {
             Door->SetActorEnableCollision(true);
-            Blocker->SetVisibility(bArenaClosed);
+            Blocker->SetVisibility(bArenaClosed && !Noctis->IsConfigured());
             Blocker->SetCollisionEnabled(bArenaClosed ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
         }
         Door->SetActorHiddenInGame(!bArenaClosed);
@@ -114,7 +133,7 @@ void AJTSNestBossEncounter::CheckNests()
 	if (!HasAuthority()) return;
 	if (bTriggered)
 	{
-		if (bRoomTrigger && !HasLivingParticipant())
+		if (bRoomTrigger && !Noctis->Committed() && !HasLivingParticipant())
 		{
 			if (IsValid(ActiveBoss) && !ActiveBoss->Health->IsDead())
 			{
@@ -156,11 +175,12 @@ void AJTSNestBossEncounter::TriggerEncounter()
 	bArenaClosed = bRoomTrigger && bLockArenaOnEnter;
 	OnRep_ArenaClosed();
 	ForceNetUpdate();
-	if (bRoomTrigger && bPreSpawnDormant) WakeBoss();
+	if (Noctis->IsConfigured() || (bRoomTrigger && bPreSpawnDormant)) WakeBoss();
 	else GetWorldTimerManager().SetTimer(WakeTimer, this, &ThisClass::WakeBoss, FMath::Max(.01f, WakeDelay));
 }
 void AJTSNestBossEncounter::RearmRoom()
 {
+    if (Noctis->IsConfigured()) Noctis->Stop(false);
 	GetWorldTimerManager().ClearTimer(WakeTimer);
 	bTriggered = false;
 	bArenaClosed = false;
@@ -177,6 +197,7 @@ void AJTSNestBossEncounter::WakeBoss()
 		ActiveBoss->Combat->Wake();
 	}
 	else if (!SpawnBoss(false)) { RearmRoom(); return; }
+	if (Noctis->IsConfigured()) Noctis->Start();
 	if (!WakeFlag.IsNone() && GetGameInstance())
 		if (auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>())
 			Expedition->SetFacilityFlag(WakeFlag);
@@ -245,7 +266,12 @@ void AJTSNestBossEncounter::OnBossDefeated(AController*, AActor*)
 	OpenDefeatFacility();
 	if (GetGameInstance())
 		if (auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>()) Expedition->MarkEncounterDefeated(EncounterId);
-	if (IsValid(ActiveBoss) && ActiveBoss->bKeepIntactCorpse)
+	if (Noctis->IsConfigured())
+    {
+        Noctis->Stop(true);
+        return;
+    }
+    if (IsValid(ActiveBoss) && ActiveBoss->bKeepIntactCorpse)
         for (TActorIterator<AJTSMineSettlement> It(GetWorld()); It; ++It)
             if (It->King == EncounterId) It->DropScent(*ActiveBoss);
     const auto* Stasis = IsValid(ActiveBoss) ? ActiveBoss->FindComponentByClass<UJTSBossStasisCombatComponent>() : nullptr;
@@ -320,7 +346,7 @@ bool AJTSNestBossEncounter::FindRewardPose(FTransform& Pose) const
 
 void AJTSNestBossEncounter::SpawnReward()
 {
-	if (!HasAuthority() || !Planet || !RewardClass || IsValid(ActiveReward)) return;
+	if (Noctis->IsConfigured() || !HasAuthority() || !Planet || !RewardClass || IsValid(ActiveReward)) return;
 	const auto* Config = RewardClass.GetDefaultObject();
 	if (!Config || Config->ImportantItemId.IsNone()) return;
 	if (GetGameInstance())

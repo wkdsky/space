@@ -38,7 +38,11 @@ void UJTSExpeditionSubsystem::AdvanceMarsBMBattery()
     const int32 CrewSize = Mode ? Mode->GetNumPlayers() : 0;
     const auto PreviousCapacity = Battery.CapacityStage;
     const bool bCrewChanged = State && !State->IsWaitingToStart() && CrewSize > 0 && Battery.UpdateCrewSize(CrewSize);
-    if (bCrewChanged || Battery.CapacityStage != PreviousCapacity) RequestSave();
+    if (bCrewChanged || Battery.CapacityStage != PreviousCapacity)
+    {
+        Snapshot.Mine.Skills.MergeBattery(Battery);
+        RequestSave();
+    }
     if (!Battery.bPowered)
     {
         MarsBMLastUpdate = Now;
@@ -94,6 +98,7 @@ void UJTSExpeditionSubsystem::EnsureDebugMarsBMPower()
     if (Battery.LightingTier() < EJTSBMLightingTier::Medium)
         Battery.ReserveSeconds = FMath::Max(Battery.ReserveSeconds, Battery.UnlockedCapacitySeconds());
     Battery.bPowered = true;
+    Snapshot.Mine.Skills.MergeBattery(Battery);
     if (auto* State = GetWorld()->GetGameState<AJTSGameState>()) State->PublishMarsBMBattery(Battery);
 }
 
@@ -102,6 +107,7 @@ void UJTSExpeditionSubsystem::GrantDebugMarsBMUpgradePoint()
     if (!GetWorld() || GetWorld()->GetNetMode() == NM_Client) return;
     AdvanceMarsBMBattery();
     Snapshot.MarsBMBattery.GrantUpgradePoint(MarsBMRandom);
+    Snapshot.Mine.Skills.MergeBattery(Snapshot.MarsBMBattery);
     if (auto* State = GetWorld()->GetGameState<AJTSGameState>()) State->PublishMarsBMBattery(Snapshot.MarsBMBattery);
     RequestSave();
 }
@@ -111,6 +117,7 @@ bool UJTSExpeditionSubsystem::TrySelectMarsBMUpgrade(int32 OfferLevel, int32 Cho
     if (!GetWorld() || GetWorld()->GetNetMode() == NM_Client || !Snapshot.FacilityFlagIds.Contains(SolarPower)) return false;
     AdvanceMarsBMBattery();
     if (!Snapshot.MarsBMBattery.SelectUpgrade(OfferLevel, ChoiceIndex)) return false;
+    Snapshot.Mine.Skills.MergeBattery(Snapshot.MarsBMBattery);
     if (auto* State = GetWorld()->GetGameState<AJTSGameState>()) State->PublishMarsBMBattery(Snapshot.MarsBMBattery);
     RequestSave();
     return true;
@@ -153,6 +160,7 @@ FJTSBMIntakeCue UJTSExpeditionSubsystem::DepositBM(int32 Count, int32 Grams)
     if (!GetWorld() || GetWorld()->GetNetMode() == NM_Client || !Snapshot.FacilityFlagIds.Contains(SolarPower)) return {};
     AdvanceMarsBMBattery();
     const FJTSBMIntakeCue Cue = Snapshot.MarsBMBattery.DepositMass(Count, Grams, MarsBMRandom);
+    Snapshot.Mine.Skills.MergeBattery(Snapshot.MarsBMBattery);
     // Starting the circuit already publishes and saves the new reserve and facility flag together.
     if (Cue.WeightGrams > 0 && Snapshot.MarsBMBattery.CanIgnite() && TryIgniteMarsBMBattery()) return Cue;
     if (auto* State = GetWorld()->GetGameState<AJTSGameState>()) State->PublishMarsBMBattery(Snapshot.MarsBMBattery);

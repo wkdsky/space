@@ -48,6 +48,17 @@ void UJTSHealthComponent::SetInvulnerable(bool bEnabled)
 
 float UJTSHealthComponent::ApplyDamage(float Damage, AController* InstigatorController, AActor* DamageCauser, bool bBypassArmor)
 {
+	return ApplyDamageInternal(Damage, InstigatorController, DamageCauser, bBypassArmor, false);
+}
+
+float UJTSHealthComponent::ApplyUnblockableDamage(float Damage, AActor* DamageCauser)
+{
+	return ApplyDamageInternal(Damage, nullptr, DamageCauser, true, true);
+}
+
+float UJTSHealthComponent::ApplyDamageInternal(float Damage, AController* InstigatorController, AActor* DamageCauser,
+	bool bBypassArmor, bool bUnblockable)
+{
 	if (!CanModifyHealth() || bInvulnerable || IsDead() || !FMath::IsFinite(Damage) || Damage <= 0.0f)
 	{
 		return 0.0f;
@@ -86,8 +97,14 @@ float UJTSHealthComponent::ApplyDamage(float Damage, AController* InstigatorCont
 			// Proportional defense also applies to sub-one damage and rapid volleys.
 			Damage *= 1.f - AbilityDefense;
 		}
-		if (auto* Support = GetOwner() ? GetOwner()->FindComponentByClass<UJTSStellarSupportComponent>() : nullptr)
-			Damage = Support->AbsorbDamage(Damage, DamageCauser);
+		if (!bUnblockable)
+			if (auto* Support = GetOwner() ? GetOwner()->FindComponentByClass<UJTSStellarSupportComponent>() : nullptr)
+				Damage = Support->AbsorbDamage(Damage, DamageCauser);
+	}
+	if (FinalDamageFilter.IsBound())
+	{
+		Damage = FinalDamageFilter.Execute(Damage);
+		if (!FMath::IsFinite(Damage) || Damage <= 0.f) return 0.f;
 	}
 	const float PreviousHealth = CurrentHealth;
 	CurrentHealth = FMath::Clamp(CurrentHealth - Damage, 0.0f, MaxHealth);

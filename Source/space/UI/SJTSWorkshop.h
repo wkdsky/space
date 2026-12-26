@@ -33,6 +33,7 @@ private:
     void FrameLine();
     FVector2D Pointer{-1,-1};
     int PreviousCount=-1;
+    int ShelfPage=0;
     bool Panning=false;
     int Tool=-1,Rotation=0,Selected=0,Belt=0,Unit=-1;
     bool Moving=false,Vertical=false,Reverse=false;
