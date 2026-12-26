@@ -22,6 +22,7 @@
 #include "UObject/UnrealType.h"
 #include "space/Characters/JTSPlanetBoss.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSCharacterVitalsComponent.h"
 #include "space/Components/JTSBossEmergenceFeedbackComponent.h"
 #include "space/Components/JTSBossDeathPresentationComponent.h"
 #include "space/Player/JTSCharacter.h"
@@ -113,6 +114,11 @@ bool FJTSBossCombatTest::RunTest(const FString&)
 	auto* PC = S.World->SpawnActor<APlayerController>(); PC->Possess(Pawn);
 	if (!Pawn->HasActorBegunPlay()) Pawn->DispatchBeginPlay();
 	Pawn->GetHealthComponent()->SetMaxHealth(1000, true);
+	// Keep damage deltas exact across randomly selected attack windows and the post-death wait.
+	auto* Vitals = Pawn->GetVitalsComponent();
+	auto* Regen = FindFProperty<FFloatProperty>(Vitals->GetClass(), TEXT("MaxRegenPerSecond"));
+	if (!TestNotNull(TEXT("Test pawn regeneration setting"), Regen)) return false;
+	Regen->SetPropertyValue_InContainer(Vitals, 0.f);
 	auto PositionPlayer = [&](float Distance) {
 		const FVector Location = S.Project(Boss->GetActorLocation() + Boss->GetActorForwardVector() * Distance);
 		Pawn->SetActorLocationAndRotation(Location + S.Planet->GetRadialUpVector(Location) * 90, Rotation, false);

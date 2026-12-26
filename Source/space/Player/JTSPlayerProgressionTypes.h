@@ -64,8 +64,10 @@ struct SPACE_API FJTSAbilityAllocation
  */
 struct SPACE_API FJTSPlayerProgressionRules
 {
-	static constexpr int32 MaximumLevel = 101;
 	static constexpr int32 MaximumAbilityRank = 5;
+	static constexpr int32 AbilityCount = static_cast<int32>(EJTSPlayerAbility::Defense) + 1;
+	static constexpr int32 MaximumLevel = 1 + AbilityCount * MaximumAbilityRank;
+	static constexpr int32 PreviousLevelCap = 101;
 	static constexpr int32 ItemStackLimit = 99;
 
 	/** Experience needed to advance from the supplied one-based level. Zero means the level cap. */
@@ -79,7 +81,10 @@ struct SPACE_API FJTSPlayerProgressionRules
 	static int32 GetCriticalChancePercent(int32 AbilityRank);
 	/** Flat health added to the character's Blueprint-authored base capacity. */
 	static float GetHealthBonus(int32 AbilityRank);
-	/** Flat damage blocked per non-bypassing hit; never a percentage reduction. */
+	/** Automatic gains taper early, so carrying supplies is a viable first point. */
+	static float GetLevelHealthBonus(int32 Level);
+	static float GetAttackBonus(int32 Level);
+	/** Fraction of combat damage blocked after equipment. Hazards may bypass defense. */
 	static float GetDefense(int32 AbilityRank);
 	static constexpr float CriticalDamageMultiplier = 1.75f;
 };

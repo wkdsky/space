@@ -56,7 +56,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Health")
 	void SetMaxHealth(float NewMaxHealth, bool bFillHealth = true);
 
-	/** Server-only flat defense, applied after authored armor; a normal hit retains at least one damage. */
+	/** Server-only combat damage reduction fraction, applied after authored armor. */
 	void SetAbilityDefense(float Defense);
 
 	/** Server-only restore path for an expedition snapshot. Normal gameplay must still use damage/heal. */

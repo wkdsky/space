@@ -148,6 +148,7 @@ void AJTSMineSettlement::UpdateStations()
     // A station can be used after a new expedition replaces the snapshot
     // and before the first settlement timer callback.
     Initialize(S);
+    PublishProduction();
     if(S.Guards.Num()!=Guards.Num())
     {
         S.Guards.Reset();
@@ -176,6 +177,18 @@ void AJTSMineSettlement::UpdateStations()
             Can=!On && Flag(KeyFlag) && Cleared(4+I,0);
             if(!Can) Text=On?TEXT("已授权"):!Flag(KeyFlag)?TEXT("需要共享密钥"):TEXT("先清除控制平台守军");
             break;
+        case A::Authority:
+        {
+            const bool Clear=AuthorityAreaClear(I);
+            const bool Prior=I==1 || (S.HasAuthorization(1) && (I==2 || S.HasAuthorization(2)));
+            On=S.HasAuthorization(I);
+            Can=!On && Flag(AccessFlag) && Prior && Clear;
+            if(On) Text=TEXT("全队已授权");
+            else if(!Flag(AccessFlag)) Text=TEXT("先解锁 N0 双中控");
+            else if(!Prior) Text=TEXT("先领取上一区加工权限");
+            else Text=Clear?TEXT("接管加工权限"):TEXT("清除本区驻军");
+            break;
+        }
         case A::Indicator: On=Flag(ReaderFlags[I]);break;
         case A::Lever:
             Show=Defeated(King) || Flag(LeverFlag);
@@ -230,8 +243,8 @@ void AJTSMineSettlement::UpdateStations()
             if(I>=0) Text+=S.Plants[I].Held()?TEXT(" · 已占领"):TEXT(" · 未控制");
             break;
         case A::Split:
-            Can=!S.Plants.ContainsByPredicate([](const auto& F){return !F.Held();});
-            Text=Can?FString::Printf(TEXT("直存%d 加工%d"),4-S.Split,S.Split):TEXT("需控制四厂");break;
+            Can=S.PlayerProduction();
+            Text=Can?FString::Printf(TEXT("直存%d 加工%d"),4-S.Split,S.Split):TEXT("需控制四厂并集齐四项权限");break;
         case A::Relay:
             On=S.Plants[I].Held();Can=!On && Cleared(I,5);
             Text=On?TEXT("已接管"):!Can?TEXT("清除厂内守军"):S.Plants[I].Locks>0?TEXT("拆除锁扣"):TEXT("架设中继");break;
@@ -259,6 +272,10 @@ void AJTSMineSettlement::Use(AJTSMineStation& P,AJTSCharacter& C)
     }
     switch(P.Action)
     {
+    case A::Authority:
+        // UpdateStations and CanExecuteInteraction just rechecked clearance, order, range and possession.
+        if(!Expedition->SetFacilityFlag(FJTSMineProgress::AuthFlag(I))) return;
+        break;
     case A::Key: Expedition->SetFacilityFlag(KeyFlag);break;
     case A::Reader:
         Expedition->SetFacilityFlag(ReaderFlags[I]);

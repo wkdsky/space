@@ -79,6 +79,9 @@ void AJTSPlayerController::ShowExpeditionNotice(const FText& Message, float Vert
 #include "space/World/JTSSpaceWorldManager.h"
 #include "space/Components/JTSCompressedSpaceComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "space/Systems/JTSMarsPerceptionSubsystem.h"
+#include "space/World/Facility/JTSFacilityHazard.h"
 #include "Camera/CameraComponent.h"
 #include "space/World/JTSSpaceDebugTravelManager.h"
 #include "space/World/JTSPlanetLandingManager.h"
@@ -1499,6 +1502,8 @@ void AJTSPlayerController::UpdateCameraManager(float DeltaSeconds)
 		}
 	}
 	Super::UpdateCameraManager(DeltaSeconds);
+	const float PreviousSporeBlend = SporeViewBlend;
+	SporeViewBlend = 0.f;
 	if (IsLocalController() && PlayerCameraManager) UpdateFlightOrbit(DeltaSeconds);
 	if (IsLocalController() && PlayerCameraManager && GetWorld()->GetFirstPlayerController() == this)
 	{
@@ -1515,8 +1520,40 @@ void AJTSPlayerController::UpdateCameraManager(float DeltaSeconds)
 	if (IsLocalController() && GetViewTarget() == GetPawn())
 	{
 		if (auto* CrewPawn = Cast<AJTSCharacter>(GetPawn()))
+		{
 			CrewPawn->UpdateCommunicatorView(*this);
+			// The view may be several metres behind or above a player still breathing spores.
+			const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>();
+			const FVector Head = AJTSFacilityHazard::GetSporeSampleLocation(*CrewPawn);
+			const auto* Fog = Perception ? Perception->ImmersedFog(Head) : nullptr;
+			if (PlayerCameraManager && (Fog || PreviousSporeBlend > 0.f))
+			{
+				// Fade on crossing the surface. This is purely optical, damage uses the current sample.
+				const float Blend = FMath::FInterpConstantTo(PreviousSporeBlend, Fog ? 1.f : 0.f,
+					DeltaSeconds, Fog ? 7.5f : 2.1f);
+				if (Fog && (!SporeView || SporeView->Parent != Fog->ImmersedView))
+					SporeView = UMaterialInstanceDynamic::Create(Fog->ImmersedView, this);
+				if (SporeView && Blend > 0.f)
+				{
+					const FVector Offset = Head - PlayerCameraManager->GetCameraLocation();
+					SporeView->SetVectorParameterValue(TEXT("HeadOffset"), FLinearColor(Offset.X, Offset.Y, Offset.Z, Blend));
+					FPostProcessSettings Settings;
+					Settings.AddBlendable(SporeView, 1.f);
+					PlayerCameraManager->AddCachedPPBlend(Settings, 1.f);
+					SporeViewBlend = Blend;
+				}
+			}
+		}
 	}
+}
+
+void AJTSPlayerController::UpdateHiddenComponents(const FVector& ViewLocation, TSet<FPrimitiveComponentId>& Hidden)
+{
+	Super::UpdateHiddenComponents(ViewLocation, Hidden);
+	// Avoid integrating through the third-person spring arm a second time. View-local only.
+	if (SporeViewBlend >= 1.f)
+		if (const auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
+			Perception->HideSporeMeshes(Hidden);
 }
 
 void AJTSPlayerController::ServerRequestDebugPlanet_Implementation(FName PlanetId, bool bSetDefault)

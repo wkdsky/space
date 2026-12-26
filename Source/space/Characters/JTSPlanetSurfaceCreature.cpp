@@ -20,6 +20,7 @@
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSExperienceRewardComponent.h"
 #include "space/Components/JTSMirrorDefenseComponent.h"
 #include "space/Components/JTSNestBlockadeComponent.h"
 #include "space/Components/JTSColonyDefenseComponent.h"
@@ -61,6 +62,7 @@ AJTSPlanetSurfaceCreature::AJTSPlanetSurfaceCreature()
 	CombatBody->SetGenerateOverlapEvents(false);
 	CombatBody->SetCanEverAffectNavigation(false);
 	Health = CreateDefaultSubobject<UJTSHealthComponent>(TEXT("Health"));
+	ExperienceReward = CreateDefaultSubobject<UJTSExperienceRewardComponent>(TEXT("ExperienceReward"));
 	Steering = CreateDefaultSubobject<UJTSPlanetSurfaceSteeringComponent>(TEXT("SurfaceSteering"));
 	MirrorDefense = CreateDefaultSubobject<UJTSMirrorDefenseComponent>(TEXT("MirrorDefense"));
 	MirrorDefense->AddTickPrerequisiteActor(this);
@@ -620,7 +622,17 @@ void AJTSPlanetSurfaceCreature::UpdateBehavior()
 	Body->ComponentVelocity = FVector::ZeroVector;
 	SetActorTickEnabled(false);
 	if (IsHidden()) return;
-    if (auto* Louse=FindComponentByClass<UJTSLouseBehavior>()) { Louse->Advance(Dt); return; }
+    if (auto* Louse=FindComponentByClass<UJTSLouseBehavior>())
+    {
+        const FVector Start=GetActorLocation();
+        Louse->Advance(Dt);
+        // Reuse the replicated gait state. Quiet supports fidget without running in place.
+        const double Speed=FVector::Distance(Start,GetActorLocation())/Dt;
+        const auto Posture=Speed>(State==EJTSForagerState::Walk ? 14. : 30.)
+            ? EJTSForagerState::Walk : EJTSForagerState::Idle;
+        if (!Health->IsDead() && State!=Posture) SetState(Posture,0);
+        return;
+    }
     if (auto* T=FindComponentByClass<UJTSCreatureTacticsComponent>(); T && T->Update(ActivePlanet.Get(),Dt)) return;
 	if (bColonySheltered && !bEntranceDefense)
 	{

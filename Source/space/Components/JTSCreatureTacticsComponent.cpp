@@ -238,6 +238,11 @@ void UJTSCreatureTacticsComponent::RefreshPresentation()
     }
     if (!Visual) return;
     C->Mesh->SetVisibility(false);
+    if (C->ActorHasTag(TEXT("BioLouseYoung")) || C->ActorHasTag(TEXT("BioLouseAdult")))
+    {
+        // Stride amplitude is instance data. Reuse one material across the whole brood.
+        Visual->SetCustomPrimitiveDataFloat(0,Dead ? 0.f : C->State==EJTSForagerState::Walk ? 1.f : .12f);
+    }
     Visual->SetVisibility(Tactic!=EJTSCreatureTactic::LightFlock || Dead);
     if (Flock) Flock->SetVisibility(!Dead);
     if (Dead) Visual->SetRelativeRotation(FRotator(0,0,90));

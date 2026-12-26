@@ -25,6 +25,10 @@ public:
     UPROPERTY(EditAnywhere) float DamagePerSecond=1.f;
     /** Height of the visible fog surface above the bottom of Bounds, in centimetres. */
     UPROPERTY(EditAnywhere, meta=(ClampMin="0")) float MaxFogTopHeightCm=195.f;
+    /** Zero retains instantaneous clearing. Direction is along local X, or zero for opposing jets. */
+    UPROPERTY(EditAnywhere, Category="Spore Fog", meta=(ClampMin="0")) float VentSeconds = 0.f;
+    UPROPERTY(EditAnywhere, Category="Spore Fog", meta=(ClampMin="-1",ClampMax="1")) int32 VentDirection = 0;
+    UPROPERTY(EditAnywhere, Category="Spore Fog") TObjectPtr<class UMaterialInterface> ImmersedView;
     UPROPERTY(ReplicatedUsing=OnRep_FogCleared, BlueprintReadOnly) bool bFogCleared=false;
     static FVector GetSporeSampleLocation(const AJTSCharacter& Character);
     bool ContainsSporeFog(const FVector& Point) const;
@@ -55,6 +59,8 @@ private:
     UFUNCTION() void OnRep_Triggered();
     UFUNCTION() void OnRep_Warning();
     FTimerHandle UpdateTimer;
+    UPROPERTY(ReplicatedUsing=OnRep_FogCleared) double VentStartedAt = -1.;
+    double VentClock() const;
     TMap<TWeakObjectPtr<AJTSCharacter>, double> NextSporeNotice;
     double TriggerAt=0,ResetAt=0;
     bool bForcedTrigger=false;

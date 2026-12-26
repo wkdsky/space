@@ -162,6 +162,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> WalletText;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> StatusText;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> AbilityProgressText;
+	UPROPERTY(Transient) TObjectPtr<class UProgressBar> AbilityExperienceBar;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> AbilityPointsText;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> AbilityTabLabel;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> AbilityStatusText;

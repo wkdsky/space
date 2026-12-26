@@ -77,6 +77,8 @@ bool AJTSExpeditionKeyPickup::CanInteract_Implementation(APawn* Pawn) const
 }
 FText AJTSExpeditionKeyPickup::GetInteractionPrompt_Implementation(APawn*) const
 {
+	if (ImportantItemId == FJTSMineProgress::LogisticsChip())
+		return NSLOCTEXT("JTS", "MineChipPickup", "[E] 拾取物流芯片 · AUTH-N1");
 	return NSLOCTEXT("JTS", "ImportantPickupAction", "[E] 拾取");
 }
 void AJTSExpeditionKeyPickup::Interact_Implementation(APawn* Pawn)

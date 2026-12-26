@@ -260,7 +260,8 @@ void AJTSFacilityController::ApplyStatusPresentation()
         if (auto* Light = A->FindComponentByClass<ULightComponent>()) Light->SetVisibility(bActive);
         for (auto* Component:A->GetComponentsByTag(UStaticMeshComponent::StaticClass(),TEXT("FacilityPowerVisual")))
             CastChecked<UStaticMeshComponent>(Component)->SetVisibility(bActive);
-        A->SetActorHiddenInGame(!bActive);
+        // A stopped fan retains its blades when the battery is offline.
+        A->SetActorHiddenInGame(!bActive && !ActorHasTag(TEXT("HallFan")));
     }
     if (bHideMeshWhenActive)
     {

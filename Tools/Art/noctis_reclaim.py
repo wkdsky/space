@@ -8,7 +8,7 @@ ice, aqua, amber = 'bfdfff','16ecff','ff8b22'
 sides=(-1,1)
 
 
-def build_hub(add,box,sweep,data):
+def build_hub(add,box,sweep,data,external_rails=True):
     rng=np.random.default_rng(582)
     def block(x,y,z,l,w,h,c=slate,k=TRIM,tilt=0,yaw=0):
         box(k,(x,y,z),(l,w,h),c,yaw,tilt)
@@ -378,9 +378,15 @@ def build_hub(add,box,sweep,data):
         # below this one, so neither the sill nor the upright may overhang it.
         edge=[(9.33,-105.0),(10.22,-105.0),(10.53,-105.6),(16.84,-107.35)]
         sweep(SOLID,[[[x,s*y,0] for x in (-108.13,X)] for y,X in (edge if s<0 else edge[::-1])],.38,steel)
-        block(-110.42,s*15.69,-.19,4.58,2.3,.38,steel,SOLID)
-        block(-112.28,s*14.44,-.19,2.36,3.12,.38,steel,SOLID)
-        rail((-112.64,16.78*s,0),(-107.41,16.78*s,0))
+        if s<0 and not external_rails:
+            # Clip only the south exterior landing to the D1 stair stringer.
+            sweep(SOLID,[[[x,y,0],[-108.13,y,0]] for x,y in
+                         [(-111.09,-16.84),(-111.9,-14.54),(-112.48,-12.88)]],.38,steel)
+            rail((-111.11,-16.78,0),(-107.41,-16.78,0))
+        else:
+            block(-110.42,s*15.69,-.19,4.58,2.3,.38,steel,SOLID)
+            block(-112.28,s*14.44,-.19,2.36,3.12,.38,steel,SOLID)
+            rail((-112.64,16.78*s,0),(-107.41,16.78*s,0))
         rail((-107.41,16.78*s,0),(-105.76,10.83*s,0))
         for y in (11.2,12.8,14.4,16.0):
             block(-107.58,s*y,.013,.52,.07,.022,amber,LED)
@@ -402,7 +408,8 @@ def build_hub(add,box,sweep,data):
             for s in sides:
                 a=np.array([-100,0,.018])+p*(7.84+i*.62)
                 beam(a,a-.32*p+np.cross(p,[0,0,.39*s]),.076,.015,link['color'][1:])
-    for s in sides:
+    # The widened maze pass owns the exterior H socket perimeter only.
+    for s in (sides if external_rails else []):
         for x,y,X,Y in [(-99.99,11.06,-95.67,11.06),
                          (-95.67,11.06,-94.07,9.46),(-90.66,6.06,-88.99,4.41),(-88.99,4.41,-88.99,1.75)]:
             rail((x,y*s,0),(X,Y*s,0))

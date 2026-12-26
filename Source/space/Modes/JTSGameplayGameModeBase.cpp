@@ -148,10 +148,17 @@ bool AJTSGameplayGameModeBase::GrantImportantItem(FName ItemId, const FText& Not
 	auto* Expedition = GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
 	auto* State = GetGameState<AJTSGameState>();
 	if (!Expedition || !State || !Expedition->RecordImportantItem(ItemId)) return false;
-	{ Expedition->NormalizeCoordinates(); Expedition->SyncProgression(); }
-	if (!Notice.IsEmpty())
+	// RecordImportantItem has committed and synchronized both the item and its grants.
+	FText SharedNotice = Notice;
+	if (ItemId == FJTSMineProgress::LogisticsChip())
+	{
+		const FText Grant = NSLOCTEXT("JTS", "MineSourceGrant", "全队获得 AUTH-N1 · 采矿权限");
+		SharedNotice = Notice.IsEmpty() ? Grant :
+			FText::Format(NSLOCTEXT("JTS", "MineChipGrant", "{0}  ·  {1}"), Notice, Grant);
+	}
+	if (!SharedNotice.IsEmpty())
 		for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
-			if (auto* PC = Cast<AJTSPlayerController>(It->Get())) PC->ClientShowExpeditionNotice(Notice);
+			if (auto* PC = Cast<AJTSPlayerController>(It->Get())) PC->ClientShowExpeditionNotice(SharedNotice);
 	return true;
 }
 

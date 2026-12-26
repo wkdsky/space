@@ -1,4 +1,6 @@
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSExperienceRewardComponent.h"
+#include "space/Player/JTSPlayerState.h"
 #include "space/Interaction/JTSMeleeTarget.h"
 #include "space/Components/JTSStellarSupportComponent.h"
 #include "space/Components/JTSStellarTargetComponent.h"
@@ -52,7 +54,7 @@ float UJTSHealthComponent::ApplyDamage(float Damage, AController* InstigatorCont
 	}
 	// An explicit target prerequisite also protects direct ability/execution damage, which can
 	// enter the health component without going through AActor::TakeDamage.
-	if(GetOwner()->Implements<UJTSMeleeTarget>() && (IJTSMeleeTarget::Execute_BlocksAttackInitiation(GetOwner(),Cast<APawn>(DamageCauser))
+	if (GetOwner() && GetOwner()->Implements<UJTSMeleeTarget>() && (IJTSMeleeTarget::Execute_BlocksAttackInitiation(GetOwner(),Cast<APawn>(DamageCauser))
 		|| IJTSMeleeTarget::Execute_BlocksDamage(GetOwner(),Cast<APawn>(DamageCauser)))) return 0.f;
 
 	const auto* Attacker = Cast<AJTSPlayerController>(InstigatorController);
@@ -74,11 +76,15 @@ float UJTSHealthComponent::ApplyDamage(float Damage, AController* InstigatorCont
 	{
 		if (!bBypassArmor)
 		{
+			// Only player attacks against creatures benefit. Mining, friendly fire,
+			// environmental damage and scripted executions keep their own values.
+			if (GetOwner() && GetOwner()->FindComponentByClass<UJTSExperienceRewardComponent>())
+				if (const auto* Player = UJTSExperienceRewardComponent::ResolvePlayer(InstigatorController, DamageCauser))
+					Damage *= 1.f + FJTSPlayerProgressionRules::GetAttackBonus(Player->GetProgressionLevel());
 			Damage *= 1.f - FMath::Clamp(ArmorDamageReduction
 				- (Status ? Status->GetArmorReduction() : 0.f), 0.f, .8f);
-			// Fixed defense follows authored armor. Keep at least one damage per hit, but never
-			// raise an incoming hit that was already below one (e.g. fractional periodic damage).
-			Damage = FMath::Max(FMath::Min(Damage, 1.0f), Damage - AbilityDefense);
+			// Proportional defense also applies to sub-one damage and rapid volleys.
+			Damage *= 1.f - AbilityDefense;
 		}
 		if (auto* Support = GetOwner() ? GetOwner()->FindComponentByClass<UJTSStellarSupportComponent>() : nullptr)
 			Damage = Support->AbsorbDamage(Damage, DamageCauser);
@@ -160,7 +166,7 @@ void UJTSHealthComponent::SetAbilityDefense(float Defense)
 {
 	if (CanModifyHealth() && FMath::IsFinite(Defense))
 	{
-		AbilityDefense = FMath::Max(0.0f, Defense);
+		AbilityDefense = FMath::Clamp(Defense, 0.0f, FJTSPlayerProgressionRules::GetDefense(FJTSPlayerProgressionRules::MaximumAbilityRank));
 	}
 }
 

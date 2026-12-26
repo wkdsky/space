@@ -1,0 +1,296 @@
+{
+  "schema": "noctis.encounter.contract.3",
+  "reference": "src/zero.js",
+  "parameters": "data/encounter.json",
+  "time": "simulation seconds",
+  "distance": "metres, chamber-local XZ",
+  "frameStepMax": 0.016666666666666666,
+  "scope": {
+    "lobbySnapshot": [
+      "dry",
+      "furnace",
+      "sealed"
+    ],
+    "playerInventory": "existing player inventory (owner only)",
+    "itemRows": "looseItems",
+    "worldObjectPrefix": "Pickup.",
+    "airActor": "existing Shadow Mantis",
+    "editorAirPlaceholder": "Mantis.Cube",
+    "optionalPoseProxy": "PressProxy.glb",
+    "onForm": "noctis:phase",
+    "onWin": "noctis:press-offline",
+    "onReceipt": "noctis:chip"
+  },
+  "priority": [
+    "committed_drop",
+    "no_living_players",
+    "hp_phase_check",
+    "wave_spawners",
+    "movement",
+    "boss_contact",
+    "living_players_repair_revive_attack",
+    "chase_and_dive"
+  ],
+  "forms": [
+    {
+      "form": "Phase01",
+      "start": "wake",
+      "entry": "press",
+      "armour": "closed_outside_windows"
+    },
+    {
+      "form": "Phase02",
+      "atOrBelow": 0.7,
+      "entry": "dry ? aim : flood",
+      "armour": "closed_outside_windows"
+    },
+    {
+      "form": "Phase03",
+      "atOrBelow": 0.35,
+      "entry": "wave",
+      "armour": "exposed"
+    }
+  ],
+  "swap": {
+    "cancel": [
+      "current_action",
+      "hit_set",
+      "queued_combo",
+      "boss_telegraph",
+      "shock_fronts",
+      "impact_fx",
+      "clamp"
+    ],
+    "keep": [
+      "max",
+      "hp",
+      "team",
+      "ground",
+      "air",
+      "groundAt",
+      "airAt",
+      "diveAt",
+      "turn",
+      "opt",
+      "damage_ledger"
+    ],
+    "reset": {
+      "seq": 0
+    },
+    "eventFields": [
+      "from",
+      "to",
+      "form",
+      "at",
+      "swap",
+      "cutAction",
+      "linked",
+      "clip"
+    ],
+    "timing": "Emit on entry, including initial form. On shift, new action id in action. Never switch HP owner."
+  },
+  "actions": {
+    "wake": {
+      "duration": 5,
+      "next": "cycle"
+    },
+    "shift": {
+      "timeRef": "phases[].swap",
+      "vulnerable": true,
+      "next": "cycle[0]"
+    },
+    "press": {
+      "target": "alive_round_robin",
+      "trackRef": "phases[].track",
+      "timeRef": "phases[].press",
+      "hitRef": "moves.press",
+      "onCatch": "clamp",
+      "next": "cycle"
+    },
+    "second": {
+      "target": "other_alive_else_self",
+      "track": 0,
+      "hitRef": "moves.second",
+      "onCatch": "clamp",
+      "next": "cycle"
+    },
+    "low": {
+      "timeRef": "moves.low[0]",
+      "next": "sweep",
+      "side": "radius <= 29"
+    },
+    "high": {
+      "timeRef": "moves.high[0]",
+      "next": "sweep",
+      "side": "radius >= 27"
+    },
+    "sweep": {
+      "duration": 2.6,
+      "degrees": 180,
+      "angleToleranceRadians": 0.14,
+      "damage": 14,
+      "next": "cycle"
+    },
+    "open": {
+      "timeRef": "phases[].recovery",
+      "vulnerable": true,
+      "next": "cycle"
+    },
+    "clamp": {
+      "timeRef": "phases[].trap",
+      "vulnerable": true,
+      "seek": "first entry AFTER next open",
+      "next": "cycle"
+    },
+    "flood": {
+      "ifDry": "aim",
+      "timeRef": "field.tell",
+      "next": "current"
+    },
+    "current": {
+      "timeRef": "field.live",
+      "contact": "all radii, min foot clearance over contact <= field.height",
+      "dedup": "actionId/playerId",
+      "next": "cycle"
+    },
+    "aim": {
+      "target": "min_radius_then_min_id",
+      "track": 1.44,
+      "hitRef": "moves.aim",
+      "next": "cycle"
+    },
+    "wave": {
+      "timeRef": "ring.tell",
+      "count": 1,
+      "next": "front"
+    },
+    "double": {
+      "timeRef": "ring.tell",
+      "count": 2,
+      "next": "front"
+    },
+    "front": {
+      "duration": "(ring.end-ring.origin)/ring.speed+(count-1)*ring.gap",
+      "contact": "intersect radial band with step, min foot clearance over overlap <= ring.height",
+      "dedup": "actionId/playerId/ringIndex",
+      "next": "cycle"
+    },
+    "drop": {
+      "duration": 3.2,
+      "entry": "furnace && hp <= max * meltdown",
+      "cancel": "all damage, spawning and adds",
+      "exit": "credit remaining HP to finisher once",
+      "next": "won"
+    },
+    "won": {
+      "terminal": true
+    },
+    "lost": {
+      "terminal": true
+    }
+  },
+  "projection": {
+    "poseInput": [
+      "phase",
+      "action.kind",
+      "action.start",
+      "action.end",
+      "action.id",
+      "action.side",
+      "action.who",
+      "action.x",
+      "action.z",
+      "action.tracking",
+      "action.angle",
+      "action.high",
+      "action.count"
+    ],
+    "suggestedRigRoles": [
+      "base",
+      "core",
+      "contactL",
+      "contactR",
+      "impactCenter"
+    ],
+    "mustNotDriveGameplay": [
+      "montage_runtime",
+      "mesh_bounds",
+      "particle_hit",
+      "cosmetic_socket_location"
+    ]
+  },
+  "player": {
+    "hp": 100,
+    "move": 7,
+    "dash": {
+      "duration": 0.27,
+      "protection": 0.31,
+      "cooldown": 3,
+      "blockedImmunity": [
+        "current",
+        "front"
+      ]
+    },
+    "ordinaryHitProtection": 0.46,
+    "revive": {
+      "metres": 4,
+      "personSeconds": 2,
+      "hp": 48,
+      "protection": 2
+    },
+    "repair": {
+      "maxUses": 2,
+      "thresholdExclusive": 41,
+      "sinceLastHit": 2.6,
+      "amount": 38
+    },
+    "testAttack": {
+      "interval": 0.25,
+      "boss": 46,
+      "add": 31
+    },
+    "item": {
+      "timeBetweenUses": 0.88,
+      "maxHPLossFraction": 0.025,
+      "removeAddsRadius": 6,
+      "spendOnMiss": true,
+      "refundOnWipe": false
+    }
+  },
+  "adds": {
+    "ground": {
+      "hp": 50,
+      "melee": 5,
+      "period": 1.9,
+      "range": 1.75,
+      "source": "DoorD"
+    },
+    "air": {
+      "hp": 68,
+      "trackingWithinLock": 0.62,
+      "diveHit": 12,
+      "returnTime": 1.42,
+      "nextHuntDelay": 4.8,
+      "simultaneousLockOrDive": [
+        1,
+        1,
+        2,
+        2
+      ],
+      "lockGap": [
+        2.6,
+        2.6,
+        1.26,
+        1.26
+      ],
+      "blockNewLocks": [
+        "flood.remaining < 2.8",
+        "current",
+        "wave",
+        "double",
+        "front",
+        "second"
+      ]
+    }
+  }
+}

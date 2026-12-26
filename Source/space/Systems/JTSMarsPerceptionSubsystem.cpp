@@ -1,6 +1,7 @@
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
 
 #include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -481,6 +482,23 @@ void UJTSMarsPerceptionSubsystem::RegisterFog(AActor* Source, float Radius, floa
 void UJTSMarsPerceptionSubsystem::UnregisterFog(AActor* Source)
 {
     Fog.Remove(Source);
+}
+
+const AJTSFacilityHazard* UJTSMarsPerceptionSubsystem::ImmersedFog(const FVector& Point) const
+{
+    for (const auto& Entry : Fog)
+    {
+        const auto* Hazard = Cast<AJTSFacilityHazard>(Entry.Key.Get());
+        if (Hazard && Hazard->ImmersedView && Hazard->ContainsSporeFog(Point)) return Hazard;
+    }
+    return nullptr;
+}
+
+void UJTSMarsPerceptionSubsystem::HideSporeMeshes(TSet<FPrimitiveComponentId>& Hidden) const
+{
+    for (const auto& Entry : Fog)
+        if (const auto* Hazard = Cast<AJTSFacilityHazard>(Entry.Key.Get()); Hazard && Hazard->ImmersedView)
+            Hidden.Add(Hazard->Visual->GetPrimitiveSceneId());
 }
 
 float UJTSMarsPerceptionSubsystem::GetFogDensity(const FVector& Point) const

@@ -4,6 +4,7 @@
 #include "Misc/ScopeExit.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/SplineComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/GameInstance.h"
@@ -120,6 +121,40 @@ bool FJTSMarsPerceptionB1B2::RunTest(const FString&)
     TestTrue(TEXT("Dense fog shortens waist lamp to 3 m"), Perception->GetWaistLampRange(Player) == 300.f
         && !Perception->IsIlluminated(Front) && Perception->IsIlluminated(Site + FVector(240, 0, 40)));
     Fog->Destroy();
+
+    // A rotated hazard tests local fan axes as well as server damage/perception timing.
+    const FVector Lane = Site + FVector(0, 0, 5000);
+    auto* Jet = World->SpawnActor<AJTSFacilityHazard>(Lane, FRotator(0, 90, 0));
+    Jet->CompletedFlag = TEXT("TestCrossFlow");
+    Jet->Bounds->SetBoxExtent(FVector(1000, 190, 90));
+    Jet->VentSeconds = 4.f;
+    auto* Bank = World->SpawnActor<AJTSFacilityHazard>(Lane + Jet->GetActorRightVector() * 490., Jet->GetActorRotation());
+    Bank->Bounds->SetBoxExtent(FVector(1200, 300, 90));
+    const FVector End = Jet->GetActorForwardVector() * 850.;
+    Expedition->SetFacilityFlag(Jet->CompletedFlag);
+    Advance(1.6);
+    const auto& Wake = Bank->Visual->GetCustomPrimitiveData().Data;
+    TestTrue(TEXT("An adjacent bank receives the purge on its near edge but remains toxic"),
+        Wake.Num() >= 7 && Wake[3] == 300.f && Wake[5] == 4.f && FMath::IsNearlyEqual(Wake[6], 1.2f)
+        && Bank->ContainsSporeFog(Bank->GetActorLocation()));
+    TestTrue(TEXT("Opposed jets leave the middle toxic until both fronts meet"),
+        !Jet->ContainsSporeFog(Lane + End) && !Jet->ContainsSporeFog(Lane - End)
+        && Perception->GetFogDensity(Lane) > 0.f && !Jet->bFogCleared);
+    Advance(3.);
+    TestTrue(TEXT("Purge reaches the centre"), Jet->bFogCleared && Perception->GetFogDensity(Lane) == 0.f);
+    Expedition->ClearFacilityFlag(Jet->CompletedFlag);
+    Advance(.4);
+    TestTrue(TEXT("Cutting power stops the wake"), Wake.Num() >= 7 && Wake[5] == 0.f);
+    Bank->Destroy();
+    Jet->VentDirection = -1;
+    Expedition->SetFacilityFlag(Jet->CompletedFlag);
+    Advance(1.6);
+    TestTrue(TEXT("Single fan sweeps inward only from its own end"),
+        !Jet->ContainsSporeFog(Lane + End) && Jet->ContainsSporeFog(Lane - End));
+    Expedition->ClearFacilityFlag(Jet->CompletedFlag);
+    Advance(.4);
+    TestTrue(TEXT("Interrupted purge resets exposure"), Jet->ContainsSporeFog(Lane + End));
+    Jet->Destroy();
 
     const FVector FarSide = Site - FVector(2400, 0, 0);
     auto* RoomWideZone = World->SpawnActor<AJTSInteriorZone>(Site - FVector(1000, 0, 0), FRotator::ZeroRotator);

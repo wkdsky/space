@@ -3277,7 +3277,9 @@ void AJTSCharacter::RefreshVitalsHealthCapacity(bool bGrantCapacityIncrease)
 	const AJTSPlayerState* const State = GetProgressionPlayerState();
 	const int32 HealthRank = State ? State->GetAbilityRank(EJTSPlayerAbility::Health) : 0;
 	const float PreviousMaxHealth = HealthComponent->GetMaxHealth();
-	const float NewMaxHealth = (PlayerMaxHealth + FJTSPlayerProgressionRules::GetHealthBonus(HealthRank))
+	const int32 Level = State ? State->GetProgressionLevel() : 1;
+	const float NewMaxHealth = (PlayerMaxHealth + FJTSPlayerProgressionRules::GetLevelHealthBonus(Level)
+		+ FJTSPlayerProgressionRules::GetHealthBonus(HealthRank))
 		* VitalsComponent->GetHealthCapacityMultiplier();
 	HealthComponent->SetMaxHealth(NewMaxHealth, false);
 	if (bGrantCapacityIncrease && NewMaxHealth > PreviousMaxHealth) HealthComponent->Heal(NewMaxHealth - PreviousMaxHealth);

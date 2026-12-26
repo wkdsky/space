@@ -6,6 +6,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSExperienceRewardComponent.h"
 #include "space/Components/JTSCompressedSpaceComponent.h"
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/World/JTSSpaceWorldManager.h"
@@ -19,7 +20,17 @@ AJTSSpaceEncounterUnit::AJTSSpaceEncounterUnit()
     Health=CreateDefaultSubobject<UJTSHealthComponent>(TEXT("Health"));
 }
 void AJTSSpaceEncounterUnit::OnRep_Team() { Mesh->SetCustomDepthStencilValue(TeamId+(bHostile?40:0)); }
-void AJTSSpaceEncounterUnit::BeginPlay() { Super::BeginPlay(); AuthoredMeshScale=Mesh->GetRelativeScale3D(); OnRep_Visual(); if (HasAuthority()) Health->OnDeath.AddDynamic(this,&ThisClass::OnDeath); }
+void AJTSSpaceEncounterUnit::BeginPlay()
+{
+    Super::BeginPlay();
+    AuthoredMeshScale=Mesh->GetRelativeScale3D();
+    OnRep_Visual();
+    if (!HasAuthority()) return;
+    // Rock fragments share this actor but are resources, not defeated creatures.
+    if (bLightSailRay && !FindComponentByClass<UJTSExperienceRewardComponent>())
+        NewObject<UJTSExperienceRewardComponent>(this)->RegisterComponent();
+    Health->OnDeath.AddDynamic(this,&ThisClass::OnDeath);
+}
 void AJTSSpaceEncounterUnit::OnRep_Visual()
 {
     const auto* Defaults=GetClass()->GetDefaultObject<AJTSSpaceEncounterUnit>();

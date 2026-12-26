@@ -15,7 +15,7 @@ UENUM()
 enum class EJTSMineAction : uint8
 {
     Key, Reader, Lever, Scent, Socket, Exchange, Worm, Harvest, Plow,
-    Manufacture, Research, Assign, Select, Split, Relay, Indicator, Visual, BioFeed, BioMode, BioOutlet, Spread, Doser
+    Manufacture, Research, Assign, Select, Split, Relay, Indicator, Visual, BioFeed, BioMode, BioOutlet, Spread, Doser, Authority
 };
 
 UCLASS()
@@ -24,6 +24,8 @@ class SPACE_API AJTSMineStation : public AActor, public IInteractable
     GENERATED_BODY()
 public:
     AJTSMineStation();
+    UPROPERTY(ReplicatedUsing=BindAuthorityTrigger) TObjectPtr<class ATriggerBox> AuthorityTrigger;
+    UFUNCTION() void BindAuthorityTrigger();
     void SetupScreen();
     FVector InteractionPoint(const APawn* Pawn) const;
     bool IsTable() const { return Action==EJTSMineAction::Manufacture && Slot==2; }
@@ -60,6 +62,7 @@ protected:
 private:
     UPROPERTY() TObjectPtr<UMaterialInterface> IdleMaterial;
     UPROPERTY() TObjectPtr<UStaticMesh> IdleGeometry;
+    UPROPERTY(Transient) TObjectPtr<class UBoxComponent> AuthorityQuery;
     UFUNCTION() void Refresh();
 };
 
@@ -123,6 +126,14 @@ class SPACE_API AJTSMineSettlement : public AJTSPlanetEnemySettlement
 {
     GENERATED_BODY()
 public:
+    AJTSMineSettlement();
+    UPROPERTY(ReplicatedUsing=RefreshProduction) uint8 ProductionState=0;
+    bool IsPlantHeld(int32 I) const { return I>=0 && I<4 && (ProductionState & (1<<I))!=0; }
+    bool IsPlantAuthorized(int32 I) const { return I>=0 && I<4 && (ProductionState & (16<<I))!=0; }
+    bool IsProductionOnline() const { return ProductionState==0xff; }
+    UFUNCTION() void RefreshProduction();
+    void PublishProduction();
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
     UPROPERTY(EditInstanceOnly) TObjectPtr<AJTSPlanetAnchor> Planet;
     UPROPERTY(EditInstanceOnly) TArray<FJTSMineGuard> Guards;
     UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Mine|Combat") TObjectPtr<UJTSMarsRobotProfile> RobotProfile;
@@ -178,7 +189,14 @@ private:
     FJTSMineProgress& State() const;
     TArray<FJTSMineSentry> Sentries,Mobile;
     TArray<TWeakObjectPtr<AJTSPlanetSurfaceCreature>> Units;
-    TArray<TWeakObjectPtr<class AStaticMeshActor>> Loads;
+    struct FAuthorityPost
+    {
+        TWeakObjectPtr<AJTSPlanetEnemySettlement> Settlement;
+        bool bPopulated=false;
+    };
+    TArray<FAuthorityPost> AuthorityPosts[3];
+    void BindAuthorityStations();
+    bool AuthorityAreaClear(int32 Slot);
     TArray<FJTSMineCargo> Cargo;
     void StepReclaim(float Dt);
     void UpdateBioStation(AJTSMineStation& Station);
@@ -222,7 +240,6 @@ private:
     FVector FleetPoint(const FJTSMineUnit& Unit) const;
     FVector WavePoint(const FJTSMineWave& Wave) const;
     bool Pay(FIntVector Price,bool Commit);
-    AStaticMeshActor* Visual(TWeakObjectPtr<AStaticMeshActor>& Ref,UStaticMesh* Mesh);
     AJTSCharacter* Nearest(FVector Point,float Radius) const;
     bool Flag(FName Id) const;
     bool Defeated(FName Id) const;

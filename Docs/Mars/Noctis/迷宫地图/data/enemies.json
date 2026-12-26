@@ -1,0 +1,1769 @@
+{
+  "schema": "noctis.enemies.1",
+  "spawns": [
+    {
+      "id": "A1_enemy_1",
+      "home": "A1",
+      "body": "small",
+      "hp": 14,
+      "xyz": [
+        -25.6,
+        0.07,
+        79.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "A1_enemy_2",
+      "home": "A1",
+      "body": "small",
+      "hp": 14,
+      "xyz": [
+        -22.38,
+        0.07,
+        78.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "A2_enemy_1",
+      "home": "A2",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -44.6,
+        7.07,
+        46.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "A2_enemy_2",
+      "home": "A2",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -41.38,
+        7.07,
+        45.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "A2_enemy_3",
+      "home": "A2",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -44.2,
+        7.07,
+        43.34
+      ],
+      "slot": null
+    },
+    {
+      "id": "A3_enemy_1",
+      "home": "A3",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -76.6,
+        13.07,
+        6.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "A3_enemy_2",
+      "home": "A3",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -73.38,
+        13.07,
+        5.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "A3_enemy_3",
+      "home": "A3",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -76.2,
+        13.07,
+        3.34
+      ],
+      "slot": null
+    },
+    {
+      "id": "A3_enemy_4",
+      "home": "A3",
+      "body": "medium",
+      "hp": 44,
+      "xyz": [
+        -73.65,
+        13.07,
+        3.3899999999999997
+      ],
+      "slot": null
+    },
+    {
+      "id": "A4_enemy_1",
+      "home": "A4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -107.6,
+        22.07,
+        -28.67
+      ],
+      "slot": null
+    },
+    {
+      "id": "A4_enemy_2",
+      "home": "A4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -104.38,
+        22.07,
+        -29.3
+      ],
+      "slot": null
+    },
+    {
+      "id": "A4_enemy_3",
+      "home": "A4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -107.2,
+        22.07,
+        -31.66
+      ],
+      "slot": null
+    },
+    {
+      "id": "A4_enemy_4",
+      "home": "A4",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        -104.65,
+        22.07,
+        -31.61
+      ],
+      "slot": null
+    },
+    {
+      "id": "A4_enemy_5",
+      "home": "A4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -109.4,
+        22.07,
+        -30.6
+      ],
+      "slot": null
+    },
+    {
+      "id": "A4_enemy_6",
+      "home": "A4",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        -102.4,
+        22.07,
+        -28.05
+      ],
+      "slot": null
+    },
+    {
+      "id": "A5_enemy_1",
+      "home": "A5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -157.6,
+        32.07,
+        -58.67
+      ],
+      "slot": null
+    },
+    {
+      "id": "A5_enemy_2",
+      "home": "A5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -154.38,
+        32.07,
+        -59.3
+      ],
+      "slot": null
+    },
+    {
+      "id": "A5_enemy_3",
+      "home": "A5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -157.2,
+        32.07,
+        -61.66
+      ],
+      "slot": null
+    },
+    {
+      "id": "A5_enemy_4",
+      "home": "A5",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        -154.65,
+        32.07,
+        -61.61
+      ],
+      "slot": null
+    },
+    {
+      "id": "A5_enemy_5",
+      "home": "A5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -159.4,
+        32.07,
+        -60.6
+      ],
+      "slot": null
+    },
+    {
+      "id": "A5_enemy_6",
+      "home": "A5",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        -152.4,
+        32.07,
+        -58.05
+      ],
+      "slot": null
+    },
+    {
+      "id": "A5_enemy_7",
+      "home": "A5",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        -155.78,
+        32.07,
+        -56.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "A5_enemy_8",
+      "home": "A5",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        -152.2,
+        32.07,
+        -61.67
+      ],
+      "slot": null
+    },
+    {
+      "id": "A_enemy_1",
+      "home": "A",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        -125.6,
+        40.07,
+        -98.67
+      ],
+      "slot": null
+    },
+    {
+      "id": "A_enemy_2",
+      "home": "A",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        -122.38,
+        40.07,
+        -99.3
+      ],
+      "slot": null
+    },
+    {
+      "id": "A_enemy_3",
+      "home": "A",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        -131,
+        40.33,
+        -110
+      ],
+      "slot": 1
+    },
+    {
+      "id": "A_enemy_4",
+      "home": "A",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        -109,
+        40.33,
+        -110
+      ],
+      "slot": 2
+    },
+    {
+      "id": "A_enemy_5",
+      "home": "A",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        -183,
+        40.33,
+        -125
+      ],
+      "slot": 3
+    },
+    {
+      "id": "A_enemy_6",
+      "home": "A",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        -65,
+        40.33,
+        -125
+      ],
+      "slot": 4
+    },
+    {
+      "id": "A_enemy_7",
+      "home": "A",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        -183,
+        40.33,
+        -158
+      ],
+      "slot": 5
+    },
+    {
+      "id": "A_enemy_8",
+      "home": "A",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        -65,
+        40.33,
+        -158
+      ],
+      "slot": 6
+    },
+    {
+      "id": "A_enemy_9",
+      "home": "A",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        -148,
+        47.83,
+        -147
+      ],
+      "slot": 7
+    },
+    {
+      "id": "A_enemy_10",
+      "home": "A",
+      "body": "heavy",
+      "hp": 113,
+      "xyz": [
+        -115.5,
+        47.83,
+        -145
+      ],
+      "slot": 8
+    },
+    {
+      "id": "A_enemy_11",
+      "home": "A",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        -131,
+        40.33,
+        -107.45
+      ],
+      "slot": 1
+    },
+    {
+      "id": "A_enemy_12",
+      "home": "A",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        -109,
+        40.33,
+        -107.45
+      ],
+      "slot": 2
+    },
+    {
+      "id": "B1_enemy_1",
+      "home": "B1",
+      "body": "small",
+      "hp": 14,
+      "xyz": [
+        22.4,
+        0.07,
+        79.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "B1_enemy_2",
+      "home": "B1",
+      "body": "small",
+      "hp": 14,
+      "xyz": [
+        25.62,
+        0.07,
+        78.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "B2_enemy_1",
+      "home": "B2",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        41.4,
+        7.07,
+        46.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "B2_enemy_2",
+      "home": "B2",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        44.62,
+        7.07,
+        45.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "B2_enemy_3",
+      "home": "B2",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        41.8,
+        7.07,
+        43.34
+      ],
+      "slot": null
+    },
+    {
+      "id": "B3_enemy_1",
+      "home": "B3",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        73.4,
+        13.07,
+        6.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "B3_enemy_2",
+      "home": "B3",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        76.62,
+        13.07,
+        5.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "B3_enemy_3",
+      "home": "B3",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        73.8,
+        13.07,
+        3.34
+      ],
+      "slot": null
+    },
+    {
+      "id": "B3_enemy_4",
+      "home": "B3",
+      "body": "medium",
+      "hp": 44,
+      "xyz": [
+        76.35,
+        13.07,
+        3.3899999999999997
+      ],
+      "slot": null
+    },
+    {
+      "id": "B4_enemy_1",
+      "home": "B4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        101.4,
+        20.07,
+        -28.67
+      ],
+      "slot": null
+    },
+    {
+      "id": "B4_enemy_2",
+      "home": "B4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        104.62,
+        20.07,
+        -29.3
+      ],
+      "slot": null
+    },
+    {
+      "id": "B4_enemy_3",
+      "home": "B4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        101.8,
+        20.07,
+        -31.66
+      ],
+      "slot": null
+    },
+    {
+      "id": "B4_enemy_4",
+      "home": "B4",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        104.35,
+        20.07,
+        -31.61
+      ],
+      "slot": null
+    },
+    {
+      "id": "B4_enemy_5",
+      "home": "B4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        99.6,
+        20.07,
+        -30.6
+      ],
+      "slot": null
+    },
+    {
+      "id": "B5_enemy_1",
+      "home": "B5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        127.4,
+        24.07,
+        -57.67
+      ],
+      "slot": null
+    },
+    {
+      "id": "B5_enemy_2",
+      "home": "B5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        130.62,
+        24.07,
+        -58.3
+      ],
+      "slot": null
+    },
+    {
+      "id": "B5_enemy_3",
+      "home": "B5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        127.8,
+        24.07,
+        -60.66
+      ],
+      "slot": null
+    },
+    {
+      "id": "B5_enemy_4",
+      "home": "B5",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        130.35,
+        24.07,
+        -60.61
+      ],
+      "slot": null
+    },
+    {
+      "id": "B5_enemy_5",
+      "home": "B5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        125.6,
+        24.07,
+        -59.6
+      ],
+      "slot": null
+    },
+    {
+      "id": "B5_enemy_6",
+      "home": "B5",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        132.6,
+        24.07,
+        -57.05
+      ],
+      "slot": null
+    },
+    {
+      "id": "B_enemy_1",
+      "home": "B",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        103.4,
+        26.07,
+        -98.67
+      ],
+      "slot": null
+    },
+    {
+      "id": "B_enemy_2",
+      "home": "B",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        106.62,
+        26.07,
+        -99.3
+      ],
+      "slot": null
+    },
+    {
+      "id": "B_enemy_3",
+      "home": "B",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        98,
+        26.330000000000002,
+        -110
+      ],
+      "slot": 1
+    },
+    {
+      "id": "B_enemy_4",
+      "home": "B",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        111,
+        26.330000000000002,
+        -110
+      ],
+      "slot": 2
+    },
+    {
+      "id": "B_enemy_5",
+      "home": "B",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        65,
+        26.330000000000002,
+        -125
+      ],
+      "slot": 3
+    },
+    {
+      "id": "B_enemy_6",
+      "home": "B",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        145,
+        26.330000000000002,
+        -125
+      ],
+      "slot": 4
+    },
+    {
+      "id": "B_enemy_7",
+      "home": "B",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        91,
+        33.83,
+        -136
+      ],
+      "slot": 5
+    },
+    {
+      "id": "B_enemy_8",
+      "home": "B",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        119,
+        33.83,
+        -136
+      ],
+      "slot": 6
+    },
+    {
+      "id": "B_enemy_9",
+      "home": "B",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        98,
+        26.330000000000002,
+        -107.45
+      ],
+      "slot": 1
+    },
+    {
+      "id": "C1_enemy_1",
+      "home": "C1",
+      "body": "small",
+      "hp": 14,
+      "xyz": [
+        34.4,
+        -4.93,
+        111.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "C1_enemy_2",
+      "home": "C1",
+      "body": "small",
+      "hp": 14,
+      "xyz": [
+        37.62,
+        -4.93,
+        110.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "C2_enemy_1",
+      "home": "C2",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        60.4,
+        -4.93,
+        101.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "C2_enemy_2",
+      "home": "C2",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        63.62,
+        -4.93,
+        100.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "C2_enemy_3",
+      "home": "C2",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        60.8,
+        -4.93,
+        98.34
+      ],
+      "slot": null
+    },
+    {
+      "id": "C3_enemy_1",
+      "home": "C3",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        108.4,
+        -15.93,
+        67.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "C3_enemy_2",
+      "home": "C3",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        111.62,
+        -15.93,
+        66.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "C3_enemy_3",
+      "home": "C3",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        108.8,
+        -15.93,
+        64.34
+      ],
+      "slot": null
+    },
+    {
+      "id": "C3_enemy_4",
+      "home": "C3",
+      "body": "medium",
+      "hp": 44,
+      "xyz": [
+        111.35,
+        -15.93,
+        64.39
+      ],
+      "slot": null
+    },
+    {
+      "id": "C4_enemy_1",
+      "home": "C4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        134.4,
+        -15.93,
+        75.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "C4_enemy_2",
+      "home": "C4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        137.62,
+        -15.93,
+        74.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "C4_enemy_3",
+      "home": "C4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        134.8,
+        -15.93,
+        72.34
+      ],
+      "slot": null
+    },
+    {
+      "id": "C4_enemy_4",
+      "home": "C4",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        137.35,
+        -15.93,
+        72.39
+      ],
+      "slot": null
+    },
+    {
+      "id": "C4_enemy_5",
+      "home": "C4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        132.6,
+        -15.93,
+        73.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "C5_enemy_1",
+      "home": "C5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        173.4,
+        -21.93,
+        56.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "C5_enemy_2",
+      "home": "C5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        176.62,
+        -21.93,
+        55.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "C5_enemy_3",
+      "home": "C5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        173.8,
+        -21.93,
+        53.34
+      ],
+      "slot": null
+    },
+    {
+      "id": "C5_enemy_4",
+      "home": "C5",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        176.35,
+        -21.93,
+        53.39
+      ],
+      "slot": null
+    },
+    {
+      "id": "C5_enemy_5",
+      "home": "C5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        171.6,
+        -21.93,
+        54.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "C5_enemy_6",
+      "home": "C5",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        178.6,
+        -21.93,
+        56.95
+      ],
+      "slot": null
+    },
+    {
+      "id": "C5_enemy_7",
+      "home": "C5",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        175.22,
+        -21.93,
+        58.6
+      ],
+      "slot": null
+    },
+    {
+      "id": "C_enemy_1",
+      "home": "C",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        173.4,
+        -21.93,
+        20.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "C_enemy_2",
+      "home": "C",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        176.62,
+        -21.93,
+        19.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "C_enemy_3",
+      "home": "C",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        168,
+        -21.669999999999998,
+        9
+      ],
+      "slot": 1
+    },
+    {
+      "id": "C_enemy_4",
+      "home": "C",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        190,
+        -21.669999999999998,
+        9
+      ],
+      "slot": 2
+    },
+    {
+      "id": "C_enemy_5",
+      "home": "C",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        127,
+        -21.669999999999998,
+        -6
+      ],
+      "slot": 3
+    },
+    {
+      "id": "C_enemy_6",
+      "home": "C",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        223,
+        -21.669999999999998,
+        -6
+      ],
+      "slot": 4
+    },
+    {
+      "id": "C_enemy_7",
+      "home": "C",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        223,
+        -21.669999999999998,
+        -34
+      ],
+      "slot": 5
+    },
+    {
+      "id": "C_enemy_8",
+      "home": "C",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        155,
+        -13.47,
+        -22
+      ],
+      "slot": 6
+    },
+    {
+      "id": "C_enemy_9",
+      "home": "C",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        183.2,
+        -11.67,
+        -22
+      ],
+      "slot": 7
+    },
+    {
+      "id": "C_enemy_10",
+      "home": "C",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        168,
+        -21.669999999999998,
+        11.55
+      ],
+      "slot": 1
+    },
+    {
+      "id": "D1_enemy_1",
+      "home": "D1",
+      "body": "small",
+      "hp": 14,
+      "xyz": [
+        -37.6,
+        -4.93,
+        111.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "D1_enemy_2",
+      "home": "D1",
+      "body": "small",
+      "hp": 14,
+      "xyz": [
+        -34.38,
+        -4.93,
+        110.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "D2_enemy_1",
+      "home": "D2",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -63.6,
+        -4.93,
+        101.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "D2_enemy_2",
+      "home": "D2",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -60.38,
+        -4.93,
+        100.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "D3_enemy_1",
+      "home": "D3",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -109.6,
+        -12.93,
+        69.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "D3_enemy_2",
+      "home": "D3",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -106.38,
+        -12.93,
+        68.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "D3_enemy_3",
+      "home": "D3",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -109.2,
+        -12.93,
+        66.34
+      ],
+      "slot": null
+    },
+    {
+      "id": "D3_enemy_4",
+      "home": "D3",
+      "body": "medium",
+      "hp": 44,
+      "xyz": [
+        -106.65,
+        -12.93,
+        66.39
+      ],
+      "slot": null
+    },
+    {
+      "id": "D4_enemy_1",
+      "home": "D4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -137.6,
+        -18.93,
+        78.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "D4_enemy_2",
+      "home": "D4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -134.38,
+        -18.93,
+        77.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "D4_enemy_3",
+      "home": "D4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -137.2,
+        -18.93,
+        75.34
+      ],
+      "slot": null
+    },
+    {
+      "id": "D4_enemy_4",
+      "home": "D4",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        -134.65,
+        -18.93,
+        75.39
+      ],
+      "slot": null
+    },
+    {
+      "id": "D4_enemy_5",
+      "home": "D4",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -139.4,
+        -18.93,
+        76.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "D5_enemy_1",
+      "home": "D5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -168.6,
+        -18.93,
+        57.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "D5_enemy_2",
+      "home": "D5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -165.38,
+        -18.93,
+        56.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "D5_enemy_3",
+      "home": "D5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -168.2,
+        -18.93,
+        54.34
+      ],
+      "slot": null
+    },
+    {
+      "id": "D5_enemy_4",
+      "home": "D5",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        -165.65,
+        -18.93,
+        54.39
+      ],
+      "slot": null
+    },
+    {
+      "id": "D5_enemy_5",
+      "home": "D5",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -170.4,
+        -18.93,
+        55.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "D_enemy_1",
+      "home": "D",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        -168.6,
+        -18.93,
+        25.33
+      ],
+      "slot": null
+    },
+    {
+      "id": "D_enemy_2",
+      "home": "D",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        -165.38,
+        -18.93,
+        24.7
+      ],
+      "slot": null
+    },
+    {
+      "id": "D_enemy_3",
+      "home": "D",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        -181,
+        -18.669999999999998,
+        14
+      ],
+      "slot": 1
+    },
+    {
+      "id": "D_enemy_4",
+      "home": "D",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        -161,
+        -18.669999999999998,
+        14
+      ],
+      "slot": 2
+    },
+    {
+      "id": "D_enemy_5",
+      "home": "D",
+      "body": "small",
+      "hp": 16,
+      "xyz": [
+        -202,
+        -18.669999999999998,
+        -1
+      ],
+      "slot": 3
+    },
+    {
+      "id": "D_enemy_6",
+      "home": "D",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        -132,
+        -18.669999999999998,
+        -1
+      ],
+      "slot": 4
+    },
+    {
+      "id": "D_enemy_7",
+      "home": "D",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        -173,
+        -10.37,
+        -15
+      ],
+      "slot": 5
+    },
+    {
+      "id": "D_enemy_8",
+      "home": "D",
+      "body": "medium",
+      "hp": 46,
+      "xyz": [
+        -152.2,
+        -10.37,
+        -14
+      ],
+      "slot": 6
+    },
+    {
+      "id": "L_CTRL_enemy_1",
+      "home": "L_CTRL",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -39,
+        20.09,
+        -29.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "L_CTRL_enemy_2",
+      "home": "L_CTRL",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -42,
+        20.09,
+        -29.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "L_CTRL_enemy_3",
+      "home": "L_CTRL",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -45,
+        20.09,
+        -29.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "L_CTRL_enemy_4",
+      "home": "L_CTRL",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        -39,
+        20.09,
+        -26.8
+      ],
+      "slot": null
+    },
+    {
+      "id": "L_CTRL_enemy_5",
+      "home": "L_CTRL",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -42,
+        20.09,
+        -26.8
+      ],
+      "slot": null
+    },
+    {
+      "id": "L_CTRL_enemy_6",
+      "home": "L_CTRL",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        -45,
+        20.09,
+        -26.8
+      ],
+      "slot": null
+    },
+    {
+      "id": "L_BACK_enemy_1",
+      "home": "L_BACK",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -39,
+        20.09,
+        -56.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "L_BACK_enemy_2",
+      "home": "L_BACK",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -42,
+        20.09,
+        -56.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "L_BACK_enemy_3",
+      "home": "L_BACK",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -45,
+        20.09,
+        -56.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "L_BACK_enemy_4",
+      "home": "L_BACK",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        -39,
+        20.09,
+        -53.8
+      ],
+      "slot": null
+    },
+    {
+      "id": "L_BACK_enemy_5",
+      "home": "L_BACK",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        -42,
+        20.09,
+        -53.8
+      ],
+      "slot": null
+    },
+    {
+      "id": "L_BACK_enemy_6",
+      "home": "L_BACK",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        -45,
+        20.09,
+        -53.8
+      ],
+      "slot": null
+    },
+    {
+      "id": "L_BACK_enemy_7",
+      "home": "L_BACK",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        -39,
+        20.09,
+        -51.2
+      ],
+      "slot": null
+    },
+    {
+      "id": "L_BACK_enemy_8",
+      "home": "L_BACK",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        -42,
+        20.09,
+        -51.2
+      ],
+      "slot": null
+    },
+    {
+      "id": "R_CTRL_enemy_1",
+      "home": "R_CTRL",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        39,
+        20.09,
+        -29.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "R_CTRL_enemy_2",
+      "home": "R_CTRL",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        42,
+        20.09,
+        -29.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "R_CTRL_enemy_3",
+      "home": "R_CTRL",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        45,
+        20.09,
+        -29.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "R_CTRL_enemy_4",
+      "home": "R_CTRL",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        39,
+        20.09,
+        -26.8
+      ],
+      "slot": null
+    },
+    {
+      "id": "R_CTRL_enemy_5",
+      "home": "R_CTRL",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        42,
+        20.09,
+        -26.8
+      ],
+      "slot": null
+    },
+    {
+      "id": "R_CTRL_enemy_6",
+      "home": "R_CTRL",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        45,
+        20.09,
+        -26.8
+      ],
+      "slot": null
+    },
+    {
+      "id": "R_BACK_enemy_1",
+      "home": "R_BACK",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        39,
+        20.09,
+        -56.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "R_BACK_enemy_2",
+      "home": "R_BACK",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        42,
+        20.09,
+        -56.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "R_BACK_enemy_3",
+      "home": "R_BACK",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        45,
+        20.09,
+        -56.4
+      ],
+      "slot": null
+    },
+    {
+      "id": "R_BACK_enemy_4",
+      "home": "R_BACK",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        39,
+        20.09,
+        -53.8
+      ],
+      "slot": null
+    },
+    {
+      "id": "R_BACK_enemy_5",
+      "home": "R_BACK",
+      "body": "small",
+      "hp": 15,
+      "xyz": [
+        42,
+        20.09,
+        -53.8
+      ],
+      "slot": null
+    },
+    {
+      "id": "R_BACK_enemy_6",
+      "home": "R_BACK",
+      "body": "medium",
+      "hp": 45,
+      "xyz": [
+        45,
+        20.09,
+        -53.8
+      ],
+      "slot": null
+    }
+  ]
+}

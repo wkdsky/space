@@ -4,7 +4,7 @@ from pathlib import Path
 import unreal as u
 root=Path(__file__).resolve().parents[2]
 cfg=json.loads((root/'Saved/Noctis/layout.json').read_text())
-src=next((root/'Docs/migong').glob('*/data/enemies.json')).parent
+src=next((root/'Docs/Mars/Noctis').glob('*/mesh/Mine.glb')).parents[1]/'data'
 def data(key):return json.loads((src/(key+'.json')).read_text(encoding='utf8'))
 assert u.EditorLoadingAndSavingUtils.load_map('/Game/Space/Maps/L_SpaceWorld')
 ed=u.get_editor_subsystem(u.EditorActorSubsystem)
@@ -443,4 +443,6 @@ runpy.run_path(str(root/'Tools/Editor/author_noctis_reclaim.py'))
 runpy.run_path(str(root/'Tools/Editor/author_noctis_rail.py'))
 
 runpy.run_path(str(Path(__file__).with_name('author_noctis_dark_passage.py')))
+if (root/'Saved/Noctis/maze_checks.json').exists() and u.EditorAssetLibrary.does_asset_exist('/Game/Space/Planets/MarsSystem/Mars/Environment/Noctis/Mine/SM_NM_Barriers'):
+    runpy.run_path(str(Path(__file__).with_name('author_noctis_exterior.py')))
 assert u.EditorLoadingAndSavingUtils.save_map(u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world(),'/Game/Space/Maps/L_SpaceWorld')

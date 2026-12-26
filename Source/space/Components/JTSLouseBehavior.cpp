@@ -1,6 +1,9 @@
 #include "space/Components/JTSLouseBehavior.h"
 #include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "space/World/Facility/JTSAutomaticAccessDoor.h"
 #include "EngineUtils.h"
+#include "TimerManager.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -22,6 +25,10 @@ void UJTSLouseBehavior::Configure(AActor& Anchor, bool bReplacement, int32 Spawn
     const auto* Tactics = Creature->FindComponentByClass<UJTSCreatureTacticsComponent>();
     if (Tactics && Tactics->BodyMesh)
         BodyDimensions = Tactics->BodyMesh->GetBounds().BoxExtent * 2. * Tactics->BodySize.GetAbs();
+    if (BodyDimensions.GetMin()<=0.) return;
+    Home+=Up*(BodyDimensions.Z*.5);
+    Creature->SetActorLocation(Home);
+    RestSite=Home;
     QueueIndex = SpawnIndex;
     bShuttle = Anchor.ActorHasTag(TEXT("LouseShuttle"));
     TArray<AActor*> Points;
@@ -31,21 +38,6 @@ void UJTSLouseBehavior::Configure(AActor& Anchor, bool bReplacement, int32 Spawn
         return FCString::Atoi(*A.Tags.Last().ToString()) < FCString::Atoi(*B.Tags.Last().ToString());
     });
     for (AActor* Point : Points) Route.Add(Ground(Point->GetActorLocation()));
-    AActor* NearestNest = nullptr;
-    double Best = TNumericLimits<double>::Max();
-    for (TActorIterator<AActor> It(GetWorld()); It; ++It)
-    {
-        if (It->ActorHasTag(TEXT("LousePlatform")) || It->ActorHasTag(TEXT("LouseBarrier"))) Barriers.Add(*It);
-        if (auto* Fog = Cast<AJTSFacilityHazard>(*It); Fog && Fog->Kind == EJTSFacilityHazardKind::SporeFog && !Fog->CompletedFlag.IsNone())
-            Wind.Add(Fog);
-        if (!bReplacement || bYoung || !It->ActorHasTag(TEXT("LouseNest"))) continue;
-        for (const FVector& Point : Route)
-        {
-            const double D = FVector::DistSquared(Point, It->GetActorLocation());
-            if (D < Best) { Best=D; NearestNest=*It; }
-        }
-    }
-    if (NearestNest) Creature->SetActorLocation(Ground(NearestNest->GetActorLocation()));
     for (TActorIterator<AJTSPlanetSurfaceCreature> It(GetWorld()); It; ++It)
     {
         auto* Peer = It->FindComponentByClass<UJTSLouseBehavior>();
@@ -54,10 +46,38 @@ void UJTSLouseBehavior::Configure(AActor& Anchor, bool bReplacement, int32 Spawn
         Peer->Neighbours.RemoveAll([](const auto& Ref){ return !Ref.IsValid(); });
         Peer->Neighbours.Add(this);
     }
+    // One scan when the room comes online. Later brood members reuse the same weak
+    // references and sample the current transforms, gate state and ventilation.
+    if (!Neighbours.IsEmpty())
+    {
+        Barriers=Neighbours[0]->Barriers;
+        Wind=Neighbours[0]->Wind;
+    }
+    if (Neighbours.IsEmpty() || (bReplacement && !bYoung))
+    {
+        AActor* NearestNest = nullptr;
+        double Best = TNumericLimits<double>::Max();
+        for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+        {
+            if (Neighbours.IsEmpty())
+            {
+                if (It->ActorHasTag(TEXT("LousePlatform")) || It->ActorHasTag(TEXT("LouseBarrier"))) Barriers.Add(*It);
+                if (auto* Fog = Cast<AJTSFacilityHazard>(*It); Fog && Fog->Kind == EJTSFacilityHazardKind::SporeFog && !Fog->CompletedFlag.IsNone()
+                    && Room.IsValid() && Room->Contains(Fog->GetActorLocation()))
+                    Wind.Add(Fog);
+            }
+            if (!bReplacement || bYoung || !It->ActorHasTag(TEXT("LouseNest"))) continue;
+            for (const FVector& Point : Route)
+            {
+                const double D = FVector::DistSquared(Point, It->GetActorLocation());
+                if (D < Best) { Best=D; NearestNest=*It; }
+            }
+        }
+        if (NearestNest) Creature->SetActorLocation(Ground(NearestNest->GetActorLocation()));
+    }
     if (auto* P = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
         P->OnAudibleAction.AddUObject(this, &ThisClass::Hear);
-    if (!bYoung)
-        Creature->FindComponentByClass<UJTSHealthComponent>()->OnDamaged.AddDynamic(this, &ThisClass::OnInjured);
+    Creature->FindComponentByClass<UJTSHealthComponent>()->OnDamaged.AddDynamic(this, &ThisClass::OnInjured);
 }
 
 FVector UJTSLouseBehavior::Ground(const FVector& Point) const
@@ -65,10 +85,35 @@ FVector UJTSLouseBehavior::Ground(const FVector& Point) const
     return Point - Up * FVector::DotProduct(Point - Home, Up);
 }
 
+bool UJTSLouseBehavior::IsOverStack(const AJTSCharacter& Target) const
+{
+    const auto* Platform=StackPlatform.Get();
+    if (!Platform) return false;
+    if (APawn::GetMovementBaseActor(&Target)==Platform) return true;
+    // A hop sheds the rider. Keep the supports only while the feet still clear this ledge.
+    if (!Target.GetCharacterMovement()->IsFalling()) return false;
+    const FVector Feet=Target.GetActorLocation()-Up*Target.GetSimpleCollisionHalfHeight();
+    const FVector Local=Platform->GetActorTransform().InverseTransformPositionNoScale(Feet);
+    const FVector Half=Platform->GetActorScale3D().GetAbs()*50.;
+    return FMath::Abs(Local.X)<=Half.X+12. && FMath::Abs(Local.Y)<=Half.Y+12. &&
+        Local.Z>=Half.Z-9. && Local.Z<=Half.Z+170.;
+}
+
+bool UJTSLouseBehavior::CanReachAnkle(const AJTSCharacter& Target,double Now) const
+{
+    // One set of jaws at a time per victim. Never shield the other player or suppress fog damage.
+    for (const auto& Ref:Neighbours)
+        if (const auto* Peer=Ref.Get(); Peer && Peer->LastBitten.Get()==&Target &&
+            Now-Peer->LastBiteAt<.44) return false;
+    return true;
+}
+
 void UJTSLouseBehavior::Hear(const FVector& Position, AActor* Source, float Radius)
 {
     // Young can investigate their own local sounds; an adult's call has a separate, local radius.
-    const float HearingRange=bYoung ? FMath::Min(Radius,450.f) : Radius;
+    if (Cling!=ECling::Free || (StackPlatform.IsValid() && ListenerTarget.IsValid() &&
+        IsOverStack(*ListenerTarget.Get()) && Source!=ListenerTarget.Get())) return;
+    const float HearingRange=bYoung && Radius<3500.f ? FMath::Min(Radius,450.f) : Radius;
     if (!Source || !Room.IsValid() || !Room->Contains(Position) ||
         FVector::DistSquared(Ground(Position), Ground(GetOwner()->GetActorLocation())) > FMath::Square(HearingRange)) return;
     auto* Creature = CastChecked<AJTSPlanetSurfaceCreature>(GetOwner());
@@ -90,15 +135,38 @@ void UJTSLouseBehavior::AlertNearbyYoung(AJTSCharacter& Target)
         if (!Peer || !Peer->bYoung || !CastChecked<AJTSPlanetSurfaceCreature>(Peer->GetOwner())->IsAlive()) continue;
         const FVector From=Peer->GetOwner()->GetActorLocation();
         if (FVector::DistSquared(From,GetOwner()->GetActorLocation())>FMath::Square(650.)) continue;
+        if (Peer->Cling!=ECling::Free || (Peer->StackPlatform.IsValid() && Peer->ListenerTarget.IsValid() &&
+            APawn::GetMovementBaseActor(Peer->ListenerTarget.Get())==Peer->StackPlatform.Get())) continue;
         Peer->ListenerTarget=&Target;
         Peer->LastNoise=Peer->Ground(Target.GetActorLocation());
         Peer->InvestigateUntil=Now+10.+FVector::Distance(From,Target.GetActorLocation())/175.;
     }
 }
 
-void UJTSLouseBehavior::OnInjured(float, float, float, AActor* Causer)
+void UJTSLouseBehavior::FinishFalling()
 {
-    if (!Causer || !CastChecked<AJTSPlanetSurfaceCreature>(GetOwner())->IsAlive()) return;
+    if (!Room.IsValid() || Cling!=ECling::Falling) return;
+    AdvancePounce(GetWorld()->GetTimeSeconds());
+    if (Cling==ECling::Falling)
+        GetWorld()->GetTimerManager().SetTimerForNextTick(this, &ThisClass::FinishFalling);
+}
+
+void UJTSLouseBehavior::OnInjured(float Health, float, float, AActor* Causer)
+{
+    if (Health<=0.f)
+    {
+        // The creature stops its behaviour timer on death. Complete a short fall
+        // independently so a severed support or a dead rider never hangs in space.
+        if (Room.IsValid() && (Cling!=ECling::Free || (Row>0 && ClimbStart>=0.)))
+        {
+            if (Cling!=ECling::Falling)
+                Tumble(GetWorld()->GetTimeSeconds(), Cling==ECling::Free
+                    ? Ground(GetOwner()->GetActorLocation())+Outward*52. : Landing);
+            FinishFalling();
+        }
+        return;
+    }
+    if (bYoung || !Causer) return;
     auto* Attacker=Cast<AJTSCharacter>(Causer);
     if (!Attacker) Attacker=Cast<AJTSCharacter>(Causer->GetInstigator());
     if (!Attacker) Attacker=Cast<AJTSCharacter>(Causer->GetOwner());
@@ -133,6 +201,27 @@ struct FDeckObstacle
 {
     FTransform Frame;
     FVector2D Half;
+
+    static bool Read(const AActor& Actor, FDeckObstacle& Box)
+    {
+        Box.Frame=Actor.GetActorTransform();
+        const FVector Scale=Actor.GetActorScale3D().GetAbs();
+        FVector Extent=Scale*50.;
+        if (const auto* Door=Cast<AJTSAutomaticAccessDoor>(&Actor))
+        {
+            if (Door->bOpen) return false;
+            FBox Leaves(ForceInit);
+            for (auto* Leaf : {Door->LeftLeaf.Get(),Door->RightLeaf.Get()})
+                if (Leaf && Leaf->GetStaticMesh())
+                    Leaves+=Leaf->GetStaticMesh()->GetBoundingBox().TransformBy(Leaf->GetRelativeTransform());
+            if (!Leaves.IsValid) return false;
+            Box.Frame.SetLocation(Box.Frame.TransformPosition(Leaves.GetCenter()));
+            Extent=Leaves.GetExtent()*Scale;
+        }
+        Box.Half=FVector2D(Extent.X+12.,Extent.Y+12.);
+        return true;
+    }
+
     bool Cuts(const FVector& A,const FVector& B) const
     {
         const FVector P=Frame.InverseTransformPositionNoScale(A);
@@ -157,14 +246,16 @@ FVector UJTSLouseBehavior::NextStep(const FVector& Goal, double Now)
 {
     const FVector Here=Ground(GetOwner()->GetActorLocation());
     if (FVector::DistSquared(Here,Goal)<1.) return Goal;
-    if (Now<NextPlan && FVector::DistSquared(Goal,LastGoal)<36 && FVector::DistSquared(Here,Detour)>36) return Detour;
+    if (Now<NextPlan && FVector::DistSquared(Goal,LastGoal)<36 &&
+        (!bPathFound || (FVector::DistSquared(Here,Detour)>36 && ApproachClear(Here,Detour)))) return Detour;
     LastGoal=Goal; NextPlan=Now+.9;
+    bPathFound=true;
     TArray<FDeckObstacle> Boxes;
     for (auto Ref : Barriers)
         if (const AActor* A=Ref.Get())
         {
-            const auto S=A->GetActorScale3D().GetAbs()*50.;
-            Boxes.Add({A->GetActorTransform(),FVector2D(S.X+12,S.Y+12)});
+            FDeckObstacle Box;
+            if (FDeckObstacle::Read(*A,Box)) Boxes.Add(Box);
         }
     if (bYoung)
         for (auto Ref : Wind)
@@ -179,6 +270,29 @@ FVector UJTSLouseBehavior::NextStep(const FVector& Goal, double Now)
         return true;
     };
     if (Free(Here,Goal)) return Detour=Goal;
+    // A sliding leaf can briefly enclose a pursuer. Step to the nearest free face.
+    for (const auto& Box:Boxes)
+        if (Box.Cuts(Here,Here))
+        {
+            FVector P=Box.Frame.InverseTransformPositionNoScale(Here);
+            const int Axis=(Box.Half.X-FMath::Abs(P.X))<(Box.Half.Y-FMath::Abs(P.Y)) ? 0 : 1;
+            P[Axis]=(P[Axis]>=0. ? 1. : -1.)*(Box.Half[Axis]+4.);
+            return Detour=Ground(Box.Frame.TransformPositionNoScale(P));
+        }
+    for (const auto& Box : Boxes)
+        if (Box.Cuts(Goal,Goal)) { bPathFound=false; return Detour=Here; }
+    // Reuse a visible corner chosen for the same stimulus before expanding a new graph.
+    for (const auto& Ref:Neighbours)
+    {
+        const auto* Other=Ref.Get();
+        if (!Other || Other->bYoung!=bYoung || !Other->bPathFound || Now>=Other->NextPlan ||
+            FVector::DistSquared(Other->LastGoal,Goal)>FMath::Square(120.) ||
+            FVector::DistSquared(Other->GetOwner()->GetActorLocation(),Here)>FMath::Square(170.)) continue;
+        const auto Candidate=Ground(Other->Detour);
+        if (FVector::DistSquared(Candidate,Here)>FMath::Square(55.) &&
+            FVector::DistSquared(Candidate,Goal)<FVector::DistSquared(Here,Goal) && Free(Here,Candidate))
+            return Detour=Candidate;
+    }
     TArray<FVector> Nodes={Here,Goal};
     for (const auto& Box:Boxes)
         for (int X:{-1,1}) for (int Y:{-1,1})
@@ -198,10 +312,11 @@ FVector UJTSLouseBehavior::NextStep(const FVector& Goal, double Now)
         for (int32 J=0;J<Nodes.Num();++J)
         {
             if (Closed[J]) continue;
+            if (Cost[J]>=Score) continue;
             const double Candidate=Cost[J]+FVector::Distance(Nodes[J],Goal);
             if (Candidate<Score) { I=J; Score=Candidate; }
         }
-        if (I==INDEX_NONE) return Detour=Here;
+        if (I==INDEX_NONE) { bPathFound=false; return Detour=Here; }
         if (I==1) return Detour=Nodes[First[I]];
         Closed[I]=true;
         for (int32 J=1;J<Nodes.Num();++J)
@@ -214,135 +329,44 @@ FVector UJTSLouseBehavior::NextStep(const FVector& Goal, double Now)
     }
 }
 
-namespace
+bool UJTSLouseBehavior::ApproachClear(const FVector& A, const FVector& B, const AActor* Ignore) const
 {
-constexpr int32 StackLayers=7;
+    FVector Exit;
+    if (!Room->Contains(B,22.) || WindExit(A,Exit) || WindExit(B,Exit)) return false;
+    for (const auto& Ref:Barriers)
+        if (const auto* Actor=Ref.Get(); Actor && Actor!=Ignore)
+        {
+            FDeckObstacle Box;
+            if (FDeckObstacle::Read(*Actor,Box) && Box.Cuts(A,B)) return false;
+        }
+    return true;
 }
 
-void UJTSLouseBehavior::JoinStack(AActor& Platform)
+FVector UJTSLouseBehavior::RestingPlace(double Now)
 {
-    StackPlatform=&Platform;
-    Row=Slot=INDEX_NONE;
-    bSettled=false;
-    NextPlan=0.;
-    FVector Adult=bYoung ? BodyDimensions*2. : BodyDimensions;
-    FVector Young=bYoung ? BodyDimensions : BodyDimensions*.5;
-    for (const auto& Ref : Neighbours)
+    // A quiet brood grazes around its anchor. Sample only between short walks.
+    if (Now<PauseUntil) return RestSite;
+    PauseUntil=Now+FMath::FRandRange(4.5,10.);
+    FVector Centre=Home;
+    FVector Exit;
+    if (WindExit(Home,Exit)) Centre=Exit;
+    for (int Attempt=0;Attempt<7;++Attempt)
     {
-        const auto* Peer=Ref.Get();
-        if (!Peer) continue;
-        if (Peer->bYoung!=bYoung)
-            (Peer->bYoung ? Young : Adult)=Peer->BodyDimensions;
-        if (Peer->StackPlatform.Get()!=&Platform) continue;
-        // All participants use the first builder's face, even if the player crosses the tabletop.
-        StackFoot=Ground(Peer->StackFoot);
-        Across=Peer->Across;
-        Outward=Peer->Outward;
-        Pitch=Peer->Pitch;
-        AdultHeight=Peer->AdultHeight;
-        YoungHeight=Peer->YoungHeight;
-        return;
-    }
-
-    Pitch=FMath::Min(Adult.Y*.94,Young.X*1.35);
-    AdultHeight=Adult.Z*.94;
-    YoungHeight=Young.Z*.94;
-    const FVector Size=Platform.GetActorScale3D().GetAbs()*50.;
-    double BestScore=TNumericLimits<double>::Max();
-    for (int Axis=0; Axis<2; ++Axis)
-        for (int Sign : {-1,1})
+        const double Angle=FMath::FRandRange(0.,UE_TWO_PI);
+        const FVector Offset=Room->GetActorForwardVector()*FMath::Cos(Angle)+Room->GetActorRightVector()*FMath::Sin(Angle);
+        const FVector Spot=Ground(Centre+Offset*BodyDimensions.X*FMath::FRandRange(.65,2.7));
+        if (!ApproachClear(Centre,Spot)) continue;
+        const bool bTaken=Neighbours.ContainsByPredicate([&](const auto& Ref)
         {
-            const FVector Tangent=Axis==0 ? Platform.GetActorForwardVector() : Platform.GetActorRightVector();
-            const FVector Normal=Sign*(Axis==0 ? Platform.GetActorRightVector() : Platform.GetActorForwardVector());
-            const FVector Foot=Ground(Platform.GetActorLocation()+Normal*((Axis==0 ? Size.Y : Size.X)+Adult.X*.55));
-            double Score=FVector::Distance(Foot,Ground(ListenerTarget->GetActorLocation()));
-            for (int Lane : {-1,0,1})
-            {
-                const FVector Start=Foot+Tangent*(Lane*3.*Pitch);
-                const FVector End=Start+Normal*90.;
-                if (!Room->Contains(End,15)) Score+=10000.;
-                for (const auto& Ref : Barriers)
-                    if (const AActor* Obstacle=Ref.Get(); Obstacle && Obstacle!=&Platform)
-                    {
-                        const FVector Extent=Obstacle->GetActorScale3D().GetAbs()*50.;
-                        if (FDeckObstacle{Obstacle->GetActorTransform(),{Extent.X+12.,Extent.Y+12.}}.Cuts(Start,End))
-                            Score+=10000.;
-                    }
-            }
-            if (Score<BestScore) { BestScore=Score; StackFoot=Foot; Across=Tangent; Outward=Normal; }
-        }
-}
-
-void UJTSLouseBehavior::ChooseStackSlot(FVector& Goal, double& Height)
-{
-    bool Occupied[StackLayers][StackLayers]={}, Supported[StackLayers][StackLayers]={};
-    for (const auto& Ref : Neighbours)
-    {
-        const auto* Peer=Ref.Get();
-        if (!Peer || Peer->StackPlatform!=StackPlatform || Peer->Row<0) continue;
-        if (!CastChecked<AJTSPlanetSurfaceCreature>(Peer->GetOwner())->IsAlive()) continue;
-        Occupied[Peer->Row][Peer->Slot]=true;
-        Supported[Peer->Row][Peer->Slot]=Peer->bSettled;
+            const auto* Peer=Ref.Get();
+            if (!Peer || !Peer->bYoung) return false;
+            const double Radius=(BodyDimensions.X+Peer->BodyDimensions.X)*.52;
+            return FVector::DistSquared(Spot,Peer->RestSite)<Radius*Radius;
+        });
+        if (!bTaken) return RestSite=Spot;
     }
-    auto Available=[&](int32 R,int32 S)
-    {
-        return R>=0 && R<StackLayers && S>=0 && S<StackLayers-R && !Occupied[R][S] &&
-            (R==0 || (Supported[R-1][S] && Supported[R-1][S+1]));
-    };
-    const FVector Here=GetOwner()->GetActorLocation();
-    const double Now=GetWorld()->GetTimeSeconds();
-    if (!Available(Row,Slot))
-    {
-        Row=Slot=INDEX_NONE;
-        bSettled=false;
-        // Nearby builders get first claim. Distant patrols cannot reserve the foundation and block arrivals.
-        if (FVector::DistSquared(Ground(Here),StackFoot)<FMath::Square(330.))
-        {
-            for (int32 R=bYoung ? 1 : 0; R<(bYoung ? StackLayers : 1) && Row<0; ++R)
-            {
-                const int32 Width=StackLayers-R;
-                int32 Best=MAX_int32;
-                for (int32 S=0; S<Width; ++S)
-                {
-                    const int32 FromCenter=FMath::Abs(2*S-(Width-1));
-                    if (FromCenter<Best && Available(R,S)) { Row=R; Slot=S; Best=FromCenter; }
-                }
-            }
-        }
-        if (Row>=0)
-        {
-            SettleAfter=Now+.18;
-            ClimbStep=0;
-            EntrySide=FVector::DotProduct(Here-StackFoot,Across)<(Slot-(StackLayers-Row-1)*.5)*Pitch ? -1 : 1;
-            NextPlan=0.;
-        }
-    }
-    if (Row<0)
-    {
-        // Two waiting wings leave the central approach open for replacement adults.
-        const double Wing=(QueueIndex%2 ? 1. : -1.)*(90.+(QueueIndex/2%4)*26.);
-        Goal=StackFoot+Across*Wing+Outward*(65.+(QueueIndex/8)*28.);
-        return;
-    }
-
-    const double X=(Slot-(StackLayers-Row-1)*.5)*Pitch;
-    const double BaseZ=FVector::DotProduct(Here-Home,Up);
-    if (ClimbStep<Row)
-    {
-        // Follow the exposed front of the two-parent support chain, gaining one back height at a time.
-        const double StepZ=ClimbStep==0 ? 0. : AdultHeight+(ClimbStep-1)*YoungHeight;
-        const double StartX=X+EntrySide*(Row-ClimbStep)*Pitch*.5;
-        Goal=StackFoot+Across*StartX+Outward*(ClimbStep==0 ? 32. : 8.);
-        const double Distance=FVector::Distance(Ground(Here),Goal);
-        Height=Distance<42. ? StepZ : FMath::Min(BaseZ,StepZ);
-        if (Distance<7. && FMath::Abs(BaseZ-StepZ)<1.5) { ++ClimbStep; NextPlan=0.; }
-        return;
-    }
-    Goal=StackFoot+Across*X;
-    const double TierZ=Row==0 ? 0. : AdultHeight+(Row-1)*YoungHeight;
-    const double Distance=FVector::Distance(Ground(Here),Goal);
-    Height=Distance<42. ? TierZ : FMath::Min(BaseZ,TierZ);
-    bSettled=Distance<2. && FMath::Abs(BaseZ-TierZ)<1.5 && Now>=SettleAfter;
+    if (WindExit(RestSite,Exit)) RestSite=Exit;
+    return RestSite;
 }
 
 FVector UJTSLouseBehavior::Separate(const FVector& Here, const FVector& Move, float Dt) const
@@ -371,8 +395,9 @@ FVector UJTSLouseBehavior::Separate(const FVector& Here, const FVector& Move, fl
 void UJTSLouseBehavior::Advance(float Dt)
 {
     auto* Creature=CastChecked<AJTSPlanetSurfaceCreature>(GetOwner());
-    if (!Room.IsValid()) return;
+    if (!Room.IsValid() || !Creature->HasAuthority() || BodyDimensions.GetMin()<=0.) return;
     const double Now=GetWorld()->GetTimeSeconds();
+    if (AdvancePounce(Now)) return;
     const FVector Here=Creature->GetActorLocation();
     // A silent player physically obstructing the patrol can still be bitten.
     if (!bYoung && !StackPlatform.IsValid() && Now>=InvestigateUntil)
@@ -397,7 +422,7 @@ void UJTSLouseBehavior::Advance(float Dt)
     FVector Goal=Home, Escape;
     bool bEscaping=WindExit(Here,Escape);
     const bool bHoldingTarget=StackPlatform.IsValid() && ListenerTarget.IsValid()
-        && APawn::GetMovementBaseActor(ListenerTarget.Get())==StackPlatform.Get();
+        && IsOverStack(*ListenerTarget.Get());
     const bool bAlert=(Now<InvestigateUntil || bHoldingTarget) && !bEscaping;
     AJTSCharacter* Target=bAlert ? ListenerTarget.Get() : nullptr;
     if (Target && (!Target->GetHealthComponent() || Target->GetHealthComponent()->IsDead() || !Room->Contains(Target->GetActorLocation()))) Target=nullptr;
@@ -406,7 +431,16 @@ void UJTSLouseBehavior::Advance(float Dt)
     if (bTargetInWind) Target=nullptr;
     AActor* BaseActor=Target ? APawn::GetMovementBaseActor(Target) : nullptr;
     AActor* Platform=BaseActor && BaseActor->ActorHasTag(TEXT("LousePlatform")) ? BaseActor : nullptr;
-    if (!Platform) { StackPlatform.Reset(); Row=Slot=-1; bSettled=false; }
+    if (!Platform && Target && bHoldingTarget) Platform=StackPlatform.Get();
+    if (StackPlatform.IsValid() && StackPlatform.Get()!=Platform)
+    {
+        if (Row>0 && ClimbStart>=0.)
+        {
+            Tumble(Now,Ground(Here)+Outward*72.+Across*(EntrySide*23.));
+            return;
+        }
+        ReleaseStack();
+    }
     double Height=0;
     bool bCanBite=bAlert && !Platform;
     if (bEscaping) Goal=Escape;
@@ -414,7 +448,9 @@ void UJTSLouseBehavior::Advance(float Dt)
     {
         if (StackPlatform.Get()!=Platform) JoinStack(*Platform);
         ChooseStackSlot(Goal,Height);
-        bCanBite=bSettled && Row==StackLayers-1;
+        if (Cling!=ECling::Free) return;
+        if (BaseActor==Platform) TryPounce(*Target,Now);
+        if (Cling!=ECling::Free) return;
     }
     else if (bAlert)
     {
@@ -423,8 +459,10 @@ void UJTSLouseBehavior::Advance(float Dt)
         {
             // Leave a ring of contact positions around the source of the vibration.
             const int32 PerRing=bYoung ? 7 : 5;
-            const double Radius=(bYoung ? 70. : 79.)+(QueueIndex/PerRing)*(bYoung ? 46. : 80.);
-            const double Angle=UE_TWO_PI*(QueueIndex%PerRing+.5*int32(bYoung))/PerRing;
+            // Spawn indices are room-wide. Keep both approach lanes near the source.
+            const int32 Lane=(QueueIndex/PerRing)%2;
+            const double Radius=(bYoung ? 67. : 73.)+Lane*(bYoung ? 46. : 66.);
+            const double Angle=UE_TWO_PI*(QueueIndex%PerRing+.5*(Lane+int32(bYoung)))/PerRing;
             const FVector Offset=Room->GetActorForwardVector()*FMath::Cos(Angle)
                 + Room->GetActorRightVector()*FMath::Sin(Angle);
             if (Room->Contains(Goal+Offset*Radius,22)) Goal=Ground(Goal+Offset*Radius);
@@ -441,39 +479,39 @@ void UJTSLouseBehavior::Advance(float Dt)
         }
         if (Now<PauseUntil) Goal=Ground(Here);
     }
-    const FVector WalkTo=bEscaping ? Goal : NextStep(Goal,Now);
-    FVector Move=(WalkTo-Ground(Here)).GetClampedToMaxSize((bAlert || bEscaping ? 175. : bShuttle ? 100. : 95.)*Dt);
+    else if (bYoung) Goal=RestingPlace(Now);
+    const FVector WalkTo=bEscaping || (ClimbStart>=0. && Row>0) ? Goal : NextStep(Goal,Now);
+    const double Speed=bAlert || bEscaping ? 175. : (bYoung ? 62.+(QueueIndex%5)*7. : 100.);
+    FVector Move=(WalkTo-Ground(Here)).GetClampedToMaxSize(Speed*Dt);
     if (bAlert && !(Platform && Row>=0 && FVector::DistSquared(Ground(Here),Goal)<FMath::Square(115.)))
     {
         const FVector Adjusted = Separate(Here,Move,Dt);
-        if (Room->Contains(Here+Adjusted,20) && !WindExit(Here+Adjusted,Escape))
-        {
-            // Keep avoidance on the same walkable side of a bench as the planned step.
-            bool bClear = true;
-            for (const auto& Ref : Barriers)
-                if (const auto* A=Ref.Get())
-                {
-                    const auto S=A->GetActorScale3D().GetAbs()*50.;
-                    if (FDeckObstacle{A->GetActorTransform(),{S.X+12,S.Y+12}}.Cuts(Here,Here+Adjusted)) { bClear=false; break; }
-                }
-            if (bClear) Move=Adjusted;
-        }
+        if (ApproachClear(Here,Here+Adjusted)) Move=Adjusted;
     }
-    const double Z=FMath::FInterpConstantTo(FVector::DotProduct(Here-Home,Up),Height,double(Dt),Row>0 ? 65. : 240.);
+    const double Z=FMath::FInterpConstantTo((Here-Home).Dot(Up),Height,double(Dt),200.);
     const FVector NewLocation=Ground(Here)+Move+Up*Z;
-    const FVector Heading=Platform && Row>=0 && FVector::DistSquared(Ground(Here),Goal)<FMath::Square(60.) ?
-        (bYoung ? Across : -Outward) : Move;
-    const FQuat Facing=!Heading.IsNearlyZero() ? FRotationMatrix::MakeFromXZ(Heading,Up).ToQuat() : Creature->GetActorQuat();
+    const bool bBracing=Platform && Row>=0 && (ClimbStart>=0. || FVector::DistSquared(Ground(Here),Goal)<FMath::Square(45.));
+    // Neighbours brace at slightly different angles, turning inwards around a common support.
+    FVector Heading=Move;
+    if (bBracing)
+    {
+        const double Turn=.31*FMath::Sin(2.4*QueueIndex+.8*Row)-.16*EntrySide;
+        Heading=-Outward+Up*Tilt+Across*(Turn+.045*FMath::Sin(Now*3.+Slot));
+    }
+    const FQuat Facing=Heading.IsNearlyZero() ? Creature->GetActorQuat() : FQuat::Slerp(
+        Creature->GetActorQuat(), FRotationMatrix::MakeFromXZ(Heading,Up).ToQuat(),FMath::Min(1.,Dt*9.));
     Creature->SetActorLocationAndRotation(NewLocation,Facing,false);
     if (Target && bCanBite && Now>=NextBite)
     {
         const FVector Feet=Target->GetActorLocation()-Up*Target->GetSimpleCollisionHalfHeight();
-        if (FVector::DistSquared(Ground(Feet),Ground(NewLocation))<FMath::Square(Platform?130.:80.)
-            && FVector::DotProduct(Feet-NewLocation,Up)<(Platform?94.:50.))
+        if (FVector::DistSquared(Ground(Feet),Ground(NewLocation))<FMath::Square(bYoung ? 69. : 80.) &&
+            (Feet-NewLocation).Dot(Up)<50. && (Feet-NewLocation).Dot(Up)>-BodyDimensions.Z &&
+            ApproachClear(NewLocation,Feet) && CanReachAnkle(*Target,Now))
         {
-            Target->GetHealthComponent()->ApplyDamage(bYoung?2.f:4.f,nullptr,Creature);
+            LastBitten=Target;
+            LastBiteAt=Now;
+            Target->GetHealthComponent()->ApplyDamage(Creature->GetAttackDamage(),nullptr,Creature);
             NextBite=Now+2.;
         }
     }
 }
-

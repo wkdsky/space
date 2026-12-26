@@ -7,7 +7,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "space/Components/JTSThermalWormAnimInstance.h"
 #include "Engine/GameInstance.h"
-#include "Engine/StaticMeshActor.h"
+#include "Engine/TriggerBox.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Algo/BinarySearch.h"
 #include "Engine/World.h"
@@ -34,6 +34,31 @@ AJTSMineStation::AJTSMineStation()
     Mesh->SetCollisionObjectType(ECC_WorldDynamic);
     Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
     Mesh->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+}
+void AJTSMineStation::BindAuthorityTrigger()
+{
+    if(!IsValid(AuthorityTrigger) || AuthorityQuery) return;
+    const auto* Box=Cast<UBoxComponent>(AuthorityTrigger->GetCollisionComponent());
+    if(!Box) return;
+    for(int32 I=1; I<=3; ++I)
+    {
+        if(!AuthorityTrigger->ActorHasTag(FJTSMineProgress::ZoneTag(I))) continue;
+        Action=EJTSMineAction::Authority;
+        Slot=I;
+        Title=FText::FromName(FJTSMineProgress::AuthFlag(I));
+        // Preserve the authored trigger and console. Only the interaction query belongs to this station.
+        AuthorityQuery=NewObject<UBoxComponent>(this);
+        AuthorityQuery->SetupAttachment(Mesh);
+        AuthorityQuery->InitBoxExtent(Box->GetUnscaledBoxExtent());
+        AuthorityQuery->SetCollisionObjectType(ECC_WorldDynamic);
+        AuthorityQuery->SetCollisionResponseToAllChannels(ECR_Ignore);
+        AuthorityQuery->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+        AuthorityQuery->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        AuthorityQuery->SetGenerateOverlapEvents(false);
+        AuthorityQuery->SetCanEverAffectNavigation(false);
+        AuthorityQuery->RegisterComponent();
+        break;
+    }
 }
 void AJTSMineStation::BeginPlay()
 {
@@ -123,6 +148,7 @@ void AJTSMineStation::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(AJTSMineStation,WormSkin);
+    DOREPLIFETIME_CONDITION(AJTSMineStation,AuthorityTrigger,COND_InitialOnly);
     DOREPLIFETIME(AJTSMineStation,ClosedPose);
     DOREPLIFETIME(AJTSMineStation,Shown);
     DOREPLIFETIME(AJTSMineStation,Lit);
@@ -148,7 +174,8 @@ bool AJTSMineStation::CanInteract_Implementation(APawn* Pawn) const
 {
     const auto* C=Cast<AJTSCharacter>(Pawn);
     if(!Shown || !C || C->IsBoarded() || C->GetHealthComponent()->IsDead() ||
-        (Action==EJTSMineAction::Lever && !Enabled) || (Action>=EJTSMineAction::Indicator && !IsBioStation()))return false;
+        (Action==EJTSMineAction::Lever && !Enabled) || (Action>=EJTSMineAction::Indicator && !IsBioStation() && Action!=EJTSMineAction::Authority))return false;
+    if(Action==EJTSMineAction::Authority && (!IsValid(AuthorityTrigger) || !AuthorityTrigger->GetActorEnableCollision()))return false;
     if(Action==EJTSMineAction::Spread)
     {
         const auto* Bag=C->GetInventoryComponent();
@@ -200,6 +227,62 @@ FVector FJTSMineRoute::At(float Distance) const
 FJTSMineProgress& AJTSMineSettlement::State() const {return Expedition->GetMutableSnapshot().Mine;}
 bool AJTSMineSettlement::Flag(FName Id) const {return Expedition->GetSnapshot().FacilityFlagIds.Contains(Id);}
 bool AJTSMineSettlement::Defeated(FName Id) const {return Expedition->GetSnapshot().DefeatedEncounterIds.Contains(Id);}
+AJTSMineSettlement::AJTSMineSettlement()
+{
+    bReplicates=true;
+    bAlwaysRelevant=true;
+}
+void AJTSMineSettlement::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(AJTSMineSettlement,ProductionState);
+}
+void AJTSMineSettlement::BindAuthorityStations()
+{
+    for(int32 I=1; I<=3; ++I)
+    {
+        const FName Tag=FJTSMineProgress::ZoneTag(I);
+        const FName GuardTag=FJTSMineProgress::GuardTag(I);
+        ATriggerBox* Trigger=nullptr;
+        for(TActorIterator<ATriggerBox> It(GetWorld()); It; ++It)
+            if(It->GetLevel()==GetLevel() && It->ActorHasTag(Tag))
+            {
+                Trigger=*It;
+                break;
+            }
+        if(!Trigger) continue;
+        for(TActorIterator<AJTSPlanetEnemySettlement> It(GetWorld()); It; ++It)
+            if(It->GetLevel()==GetLevel() && It->ActorHasTag(GuardTag))
+                AuthorityPosts[I-1].AddDefaulted_GetRef().Settlement=*It;
+
+        FActorSpawnParameters Params;
+        Params.Owner=this;
+        Params.OverrideLevel=GetLevel();
+        Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        auto* Panel=GetWorld()->SpawnActor<AJTSMineStation>(AJTSMineStation::StaticClass(),Trigger->GetActorTransform(),Params);
+        if(!Panel) continue;
+        Panel->Mine=this;
+        Panel->AuthorityTrigger=Trigger;
+        Panel->BindAuthorityTrigger();
+        Stations.Add(Panel);
+    }
+}
+bool AJTSMineSettlement::AuthorityAreaClear(int32 Slot)
+{
+    if(Slot<1 || Slot>3) return false;
+    auto& ZonePosts=AuthorityPosts[Slot-1];
+    // An empty, not-yet-streamed settlement is not evidence of a kill. Sample every post.
+    bool Clear=!ZonePosts.IsEmpty();
+    for(auto& Post:ZonePosts)
+    {
+        const auto* Group=Post.Settlement.Get();
+        if(!Group) return false;
+        const bool Alive=Group->GetSpawnedEnemyCount()>0;
+        if(Alive) Post.bPopulated=true;
+        if(!Post.bPopulated || Alive) Clear=false;
+    }
+    return Clear;
+}
 void AJTSMineSettlement::BindTunnelPatrols()
 {
     // The conveyor and bypass use anchored, one-shot squads with the mine robot recipes.
@@ -212,11 +295,13 @@ void AJTSMineSettlement::BindTunnelPatrols()
 void AJTSMineSettlement::BeginPlay()
 {
     Super::BeginPlay();
+    RefreshProduction();
     if (!HasAuthority() || GetNetMode()==NM_Client || !GetGameInstance() || !Planet) return;
     Expedition=GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
     if (!Expedition.IsValid() || Roads.Num()!=4 || Models.Num()!=3 || ReaderFlags.Num()!=2 || Carts.IsEmpty()
         || Patrols.Num()!=2 || Responses.Num()<4 || Berths.Num()<12 || Waiting.Num()!=4 || Receiving.Num()!=4) return;
     BindTunnelPatrols();
+    BindAuthorityStations();
     for(auto* List:{&Roads,&Posts,&Responses,&Patrols,&Freight}) for(auto& R:*List) R.Measure();
     Track.Measure(); Guide.Measure(); Stairs.Measure(); Intake.Measure();
     if(!Stairs.Points.IsEmpty())
@@ -228,6 +313,7 @@ void AJTSMineSettlement::BeginPlay()
                 break;
             }
     Initialize(State());
+    Expedition->GetMutableSnapshot().RefreshMineAuthority();
     if(State().Guards.Num()!=Guards.Num())
     {
         State().Guards.Reset();
@@ -262,6 +348,9 @@ void AJTSMineSettlement::EndPlay(EEndPlayReason::Type Reason)
     GetWorldTimerManager().ClearTimer(RailTimer);
     GetWorldTimerManager().ClearTimer(HandleTimer);
     GetWorldTimerManager().ClearTimer(Timer);
+    if(HasAuthority())
+        for(AJTSMineStation* Panel:Stations)
+            if(IsValid(Panel) && Panel->GetOwner()==this && Panel->Action==EJTSMineAction::Authority) Panel->Destroy();
     for (auto& Unit:Units) if (Unit.IsValid()) Unit->Destroy();
     Super::EndPlay(Reason);
 }
@@ -349,6 +438,13 @@ void AJTSMineSettlement::Advance()
     }
     if(Players.IsEmpty())
     {
+        if(State().PlayerProduction() && (State().Batch+=Dt)>=5.f)
+        {
+            State().Batch-=5.f;
+            Produce(State());
+            if(Now>NextSave) { NextSave=Now+30; Expedition->RequestSave(); }
+        }
+        PublishProduction();
         for (auto* List : {&Sentries,&Mobile})
             for(auto& Unit : *List)
                 if(auto* A=Unit.Actor.Get()) A->GetMarsRobot()->Combat->Orders(A->GetActorLocation(),Players);
@@ -380,14 +476,14 @@ void AJTSMineSettlement::Advance()
     }
     if(ReclaimBed.IsValid()) StepReclaim(Dt);
     StepWorkshop(Dt);
-    if(Nearest(GetActorLocation(),25500) || !State().Fleet.IsEmpty())
+    if(Nearest(GetActorLocation(),25500) || !State().Fleet.IsEmpty() || State().PlayerProduction())
     {
         StepFactory(Dt);
         StepWaves(Dt);
         StepFleet(Dt);
     }
     UpdateStations();
-    if (Now>NextSave && (!State().Fleet.IsEmpty() || State().Worms>0 || !State().Workshop.Machines.IsEmpty()))
+    if (Now>NextSave && (State().PlayerProduction() || !State().Fleet.IsEmpty() || State().Worms>0 || !State().Workshop.Machines.IsEmpty()))
     {
         NextSave=Now+30;
         Expedition->RequestSave();
@@ -398,24 +494,6 @@ bool AJTSMineSettlement::Cleared(int32 District,int32 Stage) const
     for(int32 I=0;I<Guards.Num();++I)
         if(Guards[I].District==District && Guards[I].Stage==Stage && State().Guards[I]>0) return false;
     return true;
-}
-AStaticMeshActor* AJTSMineSettlement::Visual(TWeakObjectPtr<AStaticMeshActor>& Ref,UStaticMesh* MeshAsset)
-{
-    if(!Ref.IsValid())
-    {
-        FActorSpawnParameters Params;
-        Params.Owner=this;
-        auto* A=GetWorld()->SpawnActor<AStaticMeshActor>(GetActorLocation(),GetActorRotation(),Params);
-        A->SetMobility(EComponentMobility::Movable);
-        A->SetReplicates(true);
-        A->SetReplicateMovement(true);
-        auto* Part=A->GetStaticMeshComponent();
-        Part->SetIsReplicated(true);
-        Part->SetStaticMesh(MeshAsset);
-        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Ref=A;
-    }
-    return Ref.Get();
 }
 void AJTSMineSettlement::KillGuard(int32 I)
 {

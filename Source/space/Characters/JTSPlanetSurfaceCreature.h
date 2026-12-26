@@ -12,6 +12,7 @@
 class AJTSPlanetAnchor;
 class AJTSPlanetEcologyHabitat;
 class UJTSHealthComponent;
+class UJTSExperienceRewardComponent;
 class UJTSCreatureTacticsComponent;
 class UJTSPlanetSurfaceSteeringComponent;
 class USphereComponent;
@@ -51,6 +52,7 @@ public:
     bool CanBeCarriedByWind(const AJTSPlanetAnchor* Planet) const;
     void SetWindCarried(bool bCarried,float ImmunitySeconds=0);
 	bool IsAlive() const;
+	float GetAttackDamage() const { return AttackDamage; }
 	FName GetSpecimenId() const { return SpecimenId; }
 	/** Active mirror defence uses the creature leash or the larger mouth-centred alarm. */
 	void GetMirrorThreatArea(FVector& Origin, float& Radius) const;
@@ -91,6 +93,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Creature|Combat") FVector CombatBodyCenter = FVector(0,0,10);
 	UPROPERTY(EditDefaultsOnly, Category="Creature|Combat", meta=(ClampMin="1")) FVector CombatBodyHalfExtent = FVector(25,20,9);
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Creature") TObjectPtr<UJTSHealthComponent> Health;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Creature") TObjectPtr<UJTSExperienceRewardComponent> ExperienceReward;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Creature") TObjectPtr<UJTSCreatureTacticsComponent> CreatureTactics;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Creature") TObjectPtr<UJTSPlanetSurfaceSteeringComponent> Steering;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Creature") TObjectPtr<UJTSMirrorDefenseComponent> MirrorDefense;

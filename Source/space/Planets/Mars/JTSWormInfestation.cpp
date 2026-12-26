@@ -12,6 +12,7 @@
 #include "space/Components/JTSCreatureTacticsComponent.h"
 #include "space/Components/JTSDiscoveryComponent.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSExperienceRewardComponent.h"
 #include "space/Components/JTSInventoryComponent.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Player/JTSCharacter.h"
@@ -48,6 +49,9 @@ void AJTSWormInfestation::BeginPlay()
             : FVector(ClingerHitPadding) / Shell->GetComponentScale().GetAbs().ComponentMax(FVector(UE_SMALL_NUMBER));
         HitBox->SetBoxExtent(Bounds.BoxExtent.ComponentMax(FVector(8.)) + LocalPadding);
     }
+    // Only a living clinger counts. An egg grants XP through its hatchlings.
+    if (HasAuthority() && !HatchlingClass && !ClingerSpecimenId.IsNone())
+        NewObject<UJTSExperienceRewardComponent>(this)->RegisterComponent();
     Health->OnDeath.AddDynamic(this, &ThisClass::OnShellBroken);
     if (!HasAuthority()) return;
     Health->SetMaxHealth(ShellHealth);

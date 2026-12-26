@@ -2,7 +2,9 @@
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalFogVolume.h"
 #include "Components/LocalFogVolumeComponent.h"
@@ -43,9 +45,15 @@ void AJTSFacilityHazard::Update()
     if (Kind == EJTSFacilityHazardKind::SporeFog)
     {
         const bool bShouldClear = ShouldClearSporeFog();
-        if (bFogCleared != bShouldClear)
+        const double Time = VentClock();
+        // Already powered when loading the level: don't replay the purge.
+        const double Start = !bShouldClear || VentSeconds <= 0.f ? -1. :
+            VentStartedAt >= 0. ? VentStartedAt : HasActorBegunPlay() ? Time : 0.;
+        const bool bFinished = bShouldClear && (bFogCleared || Start < 0. || !HasActorBegunPlay() || Time - Start >= VentSeconds);
+        if (VentStartedAt != Start || bFogCleared != bFinished)
         {
-            bFogCleared = bShouldClear;
+            VentStartedAt = Start;
+            bFogCleared = bFinished;
             OnRep_FogCleared();
             FlushNetDormancy();
             ForceNetUpdate();
@@ -107,16 +115,29 @@ FVector AJTSFacilityHazard::GetSporeSampleLocation(const AJTSCharacter& Characte
     return Character.GetActorLocation() + Character.GetActorUpVector()
         * (Character.GetCapsuleComponent()->GetScaledCapsuleHalfHeight() * .75f);
 }
+double AJTSFacilityHazard::VentClock() const
+{
+    const auto* State = GetWorld()->GetGameState();
+    return State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+}
 bool AJTSFacilityHazard::ContainsSporeFog(const FVector& Point) const
 {
-    if (bFogCleared || !Conditions->IsSatisfied()) return false;
+    if (bFogCleared) return false;
     const FTransform& Transform = Bounds->GetComponentTransform();
     const FVector Local = Transform.InverseTransformPosition(Point);
     const FVector Extent = Bounds->GetUnscaledBoxExtent();
     const double Height = (Local.Z + Extent.Z) * FMath::Abs(Transform.GetScale3D().Z);
-    // Adjacent fog tiles share an edge; only one tile owns a point on that edge.
-    return Local.X >= -Extent.X && Local.X < Extent.X && Local.Y >= -Extent.Y && Local.Y < Extent.Y && Local.Z <= Extent.Z
-        && Height >= 0 && Height <= MaxFogTopHeightCm;
+    // Adjacent fog tiles share an edge. Reject distant samples before querying power and the vent clock.
+    if (Local.X < -Extent.X || Local.X >= Extent.X || Local.Y < -Extent.Y || Local.Y >= Extent.Y
+        || Local.Z > Extent.Z || Height < 0. || Height > MaxFogTopHeightCm) return false;
+    if (VentStartedAt >= 0. && VentSeconds > 0.f && Extent.X > 0.)
+    {
+        // Match the advancing front in the visual. Only the trailing air is safe.
+        const double X = Local.X / Extent.X;
+        const double Arrival = VentDirection ? .5 * (1. + X * VentDirection) : 1. - FMath::Abs(X);
+        if (VentClock() - VentStartedAt >= VentSeconds * (.08 + .92 * Arrival)) return false;
+    }
+    return Conditions->IsSatisfied();
 }
 bool AJTSFacilityHazard::ShouldClearSporeFog() const
 {
@@ -124,17 +145,55 @@ bool AJTSFacilityHazard::ShouldClearSporeFog() const
     return Perception && Perception->HasFacilityFlag(CompletedFlag)
         && (FogClearPowerFlag.IsNone() || Perception->HasFacilityFlag(FogClearPowerFlag));
 }
+namespace
+{
+// One message per purge transition. A stationary bank may border two independent lanes.
+// Primitive data slot 3 stores half-width, 4..6 and 8..10 drive the -Y and +Y edges.
+void SendCrossflowToBanks(const AJTSFacilityHazard& Lane, float Start, float Seconds)
+{
+    const FVector Jet = Lane.Bounds->GetScaledBoxExtent();
+    if (Jet.X <= UE_SMALL_NUMBER) return;
+    const FVector Axis = Lane.GetActorRightVector();
+    for (TActorIterator<AJTSFacilityHazard> It(Lane.GetWorld()); It; ++It)
+    {
+        if (It->Kind != EJTSFacilityHazardKind::SporeFog || It->VentSeconds > 0.f
+            || It->ImmersedView != Lane.ImmersedView || It->GetActorRightVector().Dot(Axis) < .9999) continue;
+        const FVector Delta = Lane.GetActorLocation() - It->GetActorLocation();
+        const FVector Size = It->Bounds->GetScaledBoxExtent();
+        const double Y = Delta.Dot(Axis);
+        if (!FMath::IsNearlyEqual(FMath::Abs(Y), Size.Y + Jet.Y, 1.)
+            || FMath::Abs(Delta.Dot(Lane.GetActorForwardVector())) > 1.
+            || FMath::Abs(Delta.Dot(Lane.GetActorUpVector())) > 1.) continue;
+        It->Visual->SetCustomPrimitiveDataFloat(3, float(Size.Y));
+        It->Visual->SetCustomPrimitiveDataVector4(Y < 0. ? 4 : 8, FVector4(Start, Seconds, Size.X / Jet.X, 0.));
+    }
+}
+}
+
 void AJTSFacilityHazard::OnRep_FogCleared()
 {
     if (Kind != EJTSFacilityHazardKind::SporeFog) return;
     if (auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
     {
         if (bFogCleared) Perception->UnregisterFog(this);
-        else Perception->RegisterFog(this, 0, .5f, Bounds);
+        else Perception->RegisterFog(this, 0, ImmersedView ? 1.f : .5f, Bounds);
     }
     // Initial replication can call this before BeginPlay captures the authored visibility.
-    if (bSporePresentationInitialized)
+    if (bSporePresentationInitialized && GetNetMode() != NM_DedicatedServer)
+    {
+        if (VentSeconds > 0.f)
+        {
+            // Translate the replicated server timestamp to material game time, also for late arrivals.
+            const float Elapsed = float(FMath::Max(0., VentClock() - VentStartedAt));
+            const float Start = GetWorld()->GetTimeSeconds() - Elapsed;
+            const float Duration = VentStartedAt < 0. ? 0.f : VentSeconds;
+            Visual->SetCustomPrimitiveDataFloat(0, Start);
+            Visual->SetCustomPrimitiveDataFloat(1, Duration);
+            Visual->SetCustomPrimitiveDataFloat(2, float(VentDirection));
+            if (!VentDirection) SendCrossflowToBanks(*this, Start, Duration);
+        }
         Visual->SetVisibility(bShowSporeMesh && !bFogCleared, true);
+    }
     for (const auto& Volume : SporeFogVolumes)
     {
         if (IsValid(Volume)) Volume->GetComponent()->SetVisibility(!bFogCleared);
@@ -163,4 +222,4 @@ void AJTSFacilityHazard::EndPlay(const EEndPlayReason::Type R)
     }
     Super::EndPlay(R);
 }
-void AJTSFacilityHazard::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const { Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(AJTSFacilityHazard,bTriggered); DOREPLIFETIME(AJTSFacilityHazard,bWarning); DOREPLIFETIME(AJTSFacilityHazard,bFogCleared); }
+void AJTSFacilityHazard::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const { Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(AJTSFacilityHazard,bTriggered); DOREPLIFETIME(AJTSFacilityHazard,bWarning); DOREPLIFETIME(AJTSFacilityHazard,bFogCleared); DOREPLIFETIME(AJTSFacilityHazard,VentStartedAt); }

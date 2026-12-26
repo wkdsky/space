@@ -317,6 +317,7 @@ protected:
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 	virtual void PlayerTick(float DeltaTime) override;
 	virtual void UpdateCameraManager(float DeltaSeconds) override;
+	virtual void UpdateHiddenComponents(const FVector& ViewLocation, TSet<FPrimitiveComponentId>& Hidden) override;
 
 private:
 	void ApplyDebugInvulnerability();
@@ -372,6 +373,8 @@ private:
 	/** Prevents repeated GameState binding retries from flushing held gameplay keys. */
 	bool bGameplayInputModeActive = false;
 
+	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> SporeView;
+	float SporeViewBlend = 0.f;
 	TWeakObjectPtr<AJTSSpacecraftActor> PassengerCameraShip;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Spacecraft|Camera", meta = (AllowPrivateAccess = "true", ClampMin = "0.0", UIMin = "0.0"))

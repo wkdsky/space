@@ -1,4 +1,4 @@
-﻿"""Bind the three robot recipes to the existing encounters without rebuilding the mine."""
+"""Bind the three robot recipes to the existing encounters without rebuilding the mine."""
 import runpy
 import math
 from pathlib import Path
@@ -93,6 +93,14 @@ noctis = mars + '/Environment/Noctis/'
 profile.set_editor_properties(dict(beam=asset('/Engine/BasicShapes/Cube'),
                                    warning=asset(noctis + 'MI_Noctis_LED_Red'),
                                    burning=asset(art + '/M_Robot_Discharge')))
+for kind, shot, laser in [('light', 1.8, 0.), ('medium', .44, .8), ('heavy', 1.8, 1.6)]:
+    gait = profile.get_editor_property(kind)
+    gait.set_editor_properties(dict(shot_damage=shot, laser_dps=laser))
+    profile.set_editor_property(kind, gait)
+for action, damage in [('poke', 2.5), ('sweep', 5.), ('slam', 11.), ('kick', 6.), ('hammer_swing', 8.)]:
+    strike = profile.get_editor_property(action)
+    strike.set_editor_property('damage', damage)
+    profile.set_editor_property(action, strike)
 save(profile)
 names = ('轻型机器人', '中型机器人', '重型机器人')
 species = ('Mars_GridBUG', 'Mars_RobotMedium', 'Mars_HeavyMiner')

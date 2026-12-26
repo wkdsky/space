@@ -25,6 +25,9 @@ struct FJTSElevatorMotion
     UPROPERTY() EJTSElevatorPhase Phase = EJTSElevatorPhase::Stopped;
     UPROPERTY() uint8 FromStop = 1;
     UPROPERTY() uint8 ToStop = 1;
+    // Next physical landing, which may be an unrequested intermediate stop.
+    UPROPERTY() uint8 NextStop = 1;
+    UPROPERTY() bool bThirdUnlocked = false;
     UPROPERTY() double StartedAt = 0.;
     UPROPERTY() float InitialOpenness = 1.f;
     UPROPERTY() uint8 HallCalls = 0;
@@ -32,7 +35,7 @@ struct FJTSElevatorMotion
     UPROPERTY() int8 Direction = 0;
 };
 
-/** A two-stop elevator. Its mobile collision floor is the character movement base. */
+/** Two stops by default, with an optional third pair of landing doors. Its mobile collision floor is the character movement base. */
 UCLASS(Blueprintable)
 class SPACE_API AJTSPhysicalElevator : public AActor
 {
@@ -63,6 +66,7 @@ public:
     UPROPERTY(EditAnywhere, Category="Elevator") FVector CabinHalfExtent = FVector(210, 175, 200);
     UPROPERTY(EditAnywhere, Category="Elevator") FText LowerStopLabel;
     UPROPERTY(EditAnywhere, Category="Elevator") FText UpperStopLabel;
+    UPROPERTY(EditAnywhere, Category="Elevator") FText ThirdStopLabel;
     UPROPERTY(EditAnywhere, Category="Elevator|Camera", meta=(ClampMin="0")) float CabinCameraArmLimit = 0.f;
 
     UFUNCTION(BlueprintPure) EJTSElevatorPhase GetPhase() const { return Motion.Phase; }
@@ -72,6 +76,8 @@ public:
     UFUNCTION(BlueprintPure) bool IsCallPending(int32 Stop, bool bCabinButton) const;
     UFUNCTION(BlueprintPure) FVector GetStopLocation(int32 Stop) const;
     bool CanRequest(int32 Stop) const;
+    bool IsStopLocked(int32 Stop) const;
+    const FText& GetStopLabel(int32 Stop) const;
     bool IsInsideCabin(const APawn& Pawn) const;
     bool HasPower() const;
     void Request(int32 Stop, bool bCabinButton);
@@ -79,12 +85,20 @@ public:
 
 protected:
     virtual void BeginPlay() override;
+    virtual void EndPlay(EEndPlayReason::Type Reason) override;
 
 private:
     UPROPERTY(ReplicatedUsing=OnRep_Motion) FJTSElevatorMotion Motion;
+    TArray<FVector> StopOffsets;
+    TArray<int32> ElevationOrder;
+    TArray<TWeakObjectPtr<USceneComponent>> Doors;
     TArray<FVector> ClosedDoorPositions;
+    TWeakObjectPtr<class AJTSGameState> BoundState;
+    void BindState(class AGameStateBase* NewState);
+    UFUNCTION() void RefreshAccess();
+    float LegSeconds() const;
     float BoardingRemaining = 0.f;
-    void SlideDoor(USceneComponent* Panel, int32 Index, float Direction, float Amount);
+    void SlideDoor(int32 Index, float Amount);
     UFUNCTION() void OnRep_Motion();
     void UpdatePose();
     double Now() const;
@@ -108,7 +122,7 @@ public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UTextRenderComponent> PanelText;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UTextRenderComponent> CallLight;
     UPROPERTY(EditInstanceOnly, BlueprintReadOnly) TObjectPtr<AJTSPhysicalElevator> Elevator;
-    UPROPERTY(EditAnywhere, meta=(ClampMin="0", ClampMax="1")) int32 Stop = 1;
+    UPROPERTY(EditAnywhere, meta=(ClampMin="0", ClampMax="2")) int32 Stop = 1;
     UPROPERTY(EditAnywhere) bool bCabinButton = false;
     UPROPERTY(EditAnywhere) FText DisplayName;
     UPROPERTY(EditAnywhere) FText ButtonLegend;

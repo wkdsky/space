@@ -11,11 +11,7 @@ class AController;
 class AActor;
 class UJTSHealthComponent;
 
-/**
- * Server-only enemy reward policy.  Attach it to any actor with UJTSHealthComponent: ordinary
- * enemies award their killer, while a boss awards its killer twice the configured value and every
- * other active expedition teammate the configured value.
- */
+/** Awards an enemy's defeat once on the server. Crew members share XP and allocate their own ranks. */
 UCLASS(ClassGroup = (Progression), meta = (BlueprintSpawnableComponent))
 class SPACE_API UJTSExperienceRewardComponent : public UActorComponent
 {
@@ -24,6 +20,16 @@ class SPACE_API UJTSExperienceRewardComponent : public UActorComponent
 public:
 	UJTSExperienceRewardComponent();
 
+	static class AJTSPlayerState* ResolvePlayer(AController* Controller, AActor* Causer);
+	int32 GetReward() const;
+
+	/** Leave at zero to use combat health or the default boss value. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Experience", meta = (ClampMin = "0"))
+	int32 ExperienceReward = 0;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Experience")
+	bool bBossReward = false;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -31,16 +37,6 @@ protected:
 private:
 	UFUNCTION()
 	void HandleOwnerDeath(AController* InstigatorController, AActor* DamageCauser);
-
-	static bool IsEligibleKiller(const class AJTSPlayerState* PlayerState);
-	static bool IsEligibleBossTeammate(const class AJTSPlayerState* PlayerState);
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Experience", meta = (AllowPrivateAccess = "true", ClampMin = "1", UIMin = "1"))
-	int32 ExperienceReward = 20;
-
-	/** Bosses use the shared expedition reward rule; future boss Blueprints only need to enable this. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Experience", meta = (AllowPrivateAccess = "true"))
-	bool bBossReward = false;
 
 	TWeakObjectPtr<UJTSHealthComponent> BoundHealthComponent;
 	bool bRewardGranted = false;

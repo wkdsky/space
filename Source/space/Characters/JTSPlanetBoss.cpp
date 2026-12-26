@@ -13,6 +13,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSExperienceRewardComponent.h"
 #include "space/Components/JTSBossEmergenceFeedbackComponent.h"
 #include "space/Components/JTSBossDeathPresentationComponent.h"
 #include "space/Components/JTSPlanetSurfaceSteeringComponent.h"
@@ -47,6 +48,7 @@ AJTSPlanetBoss::AJTSPlanetBoss()
 	Mesh->bEnableUpdateRateOptimizations = false;
 	PhaseComponent = CreateDefaultSubobject<UJTSBossPhaseComponent>(TEXT("Phases"));
 	Health = CreateDefaultSubobject<UJTSHealthComponent>(TEXT("Health"));
+	CreateDefaultSubobject<UJTSExperienceRewardComponent>(TEXT("ExperienceReward"))->bBossReward = true;
 	Combat = CreateDefaultSubobject<UJTSBossCombatComponent>(TEXT("Combat"));
 	CreateDefaultSubobject<UJTSBossEmergenceFeedbackComponent>(TEXT("EmergenceFeedback"));
 	CreateDefaultSubobject<UJTSBossDeathPresentationComponent>(TEXT("DeathPresentation"));

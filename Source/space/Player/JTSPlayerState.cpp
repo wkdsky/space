@@ -665,7 +665,7 @@ void AJTSPlayerState::GrantExperience(const int32 Amount)
 
 		ExperienceInCurrentLevel -= RequiredExperience;
 		++ProgressionLevel;
-		++UnspentAbilityPoints;
+		if (!AreAbilityRanksMaxed()) ++UnspentAbilityPoints;
 	}
 
 	if (ProgressionLevel >= FJTSPlayerProgressionRules::MaximumLevel)
@@ -770,7 +770,8 @@ void AJTSPlayerState::RestoreProgression(
 		return;
 	}
 
-	ProgressionLevel = FMath::Clamp(NewLevel, 1, FJTSPlayerProgressionRules::MaximumLevel);
+	// Existing expeditions above the new skill budget retain their level and ranks.
+	ProgressionLevel = FMath::Clamp(NewLevel, 1, FJTSPlayerProgressionRules::PreviousLevelCap);
 	ExperienceInCurrentLevel = ProgressionLevel >= FJTSPlayerProgressionRules::MaximumLevel
 		? 0
 		: FMath::Clamp(NewExperienceInCurrentLevel, 0, FMath::Max(0, GetExperienceRequiredForNextLevel() - 1));

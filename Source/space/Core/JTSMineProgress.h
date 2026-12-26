@@ -67,6 +67,33 @@ struct FJTSMineProgress
     UPROPERTY() TArray<FIntVector> Tech;
     UPROPERTY() TArray<FJTSMineUnit> Fleet;
     UPROPERTY() TArray<FJTSMinePlant> Plants;
+    // Occupation follows the relays. The shared licenses survive a plant being retaken.
+    // FacilityFlagIds is the serialized and replicated source of truth.
+    UPROPERTY(Transient) uint8 AuthorityMask=0;
+    static FName LogisticsChip() { static const FName Id(TEXT("Mars_LogisticsChip")); return Id; }
+    static FName AuthFlag(int32 Index)
+    {
+        static const FName Ids[]={TEXT("AUTH-N1"),TEXT("AUTH-N2"),TEXT("AUTH-N3"),TEXT("AUTH-N4")};
+        return Index>=0 && Index<4 ? Ids[Index] : NAME_None;
+    }
+    // These are the R6 level's stable binding and garrison suppression IDs.
+    static FName ZoneTag(int32 Index)
+    {
+        static const FName Ids[]={TEXT("Mars_Noctis_Auth_B"),TEXT("Mars_Noctis_Auth_C"),TEXT("Mars_Noctis_Auth_D")};
+        return Index>=1 && Index<=3 ? Ids[Index-1] : NAME_None;
+    }
+    static FName GuardTag(int32 Index)
+    {
+        return Index>=1 && Index<=3 ? FName(*(ZoneTag(Index).ToString()+TEXT("_Guard"))) : NAME_None;
+    }
+    bool HasAuthorization(int32 Index) const { return Index>=0 && Index<4 && (AuthorityMask & (1u<<Index))!=0; }
+    bool HasProcessingAuthority() const { return (AuthorityMask & 0x0e)==0x0e; }
+    bool HasFullAuthority() const { return (AuthorityMask & 0x0f)==0x0f; }
+    bool PlayerProduction() const
+    {
+        return HasFullAuthority() && Plants.Num()==4 &&
+            !Plants.ContainsByPredicate([](const FJTSMinePlant& Plant){ return !Plant.Held(); });
+    }
     UPROPERTY() TArray<FJTSMineLine> Lines;
     UPROPERTY() TArray<FJTSMineWave> Waves;
     UPROPERTY() TArray<float> Guards;

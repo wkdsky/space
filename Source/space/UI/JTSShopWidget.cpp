@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "space/UI/JTSShopWidget.h"
+#include "Components/ProgressBar.h"
 #include "space/UI/JTSMaterialProcessorWidget.h"
 #include "space/UI/JTSStellarExchangeWidget.h"
 #include "space/Ships/JTSShipDockActor.h"
@@ -950,8 +951,12 @@ void UJTSShopWidget::BuildWidgetTree()
 	AddCanvas(FrameCanvas, AbilityPanel, FAnchors(0.0f, 0.0f), FVector2D(30.0f, 138.0f), FVector2D(1260.0f, 520.0f));
 	UCanvasPanel* const AbilityCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("ShipAbilityCanvas"));
 	AbilityPanel->SetContent(AbilityCanvas);
-	AbilityProgressText = MakeText(WidgetTree, TEXT("ShipAbilityProgress"), TEXT("等级 1 · 经验 0 / 100"), 20.0f, FLinearColor(0.55f, 0.88f, 1.0f, 1.0f));
-	AddCanvas(AbilityCanvas, AbilityProgressText, FAnchors(0.0f, 0.0f), FVector2D(22.0f, 16.0f), FVector2D(600.0f, 32.0f));
+	AbilityProgressText = MakeText(WidgetTree, TEXT("ShipAbilityProgress"), TEXT(""), 20.0f, FLinearColor(0.55f, 0.88f, 1.0f, 1.0f));
+	AddCanvas(AbilityCanvas, AbilityProgressText, FAnchors(0.0f, 0.0f), FVector2D(22.0f, 13.0f), FVector2D(800.0f, 32.0f));
+	AbilityExperienceBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), TEXT("ShipAbilityExperience"));
+	AbilityExperienceBar->SetFillColorAndOpacity(FLinearColor(.12f, .82f, .74f, 1.f));
+	AbilityExperienceBar->SetVisibility(ESlateVisibility::HitTestInvisible);
+	AddCanvas(AbilityCanvas, AbilityExperienceBar, FAnchors(0.f, 0.f), FVector2D(22.f, 51.f), FVector2D(1216.f, 6.f));
 	AbilityPointsText = MakeText(WidgetTree, TEXT("ShipAbilityPoints"), TEXT("可用点数 0"), 20.0f, FLinearColor(0.38f, 1.0f, 0.72f, 1.0f), ETextJustify::Right);
 	AddCanvas(AbilityCanvas, AbilityPointsText, FAnchors(1.0f, 0.0f), FVector2D(-22.0f, 16.0f), FVector2D(420.0f, 32.0f), FVector2D(1.0f, 0.0f));
 
@@ -1097,9 +1102,27 @@ void UJTSShopWidget::RefreshAbilities()
 		return;
 	}
 
+	const TArray<EJTSPlayerAbility, TInlineAllocator<7>> Abilities = {
+		EJTSPlayerAbility::InventorySlots,
+		EJTSPlayerAbility::RunSpeed,
+		EJTSPlayerAbility::Stamina,
+		EJTSPlayerAbility::CriticalChance,
+		EJTSPlayerAbility::Health,
+		EJTSPlayerAbility::Defense,
+		EJTSPlayerAbility::StackLimit };
 	if (ObservedProgressionRevision != PlayerState->GetProgressionRevision())
 	{
-		PendingAbilityAllocation = FJTSAbilityAllocation();
+		// A teammate's kill can update XP while this player is previewing an allocation.
+		// Keep the preview unless the budget or a changed rank invalidates it.
+		const int32 Requested = PendingAbilityAllocation.GetTotalPointCost();
+		if (Requested > 0)
+		{
+			int32 Available = 0;
+			for (const EJTSPlayerAbility Ability : Abilities)
+				Available += GetPendingAbilityRank(Ability) - PlayerState->GetAbilityRank(Ability);
+			if (Available != Requested || Requested > PlayerState->GetUnspentAbilityPoints())
+				PendingAbilityAllocation = FJTSAbilityAllocation();
+		}
 		ObservedProgressionRevision = PlayerState->GetProgressionRevision();
 	}
 
@@ -1116,8 +1139,13 @@ void UJTSShopWidget::RefreshAbilities()
 		const FString ExperienceLabel = ExperienceNeeded > 0
 			? FString::Printf(TEXT("经验 %d / %d"), PlayerState->GetExperienceInCurrentLevel(), ExperienceNeeded)
 			: TEXT("已达等级上限");
+		const int32 Level = PlayerState->GetProgressionLevel();
 		AbilityProgressText->SetText(FText::FromString(FString::Printf(
-			TEXT("等级 %d · %s"), PlayerState->GetProgressionLevel(), *ExperienceLabel)));
+			TEXT("等级 %d · %s     等级加成   生命 +%.0f    攻击 +%.0f%%"), Level, *ExperienceLabel,
+			FJTSPlayerProgressionRules::GetLevelHealthBonus(Level), 100.f * FJTSPlayerProgressionRules::GetAttackBonus(Level))));
+		if (AbilityExperienceBar)
+			AbilityExperienceBar->SetPercent(ExperienceNeeded > 0
+				? float(PlayerState->GetExperienceInCurrentLevel()) / float(ExperienceNeeded) : 1.f);
 	}
 	if (AbilityPointsText != nullptr)
 	{
@@ -1126,14 +1154,6 @@ void UJTSShopWidget::RefreshAbilities()
 			: FString::Printf(TEXT("可用点数 %d"), PlayerState->GetUnspentAbilityPoints())));
 	}
 
-	const TArray<EJTSPlayerAbility, TInlineAllocator<7>> Abilities = {
-		EJTSPlayerAbility::InventorySlots,
-		EJTSPlayerAbility::RunSpeed,
-		EJTSPlayerAbility::Stamina,
-		EJTSPlayerAbility::CriticalChance,
-		EJTSPlayerAbility::Health,
-		EJTSPlayerAbility::Defense,
-		EJTSPlayerAbility::StackLimit };
 	for (int32 Index = 0; Index < Abilities.Num(); ++Index)
 	{
 		const EJTSPlayerAbility Ability = Abilities[Index];
@@ -1393,10 +1413,10 @@ FString UJTSShopWidget::BuildAbilityDescription(EJTSPlayerAbility Ability) const
 				FJTSPlayerProgressionRules::GetHealthBonus(PreviewRank));
 	case EJTSPlayerAbility::Defense:
 		return bMaxRank
-			? FString::Printf(TEXT("已满级 · 每次抵挡 %.1f点伤害"), FJTSPlayerProgressionRules::GetDefense(CurrentRank))
-			: FString::Printf(TEXT("抵挡伤害 %.1f → %.1f点"),
-				FJTSPlayerProgressionRules::GetDefense(CurrentRank),
-				FJTSPlayerProgressionRules::GetDefense(PreviewRank));
+			? FString::Printf(TEXT("已满级 · 战斗减伤 %.0f%%"), 100.f * FJTSPlayerProgressionRules::GetDefense(CurrentRank))
+			: FString::Printf(TEXT("战斗减伤 %.0f%% → %.0f%%"),
+				100.f * FJTSPlayerProgressionRules::GetDefense(CurrentRank),
+				100.f * FJTSPlayerProgressionRules::GetDefense(PreviewRank));
 	default:
 		return FString();
 	}

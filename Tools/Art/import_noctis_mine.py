@@ -24,7 +24,7 @@ def make(name,gain):
     ml.recompile_material(m)
     lib.save_loaded_asset(m)
     return m
-mat=make('M_NM_Ore',.21)
+# The maze pass binds named PBR slots. Legacy rail and hub materials remain local.
 def clear_panel(active=False):
     name='M_NM_Order' if active else 'M_NM_Laminate'
     if lib.does_asset_exist(dest+'/'+name):return lib.load_asset(dest+'/'+name)
@@ -135,6 +135,12 @@ for p in files:
             old=lib.load_asset(original)
             assert old,original
             mesh.set_material(i,old)
+    elif any(str(s.material_slot_name).startswith('NM2_') for s in mesh.static_materials):
+        for i,s in enumerate(mesh.static_materials):
+            family=str(s.material_slot_name).removeprefix('NM2_')
+            material=lib.load_asset(dest+'/M_Noctis_'+family)
+            assert material,(p,family)
+            mesh.set_material(i,material)
     elif p.stem.startswith('SM_NM_Rail'):
         kind=p.stem[10:]
         if kind in ('Frost','Sides','Shaft'):material=rail_material(kind=='Shaft')
@@ -156,7 +162,7 @@ for p in files:
         if p.stem=='SM_NM_Touch':clear_panel(True)
     elif p.stem=='SM_NM_Signal':mesh.set_material(0,make('M_NM_Signal',3.0))
     elif p.stem in ('SM_NM_Reclaim','SM_NM_Detail','SM_NM_Fertilizer'):mesh.set_material(0,make('M_NM_Enamel',.065))
-    else:mesh.set_material(0,mat)
+    else:mesh.set_material(0,make('M_NM_Ore',0.))
     mesh.get_editor_property('body_setup').set_editor_properties(dict(collision_trace_flag=u.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE,double_sided_geometry=True))
     if p.stem=='SM_NM_DeckGlass':
         sub=u.get_editor_subsystem(u.StaticMeshEditorSubsystem)

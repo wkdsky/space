@@ -315,6 +315,16 @@ void AJTSSpaceWorldGameMode::StartInitialLandingSequence(APlayerController* Play
 		return;
 	}
 
+	// Direct SpaceWorld entry and seamless joins may still carry the pre-launch state.
+	// Activate only a controller that actually entered the landing sequence.
+	if (AJTSPlayerState* Player = PlayerController->GetPlayerState<AJTSPlayerState>();
+		Player && (Player->GetExpeditionStatus() == EJTSPlayerExpeditionStatus::InLobby
+			|| Player->GetExpeditionStatus() == EJTSPlayerExpeditionStatus::Ready
+			|| Player->GetExpeditionStatus() == EJTSPlayerExpeditionStatus::InFrontEnd))
+	{
+		Player->SetReady(false);
+		Player->SetExpeditionStatus(Player->IsBoarded() ? EJTSPlayerExpeditionStatus::Boarded : EJTSPlayerExpeditionStatus::Active);
+	}
 	StartedLandingSequences.Add(PlayerController);
 }
 
@@ -519,23 +529,32 @@ void AJTSSpaceWorldGameMode::ApplyConfiguredStartingItems(AJTSCharacter* Charact
 		{
 			Expedition->EnableEditorTestLoadout();
 		}
-		if (AJTSPlayerState* PlayerState = Character->GetPlayerState<AJTSPlayerState>())
-		{
-			PlayerState->MaxAbilityRanks();
-		}
+		// PIE uses the real inventory and combat ranks. Reserve a reachable slot for a physical
+		// communicator, keeping its identity and credentials when resuming a test expedition.
 		TArray<FJTSItemInstance> TestLoadout;
-		TestLoadout.Reserve(TestItemIds.Num());
-		for (const EJTSItemId ItemId : TestItemIds)
-		{
-			if (ItemId != EJTSItemId::PortableCommunicator)
-				TestLoadout.Add(UJTSItemDefinitionLibrary::MakeInstance(ItemId));
-		}
-		// Preserve devices restored from the expedition before rebuilding the rest of the test loadout.
 		for (const FJTSItemInstance& Item : Inventory->GetItemSlots())
 			if (Item.ItemId == EJTSItemId::PortableCommunicator && !Item.IsEmpty()) TestLoadout.Add(Item);
+		const bool bIssueDevice = TestLoadout.IsEmpty() && IsValid(Terminal)
+			&& TestItemIds.Contains(EJTSItemId::PortableCommunicator);
+		const int32 PackLimit = Inventory->GetInventoryCapacity() - int32(bIssueDevice);
+		AJTSPlayerState* Player = Character->GetPlayerState<AJTSPlayerState>();
+		int32 GearIndex = 0;
+		for (const EJTSItemId ItemId : TestItemIds)
+		{
+			if (ItemId == EJTSItemId::PortableCommunicator || ItemId == EJTSItemId::None) continue;
+			const FJTSItemInstance Gear = UJTSItemDefinitionLibrary::MakeInstance(ItemId);
+			if (TestLoadout.Num() < PackLimit)
+			{
+				TestLoadout.Insert(Gear, GearIndex++);
+			}
+			else if (Player && !Player->GetShipLockerSlots().ContainsByPredicate(
+				[ItemId](const FJTSShipLockerSlot& Slot) { return Slot.StandardItem.ItemId == ItemId; }))
+			{
+				Player->TryStorePurchasedItem(Gear);
+			}
+		}
 		Inventory->RestoreItems(TestLoadout, 0);
-		if (IsValid(Terminal) && TestItemIds.Contains(EJTSItemId::PortableCommunicator))
-			Terminal->IssueStartingCommunicator(Inventory);
+		if (bIssueDevice) Terminal->IssueStartingCommunicator(Inventory);
 		return;
 	}
 #endif

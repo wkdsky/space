@@ -1,0 +1,160 @@
+<svg viewBox="0 0 680 422" xmlns="http://www.w3.org/2000/svg">
+<style>
+text{font-family:'Google Sans Flex',var(--font-family,'Google Sans',sans-serif);font-weight:400;stroke:none}
+.bp-t{font-size:12.5px;fill:#111318;font-weight:600}
+.bp-s{font-size:10.5px;fill:#565c66}
+.bp-a{font-size:10.5px;fill:#1e6de6}
+.bp-g{font-size:10.5px;fill:#138a5e}
+.bp-shell{fill:#eceae6;stroke:#4a5058;stroke-width:1.2;stroke-linejoin:round}
+.bp-deck{fill:#f6f5f2;stroke:#888c92;stroke-width:0.9}
+.bp-soil{fill:#caa382;stroke:#87664a;stroke-width:0.9}
+.bp-trench{fill:#5a6069;stroke:#33373d;stroke-width:0.9}
+.bp-glass{fill:#dcf1ff;stroke:#3186ff;stroke-width:1.2}
+.bp-holo{fill:#9dd6ff;stroke:#3186ff;stroke-width:1}
+.bp-win{fill:none;stroke:#3186ff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.bp-alc{fill:#e2e1dd;stroke:#4a5058;stroke-width:1.1}
+.bp-alc-res{fill:#e4f3ec;stroke:#1a8f63;stroke-width:1.2;stroke-dasharray:4 2.5}
+.bp-pod{fill:#bfe8d6;stroke:#138a5e;stroke-width:0.95}
+.bp-mod{fill:#f3b562;stroke:#9a5b0c;stroke-width:0.95}
+.bp-prop{fill:#d6d5d0;stroke:#4a5058;stroke-width:0.9}
+.bp-rov{fill:#e08643;stroke:#6e3d19;stroke-width:0.85}
+.bp-pipe{fill:none;stroke:#e08643;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.bp-pipe-auto{fill:none;stroke:#138a5e;stroke-width:2.2;stroke-dasharray:5 2.5;stroke-linecap:round;stroke-linejoin:round}
+.bp-air{fill:none;stroke:#6b6b6b;stroke-width:1.1;stroke-dasharray:3 3;marker-end:url(#bp-ar2)}
+.bp-ar{fill:none;stroke:#6b6b6b;stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}
+.bp-dim{fill:none;stroke:#6b6b6b;stroke-width:0.9}
+.bp-ld{fill:none;stroke:#3186ff;stroke-width:0.9;stroke-linecap:round;stroke-linejoin:round}
+.bp-ld-g{fill:none;stroke:#138a5e;stroke-width:0.9;stroke-linecap:round;stroke-linejoin:round}
+.bp-door{fill:#f5c04e;stroke:#8a5e10;stroke-width:0.8}
+.bp-gate{fill:#24b47e;stroke:#0d6847;stroke-width:0.8}
+.bp-scr{fill:#1f2937;stroke:#3186ff;stroke-width:1}
+</style>
+<defs>
+<marker id="bp-ar2" viewBox="0 0 10 10" refX="7.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path class="bp-ar" d="M 3 1.8 L 7.5 5 L 3 8.2" /></marker>
+</defs>
+
+<!-- Outer Shell -->
+<path class="bp-shell" d="M 48 92 L 76 62 L 622 62 L 622 252 L 76 252 L 48 222 Z" />
+<!-- Front Command Deck (16.0m) -->
+<path class="bp-deck" d="M 54 96 L 80 68 L 194 68 L 194 246 L 80 246 L 54 218 Z" />
+<!-- Flush Grated Trench (2.0m) -->
+<rect class="bp-trench" x="194" y="68" width="14" height="178" />
+<!-- Soil Zone (54.0m) -->
+<rect class="bp-soil" x="208" y="68" width="408" height="178" />
+
+<!-- Left/Top Recessed Alcove: 4 Windrow Turners (20m x 5.5m, 4 bays) -->
+<rect class="bp-alc" x="363" y="34" width="148" height="34" rx="2" />
+<rect class="bp-rov" x="371" y="42" width="27" height="20" rx="3" />
+<rect class="bp-rov" x="406" y="42" width="27" height="20" rx="3" />
+<rect class="bp-rov" x="441" y="42" width="27" height="20" rx="3" />
+<rect class="bp-rov" x="476" y="42" width="27" height="20" rx="3" />
+
+<!-- Symmetrical Right/Bottom Recessed Alcove: 3 Larva Incubators + 1 Auto Fertilizer Module (20m x 5.5m, 4 bays) -->
+<rect class="bp-alc-res" x="363" y="252" width="148" height="34" rx="2" />
+<!-- 3 Incubator pods (unlockable, initially empty) -->
+<rect class="bp-pod" x="371" y="260" width="27" height="19" rx="3" />
+<rect class="bp-pod" x="406" y="260" width="27" height="19" rx="3" />
+<rect class="bp-pod" x="441" y="260" width="27" height="19" rx="3" />
+<!-- Side-mounted Auto Fertilizer Module (4th symmetrical bay: suction -> pulverizer) -->
+<rect class="bp-mod" x="476" y="260" width="27" height="19" rx="2" />
+<!-- Low soil-side entry/escape gate spanning the 3 incubator pods -->
+<rect class="bp-gate" x="375" y="249" width="90" height="5" rx="1" />
+
+<!-- Inverted-U Panoramic Window -->
+<path class="bp-win" d="M 106 66 L 76 66 L 50 94 L 50 220 L 76 248 L 106 248" />
+
+<!-- East / West Exit Doors -->
+<rect class="bp-door" x="164" y="59" width="24" height="8" rx="1" />
+<rect class="bp-door" x="164" y="247" width="24" height="8" rx="1" />
+
+<!-- Front Strategic Consoles -->
+<rect class="bp-prop" x="62" y="114" width="12" height="86" rx="2" />
+<rect class="bp-prop" x="68" y="92" width="10" height="16" rx="2" />
+<rect class="bp-prop" x="68" y="206" width="10" height="16" rx="2" />
+
+<!-- Seamless Floor Window & Floating Holographic Robot Factory Sandbox -->
+<rect class="bp-glass" x="104" y="108" width="66" height="98" rx="5" />
+<rect class="bp-holo" x="119" y="131" width="36" height="52" rx="3" />
+
+<!-- Manual Bio-Processor (Left/Top front deck) & Skill Tree Terminal (Right/Bottom front deck) -->
+<rect class="bp-prop" x="112" y="72" width="34" height="14" rx="2" />
+<rect class="bp-prop" x="112" y="228" width="34" height="14" rx="2" />
+
+<!-- Worm Population Status Screen (mounted beside right/bottom trench edge) -->
+<rect class="bp-scr" x="218" y="232" width="24" height="12" rx="1.5" />
+<text x="230" y="241" text-anchor="middle" style="font-size:6.5px;fill:#8ec5ff">3:7</text>
+
+<!-- Manual Pneumatic Fertilizer Hopper + Overhead Pipe (East/Top wall) -->
+<rect class="bp-prop" x="218" y="72" width="16" height="14" rx="2" />
+<path class="bp-pipe" d="M 226 72 L 226 65 L 616 65 L 616 230" />
+
+<!-- NEW Auto Fertilizer Internal Pipe (West/Bottom alcove rear -> 5 rear blowers) -->
+<path class="bp-pipe-auto" d="M 503 270 L 616 270 L 616 236" />
+
+<!-- 5 Rear Wall Air Blowers + Powder Hoppers -->
+<rect class="bp-prop" x="608" y="78" width="10" height="22" rx="1" />
+<rect class="bp-prop" x="608" y="112" width="10" height="22" rx="1" />
+<rect class="bp-prop" x="608" y="146" width="10" height="22" rx="1" />
+<rect class="bp-prop" x="608" y="180" width="10" height="22" rx="1" />
+<rect class="bp-prop" x="608" y="214" width="10" height="22" rx="1" />
+
+<!-- 5 Straight Blower / Fertilizer Lanes -->
+<line class="bp-air" x1="598" y1="89" x2="232" y2="89" />
+<line class="bp-air" x1="598" y1="123" x2="232" y2="123" />
+<line class="bp-air" x1="598" y1="157" x2="232" y2="157" />
+<line class="bp-air" x1="598" y1="191" x2="232" y2="191" />
+<line class="bp-air" x1="598" y1="225" x2="232" y2="225" />
+
+<!-- Leader Lines -->
+<path class="bp-ld" d="M 104 196 L 86 306 L 106 306" />
+<path class="bp-ld" d="M 137 183 L 137 328 L 246 328" />
+<path class="bp-ld-g" d="M 230 244 L 230 296 L 246 296" />
+
+<!-- Labels -->
+<text class="bp-t" x="437" y="24" text-anchor="middle">东壁翻土车凹槽（20m × 5.5m，4 车位）</text>
+<text class="bp-s" x="176" y="48" text-anchor="middle">东出口门</text>
+<text class="bp-s" x="176" y="268" text-anchor="middle">西出口门</text>
+<text class="bp-s" x="129" y="99" text-anchor="middle">生物处理机(纯手动/3口)</text>
+<text class="bp-s" x="129" y="221" text-anchor="middle">技能树终端</text>
+<text class="bp-s" x="242" y="83" text-anchor="start">手动气动加料仓 + 输粉管</text>
+
+<text class="bp-t" x="437" y="303" text-anchor="middle" style="fill:#138a5e">西壁培养仓凹槽（预留，20m × 5.5m，4 舱位）</text>
+<text class="bp-g" x="420" y="318" text-anchor="middle">3 个幼虫培养仓（贴地口进出/逃逸）</text>
+<text class="bp-s" x="568" y="286" text-anchor="middle" style="fill:#138a5e">制肥模块 + 内走输粉管 → 5 联吹风</text>
+
+<text class="bp-g" x="250" y="300" text-anchor="start">虫群统计屏（成虫 / 幼虫 / 比例）</text>
+<text class="bp-a" x="110" y="310" text-anchor="start">无缝地窗 9.0m×6.0m</text>
+<text class="bp-a" x="250" y="332" text-anchor="start">悬浮全息沙盘 4.2m×3.2m（悬高 1.05m）</text>
+
+<text class="bp-s" x="412" y="144" text-anchor="middle">深长无遮挡土壤垦殖区（54m × 45m）</text>
+<text class="bp-s" x="412" y="172" text-anchor="middle">5 列直线吹风与气动施肥风道 ←</text>
+<text class="bp-s" x="632" y="157" text-anchor="start">5联</text>
+<text class="bp-s" x="632" y="171" text-anchor="start">吹风</text>
+<text class="bp-s" x="40" y="152" text-anchor="end">倒U</text>
+<text class="bp-s" x="40" y="166" text-anchor="end">观景</text>
+<text class="bp-s" x="201" y="268" text-anchor="middle">齐平沟</text>
+
+<!-- Internal mini labels inside right alcove -->
+<text x="384.5" y="272" text-anchor="middle" style="font-size:6.2px;fill:#0d6847">仓1</text>
+<text x="419.5" y="272" text-anchor="middle" style="font-size:6.2px;fill:#0d6847">仓2</text>
+<text x="454.5" y="272" text-anchor="middle" style="font-size:6.2px;fill:#0d6847">仓3</text>
+<text x="489.5" y="272" text-anchor="middle" style="font-size:6px;fill:#704004">制肥</text>
+
+<!-- Legend -->
+<line class="bp-pipe" x1="50" y1="354" x2="78" y2="354" />
+<text class="bp-s" x="84" y="358" text-anchor="start">手动加料输粉管（门旁加料仓 → 后墙 5 吹风）</text>
+<line class="bp-pipe-auto" x1="340" y1="354" x2="368" y2="354" />
+<text class="bp-g" x="374" y="358" text-anchor="start">自动制肥内走管线（培养仓制肥模块 → 后墙 5 吹风）</text>
+
+<!-- Dimension Bar -->
+<line class="bp-dim" x1="50" y1="382" x2="194" y2="382" />
+<line class="bp-dim" x1="194" y1="382" x2="208" y2="382" />
+<line class="bp-dim" x1="208" y1="382" x2="622" y2="382" />
+<line class="bp-dim" x1="50" y1="376" x2="50" y2="388" />
+<line class="bp-dim" x1="194" y1="376" x2="194" y2="388" />
+<line class="bp-dim" x1="208" y1="376" x2="208" y2="388" />
+<line class="bp-dim" x1="622" y1="376" x2="622" y2="388" />
+<text class="bp-s" x="122" y="400" text-anchor="middle">前区甲板 16.0m</text>
+<text class="bp-s" x="201" y="400" text-anchor="middle">2m</text>
+<text class="bp-s" x="415" y="400" text-anchor="middle">后区土壤 54.0m（全室总长 72.0m = BM 2/3）</text>
+</svg>

@@ -1,5 +1,7 @@
 #include "space/Planets/Mars/JTSMineSettlement.h"
-#include "Engine/StaticMeshActor.h"
+#include "Components/StaticMeshComponent.h"
+#include "LevelSequenceActor.h"
+#include "LevelSequencePlayer.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSMarsRobotTypes.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
@@ -17,22 +19,88 @@ void AJTSMineSettlement::Initialize(FJTSMineProgress& S)
     for(int I=0;I<5;++I) S.Lines.AddDefaulted_GetRef().Loads.Init(Initial[I],Sizes[I]);
 }
 
+void AJTSMineSettlement::PublishProduction()
+{
+    if(!HasAuthority() || !Expedition.IsValid())return;
+    const auto& S=State();
+    if(S.Plants.Num()!=4)return;
+    uint8 Next=static_cast<uint8>(S.AuthorityMask<<4);
+    for(int I=0;I<4;++I)
+        if(S.Plants[I].Held())Next|=1<<I;
+    if(Next==ProductionState)return;
+    ProductionState=Next;
+    RefreshProduction();
+    ForceNetUpdate();
+}
+
+void AJTSMineSettlement::RefreshProduction()
+{
+    // Only the mine's authored attachments participate. Sequencer replicates its
+    // clock, while each peer switches visibility and the four zones of one mesh.
+    static const FName Flows[]={TEXT("JTS.Flow.N1"),TEXT("JTS.Flow.N2"),TEXT("JTS.Flow.N3"),TEXT("JTS.Flow.N4")};
+    static const FName Rates[]={TEXT("FlowN1"),TEXT("FlowN2"),TEXT("FlowN3"),TEXT("FlowN4")};
+    const float Rate=IsProductionOnline()?1.25f:1.f;
+    auto Running=[this](int I){return IsProductionOnline() || !IsPlantHeld(I);};
+    TArray<AActor*> Parts;
+    GetAttachedActors(Parts);
+    for(AActor* Part:Parts)
+    {
+        if(!IsValid(Part))continue;
+        if(Part->ActorHasTag(TEXT("JTS.Logistics")))
+        {
+            if(auto* Sequence=Cast<ALevelSequenceActor>(Part))
+            {
+                if(auto* Player=Sequence->GetSequencePlayer())
+                {
+                    const bool Moving=Running(0) || Running(1) || Running(2) || Running(3);
+                    Player->SetPlayRate(Moving?Rate:0.f);
+                }
+                // The outer belts extend beyond the sequence actor's net cull radius.
+                if(HasAuthority())
+                {
+                    Sequence->bAlwaysRelevant=true;
+                    Sequence->ForceNetUpdate();
+                }
+            }
+        }
+        if(GetNetMode()==NM_DedicatedServer)continue;
+        if(Part->ActorHasTag(TEXT("JTS.Treads")))
+        {
+            if(auto* Mesh=Part->FindComponentByClass<UStaticMeshComponent>())
+                for(int I=0;I<4;++I)Mesh->SetScalarParameterValueOnMaterials(Rates[I],Running(I)?Rate:0.f);
+        }
+        else if(auto* Root=Part->GetRootComponent())
+        {
+            for(int I=0;I<4;++I)
+                if(Part->ActorHasTag(Flows[I]))
+                {
+                    Root->SetHiddenInGame(!Running(I),true);
+                    break;
+                }
+        }
+    }
+}
+
 void AJTSMineSettlement::Produce(FJTSMineProgress& S)
 {
+    const bool Joint=S.PlayerProduction();
+    bool DockBlocked[5]={};
     int Delivered[5]={};
     S.Depot.X=FMath::Max(0,S.Depot.X-1);
     S.Depot.Y=FMath::Max(0,S.Depot.Y-1);
     for(int I=0;I<5;I++)
     {
         auto& L=S.Lines[I].Loads;
-        int N=L[0];
+        const int N=L[0];
+        // Legacy saves can contain finished player goods in transit before the
+        // new permissions are granted. Keep them queued, never tax or credit them early.
+        if(I>=3 && N>0 && !Joint){DockBlocked[I]=true;continue;}
         L.RemoveAt(0,1,EAllowShrinking::No);
         Delivered[I]=FMath::Abs(N);
         if(I<3) S.Plants[I+1].Buffer+=Delivered[I];
         else if(N>0) S.Product[I-3]+=N;
         else S.Depot[I-3]=FMath::Min(10,S.Depot[I-3]-N);
     }
-    const bool Joint=!S.Plants.ContainsByPredicate([](const auto& F){return !F.Held();});
     auto Can=[&](int I){return Joint || (!S.Plants[I].Held() && S.Plants[I].Restart<=0);};
     auto Space=[&](int I,int Max)
     {
@@ -47,9 +115,9 @@ void AJTSMineSettlement::Produce(FJTSMineProgress& S)
         F.Missing=F.Held() && !Joint && !Receipt?F.Missing+1:0;
     }
     int Out[5]={};
-    if(Can(3))Out[4]=FMath::Min(4,S.Plants[3].Buffer);
+    if(Can(3) && !DockBlocked[4])Out[4]=FMath::Min(4,S.Plants[3].Buffer);
     S.Plants[3].Buffer-=Out[4];
-    if(Can(2) && S.Plants[2].Buffer>0)
+    if(Can(2) && !DockBlocked[3] && S.Plants[2].Buffer>0)
     {
         --S.Plants[2].Buffer;
         Out[2]=Can(3)?FMath::Min(Joint?S.Split:4,Space(2,26)):0;
@@ -57,7 +125,7 @@ void AJTSMineSettlement::Produce(FJTSMineProgress& S)
     }
     if(Can(1) && S.Plants[1].Buffer>0 && Space(1,7)>0){--S.Plants[1].Buffer;Out[1]=1;}
     if(Can(0) && Space(0,8)>0)Out[0]=1;
-    for(int I=0;I<5;I++)S.Lines[I].Loads.Add(Joint?Out[I]:-Out[I]);
+    for(int I=0;I<5;I++)if(!DockBlocked[I])S.Lines[I].Loads.Add(Joint?Out[I]:-Out[I]);
 }
 void AJTSMineSettlement::StepFactory(float Dt)
 {
@@ -83,19 +151,6 @@ void AJTSMineSettlement::StepFactory(float Dt)
                     Mobile.AddDefaulted();
                 }
             }
-    if(!Nearest(GetActorLocation(),24000))return;
-    int Index=0;
-    for(int I=0;I<Freight.Num() && I<5;I++)
-    {
-        const auto& L=S.Lines[I].Loads;
-        for(int J=0;J<L.Num();++J)
-        {
-            if(!Loads.IsValidIndex(Index))Loads.AddDefaulted();
-            auto* Crate=Visual(Loads[Index++],Block);
-            Crate->SetActorLocation(Freight[I].At(Freight[I].Length()*(L.Num()-J-1+S.Batch/5)/L.Num()));
-            Crate->SetActorScale3D(L[J]?FVector(1.6,1.1,.85):FVector(.14,.17,.65));
-        }
-    }
 }
 void AJTSMineSettlement::Dispatch(int I,bool Sealed)
 {
@@ -145,7 +200,7 @@ void AJTSMineSettlement::StepWaves(float Dt)
     for(int I=S.Waves.Num()-1;I>=0;--I)
     {
         auto& W=S.Waves[I];
-        bool Done=W.Target>=0 && !S.Plants[W.Target].Held();
+        bool Done=W.Target>=0 && (!S.Plants[W.Target].Held() || S.PlayerProduction());
         if(!Done && W.HP>0 && W.Distance>=0)
         {
             if(W.Model==INDEX_NONE) W.Model=W.Path<0 ? 0 : W.Speed>500 || W.HP>=84 ? 2 : 1;

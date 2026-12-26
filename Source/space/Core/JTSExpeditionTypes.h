@@ -345,6 +345,19 @@ struct SPACE_API FJTSExpeditionSnapshot
 	UPROPERTY() FJTSMineProgress Mine;
 	UPROPERTY() TSet<FName> LoadedCoordinateIds;
 	UPROPERTY() TSet<FName> FacilityFlagIds;
+	/** Restore old chip saves without granting any unclaimed NX terminals. */
+	void RefreshMineAuthority()
+	{
+		if (ImportantItemIds.Contains(FJTSMineProgress::LogisticsChip()))
+			FacilityFlagIds.Add(FJTSMineProgress::AuthFlag(0));
+		Mine.AuthorityMask = 0;
+		for (int32 I = 0; I < 4; ++I)
+		{
+			if (!FacilityFlagIds.Contains(FJTSMineProgress::AuthFlag(I))) continue;
+			Mine.AuthorityMask |= uint8(1u << I);
+			if (I > 0) FacilityFlagIds.Add(FJTSMineProgress::ZoneTag(I));
+		}
+	}
 	UPROPERTY() FJTSBMBatteryState MarsBMBattery;
 	UPROPERTY() TMap<FName, FJTSBMRecyclerState> BMRecyclers;
 	/** Communicators left in aggregation cradles, keyed by their authored grant ID. */

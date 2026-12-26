@@ -12,6 +12,7 @@ namespace
 {
     const FName IntensityParam(TEXT("EmissiveIntensity"));
     const FName ColorParam(TEXT("EmissiveColor"));
+    const FName AuthoredTint(TEXT("JTS.Indoor.Accent"));
 }
 
 FJTSIndoorOutput FJTSIndoorOutput::From(const FJTSLightingTierConfig& C, EJTSLamp Layer)
@@ -74,7 +75,8 @@ void FJTSIndoorFixtures::Apply(EJTSLamp Layer, const FJTSIndoorOutput& O)
                 P->SetAttenuationRadius(FMath::Clamp(O.Radius, 250.f, 400.f));
             }
         }
-        if (Layer != EJTSLamp::Accent)
+        // Accent fills in a staged bank follow its power curve and retain their authored hue.
+        if (Layer != EJTSLamp::Accent && !(Layer == EJTSLamp::Main && L->ComponentHasTag(AuthoredTint)))
         {
             L->SetUseTemperature(true);
             L->SetTemperature(O.Kelvin);

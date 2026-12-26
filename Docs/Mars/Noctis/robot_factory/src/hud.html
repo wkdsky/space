@@ -1,0 +1,87 @@
+<style>
+body.zlive>:not(#zero):not(#stage),body.zlive #stage>:not(canvas),#zero{display:none!important}
+body.zlive #zero{display:block!important}
+#zero{position:fixed;inset:0;z-index:15;--amber:#ffc36a;--weak:#a1b3c4;--edge:#89a6ba39;--sheet:#0c1924f2;--cyan:#89ffe2;--pw:277px;background:linear-gradient(180deg,#06111dde,transparent 22%,transparent 72%,#040f1df2),radial-gradient(ellipse at 43% 46%,transparent 41%,#010b176e);pointer-events:none;font:14px/1.5 "Segoe UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+#zero button,#zp,#zhelp,#zveil,#zcbtns,#zres{pointer-events:auto}
+#zero button{font-size:13px;font-weight:500;padding:7px 10px;border:1px solid var(--edge);background:#122331de;border-radius:5px;transition:background .18s}
+#zero button:hover{color:white;background:#334751}
+#zero button.active{color:var(--cyan);border-color:#76ffdc6b;background:#204442}
+#zero button.gold{color:#121f26;background:var(--amber);font-weight:700;padding:11px 16px;letter-spacing:1px;font-size:15px;border:none}
+#zero button.gold:hover{background:#ffda99}#zero button:disabled{opacity:.44}
+#zero h1,#zero h2,#zero p{margin:0}#zero p{color:var(--weak);font-size:12px;line-height:1.75}
+#zero .mono{font:600 11px/1.5 Consolas,monospace;letter-spacing:1.4px;color:var(--weak)}
+#zero strong{color:var(--amber)}#zero .zrow{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#zero .zgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#zero .zbox{border:1px solid var(--edge);background:var(--sheet);border-radius:9px;box-shadow:0 8px 35px #06102161}
+#zh{position:absolute;top:18px;left:23px;right:23px;display:flex;gap:16px;align-items:center;justify-content:space-between}
+#zlogo{display:flex;align-items:center;gap:12px;min-width:225px}
+#zlogo svg{width:41px;height:41px}#zlogo b{font-size:18px;letter-spacing:2px}
+#zh .zrow{gap:5px}#zero #zmap{color:#a2f9de}
+#zcam{position:absolute;top:86px;left:24px;padding:4px;background:#091822dd;display:flex}
+#zcam button{border:0;background:none;padding:7px 12px}
+#zp{position:absolute;right:23px;top:86px;width:var(--pw);max-height:calc(100% - 110px);padding:18px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#zp h2{font-size:18px;letter-spacing:1px}#zp .zsub{margin:15px 0 8px;font-size:12px;color:var(--weak);display:flex;justify-content:space-between}
+#zp button.zsite{width:100%;padding:10px 7px;display:flex;align-items:center;gap:11px;text-align:left;border:0;border-bottom:1px solid #86c3d924;border-radius:0;background:none;transition:.16s}
+#zp button.zsite:hover{background:#263b4d}
+#zp button.zsite.selected{background:#173336}
+#zp .zsite b{font:700 15px monospace;border:1px solid currentColor;width:27px;height:27px;display:grid;place-items:center;flex-shrink:0;border-radius:4px}
+#zp .zsite span{font-size:14px;font-weight:600}#zp .zsite small{font-size:12px;font-weight:400;color:#abbccb;display:block;margin-top:3px}
+#zp .zsite i{margin-left:auto;width:22px;border-radius:12px;background:#536373;height:13px;padding:3px;display:flex;flex-shrink:0}
+#zp .zsite i:after{content:'';height:7px;width:7px;border-radius:10px;background:white}
+#zp .selected i{justify-content:flex-end;background:#32a785}
+#zp .selected small{color:#95edd5}
+#zcount{display:flex;gap:5px}#zcount button{flex:1;padding:5px}
+#zp .wide{display:block;width:100%;margin:9px 0 0}
+#zp .ztest{padding-top:11px;margin-top:15px;border-top:1px solid var(--edge);color:var(--weak)}
+#zp .ztest button{font-size:12px;color:#d0deea;padding:6px 3px}
+#zp .ztest .zgrid{margin-top:8px}
+#ztitle{position:absolute;bottom:23px;left:26px;width:calc(100% - var(--pw) - 95px);text-shadow:1px 1px 5px #02101e}
+#ztitle h1{font-size:clamp(25px,3vw,48px);font-weight:750;letter-spacing:.09em;line-height:1.45}
+#ztitle .mono{color:var(--amber);letter-spacing:3px}#ztitle p{font-size:13px;color:#c0d2dd}
+#zlegend{margin-top:12px;display:flex;gap:18px;font-size:12px;color:#cedfe9}
+#zlegend em{font-style:normal;color:var(--cyan)}#zlegend b{color:var(--amber)}
+#zread{position:absolute;top:20px;left:50%;width:min(42%,580px);transform:translateX(-50%);text-shadow:1px 1px 3px #061524}
+#zread .zrow{justify-content:space-between}#zread b{font-size:15px}
+#zline{height:10px;margin:7px 0;background:#352521;position:relative;box-shadow:0 0 0 1px #ffffff40}
+#zline i{display:block;height:100%;background:linear-gradient(90deg,#d95330,#ffbd59)}
+#zline u{position:absolute;top:0;width:2px;height:100%;background:#071827}#zline u.cut{background:var(--cyan);top:-3px;height:16px}
+#zcue{padding:6px 12px;border-radius:5px;background:#071a25dd;font-size:14px;color:#ffcf7e;text-align:center}
+#zstats{position:absolute;right:23px;top:84px;max-width:236px;padding:12px 15px;font-size:13px}
+#zstats .zrow{justify-content:space-between;gap:14px}
+#zstats p{margin:5px 0}#zstats div span{font:700 14px monospace}
+#zcbtns{position:absolute;left:23px;bottom:19px;right:23px;display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap}
+#zcbtns .zrow{gap:5px}#zcbtns p{color:#dce9f1;text-shadow:1px 1px #061421;margin-bottom:7px}
+#zplayer{margin-bottom:9px;display:flex;gap:10px}#zplayer span{font:700 13px monospace;color:var(--cyan);background:#0a1d29da;padding:6px 8px;border-radius:4px}
+#zero #zemp{border-color:#ffb56099;color:var(--amber)}
+#ztag{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#ztag span{position:absolute;transform:translate(-50%,-100%);font:600 11px/1.5 var(--ff);padding:3px 7px;border-radius:4px;white-space:nowrap;background:#071826e6;border:1px solid #d1f0ff49;color:var(--cyan)}
+#ztag span:before{position:absolute;top:100%;left:50%;width:1px;height:13px;background:currentColor;content:""}
+#zveil{position:absolute;inset:0;background:#07122273;display:grid;place-items:center}
+#zveil[hidden],#zero [hidden]{display:none!important}
+#zres{max-width:min(490px,94vw);max-height:90vh;overflow:auto;padding:24px}
+#zres h2{margin:0 0 12px;font-size:22px}#zres p{margin:9px 0;color:#bed0db;font-size:14px}#zres .zrow{margin-top:18px}
+#zres .zgrid{margin:15px 0}#zres .zgrid div{background:#192b38;border-radius:5px;padding:10px}#zres .zgrid b{display:block;color:#f9cf89;font-size:19px}
+@media(max-height:810px){#zp{top:70px;max-height:calc(100% - 81px);padding:13px 15px}#zp button.zsite{padding:7px 5px}#zp .zsub{margin-top:9px}#zp .ztest{margin-top:10px;padding-top:9px}#zh{top:13px}}
+@media(max-width:1060px){#zero{--pw:253px}#zread{top:68px;width:49%}#zcam{top:75px}#zero.fighting #zcam{top:145px}#zstats{top:139px}#ztitle{left:14px}#zp{right:10px}#zero button{padding:6px 7px}}
+@media(max-height:740px) and (min-width:721px){#zp{padding:10px 14px}#zp h2{font-size:16px}#zp p{line-height:1.4}#zp button.zsite{padding:5px}#zp .zsite small{font-size:11px}#zp .zsub{margin:7px 0 4px}#zp .ztest{margin-top:8px;padding-top:6px}#zero button.gold{padding:8px}#zp .ztest button{padding:4px}}
+@media(max-width:720px){#zh{left:8px;right:8px;top:10px}#zlogo{min-width:0;gap:3px}#zlogo b{font-size:13px}#zlogo svg{width:24px}#zlogo .mono,#ztitle p,#zlegend{display:none}#zh .zrow{justify-content:end}#zero button{font-size:11px}#zp{top:auto;bottom:8px;max-height:39vh;left:8px;right:8px;width:auto;padding:10px}#ztitle{bottom:41vh;width:auto;left:9px}#ztitle h1{font-size:20px}#ztitle .mono{font-size:9px}#zcam,#zero.fighting #zcam{top:53px;left:8px}#zero.fighting #zcam{display:none}#zread{top:53px;width:90%}#zstats{right:6px;top:138px;font-size:11px;padding:5px 9px}#zstats p,#zcbtns p{display:none}#zcbtns{bottom:8px;left:8px;right:8px;gap:5px}#zplayer{margin:4px 0}#ztag span{font-size:9px}#zp button.zsite{padding:5px}#zsites{display:grid;grid-template-columns:1fr 1fr}#zp .zsite span,#zp .zsite small{font-size:11px}#zp .zsite i{display:none}}
+@media(max-width:720px){
+#zp h2{font-size:14px;float:left}#zp>p:first-of-type{display:none}#zp div.zsub:first-of-type{margin:0 0 5px 40%;font-size:11px}#zp button.zsite{gap:6px;padding:4px 5px}#zp .zsite b{width:19px;height:22px;font-size:12px}#zp .zsub{margin:5px 0 3px}#zp .wide{margin-top:3px}#zp button.gold{font-size:13px;padding:7px}#zp #zcount button{padding:4px}#zp .zgrid>button{padding:4px}#ztitle{bottom:41vh}#ztitle h1{font-size:18px}#ztitle .mono{font-size:9px}#zstats{top:123px}}
+#zero #zjump{color:var(--cyan);border-color:#86ffdf8a}#zero #zp .zrow button{padding:5px 8px;font-size:12px}
+#zero #zp .zsite{padding-top:6px;padding-bottom:6px}
+#zplayer{gap:5px;flex-wrap:wrap}
+@media(max-width:720px){#zplayer button,#zcbtns button{padding:5px 6px;font-size:11px}}
+</style>
+<div id="zero">
+ <div id="ztag"></div>
+ <div id="zh"><div id="zlogo"><svg viewBox="0 0 48 48"><g fill="none" stroke="#ffc36a" stroke-width="3.2"><path d="M24 3L43 14V34L24 45L5 34V14Z"/><path d="M5 14L24 25L43 14M24 25V45M14 9L33 20V29L24 34L14 28V19"/></g></svg><div><b>诺克提斯迷宫</b><div class="mono">NOCTIS　/　MARS</div></div></div><div class="zrow"><button id="zmap" onclick="ZUI.leave()">↑ 返回矿区</button><button id="zsound" onclick="ZUI.audio()">音效关</button><button onclick="ZUI.help()">战斗说明</button></div></div>
+ <div id="zcam" class="zbox"></div>
+ <div id="ztitle"><div class="mono">UNIT 000　 /　 −146 M</div><h1>零号母机</h1><p>技能验证用占位体　·　总装厅直径 84 m　　拖动旋转　滚轮缩放</p><div id="zlegend"><span><em>■</em> 影螳占位</span><span><b>◇</b> 检修砧 × 2</span><span>▥ 单向供机闸</span></div></div>
+ <section id="zp" class="zbox"></section>
+ <div id="zread" hidden><div class="zrow"><b id="zphase"></b><b id="zlife"></b></div><div id="zline"><i id="zfill"></i><u style="left:70%"></u><u style="left:35%"></u><u id="zfmark" style="left:25%"></u></div><div id="zcue"></div></div>
+ <aside class="zbox" id="zstats" hidden></aside>
+ <div id="zcbtns" hidden><div><div id="zplayer"></div><p>WASD 或点地面接管移动　·　空格跳跃　·　Shift 冲刺　·　Q 投向母机　·　右键投向落点　·　F 切换目标</p><div class="zrow">
+ <button id="zauto" onclick="ZUI.auto()"></button><button id="zfire" onclick="ZUI.aim()"></button><button id="zjump" onclick="ZUI.jump()">跳跃</button><button id="zdash" onclick="ZUI.dash()"></button><button id="zemp" onclick="ZUI.emp()"></button>
+ </div></div><div class="zrow"><button id="zpause" onclick="ZUI.pause()">暂停</button><button id="zspeed" onclick="ZUI.speed()">1×</button><button onclick="ZUI.abort()">撤离</button></div></div>
+ <div id="zveil" hidden><div id="zres" class="zbox"></div></div>
+</div>

@@ -313,7 +313,8 @@ void UJTSRangedWeaponComponent::ServerStartFire_Implementation(FVector_NetQuanti
 
 void UJTSRangedWeaponComponent::ServerStopFire_Implementation()
 {
-	StopFire();
+	// A locally dispatched RPC must never re-enter the client input path.
+	if (GetOwner() && GetOwner()->HasAuthority()) StopFire();
 }
 
 void UJTSRangedWeaponComponent::ServerStartAim_Implementation(FVector_NetQuantize10 EyeOffset, FVector_NetQuantizeNormal Direction)
@@ -323,7 +324,7 @@ void UJTSRangedWeaponComponent::ServerStartAim_Implementation(FVector_NetQuantiz
 
 void UJTSRangedWeaponComponent::ServerStopAim_Implementation()
 {
-	StopAim();
+	if (GetOwner() && GetOwner()->HasAuthority()) StopAim();
 }
 
 float UJTSRangedWeaponComponent::ServerNow() const
@@ -490,7 +491,7 @@ void UJTSRangedWeaponComponent::RequestReload()
 
 void UJTSRangedWeaponComponent::ServerReload_Implementation()
 {
-	if (!CanUseWeapon()) return;
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !CanUseWeapon()) return;
 	SyncActiveWeapon();
 	BeginReload(ResolveActiveStats());
 }

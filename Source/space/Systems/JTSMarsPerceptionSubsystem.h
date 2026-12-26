@@ -4,6 +4,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "JTSMarsPerceptionSubsystem.generated.h"
 
+class FPrimitiveComponentId;
 class AJTSCharacter;
 class AJTSIcePoolGrid;
 class UBoxComponent;
@@ -64,6 +65,8 @@ public:
     void RegisterFog(AActor* Source, float Radius, float Density, const UBoxComponent* Bounds = nullptr,
         FName ReducedFlag = NAME_None, const UJTSFacilityConditionComponent* Conditions = nullptr);
     void UnregisterFog(AActor* Source);
+    const class AJTSFacilityHazard* ImmersedFog(const FVector& Point) const;
+    void HideSporeMeshes(TSet<FPrimitiveComponentId>& Hidden) const;
     float GetFogDensity(const FVector& Point) const;
     float GetWaistLampRange(const AJTSCharacter* Character) const;
     float GetWaistLampMultiplier(const AJTSCharacter* Character) const;

@@ -23,6 +23,15 @@ namespace WorkshopView
         auto Fee=JTSShop::Devices[Kind].Price;
         return Shop.Stock.X>=Fee.X && Shop.Stock.Y>=Fee.Y;
     }
+    FString DestinationLabel(int Site)
+    {
+        if(Site<-2 || Site>=4)return FString();
+        FString Name=JTSShop::Destinations[Site+2];
+        if(Site<0)return Name;
+        int32 Space;
+        if(Name.FindChar(TEXT(' '),Space))Name.RightChopInline(Space+1);
+        return FString::Printf(TEXT("N%d %s"),Site+1,*Name);
+    }
     Color Tint(int K)
     {
         const Color Palette[]={Gold,{.23f,.74f,1},{.52f,.46f,1},{1,.29f,.18f},{.77f,.42f,1},Mint,{.21f,.72f,.89f},Gold};
@@ -472,7 +481,7 @@ void SJTSWorkshop::DrawShelf(FWorkshopCanvas& C)
         if(M->Kind==Enhancer && (M->Source<0 || M->Source==3))
             Button(C,12,351,168,FString::Printf(TEXT("武器   %s"),Recipes[M->Weapon].Name),[this]{Order(Op::Weapon,Selected);});
         for(int I=0;I<M->Dest.Num();++I)
-            Button(C,12,380+I*39,168,FString::Printf(TEXT("%d   %s"),I+1,Destinations[M->Dest[I]+2]),[this,I]{Order(Op::ExitRoute,Selected,I);});
+            Button(C,12,380+I*39,168,FString::Printf(TEXT("%d   %s"),I+1,*DestinationLabel(M->Dest[I])),[this,I]{Order(Op::ExitRoute,Selected,I);});
         Button(C,12,542,80,TEXT("移动"),[this]{Moving=true;});
         Button(C,100,542,80,TEXT("旋转"),[this]{Turn(false);});
         Button(C,12,584,80,TEXT("拆除"),[this]{Order(Op::Remove,Selected);});
@@ -598,6 +607,10 @@ void SJTSWorkshop::DrawMap(FWorkshopCanvas& C)
     using namespace WorkshopView;
     auto& Mine=*Session->Station->Mine;
     const auto Frame=Mine.GetActorTransform();
+    const bool Online=Mine.IsProductionOnline();
+    for(int I=0;I<4;++I)
+        C.Text(V(275+I*122,21),FString::Printf(TEXT("AUTH-N%d"),I+1),14,Mine.IsPlantAuthorized(I)?Mint:Muted);
+    C.Text({770,21},Online?TEXT("全线复产 · 供货中"):TEXT("未接通玩家供货"),14,Online?Mint:Gold);
     FBox2D Bounds(ForceInit);
     auto Local=[&](FVector P){auto L=Frame.InverseTransformPosition(P);return V(L.Y,-L.X);};
     for(auto* Routes:{&Mine.Roads,&Mine.Posts,&Mine.Responses,&Mine.Patrols,&Mine.Freight})
@@ -626,9 +639,9 @@ void SJTSWorkshop::DrawMap(FWorkshopCanvas& C)
         const auto& Road=Mine.Roads[FMath::Max(D,0)];
         if(Road.Points.IsEmpty())continue;
         auto P=Project(D<0?Road.Points[0]:Road.Points.Last());
-        bool Held=D<0 || (Session->Sites.IsValidIndex(D) && Session->Sites[D].Held());
+        const bool Held=D<0 || Mine.IsPlantHeld(D);
         C.Box(P-V(78,0),{156,33},Ink);
-        C.Text(P+V(-68,3),JTSShop::Destinations[D+2],13,Held?Mint:Gold);
+        C.Text(P+V(-68,3),DestinationLabel(D),13,D<0 || Online?Mint:Held?Red:Gold);
         int Count=0;
         for(int I=0;I<Team.Num();++I)
         {
@@ -647,11 +660,12 @@ void SJTSWorkshop::DrawMap(FWorkshopCanvas& C)
             C.Text(At+V(I<9?10:7,9),FString::FromInt(I+1),8,Ink);
             Hits.Add({FSlateRect(At.X,At.Y,At.X+27,At.Y+25),[this,I]{Unit=I;}});
         }
-        FString StateLabel=JTSShop::Destinations[D+2];
-        if(D>=0 && Session->Sites.IsValidIndex(D))
+        FString StateLabel=DestinationLabel(D);
+        if(D>=0)
         {
-            const auto& Site=Session->Sites[D];
-            StateLabel+=Held?TEXT("    已接管"):Site.Locks>0?TEXT("    锁扣未拆"):TEXT("    等待中继");
+            StateLabel+=Online?TEXT("   玩家复产"):Held?TEXT("   锁权待机"):TEXT("   敌控运转");
+            if(!Held && Session->Sites.IsValidIndex(D))
+                StateLabel+=Session->Sites[D].Locks>0?TEXT(" · 锁扣未拆"):TEXT(" · 等待中继");
         }
         Button(C,1065,495+(D+1)*43,340,StateLabel,[this,D]{Order(Op::Dispatch,Unit,D);});
     }
@@ -659,7 +673,8 @@ void SJTSWorkshop::DrawMap(FWorkshopCanvas& C)
     for(int I=0;I<Team.Num();++I)
     {
         auto& B=Team[I];
-        Button(C,1065+I%4*86,142+I/4*38,82,FString::Printf(TEXT("%c%d  %c"),"LMH"[B.Model],I+1,B.Returning?'<':B.Target<0?'-':'A'+B.Target),[this,I]{Unit=I;},Unit==I);
+        const FString Target=B.Returning?TEXT("<"):B.Target<0?TEXT("-"):FString::Printf(TEXT("N%d"),B.Target+1);
+        Button(C,1065+I%4*86,142+I/4*38,82,FString::Printf(TEXT("%c%d  %s"),"LMH"[B.Model],I+1,*Target),[this,I]{Unit=I;},Unit==I);
     }
-    C.Text({26,724},TEXT("青色 主路 / 已控制      橙色 巡逻 / 未控制      红点 敌军      L 轻型    M 中型    H 重型      选中机体后点击右侧目的地"),13,Muted);
+    C.Text({26,724},TEXT("青色 主路 / 复产    橙色 巡逻 / 敌控    红字 锁权    红点 敌军    L 轻型    M 中型    H 重型    选中机体后点击右侧目的地"),13,Muted);
 }

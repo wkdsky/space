@@ -30,6 +30,7 @@
 #include "space/Interaction/InteractionComponent.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Items/JTSWorldPickupActor.h"
+#include "space/Items/JTSExpeditionKeyPickup.h"
 #include "space/Planets/Mars/JTSMineSettlement.h"
 #include "space/Planets/Mars/JTSMineTerminal.h"
 #include "Animation/AnimSequence.h"
@@ -50,6 +51,14 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMineEconomyTest,"JTS.Mars.Mine.Production",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::ProductFilter)
 bool FJTSMineEconomyTest::RunTest(const FString&)
 {
+    FJTSExpeditionSnapshot Legacy;
+    Legacy.ImportantItemIds.Add(FJTSMineProgress::LogisticsChip());
+    Legacy.RefreshMineAuthority();
+    TestTrue(TEXT("Old chip restores only AUTH-N1"),Legacy.Mine.AuthorityMask==1);
+    for(int I=1;I<=3;++I)Legacy.FacilityFlagIds.Add(FJTSMineProgress::AuthFlag(I));
+    Legacy.RefreshMineAuthority();
+    TestTrue(TEXT("Restored authorities do not imply occupation"),Legacy.Mine.HasFullAuthority() && !Legacy.Mine.PlayerProduction());
+
     FJTSMineProgress S;
     AJTSMineSettlement::Initialize(S);
     for(int I=0;I<5;++I) AJTSMineSettlement::Produce(S);
@@ -60,6 +69,10 @@ bool FJTSMineEconomyTest::RunTest(const FString&)
     for(int I=0;I<2;++I) AJTSMineSettlement::Produce(S);
     TestEqual(TEXT("Two empty batches before response"),S.Plants[0].Missing,2);
     for(auto& P:S.Plants)P.Relay=0;
+    S.AuthorityMask=14;
+    for(int I=0;I<36;++I) AJTSMineSettlement::Produce(S);
+    TestEqual(TEXT("All factories held without AUTH-N1 remain on standby"),S.Product,FIntPoint::ZeroValue);
+    S.AuthorityMask=15;
     for(int Split=0;Split<=4;Split++)
     {
         S.Split=Split;
@@ -374,6 +387,7 @@ public:
                 S.Plants[I].Held() && S.Plants[I].Locks<=0 && Mine->Cleared(I,5)))return;
         }
         Mine->UpdateStations();
+        Test.TestTrue(TEXT("Fourth relay publishes full production"),S.PlayerProduction() && Mine->IsProductionOnline());
         Press(TEXT("Split"));
         Test.TestEqual(TEXT("Joint production enabled"),S.Split,3);
         Press(TEXT("Recall"));
@@ -744,6 +758,69 @@ public:
         for(int I=0;I<3;++I)Test.TestTrue(TEXT("Returned to original parking slot"),
             Mine->Units[I]->GetActorLocation().Equals(Mine->Berths[I],1.));
     }
+    bool RideMineLift(int32 Destination)
+    {
+        auto* Button=Find<AJTSPhysicalElevatorButton>(FString::Printf(TEXT("NM_Lift%d_1"),Destination));
+        if(!Test.TestTrue(TEXT("Cabin selection bound to stop"),
+            Button && Button->Elevator==Lift && Button->Stop==Destination && Button->bCabinButton))return false;
+        Place(Lift->GetStopLocation(Lift->GetStop())-Lift->GetActorForwardVector()*115,true);
+        Activate(Button);
+        return Test.TestTrue(TEXT("Cabin departs for selected floor"),Lift->GetPhase()==EJTSElevatorPhase::Closing
+            && Lift->GetDestinationStop()==Destination);
+    }
+    bool Arrived(int32 Destination)
+    {
+        if(Lift->GetPhase()!=EJTSElevatorPhase::Stopped || Lift->GetStop()!=Destination)return false;
+        Test.TestTrue(TEXT("Passenger travels on physical floor"),Lift->IsInsideCabin(*Host));
+        return true;
+    }
+    bool ClearAuthorityRoom(int32 Index)
+    {
+        AJTSMineStation* Console=nullptr;
+        for(AJTSMineStation* Station:Mine->Stations)
+            if(Station && Station->Action==EJTSMineAction::Authority && Station->Slot==Index)Console=Station;
+        if(!Test.TestNotNull(TEXT("NX authority terminal"),Console)){Finish();return false;}
+        const auto Flag=FJTSMineProgress::AuthFlag(Index);
+        const FVector Approach=Console->GetActorLocation()+Mine->GetActorForwardVector()*125-Mine->GetActorUpVector()*20;
+        if(!WaitingForClear)
+        {
+            Place(Approach);
+            Activate(Console);
+            Test.TestFalse(TEXT("Live NX garrison blocks processing authority"),Mine->Flag(Flag));
+            struct FSettlementAccess : AJTSPlanetEnemySettlement
+            {
+                static auto GuardsAt(AJTSPlanetEnemySettlement* Settlement)
+                {
+                    return Settlement->*(&FSettlementAccess::SpawnedEnemies);
+                }
+            };
+            int32 Count=0;
+            for(TActorIterator<AJTSPlanetEnemySettlement> It(World);It;++It)
+            {
+                if(!It->ActorHasTag(FJTSMineProgress::GuardTag(Index)))continue;
+                for(const auto& Enemy:FSettlementAccess::GuardsAt(*It))
+                    if(auto* Health=Enemy.IsValid()?Enemy->FindComponentByClass<UJTSHealthComponent>():nullptr)
+                    {
+                        Health->ApplyDamage(10000,Host->GetController(),Host,true);
+                        ++Count;
+                    }
+            }
+            if(!Test.TestEqual(TEXT("Three separate NX defenders"),Count,3)){Finish();return false;}
+            WaitingForClear=true;
+            After=World->GetTimeSeconds()+.5f;
+            return false;
+        }
+        WaitingForClear=false;
+        Place(Approach+Mine->GetActorForwardVector()*500);
+        Activate(Console);
+        Test.TestFalse(TEXT("Remote authorization rejected"),Mine->Flag(Flag));
+        Place(Approach);
+        Activate(Console);
+        if(!Test.TestTrue(TEXT("NX room granted once cleared"),Mine->Flag(Flag))){Finish();return false;}
+        Test.TestFalse(TEXT("Repeat authorization rejected"),Console->CanExecuteInteraction_Implementation(Host));
+        Test.TestEqual(TEXT("All three NX terminals required"),Lift->CanRequest(2),Index==3);
+        return true;
+    }
     bool Update() override
     {
         if(Step<0)return GEditor->PlayWorld==nullptr;
@@ -762,7 +839,7 @@ public:
             R.GlobalMapOverride=TEXT("/Game/Space/Maps/L_SpaceWorld");
             R.bAllowOnlineSubsystem=false;
             GEditor->RequestPlaySession(R);
-            Deadline=FPlatformTime::Seconds()+120;
+            Deadline=FPlatformTime::Seconds()+180;
             return false;
         }
         if(FPlatformTime::Seconds()>Deadline)
@@ -793,7 +870,7 @@ public:
             King=Find<AJTSNestBossEncounter>(TEXT("MC_WormKing_Encounter"));
             Boss=Find<AJTSNestBossEncounter>(TEXT("MC_Encounter_Fabricator"));
             Door=Find<AJTSAutomaticAccessDoor>(TEXT("MC_Fabricator_Buffer_BlastDoor"));
-            if(!Test.TestTrue(TEXT("Mine fixtures"),Mine&&Lift&&BR&&King&&Boss&&Door&&BR->ActivationVolume
+            if(!Test.TestTrue(TEXT("Mine fixtures"),Mine&&Lift&&BR&&King&&Boss&&Boss->TriggerRoom&&Door&&BR->ActivationVolume
                 && Mine->Roads.Num()==4 && !Mine->Guards.IsEmpty() && Mine->Sentries.Num()==Mine->Guards.Num())){Finish();return false;}
             Host->SetGameplayPlanet(Mine->Planet);Host->InitializePlanetFrame();
             Host->GetHealthComponent()->SetInvulnerable(true);
@@ -883,42 +960,99 @@ public:
         else if(Step==6)
         {
             Test.TestFalse(TEXT("Zero factories controlled"),Mine->State().Plants.ContainsByPredicate([](const auto& P){return P.Held();}));
+            Test.TestEqual(TEXT("NX uses a separate garrison"),Mine->Guards.Num(),147);
+            Test.TestEqual(TEXT("P1 and P2 routes retained"),Mine->Patrols.Num(),2);
+            const FTransform Frame=Mine->GetActorTransform();
+            auto Height=[&](int32 Stop){return Frame.InverseTransformPosition(Lift->GetStopLocation(Stop)).Z;};
+            Test.TestTrue(TEXT("N0 / NX / N authored elevations"),FMath::IsNearlyEqual(Height(1),-500.,1.)
+                && FMath::IsNearlyEqual(Height(0),-2800.,1.) && FMath::IsNearlyEqual(Height(2),-5500.,1.));
+            auto* Hall=Find<AJTSPhysicalElevatorButton>(TEXT("NM_Lift2_0"));
+            Test.TestTrue(TEXT("N call panel"),Hall && Hall->Elevator==Lift && Hall->Stop==2 && !Hall->bCabinButton);
+            Lift->Request(2,true);
+            Lift->Request(2,false);
+            Test.TestFalse(TEXT("No N call queued while locked"),Lift->IsCallPending(2,true)||Lift->IsCallPending(2,false));
             Place(Lift->GetStopLocation(1),true);Next(.6f);
         }
-        else if(Step==7 || Step==11)
+        else if(Step==7)
         {
-            const int Dest=Step==7?0:1;
-            Place(Lift->GetStopLocation(1-Dest)-Lift->GetActorForwardVector()*115,true);
-            Activate(Find<AJTSPhysicalElevatorButton>(Dest?TEXT("NM_Lift1_1"):TEXT("NM_Lift0_1")));
-            Test.TestTrue(TEXT("Cabin departs"),Lift->GetPhase()==EJTSElevatorPhase::Closing);
-            Next(7);
+            if(!RideMineLift(0)){Finish();return false;}
+            Next();
         }
-        else if(Step==8 || Step==12)
+        else if(Step==8)
         {
-            Test.TestTrue(TEXT("Rider traveled on the physical floor"),Lift->IsInsideCabin(*Host)&&Lift->GetStop()==(Step==8?0:1));
-            if(Step==8)
-            {
-                Test.TestNull(TEXT("Waiting room outside encounter"),Boss->ActiveBoss.Get());
-                MoveTo({-2.35,0,-37});Activate(Door);Next(1.2f);
-            }
-            else
-            {
-                Next();
-            }
+            if(!Arrived(0))return false;
+            Test.TestNull(TEXT("NX outside encounter"),Boss->ActiveBoss.Get());
+            Next();
         }
-        else if(Step==9)
+        else if(Step>=9 && Step<=11)
+        {
+            if(ClearAuthorityRoom(Step-8))Next(.2f);
+        }
+        else if(Step==12)
+        {
+            if(!RideMineLift(2)){Finish();return false;}
+            Test.TestEqual(TEXT("N is below NX despite larger stop ID"),Lift->GetDirection(),-1);
+            Next();
+        }
+        else if(Step==13)
+        {
+            if(!Arrived(2))return false;
+            Test.TestNull(TEXT("Waiting room outside encounter"),Boss->ActiveBoss.Get());
+            MoveTo({-2.35,0,-55});Activate(Door);Next(1.2f);
+        }
+        else if(Step==14)
         {
             Test.TestTrue(TEXT("Door opens"),Door->bOpen);
-            CheckPath(TEXT("Waiting room to boss"),{Lift->GetStopLocation(0),Boss->TriggerRoom->GetActorLocation()-Mine->GetActorUpVector()*1150+Mine->GetActorForwardVector()*1750});
-            MoveTo({-13,0,-37});Next();
+            CheckPath(TEXT("Waiting room to boss"),{Lift->GetStopLocation(2),Boss->TriggerRoom->GetActorLocation()-Mine->GetActorUpVector()*1150+Mine->GetActorForwardVector()*1750});
+            MoveTo({-13,0,-55});Next();
         }
-        else if(Step==10 && Boss->ActiveBoss)
+        else if(Step==15 && Boss->ActiveBoss)
         {
             Defeat(*Boss);
             Test.TestFalse(TEXT("Doorway unsealed"),Boss->bArenaClosed);
-            MoveTo({0,0,-37});Next(.5f);
+            Test.TestFalse(TEXT("Defeat alone does not grant AUTH-N1"),Mine->Flag(FJTSMineProgress::AuthFlag(0)));
+            Next();
         }
-        else if(Step==13)
+        else if(Step==16)
+        {
+            auto& Snapshot=Exp->GetSnapshot();
+            const FName Chip=FJTSMineProgress::LogisticsChip();
+            if(!Snapshot.ImportantItemIds.Contains(Chip))
+            {
+                AJTSExpeditionKeyPickup* Pickup=nullptr;
+                for(TActorIterator<AJTSExpeditionKeyPickup> It(World);It;++It)
+                    if(It->ImportantItemId==Chip){Pickup=*It;break;}
+                if(!Pickup)return false;
+                Test.TestTrue(TEXT("Logistics chip dropped on N"),FMath::Abs(Mine->GetActorTransform()
+                    .InverseTransformPosition(Pickup->GetActorLocation()).Z+5500.)<120.);
+                Place(Pickup->GetActorLocation()+Mine->GetActorForwardVector()*85);
+                if(IsValid(Pickup))Activate(Pickup);
+            }
+            Test.TestTrue(TEXT("Chip retained and all four authorities granted"),Snapshot.ImportantItemIds.Contains(Chip)
+                && Mine->Flag(FJTSMineProgress::AuthFlag(0)) && Mine->State().HasFullAuthority());
+            MoveTo({0,0,-55});Next(.5f);
+        }
+        else if(Step==17)
+        {
+            if(!RideMineLift(1)){Finish();return false;}
+            Lift->Request(0,false);
+            Test.TestTrue(TEXT("Upward return serves queued NX before N0"),Lift->GetDirection()==1
+                && Lift->IsCallPending(0,false) && Lift->IsCallPending(1,true));
+            Next();
+        }
+        else if(Step==18)
+        {
+            if(!Arrived(0))return false;
+            Test.TestTrue(TEXT("Only NX request cleared"),!Lift->IsCallPending(0,false)&&Lift->IsCallPending(1,true));
+            Next();
+        }
+        else if(Step==19)
+        {
+            if(!Arrived(1))return false;
+            Test.TestFalse(TEXT("Final destination served"),Lift->IsCallPending(1,true));
+            Next();
+        }
+        else if(Step==20)
         {
             if(!RideShaft(2,true))return false;
             auto* Exit=Find<AJTSInteriorTransit>(TEXT("MC_Shaft2_TransitInside"));

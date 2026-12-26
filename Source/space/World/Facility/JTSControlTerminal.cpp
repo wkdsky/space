@@ -22,6 +22,7 @@
 #include "Styling/CoreStyle.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SSpacer.h"
 #include "Widgets/Notifications/SProgressBar.h"
 #include "Widgets/SBoxPanel.h"
@@ -613,18 +614,22 @@ void AJTSControlTerminal::InitializeScreen()
             ]
             + SVerticalBox::Slot().AutoHeight().Padding(0.f, 18.f, 0.f, 0.f)
             [
-                SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 54)).ColorAndOpacity(Muted)
-                .Text_Lambda([Terminal]()
-                {
-                    if (!Terminal.IsValid()) return FText::GetEmpty();
-                    if (Terminal->bRestarted) return NSLOCTEXT("JTS", "TerminalScreenOnline", "在线");
-                    if (!Terminal->HasRequiredReadPower())
-                        return FText::Format(NSLOCTEXT("JTS", "BMBadgeScreenNeedsPower", "BM 电量需达 {0}%"),
-                            FMath::RoundToInt(FJTSBMBatteryState::MediumLightingRatio * 100.f));
-                    if (!Terminal->IsActivating()) return NSLOCTEXT("JTS", "TerminalScreenDormant", "休眠");
-                    return Terminal->bReadPaused ? NSLOCTEXT("JTS", "TerminalScreenPausedStatus", "激活暂停")
-                        : NSLOCTEXT("JTS", "TerminalScreenActivatingStatus", "正在激活");
-                })
+                SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+                .HAlign(HAlign_Left)
+                [
+                    SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 54)).ColorAndOpacity(Muted)
+                    .Text_Lambda([Terminal]()
+                    {
+                        if (!Terminal.IsValid()) return FText::GetEmpty();
+                        if (Terminal->bRestarted) return NSLOCTEXT("JTS", "TerminalScreenOnline", "在线");
+                        if (!Terminal->HasRequiredReadPower())
+                            return FText::Format(NSLOCTEXT("JTS", "BMBadgeScreenNeedsPower", "BM 电量需达 {0}%"),
+                                FMath::RoundToInt(FJTSBMBatteryState::MediumLightingRatio * 100.f));
+                        if (!Terminal->IsActivating()) return NSLOCTEXT("JTS", "TerminalScreenDormant", "休眠");
+                        return Terminal->bReadPaused ? NSLOCTEXT("JTS", "TerminalScreenPausedStatus", "激活暂停")
+                            : NSLOCTEXT("JTS", "TerminalScreenActivatingStatus", "正在激活");
+                    })
+                ]
             ]
             + SVerticalBox::Slot().FillHeight(1.f)[SNew(SSpacer)]
             + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 0.f, 0.f, 7.f)

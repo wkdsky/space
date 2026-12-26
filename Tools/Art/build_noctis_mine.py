@@ -5,8 +5,13 @@ import numpy as np
 root=Path(__file__).resolve().parents[2]
 out=root/'Saved/Noctis'
 out.mkdir(exist_ok=True)
-terrain_only='--terrain' in sys.argv
+sys.path.insert(0,str(Path(__file__).parent))
+maze='--maze' in sys.argv
+terrain_only='--terrain' in sys.argv or maze
 terrain_parts={'Trim','Walk','Drift','Concourse','DistrictD'}
+if maze:
+    import noctis_maze as maze_pass
+    terrain_parts=set(maze_pass.parts)
 if '--reclaim' in sys.argv:
     terrain_only=True
     terrain_parts={'Walk','Reclaim','Detail','Signal','DeckGlass','Viewport','Fertilizer'}
@@ -25,7 +30,9 @@ if 'bpy' in sys.modules:
         mesh=bpy.data.meshes.new(file.stem)
         mesh.from_pydata((d['v']*[1,-1,1]).tolist(),[],d['f'][:,::-1].tolist())
         mesh.update()
-        if file.stem.startswith('SM_NM_Rail') or file.stem[6:] in {'Trim','Detail','Reclaim','Signal','DeckGlass','Walk','Fertilizer'}:
+        if maze and file.stem[6:] not in maze_pass.apron:
+            tint=maze_pass.uv_materials(bpy,mesh,d,file.stem[6:])
+        elif file.stem.startswith('SM_NM_Rail') or file.stem[6:] in {'Trim','Detail','Reclaim','Signal','DeckGlass','Walk','Fertilizer'}:
             # Planar projection per triangle preserves a valid tangent basis on vertical faces.
             tri=(d['v']*[1,-1,1])[d['f'][:,::-1]]
             normal=np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0])
@@ -38,18 +45,18 @@ if 'bpy' in sys.modules:
             layer=mesh.uv_layers.new(name='UVMap')
             layer.data.foreach_set('uv',np.ascontiguousarray(uv,dtype=np.float32).ravel())
         col=mesh.color_attributes.new(name='Tint',type='BYTE_COLOR',domain='POINT')
-        col.data.foreach_set('color',np.ascontiguousarray(d['c'],dtype=np.float32).reshape(-1))
+        col.data.foreach_set('color',np.ascontiguousarray(tint if maze and file.stem[6:] not in maze_pass.apron else d['c'],dtype=np.float32).reshape(-1))
         obj=bpy.data.objects.new(file.stem,mesh)
         bpy.context.scene.collection.objects.link(obj)
         obj.select_set(True)
         bpy.context.view_layer.objects.active=obj
-        bpy.ops.export_scene.fbx(filepath=str(file.with_suffix('.fbx')),use_selection=True,axis_forward='-Y',axis_up='Z',mesh_smooth_type='FACE',colors_type='LINEAR')
+        bpy.ops.export_scene.fbx(filepath=str(file.with_suffix('.fbx')),use_selection=True,axis_forward='-Y',axis_up='Z',mesh_smooth_type='FACE',colors_type='LINEAR',use_tspace=maze and file.stem[6:] not in maze_pass.apron)
         bpy.data.objects.remove(obj,do_unlink=True)
     sys.exit(0)
 
-src=next((root/'Docs/Mars/migong').glob('*/mesh/Mine.glb')).parent
+src=next((root/'Docs/Mars/Noctis').glob('*/mesh/Mine.glb')).parent
 data=lambda key:json.loads((src.parent/'data'/(key+'.json')).read_text(encoding='utf8'))
-tunnel=json.loads((root/'Docs/Mars/bmtomigong/data/tunnel_geometry.json').read_text(encoding='utf8'))
+tunnel=json.loads((root/'Docs/Mars/bmtoNoctis/data/tunnel_geometry.json').read_text(encoding='utf8'))
 zones={z['id']:z for z in tunnel['zones']}
 terrain=data('terrain')
 def ue(p):
@@ -221,7 +228,7 @@ wall(-219,-218.82,-7.1,-5,-.3,3.8,stone)
 wall(-216,-212.4,.1,.32,-.3,3.8,stone)
 wall(-213.1,-212.85,-.82,.2,-.32,3.8,stone)
 d1=zones['D1_PLATFORM_AND_STAIRS']
-box('Drift',(-116.5,-34.6,-4.4),(1.2,3,1.2),stone,-14)
+if not maze:box('Drift',(-116.5,-34.6,-4.4),(1.2,3,1.2),stone,-14)
 wall(-119.1,-116.6,-40.1,-31.9,-5.5,-5.015,stone)
 wall(-113,-107,-29.4,-26.95,-5.44,-5.014)
 # Twelve treads over a continuous motor and character ramp.
@@ -243,6 +250,7 @@ def ramp(a,b,w,count):
     for i in range(count):
         p=a+d*(i+.5)/count
         box('Trim',p-[0,0,.285],(L/count+.015,w,.57),steel if i%4 else '77533a',angle)
+        if maze:continue
         for s in [-1,1]:
             box('Trim',p+np.array([-d[1],d[0],0])/L*w*.48*s,(L/count,.1,.11),gold,angle)
 stair=d1['staircase']
@@ -254,12 +262,12 @@ lateral=np.array([-dy,dx,0])*stair['width_m']/(2*math.hypot(dx,dy))
 sweep('Drift',[[tip-lateral,tip+lateral],[[-112.3,-12.35,0],[-117.7,-12.35,0]]],.55,'39241b')
 wall(-148,-111.085,-12.35,14,-.55,0,'39241b')
 wall(-148,-117.7,-14.5,-12.35,-.55,0,'39241b')
-wall(-112.3,-111.085,-14.5,-12.35,-.55,0,'39241b')
+wall(-111.92 if maze else -112.3,-111.085,-14.5,-12.35,-.55,0,'39241b')
 wall(-132,-120,14,22,-.34,-.07)
 sys.path.insert(0,str(Path(__file__).parent))
 from noctis_reclaim import build_hub
-pads=build_hub(add,box,sweep,data)
-(out/'reclaim.json').write_text(json.dumps(pads))
+pads=build_hub(add,box,sweep,data,external_rails=not maze)
+if not maze:(out/'reclaim.json').write_text(json.dumps(pads))
 
 # Keep 25 mm running clearance on all sides of the 5.13 x 5.15 m cabin.
 shaft_x,shaft_y=2.59,2.60
@@ -326,10 +334,14 @@ for line in open(src/'WalkSurface.obj'):
         f.append([int(i)-1 for i in line.split()[1:]][::-1])
 v=np.array(v);f=np.array(f)
 groups=np.array(groups)
-add('Walk',v,f[~np.isin(groups,['Deck_LIFT','Deck_H'])],steel)
+if maze:
+    add('Walk',v,f[np.char.startswith(groups,'Hall_')],steel)
+    network=maze_pass.Network(terrain,data('factories'),stair,add,box,sweep)
+    network.generate()
+else:add('Walk',v,f[~np.isin(groups,['Deck_LIFT','Deck_H'])],steel)
 # The CROSS-to-lift connector was part of the removed static cabin group.
 bridge=next(e for e in terrain['sockets'] if e['role']=='lift')
-for tri in v[f[groups==bridge['id']]]:
+for tri in ([] if maze else v[f[groups==bridge['id']]]):
     add('Drift',np.vstack([tri,tri-[0,0,.32]]),
         [[0,1,2],[5,4,3],[0,3,4],[0,4,1],[1,4,5],[1,5,2],[2,5,3],[2,3,0]],steel)
 if '--reclaim' in sys.argv:
@@ -357,12 +369,14 @@ for file in ['Mine.glb','CavernClosure.glb']:
         q=v[f].mean(1)
         cut=(q[:,2]<(-12.8 if k=='Concourse' else -7))&(q[:,2]>-41)&(abs(q[:,1])<25)&(q[:,0]<12)&(q[:,0]>-59)
         # Cut out the original D1 back wall and rail where the new throat and stair meet.
+        if maze and name.startswith(('Route.','Plant.','Walkways','Patrol')):
+            cut|=network.legacy(name,v,f,c)
         if k=='DistrictD':
             a,b=v[f].min(1),v[f].max(1)
             mask=(b[:,2]>-4.84)&(a[:,2]<.8)
             cut|=mask&(((a[:,0]<-114)&(b[:,0]>-133)&(a[:,1]<-31.4)&(b[:,1]>-40))|
                        ((q[:,0]<-107.65)&(q[:,0]>-116)&(q[:,1]<-26.8)&(q[:,1]>-30)&(q[:,2]>-4.85)))
-            if name=='Route.D':
+            if not maze and name=='Route.D':
                 # R029 and the reclamation stair fork on D1. Start the inner
                 # handrails at the first post clear of both flights.
                 link=next(e for e in terrain['sockets'] if e['id']=='R029')
@@ -403,7 +417,11 @@ for file in ['Mine.glb','CavernClosure.glb']:
             f=f[~detail]
         if k=='Cavern':
             v=fit_cavern(original)
+            if maze and name=='Roof':
+                network.roof(v,f,c)
+                continue
         add(k,v,f,c)
+if maze:network.inspect(parts,out)
 save()
 if terrain_only:sys.exit(0)
 rail=rail_path()

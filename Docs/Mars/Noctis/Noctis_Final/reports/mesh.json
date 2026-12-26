@@ -1,0 +1,58 @@
+[
+  {
+    "file": "Mine.glb",
+    "groups": 389,
+    "triangles": 544090,
+    "vertices": 1232613,
+    "maps": 61,
+    "bytes": 42600836
+  },
+  {
+    "file": "CavernClosure.glb",
+    "groups": 20,
+    "triangles": 9568,
+    "vertices": 25874,
+    "maps": 0,
+    "bytes": 857076
+  },
+  {
+    "file": "Fleet.glb",
+    "groups": 6,
+    "triangles": 4752,
+    "vertices": 8728,
+    "maps": 0,
+    "bytes": 311600
+  },
+  {
+    "file": "Hall.glb",
+    "groups": 33,
+    "triangles": 31150,
+    "vertices": 71024,
+    "maps": 9,
+    "bytes": 2508340
+  },
+  {
+    "file": "HallRoof.glb",
+    "groups": 1,
+    "triangles": 4336,
+    "vertices": 9700,
+    "maps": 0,
+    "bytes": 325788
+  },
+  {
+    "file": "PressProxy.glb",
+    "groups": 26,
+    "triangles": 8222,
+    "vertices": 17580,
+    "maps": 1,
+    "bytes": 641960
+  },
+  {
+    "file": "ChamberActors.glb",
+    "groups": 3,
+    "triangles": 1164,
+    "vertices": 2432,
+    "maps": 0,
+    "bytes": 86712
+  }
+]

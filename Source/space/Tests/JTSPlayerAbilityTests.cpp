@@ -5,6 +5,12 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/GameStateBase.h"
+#include "space/Characters/JTSPlanetBoss.h"
+#include "space/World/JTSSpaceEncounterUnit.h"
+#include "space/Components/JTSExperienceRewardComponent.h"
+#include "space/Characters/JTSPlanetSurfaceCreature.h"
+#include "space/Components/JTSMarsRobotMotionComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UObject/UnrealType.h"
 #include "space/Components/JTSHealthComponent.h"
@@ -85,11 +91,11 @@ bool FJTSHealthDefenseAbilityTest::RunTest(const FString& Parameters)
 	Allocation.DefenseRanks = 3;
 	TestTrue(TEXT("Server accepts health and defense together"), State->CommitAbilityAllocation(Allocation));
 	TestEqual(TEXT("Both abilities consume their points"), State->GetUnspentAbilityPoints(), 5);
-	TestTrue(TEXT("Two health ranks add exactly four health"), FMath::IsNearlyEqual(Health->GetMaxHealth(), BaseHealth + 4.0f));
+	TestTrue(TEXT("Capped level gain and two health ranks stack"), FMath::IsNearlyEqual(Health->GetMaxHealth(), BaseHealth + 18.0f));
 	TestTrue(TEXT("Health upgrade preserves existing missing health"), FMath::IsNearlyEqual(Health->GetHealth(), Health->GetMaxHealth() - 2.0f));
-	TestTrue(TEXT("Three defense ranks subtract 1.5 from a six-damage hit"), FMath::IsNearlyEqual(Health->ApplyDamage(6.0f, nullptr, nullptr), 4.5f, KINDA_SMALL_NUMBER));
-	TestTrue(TEXT("Defense retains at least one damage on small normal hits"), FMath::IsNearlyEqual(Health->ApplyDamage(2.0f, nullptr, nullptr), 1.0f, KINDA_SMALL_NUMBER));
-	TestTrue(TEXT("Sub-one incoming damage is never increased by the minimum"), FMath::IsNearlyEqual(Health->ApplyDamage(0.25f, nullptr, nullptr), 0.25f, KINDA_SMALL_NUMBER));
+	TestTrue(TEXT("Three defense ranks reduce incoming damage by 18 percent"), FMath::IsNearlyEqual(Health->ApplyDamage(6.0f, nullptr, nullptr), 4.92f, KINDA_SMALL_NUMBER));
+	TestTrue(TEXT("Defense reduces small normal hits"), FMath::IsNearlyEqual(Health->ApplyDamage(2.0f, nullptr, nullptr), 1.64f, KINDA_SMALL_NUMBER));
+	TestTrue(TEXT("Sub-one damage uses the same fraction"), FMath::IsNearlyEqual(Health->ApplyDamage(0.25f, nullptr, nullptr), 0.205f, KINDA_SMALL_NUMBER));
 	TestTrue(TEXT("Armor bypass still bypasses ability defense"), FMath::IsNearlyEqual(Health->ApplyDamage(2.0f, nullptr, nullptr, true), 2.0f));
 	const float InjuredHealth = Health->GetHealth();
 	State->GrantExperience(1);
@@ -168,7 +174,7 @@ bool FJTSFixedAbilityGrowthTest::RunTest(const FString& Parameters)
 	Allocation.InventorySlotRanks = 2;
 	Allocation.CriticalChanceRanks = 2;
 	TestTrue(TEXT("Server applies mixed fixed-growth abilities"), State->CommitAbilityAllocation(Allocation));
-	TestEqual(TEXT("Changing base health to 50 still adds only four health"), Character->GetHealthComponent()->GetMaxHealth(), 54.0f);
+	TestEqual(TEXT("Alternate base also receives flat additive health"), Character->GetHealthComponent()->GetMaxHealth(), 68.0f);
 	TestEqual(TEXT("Normal movement receives a flat 40 cm/s bonus"), Character->GetCharacterMovement()->MaxWalkSpeed, 540.0f);
 	bool bSprintRequested = true;
 	Character->ProcessEvent(Character->FindFunctionChecked(TEXT("ServerSetSprintIntent")), &bSprintRequested);
@@ -178,22 +184,111 @@ bool FJTSFixedAbilityGrowthTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Critical chance still grows in percentage points"), State->GetCriticalChancePercent(), 10);
 
 	// Validate the current lunar damage budget through the actual damage/death path.
-	BaseHealthProperty->SetPropertyValue_InContainer(Character, 10.0f);
-	State->RestoreProgression(11, 0, 0, 0, 0, 0, 0, 0, 5, 5);
+	BaseHealthProperty->SetPropertyValue_InContainer(Character, 26.0f);
+	State->RestoreProgression(1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 	UJTSHealthComponent* Health = Character->GetHealthComponent();
-	TestEqual(TEXT("Max health is twenty at the current ten-health baseline"), Health->GetMaxHealth(), 20.0f);
-	Health->RestoreAuthoritativeHealth(20.0f);
-	for (int32 Hit = 1; Hit <= 6; ++Hit)
-	{
-		Health->ApplyDamage(6.0f, nullptr, nullptr);
-		TestEqual(FString::Printf(TEXT("Six-damage attack: death only on hit six (%d)"), Hit), Health->IsDead(), Hit == 6);
-	}
-	Health->RestoreAuthoritativeHealth(20.0f);
+	TestEqual(TEXT("Untrained lunar health"), Health->GetMaxHealth(), 26.0f);
+	Health->RestoreAuthoritativeHealth(26.0f);
 	for (int32 Hit = 1; Hit <= 3; ++Hit)
 	{
 		Health->ApplyDamage(12.0f, nullptr, nullptr);
-		TestEqual(FString::Printf(TEXT("Twelve-damage attack: death only on hit three (%d)"), Hit), Health->IsDead(), Hit == 3);
+		TestEqual(FString::Printf(TEXT("Third soldier strike is lethal (%d)"), Hit), Health->IsDead(), Hit == 3);
 	}
+	Health->RestoreAuthoritativeHealth(26.0f);
+	State->RestoreProgression(2, 0, 0, 0, 0, 0, 0, 0, 1, 0);
+	TestEqual(TEXT("One health rank after the first boss"), Health->GetMaxHealth(), 32.0f);
+	State->RestoreProgression(2, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+	TestEqual(TEXT("Defense build after the first boss"), Health->GetMaxHealth(), 30.0f);
+	Health->RestoreAuthoritativeHealth(30.0f);
+	TestTrue(TEXT("Defense reduces a combat hit"), FMath::IsNearlyEqual(Health->ApplyDamage(5.f, nullptr, nullptr), 4.7f, KINDA_SMALL_NUMBER));
+	TestEqual(TEXT("Poison bypasses defense"), Health->ApplyDamage(6.f, nullptr, nullptr, true), 6.0f);
+	TestEqual(TEXT("All ranks can be purchased exactly once"), FJTSPlayerProgressionRules::MaximumLevel, 36);
+	State->RestoreProgression(53, 50, 1, 0, 0, 0, 0, 0, 0, 1);
+	State->GrantExperience(100);
+	TestEqual(TEXT("Old expeditions retain their higher level"), State->GetProgressionLevel(), 53);
+	TestEqual(TEXT("Automatic health stops growing at level seven"), Health->GetMaxHealth(), 40.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSKillRewardsTest, "JTS.Progression.ExpeditionKillRewards",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FJTSKillRewardsTest::RunTest(const FString& Parameters)
+{
+	FAbilityTestWorld Fixture;
+	UWorld* World = Fixture.World;
+	auto* Crew = World->SpawnActor<AGameStateBase>();
+	World->SetGameState(Crew);
+	const auto AddMember = [World, Crew](EJTSPlayerExpeditionStatus Status)
+	{
+		auto* Member = World->SpawnActor<AJTSPlayerState>();
+		Member->SetExpeditionStatus(Status);
+		Crew->AddPlayerState(Member);
+		return Member;
+	};
+	auto* Killer = AddMember(EJTSPlayerExpeditionStatus::Active);
+	auto* Pilot = AddMember(EJTSPlayerExpeditionStatus::Boarded);
+	auto* Waiting = AddMember(EJTSPlayerExpeditionStatus::Dead);
+	auto* Lobby = AddMember(EJTSPlayerExpeditionStatus::InLobby);
+	auto* Controller = World->SpawnActor<APlayerController>();
+	Controller->SetPlayerState(Killer);
+	Killer->SetOwner(Controller);
+	auto* Character = World->SpawnActor<AJTSCharacter>();
+	Character->DispatchBeginPlay();
+	Controller->Possess(Character);
+	const float BaseHealth = Character->GetHealthComponent()->GetMaxHealth();
+	const auto MakeEnemy = [World](int32 Index, bool bRobot = false)
+	{
+		auto* Enemy = World->SpawnActor<AJTSPlanetSurfaceCreature>(FVector(1000 * Index, 0, 0), FRotator::ZeroRotator);
+		if (bRobot)
+		{
+			auto* Motion = NewObject<UJTSMarsRobotMotionComponent>(Enemy);
+			Enemy->AddInstanceComponent(Motion);
+			Motion->RegisterComponent();
+		}
+		Enemy->DispatchBeginPlay();
+		auto* Health = Enemy->FindComponentByClass<UJTSHealthComponent>();
+		Health->SetMaxHealth(40.f, true);
+		return Health;
+	};
+	MakeEnemy(1)->ApplyDamage(100.f, nullptr, nullptr);
+	TestEqual(TEXT("Environment earns no experience"), Killer->GetExperienceInCurrentLevel(), 0);
+	auto* Victim = MakeEnemy(2);
+	Victim->ApplyDamage(100.f, nullptr, Character);
+	Victim->ApplyDamage(100.f, Controller, Character);
+	TestEqual(TEXT("A pawn kill pays once"), Killer->GetExperienceInCurrentLevel(), 5);
+	TestEqual(TEXT("Crew aboard share full credit"), Pilot->GetExperienceInCurrentLevel(), 5);
+	TestEqual(TEXT("Crew awaiting respawn stay together"), Waiting->GetExperienceInCurrentLevel(), 5);
+	TestEqual(TEXT("Lobby is excluded"), Lobby->GetExperienceInCurrentLevel(), 0);
+	MakeEnemy(3, true)->ApplyDamage(100.f, Controller, Character);
+	TestEqual(TEXT("A light combat robot has a tier reward"), Pilot->GetExperienceInCurrentLevel(), 15);
+	auto* Asteroid = World->SpawnActor<AJTSSpaceEncounterUnit>();
+	Asteroid->DispatchBeginPlay();
+	TestNull(TEXT("Breaking space rocks does not award combat XP"), Asteroid->FindComponentByClass<UJTSExperienceRewardComponent>());
+	auto* Ray = World->SpawnActor<AJTSSpaceEncounterUnit>();
+	Ray->bLightSailRay = true;
+	Ray->DispatchBeginPlay();
+	TestNotNull(TEXT("Space wildlife awards combat XP"), Ray->FindComponentByClass<UJTSExperienceRewardComponent>());
+	auto* Boss = World->SpawnActor<AJTSPlanetBoss>(FVector(4500, 0, 0), FRotator::ZeroRotator);
+	Boss->DispatchBeginPlay();
+	auto* BossHealth = Boss->FindComponentByClass<UJTSHealthComponent>();
+	BossHealth->SetInvulnerable(false);
+	BossHealth->ApplyDamage(BossHealth->GetMaxHealth() * 2.f, Controller, Character, true);
+	TestEqual(TEXT("Boss advances the expedition"), Killer->GetProgressionLevel(), 2);
+	TestEqual(TEXT("Shared boss reward"), Pilot->GetProgressionLevel(), 2);
+	TestEqual(TEXT("Excess XP carries forward"), Killer->GetExperienceInCurrentLevel(), 15);
+	TestEqual(TEXT("One point per level"), Killer->GetUnspentAbilityPoints(), 1);
+	TestEqual(TEXT("Next step grows"), Killer->GetExperienceRequiredForNextLevel(), 360);
+	TestEqual(TEXT("Health applies without opening the terminal"), Character->GetHealthComponent()->GetMaxHealth(), BaseHealth + 4.f);
+	TestTrue(TEXT("Level bonus is applied once per player attack"),
+		FMath::IsNearlyEqual(MakeEnemy(5)->ApplyDamage(10.f, Controller, Character), 10.4f, KINDA_SMALL_NUMBER));
+	auto* Restored = World->SpawnActor<AJTSPlayerState>();
+	Killer->CopyProperties(Restored);
+	TestEqual(TEXT("Level survives travel"), Restored->GetProgressionLevel(), 2);
+	TestEqual(TEXT("XP survives travel"), Restored->GetExperienceInCurrentLevel(), 15);
+	Restored->GrantExperience(MAX_int32);
+	TestEqual(TEXT("An oversized reward stops at cap"), Restored->GetProgressionLevel(), 36);
+	TestEqual(TEXT("No orphan points at level cap"), Restored->GetUnspentAbilityPoints(), 35);
 	return true;
 }
 #endif

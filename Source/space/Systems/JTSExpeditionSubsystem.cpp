@@ -291,6 +291,7 @@ bool UJTSExpeditionSubsystem::LoadSnapshotFromSaveGameSlot(const FString& Physic
 	}
 
 	Snapshot = SaveGame->Snapshot;
+	Snapshot.RefreshMineAuthority();
 	bSolarResultSaved = Snapshot.SolarHeat.IsTerminal();
 	// Resolve banked weight against the revised curve before scaling for a different crew.
 	auto& Battery = Snapshot.MarsBMBattery;
@@ -614,7 +615,9 @@ bool UJTSExpeditionSubsystem::RecordImportantItem(FName ItemId)
 	if (!GetWorld() || GetWorld()->GetNetMode() == NM_Client || ItemId.IsNone() || Snapshot.ImportantItemIds.Contains(ItemId)) return false;
 	Snapshot.ImportantItemIds.Add(ItemId);
 	NormalizeCoordinates();
-	SyncProgression();
+	// Save the shared grant together with the original chip, before the immediate save.
+	if (ItemId != FJTSMineProgress::LogisticsChip() || !SetFacilityFlag(FJTSMineProgress::AuthFlag(0)))
+		SyncProgression();
 	Snapshot.SaveVersion = FMath::Max(8, Snapshot.SaveVersion);
 	if (HasActiveExpedition() && !SaveNow()) RequestSave();
 	return true;
@@ -813,6 +816,7 @@ void UJTSExpeditionSubsystem::NormalizeCoordinates()
 void UJTSExpeditionSubsystem::SyncProgression()
 {
     if (!GetWorld() || GetWorld()->GetNetMode()==NM_Client) return;
+    Snapshot.RefreshMineAuthority();
     if (auto* S=GetWorld()->GetGameState<AJTSGameState>())
     {
         S->LoadedCoordinateIds=Snapshot.LoadedCoordinateIds.Array();
@@ -837,6 +841,8 @@ bool UJTSExpeditionSubsystem::SetFacilityFlag(FName Id)
 bool UJTSExpeditionSubsystem::ClearFacilityFlag(FName Id)
 {
     if (!GetWorld() || GetWorld()->GetNetMode()==NM_Client || !Snapshot.FacilityFlagIds.Remove(Id)) return false;
+    for (int32 I=1; I<=3; ++I)
+        if (Id==FJTSMineProgress::AuthFlag(I)) Snapshot.FacilityFlagIds.Remove(FJTSMineProgress::ZoneTag(I));
     SyncProgression();
     RequestSave();
     return true;

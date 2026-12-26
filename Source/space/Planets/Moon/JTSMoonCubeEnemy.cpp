@@ -10,6 +10,7 @@
 #include "Net/UnrealNetwork.h"
 #include "space/Components/JTSCriticalDamageType.h"
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Components/JTSExperienceRewardComponent.h"
 #include "space/Components/JTSStellarTargetComponent.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Systems/JTSPlanetEnemySubsystem.h"
@@ -64,6 +65,7 @@ AJTSMoonCubeEnemy::AJTSMoonCubeEnemy()
 	WeakPointMesh->SetCanEverAffectNavigation(false);
 
 	HealthComponent = CreateDefaultSubobject<UJTSHealthComponent>(TEXT("Health"));
+	CreateDefaultSubobject<UJTSExperienceRewardComponent>(TEXT("ExperienceReward"));
 	CreateDefaultSubobject<UJTSStellarTargetComponent>(TEXT("StellarTarget"));
 	HealthBar = CreateDefaultSubobject<UWidgetComponent>(TEXT("OverheadHealth"));
 	HealthBar->SetupAttachment(VisualRoot);

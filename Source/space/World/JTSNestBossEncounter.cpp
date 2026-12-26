@@ -184,6 +184,14 @@ void AJTSNestBossEncounter::WakeBoss()
 bool AJTSNestBossEncounter::SpawnBoss(bool bDormant)
 {
 	const auto* Arena = bRoomTrigger ? TriggerRoom.Get() : nullptr;
+	// The foundry sits below two other decks. Never fall back to the planetary surface.
+	const bool bFoundry = RewardClass && RewardClass.GetDefaultObject()->ImportantItemId == FJTSMineProgress::LogisticsChip();
+	if (bFoundry)
+	{
+		const auto* Expedition = GetGameInstance() ? GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>() : nullptr;
+		if (!IsValid(Arena) || !Arena->Contains(GetActorLocation()) || !Expedition ||
+			!Expedition->GetSnapshot().Mine.HasProcessingAuthority()) return false;
+	}
 	FVector SpawnPoint = GetActorLocation();
 	const float Inset = Arena ? BossClass.GetDefaultObject()->Combat->GetArenaInset() : 0;
 	if (Arena) SpawnPoint = Arena->ClampToBounds(SpawnPoint, Inset + 1);
@@ -261,6 +269,8 @@ bool AJTSNestBossEncounter::FindRewardPose(FTransform& Pose) const
 	const auto* Stasis = IsValid(ActiveBoss) ? ActiveBoss->FindComponentByClass<UJTSBossStasisCombatComponent>() : nullptr;
 	const double Scale = Stasis ? Stasis->BodyScale() : 1.;
 	const FVector RewardPoint = RewardOrigin + Heading * (RewardForwardOffset * Scale);
+	const bool bFoundry = RewardClass && RewardClass.GetDefaultObject()->ImportantItemId == FJTSMineProgress::LogisticsChip();
+	if (bFoundry && !IsValid(TriggerRoom)) return false;
 	if (!TriggerRoom)
 	{
 		if (!AJTSInteriorZone::ProjectGameplayGround(Planet, RewardPoint, Hit)) return false;
@@ -276,10 +286,11 @@ bool AJTSNestBossEncounter::FindRewardPose(FTransform& Pose) const
 	// At a wall or pillar, try either side of the head before moving farther around the body.
 	for (const double Lateral : {0., -175., 175., -260., 260., -350., 350., -460., 460.})
 	{
-		if (!bSliding && Lateral != 0) break;
+		if (!bSliding && !bFoundry && Lateral != 0) break;
 		FVector Local = Room.InverseTransformPosition(TriggerRoom->ClampToBounds(RewardPoint + Right * (Lateral * Scale), 115.f * Scale));
 		Local.Z = FMath::Clamp(Local.Z, -Height, Height);
 		if (!AJTSInteriorZone::ProjectFloor(Planet, Room.TransformPosition(Local), Hit)) continue;
+		if (bFoundry && !TriggerRoom->Contains(Hit.ImpactPoint, 40.f)) continue;
 		const FTransform Candidate(FRotationMatrix::MakeFromZX(Hit.ImpactNormal, Heading).ToQuat(), Hit.ImpactPoint + Hit.ImpactNormal * 18);
 		if (bSliding)
 		{

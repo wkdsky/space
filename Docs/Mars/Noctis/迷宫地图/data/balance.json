@@ -1,0 +1,357 @@
+{
+  "schema": "noctis.balance.1",
+  "materials": [
+    "零件",
+    "轴",
+    "板",
+    "原矿"
+  ],
+  "initial": [
+    32,
+    5,
+    3,
+    0
+  ],
+  "models": [
+    {
+      "name": "轻型",
+      "short": "隼",
+      "drive": "四轮驱动",
+      "c": "#eeb14d",
+      "price": [
+        2,
+        0,
+        0
+      ],
+      "v": [
+        6,
+        9
+      ],
+      "d": [
+        5,
+        9
+      ],
+      "h": [
+        40,
+        64
+      ],
+      "cap": [
+        2,
+        4
+      ],
+      "mine": [
+        0.55,
+        1
+      ],
+      "note": "速度快，适合改派补防。",
+      "levels": [
+        {
+          "v": 6,
+          "d": 5,
+          "h": 40,
+          "cap": 2,
+          "mine": 0.55
+        },
+        {
+          "v": 7.5,
+          "d": 7,
+          "h": 52,
+          "cap": 3,
+          "mine": 0.775
+        },
+        {
+          "v": 9,
+          "d": 9,
+          "h": 64,
+          "cap": 4,
+          "mine": 1
+        }
+      ]
+    },
+    {
+      "name": "中型",
+      "short": "岩蛛",
+      "drive": "六足短步",
+      "c": "#65bbcf",
+      "price": [
+        5,
+        1,
+        0
+      ],
+      "v": [
+        3.9,
+        5.4
+      ],
+      "d": [
+        12,
+        20
+      ],
+      "h": [
+        96,
+        150
+      ],
+      "cap": [
+        5,
+        9
+      ],
+      "mine": [
+        1.3,
+        2.3
+      ],
+      "note": "攻守均衡，适合守厂与反击。",
+      "levels": [
+        {
+          "v": 3.9,
+          "d": 12,
+          "h": 96,
+          "cap": 5,
+          "mine": 1.3
+        },
+        {
+          "v": 4.65,
+          "d": 16,
+          "h": 123,
+          "cap": 7,
+          "mine": 1.7999999999999998
+        },
+        {
+          "v": 5.4,
+          "d": 20,
+          "h": 150,
+          "cap": 9,
+          "mine": 2.3
+        }
+      ]
+    },
+    {
+      "name": "重型",
+      "short": "驮山",
+      "drive": "八足重载",
+      "c": "#f18451",
+      "price": [
+        9,
+        1,
+        1
+      ],
+      "v": [
+        2.3,
+        3.2
+      ],
+      "d": [
+        25,
+        39
+      ],
+      "h": [
+        192,
+        300
+      ],
+      "cap": [
+        11,
+        18
+      ],
+      "mine": [
+        2.8,
+        4.8
+      ],
+      "note": "破阵与载重最强，跨线改派较慢。",
+      "levels": [
+        {
+          "v": 2.3,
+          "d": 25,
+          "h": 192,
+          "cap": 11,
+          "mine": 2.8
+        },
+        {
+          "v": 2.75,
+          "d": 32,
+          "h": 246,
+          "cap": 15,
+          "mine": 3.8
+        },
+        {
+          "v": 3.2,
+          "d": 39,
+          "h": 300,
+          "cap": 18,
+          "mine": 4.8
+        }
+      ]
+    }
+  ],
+  "branches": [
+    "驱动",
+    "装甲与战力",
+    "采运"
+  ],
+  "dispatch": {
+    "capacity": 12,
+    "berthOrigin": [
+      -4.65,
+      0.18,
+      95.1
+    ],
+    "grid": [
+      4,
+      3
+    ],
+    "pitch": [
+      3.1,
+      2.93
+    ],
+    "laneOffsets": [
+      -0.81,
+      0,
+      0.81
+    ],
+    "maxTier": 2,
+    "techPrice": [
+      [
+        2,
+        0,
+        0,
+        0
+      ],
+      [
+        3,
+        0,
+        0,
+        0
+      ]
+    ],
+    "installBaseSec": 12,
+    "additionalSec": 4,
+    "repairSec": 6,
+    "defendHealPerSec": 1.25,
+    "alarmDistance": 43,
+    "patrolSpeed": 0.89
+  },
+  "combat": {
+    "initialHp": [
+      14,
+      42,
+      104
+    ],
+    "indexScale": 0.017,
+    "incomingFlat": 1.6,
+    "perEngaged": 0.85,
+    "groupRadius": 12,
+    "intercept": 7.6,
+    "dropBasic": [
+      1,
+      2,
+      3
+    ],
+    "eliteSecondary": {
+      "A": "轴",
+      "B": "板",
+      "C": "板",
+      "D": "轴"
+    },
+    "lockHp": 18,
+    "locks": 2,
+    "relayWorkSeconds": 4
+  },
+  "economy": {
+    "cycle": 5,
+    "defaultSplit": 2,
+    "splitRange": [
+      0,
+      4
+    ],
+    "smeltYield": 4,
+    "stockCaps": [
+      null,
+      8,
+      7,
+      26
+    ],
+    "enemyReserve": [
+      0,
+      6
+    ],
+    "enemyStorageCap": 10,
+    "enemyUseEach": 1,
+    "initialStock": [
+      0,
+      2,
+      2,
+      4
+    ],
+    "missedAlarm": 2,
+    "conveyorSpeed": 2.2
+  },
+  "waves": {
+    "patrol": {
+      "start": [
+        4.2,
+        8
+      ],
+      "afterDefeat": 35,
+      "speed": 4.4,
+      "life": 38,
+      "damage": 2.3
+    },
+    "deep": {
+      "delay": 24,
+      "repeat": 65,
+      "tubeSpeed": 13,
+      "groundSpeed": 4.2,
+      "hpWithKits": 84,
+      "hpBare": 58,
+      "steelBonus": 18,
+      "kitCost": 2,
+      "steelCost": 2
+    },
+    "reclaim": {
+      "repeat": 82,
+      "noSourceRetry": 5,
+      "speed": 6.1,
+      "life": 100,
+      "hold": 12,
+      "reboot": 9,
+      "order": [
+        [
+          "A",
+          [
+            "B",
+            "D",
+            "C"
+          ]
+        ],
+        [
+          "B",
+          [
+            "C",
+            "A",
+            "D"
+          ]
+        ],
+        [
+          "C",
+          [
+            "D",
+            "B",
+            "A"
+          ]
+        ],
+        [
+          "D",
+          [
+            "C",
+            "A",
+            "B"
+          ]
+        ]
+      ]
+    },
+    "arrivalDelay": 1.25,
+    "otherSquadDamage": 5.2
+  },
+  "timing": {
+    "maxStep": 0.09,
+    "frameClamp": 0.35,
+    "previewWalk": 15,
+    "enterComputer": 8
+  }
+}

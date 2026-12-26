@@ -84,7 +84,7 @@ private:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Space World|Loadout", meta = (AllowPrivateAccess = "true"))
 	TArray<EJTSItemId> StartingItemIds;
 
-	/** When set, Play In Editor starts with these exact slots and fully upgraded player abilities. */
+	/** Optional PIE loadout. Gear beyond normal carrying capacity goes into the player's ship locker. */
 	UPROPERTY(Config)
 	TArray<EJTSItemId> EditorTestStartingItemIds;
 

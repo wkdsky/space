@@ -61,13 +61,13 @@ def configure():
     cdo=unreal.get_default_object(bp.generated_class());mesh=cdo.get_editor_property('mesh')
     mesh.set_skeletal_mesh_asset(unreal.load_asset(FOLDER+'/SK_MirrorBoss'))
     cdo.set_editor_property('display_name',unreal.Text('镜虫首领'))
-    cdo.get_editor_property('health').set_editor_property('max_health',620)
-    cdo.set_editor_property('extra_player_health',180)
+    cdo.get_editor_property('health').set_editor_property('max_health',1550)
+    cdo.set_editor_property('extra_player_health',1100)
     cdo.set_editor_property('animations',{getattr(unreal.JTSBossAction,c.upper()):unreal.load_asset(FOLDER+'/Animations/A_MirrorBoss_'+c) for c in ['Idle','Walk','Emerge','Slam','Sweep','Charge','Leap','Stagger','Death']})
     attacks={}
     for name,windup,active,recovery,damage,reach,radius,arc,cooldown in [
-      ('Slam',1.05,.25,1.2,2.2,480,185,120,3.5),('Sweep',1.1,.6,1.3,1.8,400,200,140,4.5),
-      ('Charge',1.05,.95,1.2,2.4,1500,140,60,7),('Leap',1.3,.95,1.45,3,1900,360,180,9)]:
+      ('Slam',1.05,.25,1.2,8,480,185,120,3.5),('Sweep',1.1,.6,1.3,6,400,200,140,4.5),
+      ('Charge',1.05,.95,1.2,9,1500,140,60,7),('Leap',1.3,.95,1.45,11,1900,360,180,9)]:
         a=unreal.JTSBossAttack()
         for k,v in dict(windup=windup,active=active,recovery=recovery,damage=damage,reach=reach,radius=radius,arc_degrees=arc,cooldown=cooldown).items():a.set_editor_property(k,v)
         attacks[getattr(unreal.JTSBossAction,name.upper())]=a
@@ -85,7 +85,7 @@ def configure():
         zones.append(z)
     cdo.set_editor_property('hit_zones',zones)
     unreal.BlueprintEditorLibrary.compile_blueprint(bp);save(bp)
-    return dict(blueprint=bp.get_path_name(),zones=len(zones),health=620,attacks=len(attacks))
+    return dict(blueprint=bp.get_path_name(),zones=len(zones),health=1550,attacks=len(attacks))
 def protected():
     state={a.get_actor_label():a for a in actors()}
     def transform(a):

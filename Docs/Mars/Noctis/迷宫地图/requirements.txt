@@ -1,0 +1,3 @@
+# Optional rebuild tools only. The offline viewer has no Python dependency.
+playwright==1.62.0
+numpy==2.3.5
