@@ -1,6 +1,8 @@
 #include "space/Planets/Mars/JTSMineSettlement.h"
 #include "Components/StaticMeshComponent.h"
 #include "LevelSequenceActor.h"
+#include "space/World/Facility/JTSInteriorZone.h"
+#include "space/World/JTSPlanetAnchor.h"
 #include "LevelSequencePlayer.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSMarsRobotTypes.h"
@@ -224,15 +226,8 @@ void AJTSMineSettlement::StepWaves(float Dt)
         {
             if(W.Model==INDEX_NONE) W.Model=W.Path<0 ? 0 : W.Speed>500 || W.HP>=84 ? 2 : 1;
             const bool Engaged=Defend(Mobile[I],WavePoint(W),W.HP,W.Model);
-            const FVector Actual=Mobile[I].Actor.IsValid()?Mobile[I].Actor->GetActorLocation():WavePoint(W);
-            bool Blocked=false;
-            for(auto& B:S.Fleet)
-                if(B.HP>0 && B.Bay==EJTSMineBay::Field && B.Route>=0 && B.Distance>=0 && FVector::Dist(FleetPoint(B),Actual)<760 && W.HP>0)
-                {
-                    B.HP-=Dt*4;Blocked=true;break;
-                }
             const float Speed=W.Path<0 && W.Path>=-2 ? Pace[-1-W.Path] : Profile->Gait(static_cast<EJTSRobotTier>(W.Model)).TravelSpeed();
-            if(Blocked || Engaged || W.HP<=0) W.Hold=0;
+            if(Engaged || W.HP<=0) W.Hold=0;
             else if(W.Path<0)W.Distance=FMath::Fmod(W.Distance+Dt*Speed,Patrols[-1-W.Path].Length());
             else if(W.Distance>=Responses[W.Path].Length())
             {
@@ -283,26 +278,52 @@ void AJTSMineSettlement::StepFleet(float Dt)
         if(B.HP<=0){B.Repair=true;B.Returning=true;}
         if(B.Returning)
         {
+            Motion->Combat->RelaxFleet(*Motion);
             if(B.Inside>0){B.Inside=FMath::Max(0.f,B.Inside-Dt*Speed);continue;}
             B.Post=-1;
             B.Distance=FMath::Max(B.Distance-Speed*Dt,0.f);
             continue;
         }
+        const FVector Up=GetActorUpVector();
+        const FVector Eye=Units[I]->GetActorLocation()+Up*65;
+        auto Visible=[&](const FVector& Point,const AActor* Actor)
+        {
+            FCollisionQueryParams Query(SCENE_QUERY_STAT(MineDuel),false,Units[I].Get());
+            if(Actor) Query.AddIgnoredActor(Actor);
+            return !GetWorld()->LineTraceTestByChannel(Eye,Point+Up*65,ECC_Visibility,Query);
+        };
         auto Fire=[&](FVector Point,int32 Wave,int32 Guard)
         {
             const FVector Aim=Point+GetActorUpVector()*65;
             const FVector From=Units[I]->GetActorLocation();
             const FVector Direction=(Aim-From).GetSafeNormal();
-            Motion->SetFleetTarget(Pos,FVector::VectorPlaneProject(Direction,GetActorUpVector()).GetSafeNormal());
+            const FVector Face=FVector::VectorPlaneProject(Direction,Up).GetSafeNormal();
+            FVector Stance=From;
+            // Jink within the walk surface, never displace the saved route coordinate.
+            if((Wave>=0 || Guard>=0) && FVector::Dist(Pos,Point)>450 && B.Model!=2 && FVector::Dist(From,Pos)<140)
+            {
+                const double Offset=FMath::Sin(GetWorld()->GetTimeSeconds()*3.1+I*2.4)*85;
+                const FVector Side=Pos+Up.Cross(Face)*Offset;
+                FJTSPlanetSurfaceHit Floor;
+                if(AJTSInteriorZone::ProjectGameplayGround(Planet,Side,Floor) &&
+                    FVector::Dist(Floor.ImpactPoint,Side)<25 && !GetWorld()->LineTraceTestByChannel(Eye,Side+Up*65,ECC_Visibility))
+                    Stance=Floor.ImpactPoint;
+            }
+            Motion->SetFleetTarget(Stance,Face);
+            if(Units[I]->GetActorForwardVector().Dot(Face)<.74 && !Face.IsNearlyZero())return 0.f;
             float Through=0;
-            const float Damage=Motion->Combat->FireFleet(*Motion,Dt,Power,Aim,Through);
+            const float Damage=Motion->Combat->FireFleet(*Motion,Dt,Power,Aim,Through,Wave>=0 || Guard>=0);
             if(Through>0)
             {
                 auto Behind=[&](FVector Other)
                 {
                     const FVector Delta=Other-Point;
                     const double Along=Delta.Dot(Direction);
-                    return Along>0 && Along<=600 && (Delta-Direction*Along).SizeSquared()<=80.*80.;
+                    FCollisionQueryParams Query(SCENE_QUERY_STAT(MinePenetration),false);
+                    if(Guard>=0 && Sentries[Guard].Actor.IsValid())Query.AddIgnoredActor(Sentries[Guard].Actor.Get());
+                    if(Wave>=0 && Mobile[Wave].Actor.IsValid())Query.AddIgnoredActor(Mobile[Wave].Actor.Get());
+                    return Along>0 && Along<=600 && (Delta-Direction*Along).SizeSquared()<=80.*80. &&
+                        !GetWorld()->LineTraceTestByChannel(Aim,Other+Up*65-Direction*100,ECC_WorldStatic,Query);
                 };
                 for(int32 K=0;K<S.Waves.Num();++K)
                     if(K!=Wave && S.Waves[K].HP>0 && S.Waves[K].Distance>=0 && Behind(WaveLocation(K)))
@@ -316,18 +337,36 @@ void AJTSMineSettlement::StepFleet(float Dt)
             }
             return Damage;
         };
-        bool Blocked=false;
+        int32 Threat=-1, Patrol=-1;
+        // Keep advancing until both sides can exchange fire. A column must not
+        // stop beyond the front guard's shorter acquisition radius.
+        double Best=FMath::Square(1000.);
         for(int32 K=0;K<S.Waves.Num();++K)
         {
-            auto& W=S.Waves[K];
-            if(W.Distance<0 || W.HP<=0) continue;
-            const FVector Enemy=WaveLocation(K);
-            if(FVector::Dist(Pos,Enemy)>=760) continue;
-            W.HP-=Fire(Enemy,K,-1);
-            Blocked=true;
-            break;
+            if(S.Waves[K].Distance<0 || S.Waves[K].HP<=0 || !Mobile[K].Actor.IsValid())continue;
+            const double D=FVector::DistSquared(Eye,WaveLocation(K)+Up*65);
+            if(D<Best && Visible(WaveLocation(K),Mobile[K].Actor.Get())){Patrol=K;Best=D;}
         }
-        if(Blocked) continue;
+        for(int32 K=0;K<Guards.Num();++K)
+        {
+            if(S.Guards[K]<=0 || !Sentries[K].Actor.IsValid())continue;
+            const FVector Enemy=GuardLocation(K);
+            const double D=FVector::DistSquared(Eye,Enemy+Up*65);
+            if(D<Best && WithinSector(Guards[K].Sector,Units[I]->GetActorLocation()) && Visible(Enemy,Sentries[K].Actor.Get()))
+            {Threat=K;Best=D;}
+        }
+        if(Threat>=0)
+        {
+            S.Guards[Threat]-=Fire(GuardLocation(Threat),-1,Threat);
+            if(S.Guards[Threat]<=0)KillGuard(Threat);
+            continue;
+        }
+        if(Patrol>=0)
+        {
+            S.Waves[Patrol].HP-=Fire(WaveLocation(Patrol),Patrol,-1);
+            continue;
+        }
+        Motion->Combat->RelaxFleet(*Motion);
         const bool Holding=B.Route>=0 && S.Plants[B.Route].Held() && B.Distance>=Roads[B.Route].Length();
         auto& F=S.Plants[B.Route];
         const float End=Roads[B.Route].Length();
@@ -352,6 +391,16 @@ void AJTSMineSettlement::StepFleet(float Dt)
         if(B.Post!=Post && B.Inside>0){B.Inside=FMath::Max(0.f,B.Inside-Speed*Dt);continue;}
         B.Post=-1;
         const float Goal=Target<0?End:Guards[Target].Along;
+        if(B.TargetStage>=0 && B.Route==B.Target)
+        {
+            const auto* Stop=Guards.FindByPredicate([&](const auto& Guard)
+                {return Guard.District==B.Route && Guard.Stage==B.TargetStage;});
+            if(Stop && Goal>Stop->Along)
+            {
+                B.Distance=FMath::Min(Stop->Along,B.Distance+Speed*Dt);
+                continue;
+            }
+        }
         if(B.Distance<Goal){B.Distance=FMath::Min(Goal,B.Distance+Speed*Dt);continue;}
         if(Target>=0)
         {
@@ -360,9 +409,15 @@ void AJTSMineSettlement::StepFleet(float Dt)
                 B.Post=Post;
                 if(B.Inside<Posts[Post].Length()){B.Inside=FMath::Min(Posts[Post].Length(),B.Inside+Speed*Dt);continue;}
             }
-            B.HP-=Dt*(1.8f+Guards[Target].Model*1.4f);
-            S.Guards[Target]-=Fire(GuardLocation(Target),-1,Target);
-            if(S.Guards[Target]<=0)KillGuard(Target);
+            // Close the last metres from the path to a sheltered post instead of firing through it.
+            const FVector Enemy=GuardLocation(Target);
+            const FVector From=Units[I]->GetActorLocation();
+            const FVector Toward=FVector::VectorPlaneProject(Enemy-From,Up).GetSafeNormal();
+            FJTSPlanetSurfaceHit Ground;
+            const FVector Next=From+Toward*FMath::Min(Speed*Dt,40.f);
+            if(AJTSInteriorZone::ProjectGameplayGround(Planet,Next,Ground) && FVector::Dist(Ground.ImpactPoint,Next)<40 &&
+                !GetWorld()->LineTraceTestByChannel(Eye,Next+Up*65,ECC_Visibility))
+                Motion->SetFleetTarget(Ground.ImpactPoint,Toward);
         }
         else if(F.Locks>0)
         {

@@ -135,11 +135,7 @@ void AJTSMineSettlement::UpdateStations()
     // and before the first settlement timer callback.
     Initialize(S);
     PublishProduction();
-    if(S.Guards.Num()!=Guards.Num())
-    {
-        S.Guards.Reset();
-        for(const auto& G:Guards) S.Guards.Add(G.HP);
-    }
+    SyncGarrison();
     if (Defeated(King)) Expedition->RevealWormKey();
     if (Carrier.IsValid() && (!Carrier->GetInventoryComponent() || !Carrier->GetInventoryComponent()->GetItemCount(EJTSItemId::WormKingPheromone)))
         Carrier.Reset();
@@ -239,6 +235,7 @@ void AJTSMineSettlement::UpdateStations()
             break;
         case A::Select: Can=!S.Fleet.IsEmpty(); Text=Selected<0?TEXT("全队"):FString::Printf(TEXT("机体 %d"),Selected+1);break;
         case A::Assign:
+            if(I>=0){Can=true;Text=JTSFleetSummary(S.Fleet,S.FleetLimit());break;}
             for(int J=0;J<S.Fleet.Num();++J)
                 if(Selected<0||Selected==J)
                 {
@@ -379,12 +376,14 @@ void AJTSMineSettlement::Use(AJTSMineStation& P,AJTSCharacter& C)
         while(Selected>=0 && S.Fleet[Selected].Wait>0);
         break;
     case A::Assign:
+        if(I>=0){AJTSMineTerminal::Open(P,C);return;}
         for(int J=0;J<S.Fleet.Num();++J)
         {
             auto& B=S.Fleet[J];
             if((Selected<0 || Selected==J) && B.Wait<=0 && B.Target!=I)
             {
                 B.Target=I;
+                B.TargetStage=INDEX_NONE;
                 if(B.Route>=0) B.Returning=true;
             }
         }

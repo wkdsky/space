@@ -76,9 +76,11 @@ void UJTSMarsRobotMotionComponent::AssembleVisuals(USkeletalMeshComponent& Mesh)
     {
         const int32 Kind=Setup.Weapons[Slot];
         const int32 Id=Kind-JTSShop::Pistol;
-        const auto& Arms=Slot ? G.SecondaryArm : G.PrimaryArm;
+        // Socket zero is the reversible carriage even if the player fitted the laser second.
+        const bool Fixed=Medium && (Setup.Weapons.IndexOfByKey(JTSShop::Laser)==1 ? Slot==0 : Slot==1);
+        const auto& Arms=Fixed ? G.SecondaryArm : G.PrimaryArm;
         const FName Joint=Light ? TEXT("J_Weapon_FrontGun") : Medium ?
-            (Slot ? TEXT("J_FixedLaser") : TEXT("J_Pitch")) :
+            (Fixed ? TEXT("J_FixedLaser") : TEXT("J_Pitch")) :
             (Kind==JTSShop::Laser ? TEXT("J_CrystalCannon") : TEXT("J_Pitch"));
         auto* Arm=Arms.IsValidIndex(Id) ? Attach(Joint,Arms[Id]) : nullptr;
         Mounts.Add(Arm);

@@ -577,6 +577,17 @@ public:
         Mine->UpdateStations();
         Shop=FJTSWorkshop{};
     }
+    void IssueOrder(int32 Unit,int32 Route)
+    {
+        Press(TEXT("Make0"));
+        for(TActorIterator<AJTSMineTerminal> It(World);It;++It)
+            if(It->GetOwner()==Host->GetController())
+            {
+                It->Deploy({Unit},Route,-1);
+                FShopOrder Close; Close.Op=EShopOp::Close; It->Submit(Close);
+                break;
+            }
+    }
     void FleetRun()
     {
         // Isolate the four deployment paths from the independently timed patrols.
@@ -586,8 +597,12 @@ public:
         if(!Test.TestEqual(TEXT("Manufactured one heavy unit"),S.Fleet.Num(),1))return;
         for(int I=0;I<4;++I)
         {
-            Press(FString::Printf(TEXT("Assign%c"),'A'+I));
+            IssueOrder(0,I);
             if(!Test.TestEqual(TEXT("Assigned to factory"),S.Fleet[0].Target,I))return;
+            // This synchronous route test has no advancing world clock. Exercise the
+            // route and relay with a cleared lane. Live hostile combat has its own PIE test.
+            for(int32 K=0;K<Mine->Guards.Num();++K)
+                if(Mine->Guards[K].District==I && S.Guards[K]>0)Mine->KillGuard(K);
             for(int T=0;T<4000 && !S.Plants[I].Held();T++)
             {
                 Mine->StepFleet(.25f);
@@ -984,8 +999,8 @@ public:
                 It->Submit(O);
                 break;
             }
-        Press(TEXT("Select")); Press(TEXT("AssignA"));
-        Press(TEXT("Select")); Press(TEXT("AssignC"));
+        IssueOrder(0,0);
+        IssueOrder(1,2);
         const auto Frame=Mine->GetActorTransform();
         FHitResult Hit;
         Test.TestTrue(TEXT("Gate blocks player"),World->LineTraceSingleByChannel(Hit,
@@ -1012,7 +1027,7 @@ public:
         Test.TestEqual(TEXT("Ordered gate crossings"),Crossed,2);
         Test.TestTrue(TEXT("Independent orders"),S.Fleet[0].Route==0 && S.Fleet[1].Route==2 &&
             Mine->Units[2]->GetActorLocation().Equals(Mine->Berths[2],1.));
-        Press(TEXT("Select")); Press(TEXT("Select")); Press(TEXT("Recall"));
+        Press(TEXT("Recall"));
         for(int I=0;I<800 && (S.Fleet[0].Route>=0 || S.Fleet[1].Route>=0);++I)AdvanceFleet();
         Mine->StepFleet(.1f);
         for(auto& U:Mine->Units)if(U.IsValid())U->GetMarsRobot()->Advance(.1f);
@@ -1219,6 +1234,7 @@ public:
                     Other->GetCharacterMovement()->DisableMovement();
                 }
                 if(bWalkout)MoveTo({-115.5,1.05,5});
+                else if(bCommandReview)MoveTo({-109,0,5});
                 else if(bWorkshopReview)MoveTo({-117.5,0,5});
                 else MoveTo({-114.2,-6.7,5});
                 Next(1.5f);
@@ -1383,7 +1399,7 @@ public:
         else if(Step==6)
         {
             Test.TestFalse(TEXT("Zero factories controlled"),Mine->State().Plants.ContainsByPredicate([](const auto& P){return P.Held();}));
-            Test.TestEqual(TEXT("NX uses a separate garrison"),Mine->Guards.Num(),147);
+            Test.TestTrue(TEXT("N includes extra platform posts"),Mine->Guards.Num()>147 && Mine->Sentries.Num()==Mine->Guards.Num());
             Test.TestEqual(TEXT("P1 and P2 routes retained"),Mine->Patrols.Num(),2);
             const FTransform Frame=Mine->GetActorTransform();
             auto Height=[&](int32 Stop){return Frame.InverseTransformPosition(Lift->GetStopLocation(Stop)).Z;};
@@ -1490,6 +1506,7 @@ public:
         }
         return false;
     }
+    bool bCommandReview=false;
     bool bSkillReview=false;
     bool bWorkshopReview=false;
     bool bWalkout=false,bWalkoutListen=false,bLineShot=false;
@@ -1710,6 +1727,158 @@ private:
             Test.TestTrue(File,Size.X>0 && Size.Y>0 && Pixels.Num()==Size.X*Size.Y &&
                 FImageUtils::SaveImageByExtension(*(ReviewDir/File),FImageView(Pixels.GetData(),Size.X,Size.Y),bWorkshopReview?82:0));
         };
+        if(bCommandReview)
+        {
+            auto& S=Mine->State();
+            AJTSMineTerminal* Terminal=Cast<AJTSMineTerminal>(PC->GetViewTarget());
+            if(Step==1)
+            {
+                Test.TestTrue(TEXT("Full platform plan loaded"),Mine->Sectors.Num()>80);
+                for(int32 I=0;I<Mine->Sectors.Num();++I)
+                {
+                    const auto& Site=Mine->Sectors[I];
+                    if(Site.Code!=TEXT("H"))Test.TestTrue(*Site.Code.ToString(),Mine->Guards.ContainsByPredicate([I](const auto& Guard){return Guard.Sector==I;}));
+                    for(int32 Other:Site.Neighbours)
+                    {
+                        const FVector Axis=(Mine->Sectors[Other].Center-Site.Center).GetSafeNormal();
+                        Test.TestFalse(TEXT("Neighbour may not lock platform centre"),Mine->WithinSector(Other,Site.Center+Axis*Site.Radius*.2));
+                    }
+                }
+                for(int32 I=0;I<6;++I)
+                {
+                    auto& B=S.Fleet.AddDefaulted_GetRef();
+                    B.Model=I%3;
+                    B.HP=Mine->Models[B.Model].MaxHull(B);
+                    B.Weapons={B.Model==2?JTSShop::Cannon:JTSShop::Laser};
+                    if(B.Model==1)B.Weapons.Add(JTSShop::Gun);
+                }
+                Mine->UpdateStations();
+                Press(TEXT("AssignA"),FVector(-35,0,125));
+            }
+            else if(Step==2)
+            {
+                if(!Test.TestNotNull(TEXT("Front glass opens command"),Terminal)){Finish();return;}
+                Test.TestTrue(TEXT("Focused command overlay"),Screen && Screen->GetTypeAsString()==TEXT("SJTSMineCommand"));
+                int32 Bodies=0;
+                for(const auto& Pair:Terminal->Contacts)
+                {
+                    const auto& C=Pair.Value;
+                    if(C.Guard>=0 && (C.Body.IsValid()!=C.StandIn.IsValid()))++Bodies;
+                }
+                Test.TestEqual(TEXT("One visible robot per occupied guard slot"),Bodies,Mine->Guards.Num());
+                Capture(TEXT("N_Command.png"),true);
+                if(Screen)
+                {
+                    const auto G=Screen->GetCachedGeometry();
+                    const FVector2D Area=G.GetLocalSize();
+                    const double Scale=FMath::Min(Area.X/1600.,Area.Y/900.);
+                    auto Mouse=[&](double X,double Y,bool Down)
+                    {
+                        FVector2D Point=G.LocalToAbsolute(FVector2D(X,Y)*Scale);
+                        const FPointerEvent E(0,Point,Point,{EKeys::LeftMouseButton},EKeys::LeftMouseButton,0.f,{});
+                        if(Down)Screen->OnMouseButtonDown(G,E);
+                        else Screen->OnMouseButtonUp(G,E);
+                    };
+                    Mouse(8,Area.Y/Scale-84,true);
+                    Mouse(195,Area.Y/Scale-4,false);
+                    const auto* Plant=Mine->Sectors.FindByPredicate([](const auto& Site){return Site.Code==TEXT("A");});
+                    FVector2D Pad;
+                    int32 Width=0,Height=0;
+                    PC->GetViewportSize(Width,Height);
+                    if(!Test.TestTrue(TEXT("World-space factory target"),Plant && PC->ProjectWorldLocationToScreen(Plant->Center,Pad,true)))
+                    {Finish();return;}
+                    Pad=Pad*Area/FVector2D(Width,Height)/Scale;
+                    Mouse(Pad.X,Pad.Y,true);
+                    Mouse(Pad.X,Pad.Y,false);
+                    Test.TestTrue(TEXT("Box select two and send to A"),S.Fleet[0].Target==0 && S.Fleet[1].Target==0 && S.Fleet[2].Target==-1);
+                    Terminal->Deploy({0,1},-1,-1);
+                    Mouse(58,Area.Y/Scale-41,true);
+                    Mouse(Pad.X,Pad.Y,false);
+                    Test.TestTrue(TEXT("Drag one portrait to A"),S.Fleet[0].Target==0 && S.Fleet[1].Target==-1);
+                    Terminal->Deploy({0},-1,-1);
+                }
+                Terminal->Deploy({1,3},0,1);
+                Test.TestTrue(TEXT("Group to A2"),S.Fleet[1].TargetStage==1 && S.Fleet[3].Target==0 && S.Fleet[0].Target<0);
+                Terminal->Deploy({1,100},1,-1);
+                Test.TestTrue(TEXT("Invalid selection rejected atomically"),S.Fleet[1].Target==0);
+                Terminal->Deploy({0,2,4,5},2,-1);
+            }
+            else if(Step==3)
+            {
+                Capture(TEXT("N_Orders.png"),true);
+                if(!Terminal){Test.AddError(TEXT("View dropped"));Finish();return;}
+                Terminal->Deploy({0,1,2,3,4,5},-1,-1);
+                // Place a field pair on remote platforms to exercise the real creature clocks.
+                for(int32 I:{1,2})
+                {
+                    auto& B=S.Fleet[I];
+                    if(Mine->Units[I].IsValid())Mine->Units[I]->Destroy();
+                    Mine->Units[I].Reset();
+                    B.Bay=EJTSMineBay::Field;
+                    B.Berth=-1;
+                    B.Target=B.Route=I-1;
+                    B.TargetStage=-1;
+                    B.Returning=false;
+                    const int32 Guard=Mine->Guards.IndexOfByPredicate([&](const auto& G)
+                        {return G.District==B.Route && G.Stage==4 && G.Model==2;});
+                    if(!Test.TestTrue(TEXT("Heavy guard at fifth post"),Guard>=0)){Finish();return;}
+                    for(int32 K=0;K<Mine->Guards.Num();++K)
+                        if(K!=Guard && Mine->Guards[K].District==B.Route && Mine->Guards[K].Stage==4)S.Guards[K]=0;
+                    B.Distance=Mine->Guards[Guard].Along;
+                    const FVector Origin=Mine->Guards[Guard].Point-Mine->GetActorForwardVector()*(I==1?175:360);
+                    Mine->MoveFleetUnit(I,B.Model,Origin);
+                    if(!Test.TestTrue(TEXT("Field robot spawned"),Mine->Units[I].IsValid())){Finish();return;}
+                    Mine->Units[I]->SetActorRotation(Mine->GetActorRotation());
+                }
+                FVector2D Point;
+                int32 Width=0,Height=0;
+                PC->GetViewportSize(Width,Height);
+                if(PC->ProjectWorldLocationToScreen(Mine->Units[1]->GetActorLocation(),Point,true))
+                {
+                    Terminal->ZoomAt({2*Point.X/Width-1,1-2*Point.Y/Height},7);
+                    // Centre the observation lens on this fight as with a middle-button drag.
+                    Terminal->LensOffset+=FVector2D(2*Point.X/Width-1,1-2*Point.Y/Height);
+                    Terminal->ZoomAt(FVector2D::ZeroVector,0);
+                }
+            }
+            else if(Step==4)
+            {
+                if(!Terminal){Test.AddError(TEXT("View dropped"));Finish();return;}
+                Capture(TEXT("N_Live.png"),true);
+                int32 Guards=0;
+                for(const auto& Pair:Terminal->Contacts)
+                {
+                    const auto& C=Pair.Value;
+                    if(C.Guard>=0)++Guards;
+                    if(C.Body.IsValid())Test.TestTrue(TEXT("Live labels follow real actors"),
+                        FVector::Dist(C.Point,C.Body->GetActorLocation())<85 && !C.StandIn.IsValid());
+                }
+                Test.TestTrue(TEXT("Vacated positions gone from feed"),Guards<Mine->Guards.Num());
+                for(int32 I:{1,2})
+                {
+                    const auto& B=S.Fleet[I];
+                    bool Wounded=false,Awake=false;
+                    for(int32 K=0;K<Mine->Guards.Num();++K)
+                    {
+                        const auto& Guard=Mine->Guards[K];
+                        if(Guard.District!=I-1 || Guard.Stage!=4)continue;
+                        Wounded|=Guard.Model==2 && S.Guards[K]>0 && S.Guards[K]<Guard.HP;
+                        Awake|=Mine->Sentries[K].Actor.IsValid();
+                    }
+                    Test.TestTrue(TEXT("Remote enemies materialized and took damage"),Awake && Wounded);
+                    Test.TestTrue(TEXT("Guard counterfire reaches field hull"),B.HP<Mine->Models[B.Model].MaxHull(B));
+                }
+                FShopOrder Order;Order.Op=EShopOp::Close;Terminal->Submit(Order);
+            }
+            else
+            {
+                Test.TestTrue(TEXT("Camera released"),PC->GetViewTarget()==Host);
+                Finish();return;
+            }
+            ++Step;
+            After=World->GetTimeSeconds()+2.5f;
+            return;
+        }
         if(bWorkshopReview)
         {
             ReviewWorkshop(Screen,[&](const TCHAR* File){Capture(File,true);});
@@ -1842,6 +2011,17 @@ bool FJTSUnitPressureTest::RunTest(const FString&)
 {
     auto Run=MakeShared<FJTSMineFlowTest>(*this,false);
     Run->bUnitOnly=true;
+    FAutomationTestFramework::Get().EnqueueLatentCommand(Run);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMineCommandReview,"JTS.Mars.Mine.CommandPIE",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::ProductFilter)
+bool FJTSMineCommandReview::RunTest(const FString&)
+{
+    auto Run=MakeShared<FJTSMineFlowTest>(*this,false);
+    Run->bSkillReview=Run->bCommandReview=true;
+    FParse::Value(FCommandLine::Get(),TEXT("ReclaimShots="),Run->ReviewDir);
     FAutomationTestFramework::Get().EnqueueLatentCommand(Run);
     return true;
 }

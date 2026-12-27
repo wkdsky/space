@@ -116,7 +116,9 @@ bool FJTSMarsV2CoreMechanics::RunTest(const FString&)
     TestFalse(TEXT("Empty-handed player stays locked before diagnosis"),Facility->CanExecuteInteraction_Implementation(Player));
     TestEqual(TEXT("Empty-handed prompt shows locked status"),Facility->GetInteractionPrompt_Implementation(Player).ToString(),FString(TEXT("待检修")));
     Inventory->RestoreItems({UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::CombinerCoreModule)},0);
-    TestTrue(TEXT("Holding the combiner core enables immediate E replacement"),Facility->CanExecuteInteraction_Implementation(Player));
+    TestFalse(TEXT("A held core cannot bypass diagnosis"),Facility->CanExecuteInteraction_Implementation(Player));
+    Expedition->SetFacilityFlag(TEXT("UnreadDiagnosisFlag"));
+    TestTrue(TEXT("Diagnosed box accepts the held core"),Facility->CanExecuteInteraction_Implementation(Player));
     TestEqual(TEXT("Holding the combiner core shows the replace action prompt"),Facility->GetInteractionPrompt_Implementation(Player).ToString(),FString(TEXT("[E] 更换核心组件")));
     Facility->Interact_Implementation(Player);
     TestTrue(TEXT("Component consumed once and replacement precedes pulse"),Facility->IsReplacingCore() && !Facility->bActive

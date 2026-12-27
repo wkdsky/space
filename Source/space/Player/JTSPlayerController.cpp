@@ -1,5 +1,7 @@
 #include "JTSPlayerController.h"
 #include "Algo/Find.h"
+#include "space/Interaction/InteractionComponent.h"
+#include "space/Planets/Mars/EcoBase/JTSMarsEcoStation.h"
 #include "Kismet/GameplayStatics.h"
 #include "space/UI/JTSReadableDocumentWidget.h"
 #include "space/Items/JTSReadableDocument.h"
@@ -1213,6 +1215,14 @@ void AJTSPlayerController::Destroyed()
 
 bool AJTSPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
+	if (Params.Event==IE_Pressed && (Params.Key==EKeys::Escape || Params.Key==EKeys::RightMouseButton) && GetPawn())
+		if (auto* Interaction=GetPawn()->FindComponentByClass<UInteractionComponent>())
+			if (const auto* Port=Cast<AJTSMarsEcoStation>(Interaction->GetCurrentInteractable());
+				Port && Port->Kind==EJTSEcoPort::Breaker && Interaction->GetInteractionHoldProgress()>0)
+			{
+				Interaction->CancelInteraction();
+				return true;
+			}
 	if (Params.Event == IE_Pressed)
 	{
 		if (const auto* Ship = Cast<AJTSSpacecraftActor>(GetPawn()))

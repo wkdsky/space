@@ -48,7 +48,7 @@ def panel(i,lst):
             x=2780+j*548;circle(im,k,x,1868,464)
             txt(im,x+232,2385,['0°    /    135°    /    270°','ETCH     /     01.2'][j],24,gilt,2,'mm')
     if i in [6,7,9]:
-        im=page(i,3712,1860,{6:'COMMAND   /   GRID SUPERVISION',7:'HABITAT   /   COMMONS',9:'HABITAT   /   POD 03'}[i],{6:'SEC-M3   /   ACCESS',7:'M3   /   FIELD WIRING',9:'M3   /   BREACH'}[i])
+        im=page(i,3712,1860,{6:'COMMAND   /   GRID SUPERVISION',7:'HABITAT   /   COMMONS',9:'HABITAT   /   POD 03'}[i],{6:'SEC-M3   /   ACCESS',7:'M3 GRID',9:'M3   /   BREACH'}[i])
         tile(im,a,(48,154,2512,1610),{6:'01   /   Main desk',7:'01   /   Dining and galley',9:'01   /   Section through berth and wet room'}[i],{6:'RX   •   M3   /   3 BUS',7:'06 SEATS    /    GALLEY   04 C',9:'POD 03'}[i])
         if i==6:
             tile(im,lst[1],(2592,154,1072,590),'02   /   West gallery','M3')
@@ -57,9 +57,9 @@ def panel(i,lst):
             txt(im,2592,1804,'03   /   Security pass',30,chalk,1)
             txt(im,3664,1804,'RECTO     +     VERSO',25,ice,0,'rm')
         if i==7:
-            tile(im,lst[1],(2592,154,1072,976),'02   /   Field wiring cloth','1.84 m')
-            img=material('WiringBlueprint')
-            tile(im,img.crop((50,793,1998,1774)),(2592,1226,1072,538),'03   /   Distribution detail','E-031')
+            tile(im,lst[1],(2592,154,1072,976),'02   /   Site plan','1.84 m')
+            img=material('WiringBlueprint').transpose(Image.Transpose.ROTATE_180)
+            tile(im,img.crop((50,793,1998,1774)),(2592,1226,1072,538),'03   /   Distribution detail','M3')
         if i==9:
             tile(im,lst[1],(2592,154,1072,850),'02   /   Interior latch','SHEAR')
             tile(im,material('POD03_Damage'),(2592,1101,520,663),'03   /   Impact')
@@ -76,10 +76,10 @@ def panel(i,lst):
         tile(im,a,(48,154,2848,1682),'01   /   Negative pressure chamber and geological samples','8.5 × 2.0 m')
         tile(im,lst[1],(48,1930,2848,1320),'02   /   Cryogenic reference series','B1     •     B2     •     B3     •     BM')
     if i==12:
-        im=page(i,3712,2520,'FIELD SERVICE   /   DC DISTRIBUTION','1200 V   /   HV-07')
+        im=page(i,3712,2520,'POWER','1200 V')
         tile(im,a,(48,154,1794,1142),'01   /   Tool annex','04   +   04')
         tile(im,lst[1],(1870,154,1794,1142),'02   /   Dual combiner','C / 01    •    55°   /   EDS')
-        for j,(label,tag) in enumerate([('03   /   Cartridge','SERVICEABLE'),('04   /   Arc damage','REJECT'),('05   /   Probe spade','Ti  /  Cu')]):
+        for j,(label,tag) in enumerate([('03   /   Cartridge','MC-12'),('04   /   Arc damage',''),('05   /   Probe spade','Ti  /  Cu')]):
             tile(im,lst[j+2],(48+j*1215,1392,1186,1040),label,tag)
     return im
 def atlas():
@@ -124,33 +124,19 @@ def plan():
         img.paste(c,(0,0,w,h),mask)
     d=ImageDraw.Draw(img)
     for k,col in zip('ABC',['#ff8729','#5dbdff','#ffdb3a']):
-        bank=data['solar'][k];cable=bank['cable']
-        pts=cable['centerline'];trace=list(map(lambda p:xy(*p),pts))
-        d.line(trace,ink,13);d.line(trace,col,7)
-        arc=np.cumsum(np.r_[0,np.linalg.norm(np.diff(pts,axis=0),axis=1)])
-        begin,end=cable['buried_m']
-        for i,t in enumerate(arc):
-            if begin<t<end and int(t*1.26)%2==0:d.line((trace[i-1],trace[i]),ink,9)
-        x,y=xy(*cable['break_ENU'])
-        d.ellipse((x-22,y-22,x+22,y+22),ink,col,4)
-        for j in [-1,1]:d.line((x-10,y-10*j,x+10,y+10*j),chalk,3)
         x,y=xy(*{'A':(-43,56.35),'B':(51,46),'C':(44,-33)}[k])
-        d.rounded_rectangle((x-238,y-55,x+238,y+55),10,ink)
-        txt(img,x,y-23,'%s    /    %.2f m     +%d°'%(k,cable['length_m'],bank['yaw_deg']),29,col,2,'mm')
-        txt(img,x,y+22,'COVER   %g – %g m    /    X %g m'%(begin,end,cable['break_m']),23,chalk,0,'mm')
+        d.rounded_rectangle((x-42,y-42,x+42,y+42),10,ink)
+        txt(img,x,y,k,51,col,2,'mm')
     d.rounded_rectangle((62,60,756,221),14,ink)
     txt(img,98,112,'ARES  07     /     M3    +    ENU',42,chalk,1)
     txt(img,98,177,'02     SURFACE DISTRIBUTION     /     R3',26,ice,2)
     x=w-138;d.polygon([(x,67),(x-34,193),(x,167),(x+34,193)],ink)
     txt(img,x,229,'N',40,ink,2,'mm')
-    d.rounded_rectangle((60,h-258,1606,h-57),12,ink)
-    for j,(color,title) in enumerate([('#efebce','FINISHED GRADE'),('#90ffea','6 m  FEATHER    /    NOMINAL'),(gilt,'X    BURIED FAULT')]):
-        x=[93,518,1166][j];txt(img,x,h-198,title,29,color,2)
+    d.rounded_rectangle((60,h-191,round(scale*20)+209,h-57),12,ink)
     rule(img,96,h-148,round(scale*20),chalk,7)
     for j in [0,10,20]:
         u=96+round(scale*j);d.line((u,h-162,u,h-133),fill=chalk,width=5)
         txt(img,u,h-98,str(j)+' m',22,ice)
-    txt(img,681,h-113,'DASHED    /    SAND COVER      •      PLAN    /    1 DIV = 10 m',23,chalk)
     return img
 if __name__=='__main__':
     i=int(sys.argv[1])

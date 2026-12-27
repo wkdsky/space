@@ -24,39 +24,18 @@ def site():
     def line(y,s,n=28,c=text,b=False,m=False):
         d.text((2172,y),s,font=font(n,b,m),fill=c)
     line(65,'MARS    /    M3     +     R2.1     02',28,accent,True,True)
-    line(125,'生态基地总平面',52,text,True)
-    line(225,'176 × 148 m    正交投影    北向上',28)
-    line(295,'井轴 O 为原点    /    中枢 ±0.00 m',27,faint)
-    line(352,'直廊平面 7.5 × 4.2 m    /    正交接入',28,text,True)
+    line(125,'M3 GRID',52,text,True)
+    line(225,'176 × 148 m',28)
     for i,k in enumerate('ABC'):
-        col=['#ff8f32','#62baff','#ffdf50'][i];a=solar[k];c=a['cable']
+        col=['#ff8f32','#62baff','#ffdf50'][i];a=solar[k]
         y=482+219*i
         d.line((2172,y-27,2728,y-27),'#39505b',2)
         line(y,f"{k}   {a['azimuth']:03}°  /  {a['distance']} m    3 × {a['columns']}",34,col,True,True)
-        s,e=c['buried_m'];bs=c['break_m']
-        line(y+71,f"线长 {c['length_m']:.2f} m    浅埋 {e-s:.0f} m",29)
-        line(y+134,f"埋段 {s:g}–{e:g} m    断点 {k}  +{bs:g} m",26,faint)
-        path=c['centerline'];points=[xy(p) for p in path]
-        dist=np.r_[0,np.cumsum(np.linalg.norm(np.diff(path,axis=0),axis=1))]
-        for width,color in [(8,ink),(4,col)]:
-            for j in range(len(points)-1):
-                x0,y0=path[j][:2]
-                if abs(x0)<19.52 and abs(y0)<2.6:continue
-                if s<dist[j]<e and int(dist[j]*.83)%2:continue
-                d.line(points[j:j+2],color,width)
-        x,y=xy(c['break_ENU']);d.ellipse((x-14,y-14,x+14,y+14),ink,col,4)
-        for l in (-1,1):d.line((x-5,y-5*l,x+5,y+5*l),col,3)
-        tag([(-35,49),(26,71),(44,-33)][i],k+'   PV',col,30)
+        tag([(-35,49),(26,71),(44,-33)][i],k,col,30)
     tag((0,-35),'SOUTH',text,25);tag((-67,-4),'LZ-01   /   40 × 40','#80e7e8',27)
     tag((-26,-24),'HAB',text,24);tag((32,11),'LAB',text,24)
     d.line((2172,1120,2728,1120),'#39505b',2)
-    pad=solar['landing'];E,N,U=pad['MC_Station_Landing']
-    line(1162,'LZ-01    /    降落区',36,'#80e7e8',True)
-    line(1236,f"E {E:.2f}    N {N:.2f}    U {U:.2f}",26,text,True,True)
-    line(1308,'局部径向净空    40 × 40 × 16 m',28)
-    line(1374,f"至电缆净距下界    {min(pad['clearances_m'].values()):.2f} m",28)
-    line(1502,'虚线为浅埋段，叉号为断点。',24,faint)
-    line(1556,'科研区南侧为 R5 局部挡土预览。',24,faint)
+    line(1162,'LZ-01',36,'#80e7e8',True)
     line(1680,'SM_MARS    /    LOCAL ENU    /    m',25,accent,True,True)
     d.rounded_rectangle((695,1624,1127,1723),8,ink)
     for i in range(3):
@@ -79,23 +58,21 @@ def layout(i):
     if i==4:
         u,v=frames[1].size
         out=Image.new('RGB',(w+g+u,h+b),ink);d=ImageDraw.Draw(out)
-        paste(frames[0],0,0,'04    /    M3    ·    地表电梯')
-        paste(frames[1],w+g,0,'右侧扶手收口与呼梯墩')
-        paste(frames[2],w+g,h-v,'井内导轨与工作灯    /    井壁深度 44.8 m')
+        paste(frames[0],0,0,'M3 / LIFT')
+        paste(frames[1],w+g,0,'CALL')
+        paste(frames[2],w+g,h-v,'SHAFT')
     if i==9:
         side=frames[1];u,v=side.size
         out=Image.new('RGB',(w+g+u,h+b),ink);d=ImageDraw.Draw(out)
-        paste(frames[0],0,0,'09    /    科研工作区     ·     西墙入口及北侧工具舱     /     南侧为 R5 挡土预览')
-        paste(side,w+g,0,'工具舱    /    探测铲与备用汇流核心')
-        for j,st in enumerate(['04     工兵探测铲','02     四层开放式备件架','04     健康汇流核心']):
-            d.text((w+4*g,b+v+round((h-v)*(.10+.29*j))),st,font=font(round(b*.64),True),fill=accent if j==2 else text)
+        paste(frames[0],0,0,'LAB')
+        paste(side,w+g,0,'TOOLS')
     if i==10:
         out=Image.new('RGB',(2*w+g,2*(h+b)+g),ink);d=ImageDraw.Draw(out)
-        for j,st in enumerate(['A    /    单晶硅组件与地脚','A    /    单晶硅栅线、边缘积尘与风蚀石','A    /    转轴、双轨与直流线束','C    /    左铰链开门 55°    ·    跳闸检修']):
+        for j,st in enumerate(['A / PV','A / CELL','A / AXIS','C / 01']):
             paste(frames[j],(w+g)*(j%2),(h+b+g)*(j//2),st)
     if i==12:
         out=Image.new('RGB',(2*w+g,2*(h+b)+g),ink);d=ImageDraw.Draw(out)
-        for j,st in enumerate(['W   /   西廊正接生活区东墙     E −19.50 m','E   /   东廊正接科研区西墙     E +19.50 m','W   /   餐饮区内侧     ·     冰箱旁实墙门洞','E   /   科研区内侧     ·     西墙门洞与工具舱']):
+        for j,st in enumerate(['W / HAB','E / LAB','W / DINING','E / TOOLS']):
             paste(frames[j],(w+g)*(j%2),(h+b+g)*(j//2),st)
     out.save(png(i))
 
@@ -105,9 +82,8 @@ def wire():
     canvas=Image.new('RGB',(W*S,H*S),'#0f2029')
     d=ImageDraw.Draw(canvas)
     def label(x,y,s,n,c=text,b=False,m=False):d.text((x*S,y*S),s,font=font(n*S,b,m),fill=c)
-    label(67,40,'M3    /    生态基地曲面拓扑',50,text,True)
+    label(67,40,'M3    /    SURFACE MESH',50,text,True)
     label(1895,60,'R2.1      /     MESH  INSPECTION     +     ENU',28,accent,True,True)
-    label(69,120,'取自主文件的原始控制网格    /    倒角前四边面与封口    /    V 顶点    F 面    /    各视图独立缩放',24,faint)
     for i,(title,name,eye,verts,faces) in enumerate(rows):
         x=56+890*(i%3);y=202+612*(i//3)
         d.rectangle((x*S,y*S,(x+867)*S,(y+592)*S),'#182e3b')

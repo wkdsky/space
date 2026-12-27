@@ -197,6 +197,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
 	TObjectPtr<UStaticMesh> WorldPickupMesh;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Presentation")
+	TObjectPtr<class UTexture2D> InventoryIcon;
+
 	/** Optional interchangeable forms. The replicated item identity selects the same form on every peer. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
 	TArray<TObjectPtr<UStaticMesh>> WorldPickupMeshVariants;

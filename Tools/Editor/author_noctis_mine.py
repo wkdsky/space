@@ -445,4 +445,5 @@ runpy.run_path(str(root/'Tools/Editor/author_noctis_rail.py'))
 runpy.run_path(str(Path(__file__).with_name('author_noctis_dark_passage.py')))
 if (root/'Saved/Noctis/maze_checks.json').exists() and u.EditorAssetLibrary.does_asset_exist('/Game/Space/Planets/MarsSystem/Mars/Environment/Noctis/Mine/SM_NM_Barriers'):
     runpy.run_path(str(Path(__file__).with_name('author_noctis_exterior.py')))
+    runpy.run_path(str(root/'Tools/Editor/author_noctis_watch.py'),init_globals={'SAVE_WATCH': False})
 assert u.EditorLoadingAndSavingUtils.save_map(u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world(),'/Game/Space/Maps/L_SpaceWorld')

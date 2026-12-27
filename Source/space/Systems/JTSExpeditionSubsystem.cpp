@@ -292,6 +292,7 @@ bool UJTSExpeditionSubsystem::LoadSnapshotFromSaveGameSlot(const FString& Physic
 	}
 
 	Snapshot = SaveGame->Snapshot;
+	Snapshot.EcoBase.Migrate(Snapshot.FacilityFlagIds);
 	Snapshot.Mine.Workshop.Restore();
 	Snapshot.RefreshMineAuthority();
 	bSolarResultSaved = Snapshot.SolarHeat.IsTerminal();

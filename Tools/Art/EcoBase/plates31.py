@@ -33,7 +33,7 @@ def panel(i,lst):
     if i in [6,7,8,9]:
         title,sub,overview,detail={
           6:('COMMAND   /   GRID SUPERVISION','SEC-M3   /   ACCESS','Main desk','THREE BUS FEEDS'),
-          7:('HABITAT   /   COMMONS','M3   /   FIELD WIRING','Dining and galley','06 SEATS    /    GALLEY   04 C'),
+          7:('HABITAT   /   COMMONS','M3 GRID','Dining and galley','06 SEATS    /    GALLEY   04 C'),
           8:('HABITAT   /   POD 01','M3   /   BERTH','Twin berth and workstation','MANUAL PRIVACY LOCK'),
           9:('HABITAT   /   POD 03','M3   /   BREACH','Jammed door and berth','POD 03')
         }[i]
@@ -47,8 +47,8 @@ def panel(i,lst):
             tile(im,pair,(2768,945,1104,273),'03   /   Security pass','RECTO    +    VERSO')
             tile(im,lst[2],(2768,1318,1104,564),'04   /   West gallery','CLEAR')
         if i==7:
-            tile(im,lst[1],(2768,154,1104,657),'02   /   Field wiring cloth','1.84 m')
-            tile(im,material('WiringBlueprint').crop((50,793,1998,1774)),(2768,909,1104,413),'03   /   Distribution detail','E-031')
+            tile(im,lst[1],(2768,154,1104,657),'02   /   Site plan','1.84 m')
+            tile(im,material('WiringBlueprint').transpose(Image.Transpose.ROTATE_180).crop((50,793,1998,1774)),(2768,909,1104,413),'03   /   Distribution detail','M3')
             tile(im,lst[2],(2768,1420,1104,462),'04   /   Reference manuals','01 – 08')
         if i==8:
             tile(im,lst[2],(2768,154,1104,814),'02   /   Pull and indicator','STANDBY')
@@ -63,29 +63,23 @@ def panel(i,lst):
         for j,b in enumerate(lst[1:]):
             tile(im,b,(48+1558*j,2066,1530,867),['02   /   Field guide','03   /   Deep-space telemetry'][j],['B1   •   B2   •   B3   •   BM','RF   /   PATCH BAY'][j])
     if i==11:
-        im=page(i,4040,4674,'CULTURE   /   BIOCONTAINMENT','M3   /   JUVENILE SERIES')
+        im=page(i,4040,4674,'CULTURE   /   BIOCONTAINMENT','M3')
         tile(im,lst[1],(48,154,3944,1844),'01   /   Cryogenic reference series','Ø 1.50 m   /   H 3.40 m')
-        for j,(key,title) in enumerate(zip(('B1','B2','B3','BM'),('Biolouse','Mantis nymph','Ice gill','Thermal worm'))):
+        for j,(key,title) in enumerate(zip(('B1','B2','B3','BM'),('Biolouse','Mantis','Ice gill','Thermal worm'))):
             tile(im,lst[j+2],(48+j*993,2098,965,1206),key+'   /   '+title,'IN SITU')
         tile(im,a,(48,3402,2090,1180),'02   /   Sample preparation and containment','8.5 × 2.0 m')
-        for j,k in enumerate(('B1','B2','B3','BM')):
-            x,y=2170+912*(j%2),3402+608*(j//2)
-            ImageDraw.Draw(im).rectangle((x,y,x+890,y+571),bg)
-            paste(im,material('LabGuide'+k),x,y,572,572)
-            txt(im,x+599,y+86,k,68,ice,1)
-            rule(im,x+599,y+150,251)
-            txt(im,x+599,y+202,('BIOLOUSE','MANTIS','ICE GILL','THERMAL WORM')[j],28,chalk,2)
-            txt(im,x+599,y+254,('JUVENILE','NYMPH','JUVENILE','JUVENILE')[j],26,gilt,0)
-            txt(im,x+599,y+495,'CRYO   /   0'+str(j+1),23,ice,0)
+        # Correspond to the two physical side screens, including both species.
+        for j,k in enumerate(('B1','BM')):
+            panel=material('LabGuide'+k).resize((863,614),Image.Resampling.LANCZOS)
+            paste(im,panel,2170+895*j,3632,863,614)
         txt(im,2170,4622,'03   /   Field guide',30,chalk,1)
-        txt(im,3992,4622,'SOL 188.04',25,ice,0,'rm')
     if i==12:
-        im=page(i,3880,3572,'FIELD SERVICE   /   DC DISTRIBUTION','1200 V   /   HV-07')
+        im=page(i,3880,3572,'POWER','1200 V')
         tile(im,a,(48,154,1878,1198),'01   /   Tool annex','04 SPADES   +   04 SPARES')
         tile(im,lst[1],(1954,154,1878,1198),'02   /   Dual combiner','C / 01    •    55°   /   EDS')
-        for j,(label,tag) in enumerate([('03   /   Cartridge','SERVICEABLE'),('04   /   Arc damage','REJECT'),('05   /   Probe spade','PX-2')]):
+        for j,(label,tag) in enumerate([('03   /   Cartridge','MC-12'),('04   /   Arc damage',''),('05   /   Probe spade','PX-2')]):
             tile(im,lst[j+2],(48+j*1270,1450,1244,1100),label,tag)
-        tile(im,lst[6],(48,2648,1878,826),'06   /   Pickup approach','45°')
+        tile(im,lst[6],(48,2648,1878,826),'06   /   Tools','45°')
         tile(im,lst[5],(1954,2648,1878,826),'07   /   Exterior transfers','C / 01    +    C / 02')
     return im
 def atlas():

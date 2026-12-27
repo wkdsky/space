@@ -31,6 +31,7 @@ public:
     FVector InteractionPoint(const APawn* Pawn) const;
     bool IsReclaimPanel() const { return Action==EJTSMineAction::Visual && ActorHasTag(TEXT("RH.Console")); }
     bool FacilityAvailable() const;
+    bool IsCommand() const {return (Action==EJTSMineAction::Manufacture && Slot==0) || (Action==EJTSMineAction::Assign && Slot>=0);}
     bool IsTable() const { return Action==EJTSMineAction::Manufacture && Slot==2; }
     bool IsBioStation() const { return Action>=EJTSMineAction::BioFeed && Action<=EJTSMineAction::Doser; }
     UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Mesh;
@@ -86,10 +87,21 @@ struct FJTSMineRoute
     FVector At(float Distance) const;
 };
 USTRUCT()
+struct FJTSMineSector
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere) FName Code;
+    UPROPERTY(EditAnywhere) FVector Center=FVector::ZeroVector;
+    UPROPERTY(EditAnywhere) float Radius=0;
+    UPROPERTY(EditAnywhere) TArray<int32> Neighbours;
+};
+
+USTRUCT()
 struct FJTSMineGuard
 {
     GENERATED_BODY()
     UPROPERTY(EditAnywhere) FVector Point=FVector::ZeroVector;
+    UPROPERTY(EditAnywhere) int32 Sector=INDEX_NONE;
     UPROPERTY(EditAnywhere) int32 District=0;
     UPROPERTY(EditAnywhere) int32 Stage=0;
     UPROPERTY(EditAnywhere) int32 Model=0;
@@ -157,6 +169,13 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
     UPROPERTY(EditInstanceOnly) TObjectPtr<AJTSPlanetAnchor> Planet;
     UPROPERTY(EditInstanceOnly) TArray<FJTSMineGuard> Guards;
+    UPROPERTY(EditInstanceOnly) TArray<FJTSMineSector> Sectors;
+    UPROPERTY(EditInstanceOnly) TArray<TObjectPtr<AActor>> VisorOccluders;
+    UPROPERTY(EditInstanceOnly) FVector ObservationEye=FVector::ZeroVector;
+    bool WithinSector(int32 Index,const FVector& Point) const;
+    void HitFleet(AActor* Bot,float Damage);
+    bool IsFieldTarget(const AActor* Bot) const;
+    void SyncGarrison();
     UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Mine|Combat") TObjectPtr<UJTSMarsRobotProfile> RobotProfile;
     UPROPERTY(EditInstanceOnly) TArray<TObjectPtr<class AJTSInteriorZone>> Platforms;
     UPROPERTY(EditInstanceOnly) float FallDepth=0.f;
@@ -259,7 +278,7 @@ private:
     void StepWaves(float Dt);
     AJTSPlanetSurfaceCreature* SpawnRobot(int32 Model,const FVector& Point,const FQuat& Facing,const FJTSMineUnit* Allied=nullptr);
     void MoveFleetUnit(int32 Index,int32 Model,const FVector& Point,const FVector& Facing=FVector::ZeroVector);
-    bool Defend(FJTSMineSentry& Unit,FVector Point,float& HP,int32 Model);
+    bool Defend(FJTSMineSentry& Unit,FVector Point,float& HP,int32 Model,int32 Sector=INDEX_NONE);
     TWeakObjectPtr<class AJTSSoilBed> ReclaimBed;
     void KillGuard(int32 Index);
     void ResetPlant(int32 Index);

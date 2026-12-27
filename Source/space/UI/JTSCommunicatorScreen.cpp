@@ -483,7 +483,7 @@ TSharedRef<SWidget> UJTSCommunicatorScreen::BuildGuide()
             for(const auto* Entry:Groups[Planet])
             {
                 const bool Known=Discovery->Knows(Entry->ItemId,Entry->SpecimenId);
-                Rows->AddSlot().Padding(12,2)[Key(Known?Entry->Name.ToString():TEXT("未识别"),[this,ItemId=Entry->ItemId,Species=Entry->SpecimenId,Known]{
+                Rows->AddSlot().Padding(12,2)[Key(Known?Entry->Name.ToString():TEXT("???"),[this,ItemId=Entry->ItemId,Species=Entry->SpecimenId,Known]{
                     if(Known) { SelectedGuideItem=ItemId; SelectedSpecies=Species; Open(EPage::Guide); }
                 }, Known)];
                 if(Known && SelectedGuideItem!=EJTSItemId::None && Entry->ItemId==SelectedGuideItem && Entry->SpecimenId==SelectedSpecies)

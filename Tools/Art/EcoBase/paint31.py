@@ -159,6 +159,30 @@ def manuals():
     bake('HabManuals',im,rough=.61,metal=.015,strength=.45)
 
 
+def cabinet_ids():
+    # UV0 is in two halves: interior headers above, door transfers below.
+    im=Image.new('RGB',(2048,2048),'#e6e6da')
+    for i,accent in enumerate(('#ff8237','#539ce4','#f8c62c')):
+        for j in range(2):
+            for inside in (True,False):
+                w,h=(2160,340) if inside else (1174,340)
+                panel=Image.new('RGB',(w,h),accent if inside else '#e6e6da')
+                d=ImageDraw.Draw(panel)
+                x=80
+                if inside:
+                    for k in range(3):
+                        x=112+k*96
+                        for x0 in (x,w-x-50):
+                            d.polygon([(x0,260),(x0+51,260),(x0+100,80),(x0+49,80)],'#203243')
+                else:
+                    d.rectangle((47,33,93,h-33),accent)
+                text(d,w//2,h//2+8,'ABC'[i]+' / 0'+str(j+1),264 if inside else 246,'#112235')
+                y=1024*int(not inside)
+                y0=y+round(i*1024/3);y1=y+round((i+1)*1024/3)
+                im.paste(panel.resize((1024,y1-y0),Image.Resampling.LANCZOS),(j*1024,y0))
+    grain=field(2048,55)(2048)
+    bake('CombinerID',np.array(im,'f')+grain[...,None]*1.3,144+grain*4,.06,height=127+grain*.3,strength=.31)
+
 def codes():
     im=Image.new('RGB',(1024,1024),'#1c2832')
     d=ImageDraw.Draw(im)
@@ -166,9 +190,7 @@ def codes():
     for j in range(2):
         y=j*512
         d.rounded_rectangle((6,y+6,1018,y+182),16,'#ffb726')
-        text(d,241,y+99,'C / 0'+str(j+1),113,ink)
-        text(d,721,y+68,'DC   1200 V    /    480 A',43,ink)
-        text(d,721,y+129,'PV    SE    /    BUS   07',35,ink)
+        text(d,512,y+99,'C / 0'+str(j+1),123,ink)
         d.rounded_rectangle((6,y+208,1018,y+506),16,'#e2e2d7')
         d.rectangle((36,y+239,71,y+476),'#eda61a')
         text(d,527,y+367,'C  /  0'+str(j+1),232,ink)
@@ -224,11 +246,9 @@ def burnt():
     for j in range(12):
         vent(a,530,105+27*j,365,16)
     a.box(113,107,500,418,paper,13)
-    a.box(113,107,500,186,'#da5d24',8)
-    a.txt(130,146,'HV  /  MC-12',48,ink)
-    a.txt(127,247,'1200 V',89,ink,'ARIALNB.TTF')
-    a.txt(135,318,'DC  |  24 A   IP67',31,ink)
-    a.txt(135,381,'ARES 07    NO.1485',32,slate)
+    a.box(113,107,500,244,'#ec6f30',8)
+    a.txt(166,176,'MC-12',85,ink,'bahnschrift.ttf')
+    a.txt(155,330,'1200 V',91,ink,'bahnschrift.ttf')
     a.box(62,478,955,665,'#0d1821',14)
     for x,c in [(24,'#dc7032'),(948,'#277dd3')]:
         a.box(x,148,x+48,426,c,9)
@@ -238,9 +258,8 @@ def burnt():
             a.oval(x,y,19,19,steel,ink)
             a.path([(x-11,y+9),(x+11,y-9)],ink,5)
     for j in range(9):
-        x=127+j*29
+        x=394+j*29
         a.tri([(x,688),(x+17,688),(x+3,729),(x-14,729)],gold)
-    a.txt(406,709,'ISOLATE BEFORE REMOVAL',34,paper)
     n=1024
     noise=field(n,819)
     y,x=np.indices((n,n),dtype='f')

@@ -14,7 +14,7 @@ steel='#9caeb3'
 gold='#ffd282'
 paper='#e0eeea'
 keys=('B1','B2','B3','BM')
-species=('\u5c38\u866b','\u5f71\u87b3','\u51b0\u9cc3','\u8815\u866b')
+species=('BIOLOUSE','MANTIS','ICE GILL','THERMAL WORM')
 Y,X=np.indices((N,N),dtype=np.float32)
 def pix(a):
     return Image.fromarray(np.clip(a,0,255).astype('uint8'))
@@ -88,7 +88,7 @@ def foil(a,name,r,burn=False):
         metal=metal*(1-soot)
     bake(name,pix(p),rough=pix(rough),metal=pix(metal),height=pix(h),emit=pix(glow) if burn else None,strength=2.8)
 
-def cores(r):
+def cores(r,include_burnt=True):
     a=Art('#8b999f')
     a.box(14,12,1009,759,slate,28,ink,6)
     a.box(26,30,998,751,None,23,steel,2)
@@ -96,11 +96,9 @@ def cores(r):
     for j in range(12):
         vent(a,530,105+27*j,365,16)
     a.box(113,107,500,418,paper,13)
-    a.box(113,107,500,186,'#da5d24',8)
-    a.txt(130,146,'HV  /  MC-12',48,ink)
-    a.txt(127,247,'1200 V',89,ink,'ARIALNB.TTF')
-    a.txt(135,318,'DC  |  24 A   IP67',31,ink)
-    a.txt(135,381,'ARES 07    NO.1485',32,slate)
+    a.box(113,107,500,244,'#ec6f30',8)
+    a.txt(166,176,'MC-12',85,ink,'bahnschrift.ttf')
+    a.txt(155,330,'1200 V',91,ink,'bahnschrift.ttf')
     a.box(62,478,955,665,'#0d1821',14)
     for x,c in [(24,'#fc7f32'),(948,'#309bef')]:
         a.box(x,148,x+48,426,c,9)
@@ -110,9 +108,8 @@ def cores(r):
             a.oval(x,y,19,19,steel,ink)
             a.path([(x-11,y+9),(x+11,y-9)],ink,5)
     for k in range(9):
-        x=127+k*29
+        x=394+k*29
         a.tri([(x,688),(x+17,688),(x+3,729),(x-14,729)],gold)
-    a.txt(406,709,'ISOLATE BEFORE REMOVAL',34,paper)
     a.box(0,778,1023,910,'#e76824')
     for j in range(40):
         x=j*27
@@ -122,7 +119,7 @@ def cores(r):
         x=8+41*j
         a.box(x,921,x+30,1014,slate,5,ink,4)
     foil(a,'CoreModule',r)
-    foil(a,'CoreBurnt',r,True)
+    if include_burnt:foil(a,'CoreBurnt',r,True)
 
 def probe(r):
     a=Art('#a7b4ba')
@@ -173,36 +170,32 @@ def skins(r):
         p=p+lum*.69+grain[:,:,None]*5.6
         h=95+92*ridges-39*veins+9*d-31*pits+grain*2
         bake('Specimen'+key,pix(p),rough=pix(132-48*ridges+14*d+8*grain),metal=.07,height=pix(h),emit=pix(lum),strength=3.2)
+    tags()
+
+def tags():
+    from paint3 import bake
     a=Art(ink)
     for i,k in enumerate(keys):
         y=256*i
-        a.box(0,y+6,1023,y+249,slate,22,steel,4)
-        a.box(17,y+18,323,y+237,[amber,steel,ice,gold][i],15)
-        a.txt(54,y+127,k,172,ink,'arialbd.ttf')
-        a.txt(363,y+128,species[i],112,paper,'msyhbd.ttc')
-        a.txt(644,y+68,'CRYO  /  0'+str(i+1),48,ice)
-        a.txt(644,y+133,('88.32 K','91.16 K','72.11 K','131.90 K')[i],44)
-        for j in range(54):
-            x0=648+6*j
-            a.box(x0,y+179,x0+r.integers(1,6),y+216,paper)
+        a.box(4,y+7,1019,y+248,'#122331',16,'#758891',3)
+        for x in (58,943):a.box(x,y+51,x+23,y+204,[amber,steel,ice,gold][i],4)
+        a.d.text((512*A,(y+128)*A),k,paper,font(205,'bahnschrift.ttf'),anchor='mm')
     bake('SpecimenTag',a.rgb(),rough=.39,metal=.58,emit=a.rgb())
 
-def scans(r):
+def scans(r,include_guides=True):
     from paint3 import bake
     for k,key in enumerate(('GuideB1','GuideB2','GuideB3','Scope','RF','Strata')):
+        if k<3 and not include_guides:continue
         a=Art('#081824')
         for i in range(20,1004,32):
             a.path([(i,96),(i,923)],'#19394a')
             a.path([(19,i+44),(1003,i+44)],'#19394a')
         a.box(13,17,1010,102,slate,12)
-        a.txt(38,60,('XENO / 01','XENO / 02','XENO / 03','SYNC / DSO','DEEP SPACE','BORE / 03')[k],51)
-        a.txt(520,60,('NEURAL SCAN','CHITIN SHEATH','BRANCHIAL MAP','CH 1+2  20 ms','8.419 GHz','SILT  387.12 m')[k],41,ice)
-        a.box(14,932,1009,1011,slate,9)
-        a.txt(40,971,'ARES-07  /  SCIENCE   +   SOL 188.04',34,steel)
-        a.txt(826,971,'LIVE',43,gold)
+        a.txt(38,60,('','','','DSO','RF','BORE')[k],51)
+        a.txt(520,60,('','','','20 ms','8.419 GHz','387.12 m')[k],41,ice)
         if k<3:
             a.txt(42,177,keys[k],101,ice,'arialbd.ttf')
-            a.txt(220,178,species[k],61,paper,'msyhbd.ttc')
+            a.txt(220,178,species[k],61,paper,'bahnschrift.ttf')
             for j in (174,241,306):
                 a.oval(356,551,j,j,None,'#275064',2)
             for j in range(72):
@@ -225,14 +218,6 @@ def scans(r):
                         if k==1:a.path([arm[-1],(cx+s*(w+80),cy+37)],gold,5)
                         if k==2:a.path([arm[-1],(cx+s*w,cy+13)],ice,2)
                 if j%3==0:a.oval(cx,cy,9,9,amber)
-            for j,(tag,v) in enumerate(zip([('SPIRACLE','PLEURON','TARSUS'),('OCELLUS','RAPTOR','ELYTRA'),('GILL','LUMEN','CAUDAL')][k],[['04.7 mV','37.5 um','0.14 T'],['16.3 mV','42.1 um','0.03 T'],['02.4 mV','91.1 um','0.11 T']][k])):
-                b=263+j*192
-                a.path([(426,b+94),(552,b+94),(647,b),(975,b)],gold,2)
-                a.oval(426,b+94,6,6,gold)
-                a.txt(690,b-37,tag,38,paper)
-                a.txt(690,b+31,v,32,ice)
-                a.path([(686+i*3,b+91+18*sin(i*.43+j)+r.normal()*6) for i in range(96)],ice,3)
-            a.txt(689,854,'N =  %d/04'%(k+1),37,amber)
             for j in range(125,901,7):
                 a.path([(21,j),(659,j)],'#285261')
         elif k in [3,4]:
@@ -257,6 +242,62 @@ def scans(r):
                 a.path([(572+j*4,y0+50+26*sin(.11*j+i)+6*r.normal()) for j in range(103)],ice,3)
         a=a.rgb()
         bake('Lab'+key,a,rough=.26,metal=.14,emit=a,height=Image.new('L',(1024,1024),122))
+
+def guide_desk(triangles,bake):
+    # Each side screen is 1.53 m wide. Precompensate for the square UVs.
+    # The two half-width materials in the middle form one plan-view comparator.
+    width,height=1440,1024
+    accents=('#ffb07b','#f5e2a2','#72dcff','#ffa86e')
+    def screen():
+        out=Image.new('RGB',(width,height),'#051621')
+        d=ImageDraw.Draw(out)
+        for x in range(0,width,48):d.line((x,0,x,height),'#12303f',2)
+        for y in range(0,height,48):d.line((0,y,width,y),'#12303f',2)
+        return out
+    def scan(im,i,x,y,r,top=False):
+        d=ImageDraw.Draw(im)
+        for radius in (r*.71,r,r+12):
+            d.ellipse((x-radius,y-radius,x+radius,y+radius),outline='#28536a',width=3)
+        for tick in range(48):
+            a=tau*tick/48
+            d.line([(x+t*cos(a),y+t*sin(a)) for t in (r+12,r+(29 if tick%4==0 else 20))],'#68a3b0',3)
+        tri=triangles[keys[i]]
+        uv=tri[:,:,[0,1 if top else 2]]*[1,-1]
+        extent=np.ptp(uv,axis=(0,1)).max()
+        factor=r*1.94/(1.16 if top else extent)
+        uv=(uv-(uv.min((0,1))+uv.max((0,1)))*.5)*factor+[x,y]
+        n=np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0])
+        n/=np.maximum(1e-12,np.linalg.norm(n,axis=1)[:,None])
+        tint=np.array(list(bytes.fromhex(('77ebf7' if top or i==3 else accents[i][1:]))))
+        light=np.clip(n@[-.43,-.5,.74],0,1)
+        axis=2 if top else 1
+        rim=(1-abs(n[:,axis]))**3
+        rgb=np.clip(tint*(.24+.76*light+.44*rim)[:,None]+[0,14,22],0,255).astype('uint8')
+        for k in np.argsort(tri[:,:,axis].mean(1)*(1 if top else -1)):
+            d.polygon([tuple(q) for q in uv[k]],tuple(map(int,rgb[k])))
+        for y0 in range(y-r,y+r,7):
+            dx=int(sqrt(max(0,r*r-(y0-y)**2)))
+            ImageDraw.Draw(im,'RGBA').line((x-dx,y0,x+dx,y0),(7,37,67,39))
+    def store(key,img):
+        img=img.resize((N,N),Image.Resampling.LANCZOS)
+        bake('LabGuide'+key,img,rough=.31,metal=.08,height=Image.new('L',img.size,128),emit=img)
+    middle=screen()
+    for j,mat in enumerate(('B1','BM')):
+        im=screen()
+        d=ImageDraw.Draw(im)
+        d.line((720,40,720,984),'#325b72',3)
+        for k in range(2):
+            i=2*j+k
+            x=360+720*k
+            accent=accents[i]
+            d.rounded_rectangle((x-113,64,x+113,196),7,accent)
+            d.text((x,129),keys[i],ink,font(56,'bahnschrift.ttf'),anchor='mm')
+            d.text((x,906),species[i],paper,font(34,'bahnschrift.ttf'),anchor='mm')
+            scan(im,i,x,523,281)
+            scan(middle,i,360+j*720,258+k*508,211,True)
+        store(mat,im)
+    for j,key in enumerate(('B2','B3')):
+        store(key,middle.crop((j*720,0,(j+1)*720,height)))
 
 def build():
     r=np.random.default_rng(30127)

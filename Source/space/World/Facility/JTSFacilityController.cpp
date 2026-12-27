@@ -61,7 +61,7 @@ void AJTSFacilityController::Refresh()
 {
     auto* E=GetGameInstance()?GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>():nullptr;
     if (!E || CompletedFlag.IsNone()) return;
-    const bool bFreshActivation=bAutomatic && !E->GetSnapshot().FacilityFlagIds.Contains(CompletedFlag) && Conditions->IsSatisfied();
+    const bool bFreshActivation=bAutomatic && CompletedFlag!=TEXT("Mars_Power") && !E->GetSnapshot().FacilityFlagIds.Contains(CompletedFlag) && Conditions->IsSatisfied();
     if (bFreshActivation) E->SetFacilityFlag(CompletedFlag);
     const bool Next=E->GetSnapshot().FacilityFlagIds.Contains(CompletedFlag)
         && (!ActorHasTag(TEXT("HallFan")) || E->GetSnapshot().MarsBMBattery.bPowered);
@@ -107,15 +107,14 @@ bool AJTSFacilityController::HasRequiredHeldItem(APawn* Pawn) const
 bool AJTSFacilityController::CanInteract_Implementation(APawn* Pawn) const
 {
     const auto* H=Pawn?Pawn->FindComponentByClass<UJTSHealthComponent>():nullptr;
-    return H && !H->IsDead() && !bAutomatic && !(bActive && bHideMeshWhenActive) && !CompletedFlag.IsNone()
+    return H && !H->IsDead() && !bAutomatic && CompletedFlag!=TEXT("Mars_Power") && !(bActive && bHideMeshWhenActive) && !CompletedFlag.IsNone()
         && FVector::DistSquared(Pawn->GetActorLocation(),GetActorLocation())<=FMath::Square(InteractionDistance);
 }
 bool AJTSFacilityController::CanExecuteInteraction_Implementation(APawn* Pawn) const
 {
     if (ActorHasTag(TEXT("HallKeyData")) || ActorHasTag(TEXT("HallBioData")) || ActorHasTag(TEXT("HallPlanData"))) return false;
-    const bool bSatisfiedByHeldItem=RequiredHeldItem!=EJTSItemId::None && HasRequiredHeldItem(Pawn);
     if (!CanInteract_Implementation(Pawn) || bActive || bReplacingCore || SyncingEndsAt>0
-        || (!bSatisfiedByHeldItem && !Conditions->IsSatisfied()) || !HasRequiredHeldItem(Pawn)) return false;
+        || (!Conditions->IsSatisfied()) || !HasRequiredHeldItem(Pawn)) return false;
     if (ActorHasTag(TEXT("HallFan")) && !CanSwipeFan(Pawn,FollowupFlag)) return false;
     const auto* State=GetWorld()?GetWorld()->GetGameState<AJTSGameState>():nullptr;
     const auto* Ship=State?State->GetActiveSpacecraft():nullptr;
@@ -133,8 +132,7 @@ FText AJTSFacilityController::GetInteractionPrompt_Implementation(APawn* Pawn) c
         return FText::Format(NSLOCTEXT("JTS","FacilitySyncing","高压并网自检中 · {0} 秒"),
             FText::AsNumber(FMath::CeilToInt(GetSyncingRemaining())));
     if (bReplacingCore) return NSLOCTEXT("JTS","FacilityReplacing","正在更换核心组件");
-    const bool bSatisfiedByHeldItem=RequiredHeldItem!=EJTSItemId::None && HasRequiredHeldItem(Pawn);
-    if (!bSatisfiedByHeldItem && !Conditions->IsSatisfied()) return LockedPrompt.IsEmpty()?NSLOCTEXT("JTS","FacilityUnavailable","未解锁"):LockedPrompt;
+    if (!Conditions->IsSatisfied()) return LockedPrompt.IsEmpty()?NSLOCTEXT("JTS","FacilityUnavailable","未解锁"):LockedPrompt;
     if (!HasRequiredHeldItem(Pawn)) return MissingHeldItemPrompt.IsEmpty()?NSLOCTEXT("JTS","FacilityHeldMissing","需要手持指定物品"):MissingHeldItemPrompt;
     if (ActorHasTag(TEXT("HallFan")))
     {
@@ -203,6 +201,7 @@ void AJTSFacilityController::BeginSyncing()
 void AJTSFacilityController::FinishRepair()
 {
     auto* Expedition=GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
+    if (CompletedFlag==TEXT("Mars_Power")) return;
     Expedition->SetFacilityFlag(CompletedFlag);
     if (SyncingEndsAt>0) Expedition->ClearFacilityFlag(SyncingFlag);
     SyncingEndsAt=0;

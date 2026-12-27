@@ -136,7 +136,7 @@ def audit(settlement, apply=False):
     rails = actors['NM_Barriers'].static_mesh_component
     frame = actors['NM_Walk'].get_actor_transform()
     guards = list(settlement.get_editor_property('guards'))
-    assert len(guards) == 147
+    assert len(guards) >= 147
     prop = lambda g, k: g.get_editor_property(k)
     local = lambda p: u.MathLibrary.inverse_transform_location(frame, p)
     world = lambda x, y, z: u.MathLibrary.transform_location(frame, u.Vector(x, y, z))

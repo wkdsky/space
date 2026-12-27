@@ -25,10 +25,7 @@ def detail():
     def put(dy,txt,c,n,b,m=False):
         d.text((x,y+int(h*dy)),txt,font=font(max(10,round(h*n)),b,m),fill=c)
     put(0,'A   /   SOLAR FIELD     315°',accent,.029,True,True)
-    put(.06,'可调支座与背部线槽',text,.038,True)
-    put(.144,'单板    2.40 × 3.60 m     /     25°',text,.027,False)
-    put(.201,'阵列    3 排 × 9 列        /     排距 5.40 m',text,.025,False)
-    put(.275,'SM_MARS     +     LOCAL RADIAL FRAME',faint,.022,False,True)
+    put(.06,'2.40 × 3.60 m',text,.038,True)
     out.save(png(10))
 
 if __name__=='__main__' and sys.argv[-1]=='detail':detail()
@@ -37,7 +34,6 @@ def site():
     import terrain as t
     from PIL import ImageChops
     info=json.loads(report.read_text(encoding='utf8'))['solar']
-    pad=info['landing']
     raw=Image.open(png(2)).convert('RGB').crop((0,0,1800,1500))
     result=Image.new('RGB',(2440,1500),ink)
     def xy(p):return (round(900+10*p[0]),round(800-10*p[1]))
@@ -65,40 +61,18 @@ def site():
     def write(x,y,s,n=26,c=text,b=False,m=False):
         d.text((x,y),s,font=font(n,b,m),fill=c)
     write(1854,53,'MARS    /    M3       +       R2.02',26,accent,True,True)
-    write(1850,108,'生态基地总平面',51,text,True)
-    write(1854,202,'180 × 150 m    正交投影    北向上',26)
-    write(1854,260,'等高距 2 m   ·   井轴 O 为高程零点',24,faint)
+    write(1850,108,'M3 GRID',51,text,True)
+    write(1854,202,'180 × 150 m',26)
     for i,k in enumerate('ABC'):
-        col=['#ff812e','#4ca7ff','#ffdb37'][i];a=info[k];c=a['cable']
+        col=['#ff812e','#4ca7ff','#ffdb37'][i];a=info[k]
         y=345+201*i
         d.line((1855,y-19,2388,y-19),'#39505b',2)
         write(1855,y,f"{k}   {a['azimuth']:03}°  /  {a['distance']} m   +   3 × {a['columns']}",31,col,True,True)
-        s,e=c['buried_m'];bs=c['break_m']
-        write(1855,y+64,f"总长 {c['length_m']:.2f} m    浅埋 {e-s:.0f} m",27)
-        write(1855,y+116,f"埋段 {s}–{e} m    断点 {k}  +{bs:g} m",24,faint)
-        path=c['centerline']
-        points=[xy(p) for p in path]
-        dist=np.r_[0,np.cumsum(np.linalg.norm(np.diff(path,axis=0),axis=1))]
-        for width,color in [(10,ink),(6,col)]:
-            for j in range(len(points)-1):
-                if s<dist[j]<e and int(dist[j]*.83)%2:continue
-                d.line(points[j:j+2],color,width)
-        x,y=xy(c['break_ENU'])
-        d.ellipse((x-15,y-15,x+15,y+15),ink,col,4)
-        for l in [-1,1]:d.line((x-6,y-6*l,x+6,y+6*l),col,3)
-        tag((c['break_ENU'][0]+[-7,0,0][i],c['break_ENU'][1]+[0,4,-4][i]),f"{k}+{bs:g}",col,23)
-        tag([(-35,48),(26,70),(44,-33)][i],k+'   PV',col,29)
+        tag([(-35,48),(26,70),(44,-33)][i],k,col,29)
     tag((0,0),'O',size=23);tag((0,-26),'SOUTH',size=22)
     tag((-66,-5),'LZ   /   40 × 40','#80e7e8',25)
     d.line((1855,931,2388,931),'#39505b',2)
-    write(1854,965,'LZ    /    降落区候选',34,'#80e7e8',True)
-    E,N,U=pad['MC_Station_Landing']
-    write(1855,1035,f"E {E:.2f}    N {N:.2f}    U {U:.2f}",25,text,True,True)
-    write(1855,1093,f"局部四角高差  {pad['corner_spread_local']:.2f} m",26)
-    write(1855,1144,f"至南门步距      {pad['walk_m']:.2f} m",26)
-    write(1855,1195,f"距线缆净空  ≥ {min(pad['clearances_m'].values()):.2f} m",26)
-    write(1855,1281,'实线为明缆，虚线为浅埋段。',23,faint)
-    write(1855,1324,'里程自西南共口沿三维线心量取。',23,faint)
+    write(1854,965,'LZ',34,'#80e7e8',True)
     write(1855,1415,'SM_MARS    /    LOCAL ENU    /    m',23,accent,True,True)
     d.rounded_rectangle((40,1379,398,1463),8,ink)
     for i in range(3):
@@ -116,9 +90,8 @@ def wire():
     canvas=Image.new('RGB',(W*S,H*S),'#0f2029')
     d=ImageDraw.Draw(canvas)
     def label(x,y,s,n,c=text,b=False,m=False):d.text((x*S,y*S),s,font=font(n*S,b,m),fill=c)
-    label(67,40,'M3    /    生态基地曲面拓扑',50,text,True)
+    label(67,40,'M3    /    SURFACE MESH',50,text,True)
     label(1895,60,'R2.11     /     MESH  INSPECTION     +     ENU',28,accent,True,True)
-    label(69,120,'取自主文件的原始控制网格    /    倒角前四边面与封口    /    V 顶点    F 面    /    各视图独立缩放',24,faint)
     for i,(title,name,eye,verts,faces) in enumerate(rows):
         x=56+890*(i%3);y=202+612*(i//3)
         d.rectangle((x*S,y*S,(x+867)*S,(y+592)*S),'#182e3b')

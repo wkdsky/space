@@ -1,5 +1,6 @@
 #include "space/Player/JTSCharacter.h"
 #include "HAL/IConsoleManager.h"
+#include "space/Planets/Mars/EcoBase/JTSMarsMixFocusController.h"
 #include "space/Components/JTSInteriorStateComponent.h"
 // Copyright Epic Games, Inc. All Rights Reserved.
 
@@ -107,6 +108,7 @@ AJTSCharacter::AJTSCharacter(const FObjectInitializer& ObjectInitializer)
 	MovementComponent->GravityScale = 1.0f;
 	ApplySurfaceMovementSettings();
 
+	CreateDefaultSubobject<UJTSMarsMixFocusController>(TEXT("EcoFocus"));
 	InteractionComponent = CreateDefaultSubobject<UInteractionComponent>(TEXT("InteractionComponent"));
 	InventoryComponent = CreateDefaultSubobject<UJTSInventoryComponent>(TEXT("InventoryComponent"));
 	CarryComponent = CreateDefaultSubobject<UJTSCarryComponent>(TEXT("CarryComponent"));

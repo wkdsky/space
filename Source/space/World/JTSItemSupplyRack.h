@@ -24,6 +24,7 @@ public:
     UPROPERTY(EditAnywhere, Category="Supply", meta=(ClampMin="0")) int32 InitialCount=4;
     UPROPERTY(EditAnywhere, Category="Supply", meta=(ClampMin="0.1")) float RefillDelay=10;
     UPROPERTY(EditAnywhere, Category="Supply") FName StopFlag;
+    UPROPERTY(EditAnywhere, Category="Supply") bool bFiniteSupply=false;
     /** On world restore, stock = incomplete flags + reserve, clamped to slot capacity. */
     UPROPERTY(EditAnywhere, Category="Supply|Restore") TArray<FName> CompletionFlags;
     UPROPERTY(EditAnywhere, Category="Supply|Restore", meta=(ClampMin="0")) int32 ReserveCount=1;

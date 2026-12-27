@@ -34,14 +34,14 @@ void UJTSDiscoveryComponent::BeginPlay()
 }
 void UJTSDiscoveryComponent::SetCatalog(UJTSAnalysisCatalog* Value)
 {
-	if(GetOwner()->HasAuthority() && Value) { Catalog=Value; GetOwner()->ForceNetUpdate(); }
+	if(GetOwner()->HasAuthority() && Value) { Catalog=Value; OnRep_Catalog(); GetOwner()->ForceNetUpdate(); }
 }
 const FJTSAnalyzedTypeRecord* UJTSDiscoveryComponent::GetRecord(EJTSItemId Id,FName Species) const
 { return Records.FindByPredicate([Id,Species](const FJTSAnalyzedTypeRecord& R){return R.ItemId==Id && R.SpecimenId==Species;}); }
 bool UJTSDiscoveryComponent::Knows(EJTSItemId Id,FName Species) const
 {
 	if(GetRecord(Id,Species)) return true;
-	if(Catalog) if(const auto* E=Catalog->Find(Id,Species)) return E->bInitiallyKnown;
+	if(GetCatalog()) if(const auto* E=GetCatalog()->Find(Id,Species)) return E->bInitiallyKnown;
 	// Natural resources default to unidentified, even before the configured catalogue replicates.
 	return IsInitiallyKnownWithoutCatalog(Id);
 }
@@ -54,7 +54,7 @@ bool UJTSDiscoveryComponent::IsKnown(const UObject* C,EJTSItemId Id,FName Specie
 FText UJTSDiscoveryComponent::DisplayName(const UObject* C,EJTSItemId Id,FName Species)
 {
 	if(!IsKnown(C,Id,Species)) return FText::FromString(TEXT("???"));
-	if(auto* D=Find(C)) if(D->Catalog) if(const auto* E=D->Catalog->Find(Id,Species)) return E->Name;
+	if(auto* D=Find(C)) if(D->GetCatalog()) if(const auto* E=D->GetCatalog()->Find(Id,Species)) return E->Name;
 	return UJTSItemDefinitionLibrary::GetItemDisplayName(Id);
 }
 
@@ -104,6 +104,42 @@ bool UJTSDiscoveryComponent::Analyze(const FJTSItemInstance& Item)
 	return Changed;
 }
 void UJTSDiscoveryComponent::ObservePickup(const FJTSItemInstance& Item) { if(Knows(Item.ItemId,Item.SpecimenId)) Analyze(Item); }
+void UJTSDiscoveryComponent::OnRep_Catalog()
+{
+	ExtendedCatalog = nullptr;
+	const auto Id = EJTSItemId::MoonAntCorpse;
+	// Existing Mars catalogues predate the B2 specimen. Never alter the shared asset.
+	if (!Catalog || !Catalog->Find(Id, TEXT("Mars_Icegill")) || Catalog->Find(Id, TEXT("ShadowMantis"))) return;
+	ExtendedCatalog = DuplicateObject<UJTSAnalysisCatalog>(Catalog, this);
+	auto& Entry = ExtendedCatalog->Entries.AddDefaulted_GetRef();
+	Entry.ItemId = Id;
+	Entry.SpecimenId = TEXT("ShadowMantis");
+	Entry.Name = NSLOCTEXT("JTS","B2Mantis","影螳");
+	Entry.Description = NSLOCTEXT("JTS","B2MantisDesc","火星生态基地 B2 区标本。");
+	Entry.bHasCreatureLifeStages = true;
+}
+
+bool UJTSDiscoveryComponent::RegisterEcoSpecimens()
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority()) return false;
+	bool Changed = false;
+	for (FName Species : { FName("BioLouseYoung"), FName("BioLouseAdult"), FName("ShadowMantis"),
+		FName("Mars_Icegill"), FName("Mars_Worm") })
+	{
+		auto* Record = Records.FindByPredicate([Species](const FJTSAnalyzedTypeRecord& R)
+			{ return R.ItemId == EJTSItemId::MoonAntCorpse && R.SpecimenId == Species; });
+		if (!Record)
+		{
+			Record = &Records.AddDefaulted_GetRef();
+			Record->ItemId = EJTSItemId::MoonAntCorpse;
+			Record->SpecimenId = Species;
+		}
+		if (!Record->Sources.Contains(TEXT("Mars"))) { Record->Sources.Add(TEXT("Mars")); Changed = true; }
+	}
+	if (Changed) Persist();
+	return true;
+}
+
 void UJTSDiscoveryComponent::Persist()
 {
 	GetOwner()->ForceNetUpdate();

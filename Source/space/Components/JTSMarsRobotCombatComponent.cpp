@@ -41,7 +41,7 @@ UJTSMarsRobotCombatComponent::UJTSMarsRobotCombatComponent()
 }
 
 float UJTSMarsRobotCombatComponent::FireFleet(UJTSMarsRobotMotionComponent& Motion,float Dt,float Power,
-    const FVector& Aim,float& ThroughDamage)
+    const FVector& Aim,float& ThroughDamage,bool bDuel)
 {
     ThroughDamage=0;
     const auto& Loadout=Motion.Setup;
@@ -49,9 +49,42 @@ float UJTSMarsRobotCombatComponent::FireFleet(UJTSMarsRobotMotionComponent& Moti
     const int32 Count=FMath::Min(Loadout.Weapons.Num(),2);
     float PrimaryDamage=0;
     const FVector Local=GetOwner()->GetActorTransform().InverseTransformPosition(Aim);
+    const float Now=Motion.Clock();
+    auto& S=Motion.State;
+    const auto& P=Loadout.Config();
+    const bool Blade=Loadout.Tier==EJTSRobotTier::Medium && Loadout.Weapons.Contains(JTSShop::Laser);
+    const bool Hammer=Loadout.Tier==EJTSRobotTier::Heavy && Loadout.Weapons.Contains(JTSShop::Cannon);
+    if(bDuel && (Blade || Hammer))
+    {
+        S.Aim=Local;
+        const float Range=Local.Size2D();
+        const float Age=Now-S.Started;
+        const auto Strike=P.Strike(S.Action);
+        const bool Aligned=Local.X>Range*.65f && FMath::Abs(Local.Z)<230;
+        if(Strike.Active>0 && LastAge<Strike.Windup+Strike.Active && Age>=Strike.Windup)
+        {
+            const float Reach=Blade?P.SweepRange:S.Action==ERobotAttack::Kick?P.KickRange+70:
+                S.Action==ERobotAttack::Slam?P.SlamRange:P.HammerSwingRange;
+            if(Aligned && Range<=Reach)
+            {
+                PrimaryDamage+=Power*(Loadout.bEnhanced?1.25f:1.f)*Strike.Duration()*1.18f/FMath::Max(1,Count);
+                LastAge=Strike.Windup+Strike.Active;
+            }
+        }
+        LastAge=FMath::Max(LastAge,Age);
+        if(S.Decide(P,Loadout.Tier,Now,Aligned?Range:BIG_NUMBER,false,false,Local.Y>0,0))
+        {
+            LastAge=0;
+            S.StrikeYaw=FMath::RoundToInt(Local.Rotation().Yaw);
+            GetOwner()->ForceNetUpdate();
+        }
+    }
+    else RelaxFleet(Motion);
     for(int32 Slot=0;Slot<Count;++Slot)
     {
         const int32 Kind=Loadout.Weapons[Slot];
+        if((S.bHammer || S.bBlade || S.Action!=ERobotAttack::Ranged) &&
+            (Hammer || (Blade && Slot==Loadout.Weapons.IndexOfByKey(JTSShop::Laser))))continue;
         // Preserve the chassis power budget across both medium hardpoints.
         float Period=.65f, Scale=1.f;
         switch(Kind)
@@ -75,9 +108,42 @@ float UJTSMarsRobotCombatComponent::FireFleet(UJTSMarsRobotMotionComponent& Moti
     return PrimaryDamage;
 }
 
+void UJTSMarsRobotCombatComponent::RelaxFleet(UJTSMarsRobotMotionComponent& Motion)
+{
+    if(!Motion.Setup.bFleet || !GetOwner()->HasAuthority())return;
+    auto& S=Motion.State;
+    S.Aim=FVector::ZeroVector;
+    if(S.Action==ERobotAttack::Ranged && !S.bBlade && !S.bHammer)return;
+    if(S.Decide(Motion.Setup.Config(),Motion.Setup.Tier,Motion.Clock(),BIG_NUMBER*.5f,false,false,0,0))
+    {
+        LastAge=0;
+        GetOwner()->ForceNetUpdate();
+    }
+}
+
+void UJTSMarsRobotCombatComponent::SetDefence(AJTSMineSettlement& OwnerMine,int32 SectorIndex,TConstArrayView<AActor*> Robots)
+{
+    Mine=&OwnerMine;
+    Sector=SectorIndex;
+    for(auto* Robot:Robots)Opponents.Add(Robot);
+}
+
+bool UJTSMarsRobotCombatComponent::InSightZone(const AActor* Actor) const
+{
+    return Sector<0 || !Mine.IsValid() || Mine->WithinSector(Sector,Actor->GetActorLocation());
+}
+
+static FVector RobotAimPoint(AActor* Actor)
+{
+    if(auto* Motion=Actor->FindComponentByClass<UJTSMarsRobotMotionComponent>())
+        if(Motion->IsFleetUnit())return Actor->GetActorLocation()+Actor->GetActorUpVector()*65;
+    return Actor->GetActorLocation();
+}
+
 void UJTSMarsRobotCombatComponent::Orders(const FVector& Anchor,const TArray<AJTSCharacter*>& Players)
 {
     if (!GetOwner()->HasAuthority()) return;
+    Opponents.Reset();
     Home=Anchor;
     bHasOrders=true;
     Candidates.Reset();
@@ -98,7 +164,7 @@ bool UJTSMarsRobotCombatComponent::Clear(const FVector& Start,AActor* Player) co
 {
     FCollisionQueryParams Params(SCENE_QUERY_STAT(MarsRobotVisibility),false,GetOwner());
     Params.AddIgnoredActor(Player);
-    return !GetWorld()->LineTraceTestByChannel(Start,Player->GetActorLocation(),ECC_Visibility,Params);
+    return !GetWorld()->LineTraceTestByChannel(Start,RobotAimPoint(Player),ECC_Visibility,Params);
 }
 
 void UJTSMarsRobotCombatComponent::Steer(const FJTSRobotSetup& Setup,const FVector& Direction,const FVector& Facing,float Dt)
@@ -183,10 +249,13 @@ void UJTSMarsRobotCombatComponent::Hit(UJTSMarsRobotMotionComponent& Motion,floa
     if (Mine.IsValid())
         for (AJTSMineStation* W:Mine->Stations)
             if (W && Mine->IsEscorted(*W)) Victims.Add(W);
+    if(Mine.IsValid())
+        for(auto& Unit:Opponents)
+            if(Unit.IsValid() && Mine->IsFieldTarget(Unit.Get())) Victims.Add(Unit.Get());
     for (auto* Victim:Victims)
     {
-        if (Struck.Contains(Victim)) continue;
-        const FVector Delta=Victim->GetActorLocation()-(bSlam ? Impact : Origin);
+        if (Struck.Contains(Victim) || !InSightZone(Victim)) continue;
+        const FVector Delta=RobotAimPoint(Victim)-(bSlam ? Impact : Origin);
         const FVector Flat=FVector::VectorPlaneProject(Delta,Up);
         const double D=Flat.Size();
         if (FMath::Abs(Delta.Dot(Up)-88)>160) continue;
@@ -209,7 +278,12 @@ void UJTSMarsRobotCombatComponent::Hit(UJTSMarsRobotMotionComponent& Motion,floa
             Mine->HitEscort(*W,Strike.Damage);
             continue;
         }
-        auto* Player=CastChecked<AJTSCharacter>(Victim);
+        auto* Player=Cast<AJTSCharacter>(Victim);
+        if(!Player)
+        {
+            if(Mine.IsValid())Mine->HitFleet(Victim,Strike.Damage);
+            continue;
+        }
         if (Player->GetHealthComponent()->IsInvulnerable()) continue;
         if (bBlade)
             if (auto* Interaction=Player->FindComponentByClass<UInteractionComponent>()) Interaction->InterruptAuthoritativeHold();
@@ -255,13 +329,15 @@ void UJTSMarsRobotCombatComponent::Simulate(UJTSMarsRobotMotionComponent& Motion
     const bool bLight=Setup.Tier==EJTSRobotTier::Light;
     const bool bMedium=Setup.Tier==EJTSRobotTier::Medium;
     Target.Reset();
-    float Best=HasRoute() ? G.Range : G.Range+P.Leash;
+    // A leash bounds movement, never add it to acquisition range.
+    const float Limit=HasRoute()?G.Range: FMath::Min(G.Range,bLight?1050.f:bMedium?1250.f:1450.f);
+    float Best=Limit;
     for (auto& Weak:Candidates)
     {
         auto* Player=Weak.Get();
         if (!Player || Player->IsBoarded() || Player->GetHealthComponent()->IsDead() || Player->GetGameplayPlanet()!=Setup.Planet) continue;
         const float Range=FVector::Dist(Eye,Player->GetActorLocation());
-        if (Range>=Best || (Player->GetActorLocation()-Home).Size()>P.Leash+G.Range || !Clear(Eye,Player)) continue;
+        if (Range>=Best || (Player->GetActorLocation()-Home).Size()>(HasRoute()?P.Leash+G.Range:Limit) || !InSightZone(Player) || !Clear(Eye,Player)) continue;
         Best=Range;
         Target=Player;
     }
@@ -274,12 +350,22 @@ void UJTSMarsRobotCombatComponent::Simulate(UJTSMarsRobotMotionComponent& Motion
     }
     if (Mine.IsValid())
     {
-        float Closest=HasRoute()?G.Range:G.Range+P.Leash;
+        for(auto& Weak:Opponents)
+        {
+            auto* Unit=Weak.Get();
+            if(!Unit || !Mine->IsFieldTarget(Unit))continue;
+            const float Range=FVector::Dist(Eye,RobotAimPoint(Unit));
+            if(Range>=Best || FVector::Dist(Home,Unit->GetActorLocation())>Limit ||
+                !InSightZone(Unit) || !Clear(Eye,Unit))continue;
+            Target=Unit;
+            Best=Range;
+        }
+        float Closest=Best;
         for (AJTSMineStation* W:Mine->Stations)
         {
             if (!W || !Mine->IsEscorted(*W)) continue;
             const float Range=FVector::Dist(Eye,W->GetActorLocation());
-            if (Range>=Closest || (W->GetActorLocation()-Home).Size()>P.Leash+G.Range || !Clear(Eye,W)) continue;
+            if (Range>=Closest || (W->GetActorLocation()-Home).Size()>(HasRoute()?P.Leash+G.Range:Limit) || !InSightZone(W) || !Clear(Eye,W)) continue;
             Target=W;
             Closest=Best=Range;
         }
@@ -289,8 +375,9 @@ void UJTSMarsRobotCombatComponent::Simulate(UJTSMarsRobotMotionComponent& Motion
     {
         if(auto* Player=Cast<AJTSCharacter>(Enemy)) Player->GetHealthComponent()->ApplyDamage(Amount,nullptr,Bot);
         else if(auto* W=Cast<AJTSMineStation>(Enemy); W && Mine.IsValid()) Mine->HitEscort(*W,Amount);
+        else if(Mine.IsValid()) Mine->HitFleet(Enemy,Amount);
     };
-    const FVector Delta=Enemy ? Enemy->GetActorLocation()-Origin : FVector::ZeroVector;
+    const FVector Delta=Enemy ? RobotAimPoint(Enemy)-Origin : FVector::ZeroVector;
     const FVector Flat=FVector::VectorPlaneProject(Delta,Up);
     const FVector Dir=Flat.GetSafeNormal(UE_SMALL_NUMBER,Forward);
     const FVector Lateral=Up.Cross(Dir);
@@ -351,6 +438,13 @@ void UJTSMarsRobotCombatComponent::Simulate(UJTSMarsRobotMotionComponent& Motion
             else if (bLight && Distance>1400) Direction=Dir;
             else if (bLight && Distance>=P.RetreatEnd) Direction=Lateral*(Side*.45)-Dir*FMath::Clamp((1200-Distance)/200,-1.f,1.f);
             else if (!bLight && Distance>Approach) Direction=Dir;
+            // Short lateral breaks against an aimed gun. Ground probes and the leash still apply.
+            if(!bAlign && !S.bHammer && Distance>Approach+100 && Distance<Limit && Enemy->GetActorForwardVector().Dot(-Dir)>.82)
+            {
+                const float Cycle=FMath::Fmod(Now+.17f*(Bot->GetUniqueID()%17),3.2f);
+                if(Cycle<.38f || (Cycle>1.6f && Cycle<1.98f))
+                    Direction=Direction*.36+Lateral*(Cycle<1.f?1.:-1.);
+            }
         }
     }
     Steer(Setup,Direction,Facing,Dt);
@@ -359,7 +453,7 @@ void UJTSMarsRobotCombatComponent::Simulate(UJTSMarsRobotMotionComponent& Motion
 
     const bool bCanFire=Enemy && !S.bHammer && Best<=G.Range && (bLight || bMedium || Front>.98f);
     S.bLaser=bCanFire && G.LaserDPS>0 && (bMedium || !bCommitted);
-    if (Enemy) S.Aim=Bot->GetActorTransform().InverseTransformPosition(Enemy->GetActorLocation());
+    if (Enemy) S.Aim=Bot->GetActorTransform().InverseTransformPosition(RobotAimPoint(Enemy));
     else S.Aim=FVector::ZeroVector;
     auto Muzzle=[&](bool bLaser,int32 Rail=0)
     {

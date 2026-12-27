@@ -1,0 +1,44 @@
+{
+  "source": "SK_JTS_ThermalWorm_Juvenile_R4A2",
+  "frame": 36,
+  "frozen_HeatAlpha": 0,
+  "frozen_nodes": [
+    "M_Worm_MineralArmor_Young",
+    "M_Worm_ThermalSeams_Young",
+    "M_Worm_VentralSlate_Young",
+    "M_Worm_Maw_Teeth_Young",
+    "M_Worm_CrystalEyes_Young"
+  ],
+  "static_sha256": "ca3f50449b998e05996aaf4e23f268f6540c49a4d79b1b62f7ad210c29874269",
+  "triangles": 14732,
+  "nonmanifold_edges": 0,
+  "uv_layers": 1,
+  "center_ENU_m": [
+    33.625999450683594,
+    4.203000068664551,
+    3.9549999237060547
+  ],
+  "xyz_euler_deg": [
+    -16,
+    -17,
+    -132
+  ],
+  "display_scale": 1.3835811348722888,
+  "radius_m": 0.5920000036430488,
+  "glass_inradius_m": 0.7480890859576901,
+  "radial_clearance_m": 0.15608908231464125,
+  "vertical_clearance_m": 0.8236810076236725,
+  "size_m": [
+    1.1187418699264526,
+    0.9397337436676025,
+    0.812637984752655
+  ],
+  "prior_size_m": [
+    0.7400769899496848,
+    1.0534984519714432,
+    1.4941874651578977
+  ],
+  "optix": [
+    "NVIDIA GeForce RTX 4070 Laptop GPU"
+  ]
+}

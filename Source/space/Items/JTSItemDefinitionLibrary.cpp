@@ -433,6 +433,14 @@ namespace
             Definition->MaxStackSize = 8;
             Definition->CombatDamage = 0;
             break;
+		case EJTSItemId::EcoProbeSpade:
+		case EJTSItemId::CombinerCoreModule:
+			Definition->DisplayName = ItemId == EJTSItemId::EcoProbeSpade
+				? NSLOCTEXT("JTS","EcoProbeSpade","工兵探测铲") : NSLOCTEXT("JTS","CombinerCore","汇流核心");
+			Definition->PrimaryCategory = EJTSItemCategory::Utility;
+			Definition->CapabilityMask = CapabilityMask({ EJTSItemCapability::Holdable });
+			Definition->CombatDamage = 0;
+			break;
 		case EJTSItemId::PortableCommunicator:
 			Definition->DisplayName = NSLOCTEXT("JTS", "PortableCommunicator", "移动通讯器");
 			Definition->Description = NSLOCTEXT("JTS", "PortableCommunicatorDescription", "在飞船中心终端录入访问许可，手持设备对准基地读卡器刷开大门。");

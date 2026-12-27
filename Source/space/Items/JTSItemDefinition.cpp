@@ -4,12 +4,15 @@
 
 bool UJTSItemDefinition::HasCapability(EJTSItemCapability Capability) const
 {
+	if (Capability == EJTSItemCapability::StackableResource
+		&& (ItemId == EJTSItemId::CombinerCoreModule || ItemId == EJTSItemId::EcoProbeSpade)) return false;
 	return Capability != EJTSItemCapability::None
 		&& (CapabilityMask & static_cast<int32>(Capability)) == static_cast<int32>(Capability);
 }
 
 bool UJTSItemDefinition::IsStackable() const
 {
+	if (ItemId == EJTSItemId::CombinerCoreModule || ItemId == EJTSItemId::EcoProbeSpade) return false;
 	// Stellar copies stack by compatible instance state; ordinary equipment remains unique.
 	return ItemId == EJTSItemId::StellarText || ItemId == EJTSItemId::StellarWeapon
 		|| PrimaryCategory == EJTSItemCategory::Resources

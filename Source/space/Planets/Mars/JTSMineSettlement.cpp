@@ -179,7 +179,7 @@ void AJTSMineStation::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 }
 FVector AJTSMineStation::InteractionPoint(const APawn* Pawn) const
 {
-    if(!Pawn || (!IsTable() && Action!=EJTSMineAction::Spread)) return GetActorLocation();
+    if(!Pawn || (!IsTable() && !IsCommand() && Action!=EJTSMineAction::Spread)) return GetActorLocation();
     // Clamp in the authored local deck frame, independent of projection/label bounds.
     const auto Frame=Mesh->GetComponentTransform();
     auto P=Frame.InverseTransformPosition(Pawn->GetActorLocation());
@@ -345,11 +345,7 @@ void AJTSMineSettlement::BeginPlay()
     State().Skills.MergeBattery(Expedition->GetMutableSnapshot().MarsBMBattery);
     PublishSkills();
     Expedition->GetMutableSnapshot().RefreshMineAuthority();
-    if(State().Guards.Num()!=Guards.Num())
-    {
-        State().Guards.Reset();
-        for(const auto& G:Guards) State().Guards.Add(G.HP);
-    }
+    SyncGarrison();
     Sentries.SetNum(Guards.Num());
     Mobile.SetNum(State().Waves.Num());
     for(AJTSMineStation* P:Stations)
@@ -457,9 +453,8 @@ void AJTSMineSettlement::Advance()
                 ReclaimBed=*Bed;
                 break;
             }
-    Initialize(State());
-        State().Guards.Reset();
-        for(const auto& G:Guards) State().Guards.Add(G.HP);
+        Initialize(State());
+        SyncGarrison();
     }
     for(int32 I=State().Fleet.Num();I<Units.Num();++I)
         if(Units[I].IsValid()) Units[I]->Destroy();
@@ -529,7 +524,7 @@ void AJTSMineSettlement::Advance()
     {
         float& HP=State().Guards[I];
         if(HP<=0) continue;
-        Defend(Sentries[I],Guards[I].Point,HP,Guards[I].Model);
+        Defend(Sentries[I],Guards[I].Point,HP,Guards[I].Model,Guards[I].Sector);
         if(HP<=0) KillGuard(I);
     }
     if(ReclaimBed.IsValid()) StepReclaim(Dt);
@@ -547,6 +542,52 @@ void AJTSMineSettlement::Advance()
         Expedition->RequestSave();
     }
 }
+void AJTSMineSettlement::SyncGarrison()
+{
+    // Authored indices are save IDs. Extending the roster must never revive a cleared post.
+    auto& Health=State().Guards;
+    if(Health.Num()>Guards.Num())Health.SetNum(Guards.Num());
+    while(Health.Num()<Guards.Num()) Health.Add(Guards[Health.Num()].HP);
+}
+
+bool AJTSMineSettlement::WithinSector(int32 Index,const FVector& Point) const
+{
+    if(!Sectors.IsValidIndex(Index)) return true;
+    const auto& Home=Sectors[Index];
+    const FVector Up=GetActorUpVector();
+    for(int32 I=0;I<Sectors.Num();++I)
+    {
+        if(I==Index)continue;
+        const auto& Other=Sectors[I];
+        const FVector Offset=Point-Other.Center;
+        if(Offset.SizeSquared()>FMath::Square(Other.Radius)+FMath::Square(200.f) ||
+            FMath::Abs(Offset.Dot(Up))>200.) continue;
+        const FVector Planar=FVector::VectorPlaneProject(Offset,Up);
+        if(Planar.SizeSquared()>FMath::Square(Other.Radius)) continue;
+        // The near third spans from R to R/3 on the approach axis.
+        const FVector Inward=FVector::VectorPlaneProject(Home.Center-Other.Center,Up).GetSafeNormal();
+        if(!Home.Neighbours.Contains(I) || Planar.Dot(Inward)<Other.Radius/3.) return false;
+    }
+    return true;
+}
+
+bool AJTSMineSettlement::IsFieldTarget(const AActor* Bot) const
+{
+    const int32 I=Units.IndexOfByPredicate([Bot](const auto& Entry){return Entry.Get()==Bot;});
+    if(!Bot || !Expedition.IsValid() || !State().Fleet.IsValidIndex(I)) return false;
+    const auto& B=State().Fleet[I];
+    return B.Bay==EJTSMineBay::Field && !B.Repair && B.HP>0 && !Players.IsEmpty();
+}
+
+void AJTSMineSettlement::HitFleet(AActor* Bot,float Damage)
+{
+    if(!HasAuthority() || Damage<=0 || !IsFieldTarget(Bot)) return;
+    const int32 I=Units.IndexOfByPredicate([Bot](const auto& Entry){return Entry.Get()==Bot;});
+    auto& B=State().Fleet[I];
+    B.HP=FMath::Max(0.f,B.HP-Damage);
+    if(B.HP<=0) B.Repair=B.Returning=true;
+}
+
 bool AJTSMineSettlement::Cleared(int32 District,int32 Stage) const
 {
     for(int32 I=0;I<Guards.Num();++I)
@@ -622,7 +663,7 @@ void AJTSMineSettlement::MoveFleetUnit(int32 Index,int32 Model,const FVector& Po
     }
 }
 
-bool AJTSMineSettlement::Defend(FJTSMineSentry& U,FVector Point,float& HP,int32 Model)
+bool AJTSMineSettlement::Defend(FJTSMineSentry& U,FVector Point,float& HP,int32 Model,int32 Sector)
 {
     if (!HasAuthority() || !Models.IsValidIndex(Model) || Model>2) return false;
     auto* Bot=U.Actor.Get();
@@ -641,7 +682,17 @@ bool AJTSMineSettlement::Defend(FJTSMineSentry& U,FVector Point,float& HP,int32 
     }
     auto* C=Nearest(Point,3200);
     if(!C && Bot) C=Nearest(Bot->GetActorLocation(),3200);
-    if(!C)
+    // Field units wake the same actors as an on-foot player, including on a remote route.
+    TArray<AActor*,TInlineAllocator<12>> Nearby;
+    for(int32 I=0;I<Units.Num();++I)
+    {
+        auto* Unit=Units[I].Get();
+        if(!Unit || !State().Fleet.IsValidIndex(I))continue;
+        const auto& B=State().Fleet[I];
+        if(B.Bay==EJTSMineBay::Field && B.HP>0 && !B.Repair &&
+            FVector::DistSquared(Unit->GetActorLocation(),Point)<FMath::Square(3400.)) Nearby.Add(Unit);
+    }
+    if(!C && Nearby.IsEmpty())
     {
         if(Bot) Bot->Destroy();
         U={};
@@ -653,7 +704,7 @@ bool AJTSMineSettlement::Defend(FJTSMineSentry& U,FVector Point,float& HP,int32 
         if(AJTSInteriorZone::ProjectGameplayGround(Planet,Point,Floor)
             && FVector::Dist(Floor.ImpactPoint,Point)<120) Point=Floor.ImpactPoint;
         const FVector Up=AJTSInteriorZone::GetGameplayUp(*Planet,Point);
-        const FQuat Facing=FRotationMatrix::MakeFromZX(Up,C->GetActorLocation()-Point).ToQuat();
+        const FQuat Facing=FRotationMatrix::MakeFromZX(Up,(C?C->GetActorLocation():Nearby[0]->GetActorLocation())-Point).ToQuat();
         Bot=SpawnRobot(Model,Point,Facing);
         if(!Bot) return false;
         Bot->FindComponentByClass<UJTSHealthComponent>()->SetMaxHealth(HP,true);
@@ -663,6 +714,7 @@ bool AJTSMineSettlement::Defend(FJTSMineSentry& U,FVector Point,float& HP,int32 
     }
     auto* Combat=Bot->GetMarsRobot()->Combat.Get();
     Combat->Orders(Point,Players);
+    Combat->SetDefence(*this,Sector,Nearby);
     return Combat->IsEngaged() || FVector::DistSquared(Bot->GetActorLocation(),Point)>FMath::Square(135.);
 }
 

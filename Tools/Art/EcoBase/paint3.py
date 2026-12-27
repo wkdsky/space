@@ -118,23 +118,22 @@ def equipment():
             for i in range(0,1030,82):d.polygon([(i,top),(i+37,top),(i+4,top+54),(i-33,top+54)],dark)
         if name=='EDS':
             for Y in (42,915):warning(Y)
-            text(512,144,'ARES   /   SAFETY SYSTEMS     •     HV-07',39)
-            text(512,322,'EDS',188);text(512,420,'CAPACITOR    /    DISCHARGE',50,yellow)
+            d.polygon([(140,354),(248,146),(356,354)],yellow)
+            d.polygon([(246,196),(208,277),(244,277),(228,330),(297,251),(258,251),(279,196)],dark)
+            text(634,269,'EDS',191)
             for r in (216,223,243):d.ellipse((512-r,678-r,512+r,678+r),outline=yellow,width=4)
             for s in [-1,1]:
                 for i in range(12):d.rectangle((471+s*372,520+i*27,552+s*372,533+i*27),fill=cyan if i<3 else '#637586')
-            text(511,865,'PUSH   /   3 SEC',32)
         else:
             for i,k in enumerate('ABC'):
                 Y=154*i
                 d.rounded_rectangle((6,Y+6,1018,Y+148),14,fill=('#fa7633','#317bcb','#f3ba33')[i])
-                text(244,Y+78,k+' / 01',131,dark);text(691,Y+51,'DC 1200 V   //   480 A',45,dark)
-                text(691,Y+110,'PV     •     '+['NW','NE','SE'][i]+'      |     BUS   07',37,dark)
-            warning(471);text(512,601,'PROBE  PORT',134,cyan)
-            d.rectangle((0,690,1024,823),fill=yellow);text(552,761,'HIGH VOLTAGE     /    DC',65,dark)
-            d.polygon([(38,796),(81,707),(124,796)],dark)
-            d.polygon([(81,723),(64,760),(80,760),(73,784),(101,749),(86,749),(92,723)],yellow)
-            text(515,903,'TRIP   /   RCD   •   TEST',79,'#ff7642');warning(970)
+                text(512,Y+78,k+' / 01',125,dark)
+            warning(471);text(512,601,'P1',121,cyan)
+            d.rectangle((0,690,1024,823),fill=yellow);text(594,755,'HV',116,dark)
+            d.polygon([(342,808),(400,702),(458,808)],dark)
+            d.polygon([(401,720),(379,763),(399,763),(391,795),(426,751),(405,751),(418,720)],yellow)
+            text(512,903,'RCD',114,'#ff7642');warning(970)
         base=np.array(im,'f')+wear[:,:,None];burn=np.array(im.convert('L'),'f')
         bake(name,base,112+wear*3-burn*.16,168-burn*.37,gaussian_filter(burn*.16,.8)+wear)
 if __name__=='__main__':

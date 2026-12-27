@@ -53,6 +53,7 @@ private:
  float Hue=0,Saturation=0,Brightness=1;
  bool bSyncingColor=false;
  bool bHeadView=false;
+ bool bDeparting=false;
  UPROPERTY(Transient) TObjectPtr<class UWidgetSwitcher> Pages;
  UPROPERTY(Transient) TObjectPtr<class UJTSFrontEndSettingsModel> SettingsModel;
  UPROPERTY(Transient) TObjectPtr<UWidget> Confirmation;

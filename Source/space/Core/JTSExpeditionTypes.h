@@ -16,6 +16,7 @@
 #include "space/Core/JTSBMRecyclerState.h"
 #include "space/Core/JTSMineProgress.h"
 #include "space/Core/JTSNoctisProgress.h"
+#include "space/Planets/Mars/EcoBase/JTSMarsEcoTypes.h"
 #include "JTSExpeditionTypes.generated.h"
 
 class AJTSPlayerState;
@@ -347,6 +348,7 @@ struct SPACE_API FJTSExpeditionSnapshot
 	UPROPERTY() FJTSNoctisProgress Noctis;
 	UPROPERTY() TSet<FName> LoadedCoordinateIds;
 	UPROPERTY() TSet<FName> FacilityFlagIds;
+	UPROPERTY() FJTSEcoSave EcoBase;
 	/** Restore old chip saves without granting any unclaimed NX terminals. */
 	void RefreshMineAuthority()
 	{

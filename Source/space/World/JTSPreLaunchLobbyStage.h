@@ -20,6 +20,7 @@ public:
  UPROPERTY(VisibleAnywhere) TObjectPtr<class UCameraComponent> LobbyCamera;
  UPROPERTY(EditAnywhere) TArray<FVector> PresentationOffsets;
  UPROPERTY(EditAnywhere) FRotator PresentationRotation;
+ UPROPERTY(EditInstanceOnly, Category="Presentation") TObjectPtr<class ACameraActor> DepartureView;
 private:
  bool bShowingAppearance=false;
  FTransform SavedCamera;

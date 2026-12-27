@@ -84,15 +84,13 @@ def grid(d,l,t,r,b,step=40):
     for x in range(l,r+1,step):d.line((x,t,x,b),'#163546',2)
     for y in range(t,b+1,step):d.line((l,y,r,y),'#163546',2)
 def screens(bake):
-    for i,title in enumerate(['POWER TOPOLOGY','BUS  /  PHASE','OPTICAL ARRAY']):
+    for i,title in enumerate(['POWER','PHASE','OPTICS']):
         im=Image.new('RGB',(2048,1152),'#051521')
         d=ImageDraw.Draw(im)
-        grid(d,64,248,1984,910,60)
+        grid(d,64,248,1984,1060,60)
         d.rectangle((62,49,152,138),fill=cyan)
         txt(d,106,97,'0'+str(i+1),53,night,'arialbd.ttf','mm')
         txt(d,192,98,title,75,chalk,'arialbd.ttf')
-        txt(d,1980,84,'ARES 07    /    M3',58,cyan,a='rm')
-        txt(d,1980,149,'SOL 047    06:55:42    UTC',32,a='rm')
         d.line((64,193,1984,193),slate,5)
         d.line((64,193,700,193),cyan,8)
         if i==0:
@@ -100,7 +98,7 @@ def screens(bake):
                 y=325+j*253
                 d.rounded_rectangle((70,y-94,499,y+94),19,'#0b2232',col,4)
                 txt(d,115,y,chr(65+j),100,col,'arialbd.ttf')
-                txt(d,245,y-35,['NORTH WEST','NORTH EAST','SOUTH EAST'][j],37)
+                txt(d,245,y-38,['NW','NE','SE'][j],50)
                 txt(d,245,y+37,['18.24','21.30','16.18'][j]+' kW',43,col)
                 d.line([(499,y),(690,y),(790,578),(1004,578)],col,12)
                 for x in (530,610):
@@ -108,7 +106,7 @@ def screens(bake):
             d.ellipse((952,364,1380,792),night,cyan,10)
             d.arc((984,396,1348,760),215,415,amber,17)
             txt(d,1166,550,'55.72',93,chalk,'arialbd.ttf','mm')
-            txt(d,1166,645,'TOTAL  kW',40,cyan,a='mm')
+            txt(d,1166,645,'kW',40,cyan,a='mm')
             d.line((1380,578,1520,578),cyan,9)
             for k in range(3):
                 y=325+k*253
@@ -122,25 +120,31 @@ def screens(bake):
             for j,c in enumerate([amber,'#4986ff',cyan]):
                 points=[(x,562+236*sin((x-64)*pi/315+j*tau/3)+4*sin(x*.25+2*j)) for x in range(64,1540)]
                 d.line(points,c,9)
-                txt(d,1640,324+216*j,['LINE RMS','FREQUENCY','HARMONICS'][j],44,c)
+                txt(d,1640,324+216*j,['RMS','FREQ','THD'][j],60,c)
                 txt(d,1640,400+216*j,['478.9 V','60.0 Hz','0.32 %'][j],67)
             d.line((64,562,1540,562),chalk,2)
         else:
-            for j,t in enumerate(tubes):
-                x=398+j*625
-                for q,val in enumerate(t['start'][1:]):
-                    r=193-42*q
-                    d.ellipse((x-r,470-r,x+r,470+r),outline=slate,width=23)
-                    d.arc((x-r,470-r,x+r,470+r),135,135+val,[cyan,amber,'#74ffbe'][q],23)
-                txt(d,x,470,f'M2.{j+1}',53,a='mm')
-                txt(d,x,727,t['name'],56,cyan,'msyhbd.ttc','mm')
-                txt(d,x,820,' / '.join(str(n) for n in t['order']),44,a='mm')
-                txt(d,x,893,'LAMP   '+str(t['start'][0])+' mm',38,amber,a='mm')
-        for j,(name,val) in enumerate([('NET','SYNC'),('DC','48.9 V'),('UPS','94.7 %'),('LINK','M2-1')]):
-            x=64+j*492
-            d.rectangle((x,975,x+442,1100),'#102d3e')
-            txt(d,x+24,1039,name,47,cyan)
-            txt(d,x+416,1039,val,53,a='rm')
+            # The live seed belongs to the focus HUD. Show the optical train only.
+            for j in range(3):
+                x=399+j*625
+                y=560
+                for q,col in enumerate([cyan,amber,'#74ffbe']):
+                    r=220-q*47
+                    d.ellipse((x-r,y-r,x+r,y+r),outline=slate,width=22)
+                    for a in range(0,360,90):
+                        start=a+13*q+30*j
+                        d.arc((x-r,y-r,x+r,y+r),start,start+68,col,20)
+                for a in range(0,360,15):
+                    sn,cs=sin(radians(a)),cos(radians(a))
+                    d.line([(x+r*cs,y+r*sn) for r in (242,266 if a%90==0 else 253)],chalk,5)
+                d.ellipse((x-71,y-71,x+71,y+71),outline=cyan,width=5)
+                d.line((x-95,y,x+95,y),cyan,4)
+                d.line((x,y-95,x,y+95),cyan,4)
+                txt(d,x,950,f'M2.{j+1}',94,chalk,'bahnschrift.ttf','mm')
+        if i<2:
+            body=im.crop((0,201,2048,1048))
+            im.paste('#051521',(0,201,2048,1152))
+            im.paste(body,(0,276))
         im=aa(im)
         bake('HubScope'+str(i+1),im,rough=.24,metal=.08,height=Image.new('L',im.size,128),emit=im)
 def card(bake):
@@ -152,22 +156,19 @@ def card(bake):
         for x in range(-320,1024,11):
             d.line([(x+z*.64+15*sin(.1*z+.02*x),y+z) for z in range(512)],'#b8c9c8',1)
         d.rectangle((0,y,1024,y+94),night)
-        txt(d,287,y+49,'ARES-07 / SEC-M3',52,amber,'arialbd.ttf')
-        txt(d,953,y+49,'07',70,cyan,'arialbd.ttf','mm')
+        txt(d,287,y+49,'SEC-M3',52,amber,'arialbd.ttf')
         d.polygon([(56,y+70),(98,y+17),(126,y+56),(108,y+56),(98,y+45),(76,y+70)],chalk)
         d.polygon([(106,y+70),(133,y+70),(177,y+30),(150,y+30)],amber)
         d.rectangle((0,y+430,1024,y+511),'#e65b23')
-        txt(d,44,y+470,['STAFF   /   SYSTEMS ENGINEER','RETURN TO M3 SECURITY OFFICE'][j],43)
         for x in range(793,1012,32):d.polygon([(x,y+445),(x+15,y+445),(x-14,y+496),(x-29,y+496)],chalk)
     d.rounded_rectangle((48,120,326,404),16,slate)
     for y in range(149,394,29):d.line((62,y,308,y),'#466377',1)
     d.ellipse((116,152,253,284),night)
     d.polygon([(119,200),(132,265),(146,281),(144,303),(72,334),(59,384),(315,384),(299,334),(225,305),(224,277),(247,257),(238,211),(214,200)],night)
     d.polygon([(140,305),(186,358),(223,305),(204,354),(185,370),(157,351)],amber)
-    txt(d,357,151,'PERSONNEL 07-4281',35,slate)
-    txt(d,357,221,'LIN YU',78,night,'arialbd.ttf')
-    txt(d,357,298,'CLEARANCE    M3',37,night)
-    txt(d,357,366,'HAB    /    HUB',36,slate)
+    txt(d,357,187,'LIN YU',82,night,'arialbd.ttf')
+    txt(d,357,284,'SYS ENG',53,night)
+    txt(d,357,354,'07-4281',47,slate)
     d.rectangle((718,117,1008,406),chalk)
     for j,row in enumerate(rows):
         for i,n in enumerate(row):
@@ -181,7 +182,7 @@ def card(bake):
             if bit%2==0:d.rectangle((x,747,x+width-1,862),night)
             x+=width
         x+=10
-    txt(d,64,904,'*  4  2  8  1  *     /    PRINT   REV  02',32,night)
+    txt(d,64,904,'07-4281',32,night)
     rng=random.Random(71)
     wear=Image.new('L',im.size);ink=ImageDraw.Draw(wear)
     for _ in range(480):
@@ -220,10 +221,11 @@ def instruments(bake):
             if len(key)==1:txt(d,x+91,y+109,str(13*j+i).zfill(2),22,cyan)
     bake('ConsoleKeys',aa(im),rough=.43,metal=.29,strength=.65)
     im=Image.new('RGB',(2048,2048),night);d=ImageDraw.Draw(im)
-    for j,s in enumerate(('SEC-M3    /    INSERT   ID','MAIN   /    480 V    DC','FIBRE     A     B     C',' 0    15    30    45    60   75   90 ')):
+    for j,s in enumerate(('SEC-M3','MAIN / 480 V','A     B     C',' 0    15    30    45    60   75   90 ')):
         y=j*512
         d.rounded_rectangle((20,y+24,2028,y+485),54,slate,amber if j==1 else '#85a5be',11)
-        txt(d,1024,y+219,s,129 if j<3 else 91,amber if j==1 else chalk,a='mm')
+        txt(d,1024,y+245 if j<3 else y+219,s,189 if j<3 else 91,amber if j==1 else chalk,a='mm')
+        if j<3:continue
         for i in range(91):
             x=125+20*i
             d.line((x,y+449,x,y+(320 if not i%15 else 371 if not i%5 else 420)),chalk,9)

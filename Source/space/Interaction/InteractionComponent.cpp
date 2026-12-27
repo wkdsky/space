@@ -2,6 +2,8 @@
 
 #include "space/Interaction/InteractionComponent.h"
 #include "space/Planets/Mars/JTSMineSettlement.h"
+#include "space/Planets/Mars/EcoBase/JTSMarsEcoStation.h"
+#include "space/Planets/Mars/EcoBase/JTSMarsMixFocusController.h"
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
 #include "Camera/PlayerCameraManager.h"
@@ -105,6 +107,16 @@ bool UInteractionComponent::TryInteract()
 		HeldTarget = Target;
 		HoldStartTime = GetWorld()->GetTimeSeconds();
 		ServerBeginInteractionHold(Target);
+		return true;
+	}
+
+	if (auto* Port = Cast<AJTSMarsEcoStation>(Target))
+	{
+		auto* Focus = InteractingPawn->FindComponentByClass<UJTSMarsMixFocusController>();
+		auto* Inventory = InteractingPawn->FindComponentByClass<UJTSInventoryComponent>();
+		if (!Focus || !Inventory) return false;
+		if (Port->Kind == EJTSEcoPort::Tube) Focus->ServerBeginTube(Port);
+		else Focus->ServerUseEco(Port,Inventory->GetActiveItem().InstanceId,Port->Revision());
 		return true;
 	}
 
@@ -265,7 +277,7 @@ void UInteractionComponent::UpdateServerInteractionHold()
 	if (IInteractable::Execute_UsesSharedInteractionProgress(Target)) return;
 	if (GetWorld()->GetTimeSeconds() - ServerHoldStartTime >= Duration)
 	{
-		if (Target->IsA<AJTSPoolLadder>())
+		if (Target->IsA<AJTSPoolLadder>() || Target->IsA<AJTSMarsEcoStation>())
 		{
 			IInteractable::Execute_Interact(Target, Pawn);
 			ClearServerInteractionHold();

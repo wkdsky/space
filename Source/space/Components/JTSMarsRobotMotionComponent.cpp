@@ -1,6 +1,8 @@
 #include "space/Components/JTSMarsRobotMotionComponent.h"
 
 #include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "space/Core/JTSWorkshop.h"
 #include "Components/MaterialBillboardComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -124,7 +126,7 @@ void UJTSMarsRobotMotionComponent::Bind()
     };
     Effects=MakeSegments(Setup.Burning);
     Effects->SetNumCustomDataFloats(3);
-    if(!Setup.bFleet) Warning=MakeSegments(Setup.Warning);
+    Warning=MakeSegments(Setup.Warning);
 }
 
 void UJTSMarsRobotMotionComponent::StopForSalvage()
@@ -199,7 +201,7 @@ void UJTSMarsRobotMotionComponent::Advance(float Dt)
     }
     // Slew the traversing mounts towards the replicated shot. The opposite
     // medium pedestal stays on its own fixed saddle.
-    if(Setup.bFleet && Setup.Tier!=EJTSRobotTier::Heavy)
+    if(Setup.bFleet && State.Action==EJTSRobotAction::Ranged && !State.bBlade && Setup.Tier!=EJTSRobotTier::Heavy)
     {
         const FVector Target=GetOwner()->GetActorTransform().InverseTransformPosition(FleetEnds[0]);
         const float Yaw=FleetFlash[0]+.25f>Now && FleetFlash[0]>0 ?
@@ -222,7 +224,7 @@ void UJTSMarsRobotMotionComponent::Advance(float Dt)
         FMath::VInterpTo(LocalAim,FVector(State.Aim),Dt,24.f);
     if (Effects)
     {
-        if(Setup.bFleet) DrawFleetShots(Now);
+        if(Setup.bFleet && State.Action==EJTSRobotAction::Ranged && !State.bBlade) DrawFleetShots(Now);
         else UpdateEffects(Now);
     }
 }
@@ -243,12 +245,25 @@ void UJTSMarsRobotMotionComponent::UpdateEffects(float Now)
     const auto Action=State.Action;
     const FVector Size=(Setup.Beam->GetBounds().BoxExtent*2).ComponentMax(FVector(1));
     const bool bHeavy=Setup.Tier==EJTSRobotTier::Heavy;
-    const FLinearColor Tint(1,.008f,.015f);
+    const FLinearColor Tint=Setup.bFleet?FLinearColor(.004f,.29f,1.f):FLinearColor(1,.008f,.015f);
     FJTSRobotStrokes Bright{*Effects,Size,Tint}, Dim{*Warning,Size,Tint};
     auto Line=[&](FVector A,FVector B,float Width,bool bWarning=false)
     {
         (bWarning ? Dim : Bright).Line(A,B,Width,Tint*6);
     };
+    // The off-hand keeps its own shot clock while the carriage carries the blade.
+    if(Setup.bFleet && Setup.Tier==EJTSRobotTier::Medium)
+    {
+        const int32 Slot=Setup.Weapons.IndexOfByKey(JTSShop::Laser)==0?1:0;
+        if(Mounts.IsValidIndex(Slot) && Mounts[Slot] && FleetFlash[Slot]>Now)
+        {
+            const auto Frame=Effects->GetComponentTransform();
+            const FVector Start=Frame.InverseTransformPosition(Mounts[Slot]->GetSocketLocation(TEXT("Muzzle")));
+            const FVector End=Frame.InverseTransformPosition(FleetEnds[Slot]);
+            if(Setup.Weapons[Slot]==JTSShop::Laser) Bright.Laser(Start,End,false,Now);
+            else Bright.Shot(Start,End,false,1-(FleetFlash[Slot]-Now)/.085f);
+        }
+    }
     if (State.bLaser && !LocalAim.IsNearlyZero())
         Bright.Laser(JTSRobot::Muzzle(Setup,Tilt,Lift,LocalAim,true),LocalAim,bHeavy,Now);
     if (Now<ShotUntil && Action==EJTSRobotAction::Ranged && !State.bBlade)

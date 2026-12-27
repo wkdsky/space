@@ -2,6 +2,14 @@
 #include "space/Planets/Mars/JTSMineSettlement.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/UI/SJTSWorkshop.h"
+#include "space/UI/SJTSMineCommand.h"
+#include "space/UI/JTSPrototypeHUD.h"
+#include "space/UI/JTSPrototypeHUDWidget.h"
+#include "space/Characters/JTSPlanetSurfaceCreature.h"
+#include "Camera/CameraTypes.h"
+#include "Components/WidgetComponent.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Widgets/Layout/SBorder.h"
 #include "space/Player/JTSPlayerController.h"
 #include "space/Core/JTSGameState.h"
 #include "Engine/World.h"
@@ -17,6 +25,30 @@
 
 void AJTSMineStation::SetupScreen()
 {
+    if(Mine && Action==EJTSMineAction::Assign && Slot>=0)
+    {
+        Title=FText::FromString(TEXT("全景指挥台"));
+        if(Slot!=0 || GetNetMode()==NM_DedicatedServer)return;
+        auto* Face=NewObject<UWidgetComponent>(this);
+        Face->SetupAttachment(Mesh);
+        Face->SetAbsolute(false,false,true);
+        Face->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Face->SetCastShadow(false);
+        Face->SetWindowFocusable(false);
+        Face->SetBlendMode(EWidgetBlendMode::Opaque);
+        Face->SetDrawSize({1480,184});
+        Face->SetRelativeScale3D(FVector(.5));
+        Face->SetManuallyRedraw(true);
+        Face->RegisterComponent();
+        Face->SetWorldLocationAndRotation(GetActorLocation()+GetActorUpVector()*2.,
+            FRotationMatrix::MakeFromXZ(GetActorUpVector(),GetActorForwardVector()).ToQuat());
+        Face->SetSlateWidget(SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+            .BorderBackgroundColor(FLinearColor(.004f,.018f,.035f)).HAlign(HAlign_Center).VAlign(VAlign_Center)
+            [SNew(STextBlock).Text(FText::FromString(TEXT("N   /   01          NOCTIS    ◇    全景指挥台          [ E ]    接入")))
+            .Font(FCoreStyle::GetDefaultFontStyle("Bold",38)).ColorAndOpacity(FLinearColor(.19f,.92f,1))]);
+        Face->RequestRenderUpdate();
+        return;
+    }
     if(!Mine || Action!=EJTSMineAction::Manufacture || Slot==1)return;
     Title=FText::FromString(Slot==0?TEXT("战略指挥"):TEXT("机器人工厂 · 俯视放置"));
     if(ActorHasTag(TEXT("IntegratedTouchPanel")))return;
@@ -64,6 +96,8 @@ void AJTSMineTerminal::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
     DOREPLIFETIME(AJTSMineTerminal,Station);
     DOREPLIFETIME(AJTSMineTerminal,Shop);
     DOREPLIFETIME(AJTSMineTerminal,Team);
+    DOREPLIFETIME(AJTSMineTerminal,GuardAlive);
+    DOREPLIFETIME(AJTSMineTerminal,Tracks);
     DOREPLIFETIME(AJTSMineTerminal,Sites);
     DOREPLIFETIME(AJTSMineTerminal,Enemies);
     DOREPLIFETIME(AJTSMineTerminal,Supply);
@@ -114,7 +148,45 @@ void AJTSMineTerminal::Refresh()
         {
             Team=S.Fleet;
             Capacity=S.FleetLimit();
-            if(Station->Slot==0){Sites=S.Plants;Enemies=S.Waves;}
+            if(Station->IsCommand())
+            {
+                Sites=S.Plants;
+                Enemies=S.Waves;
+                Tracks.Reset();
+                const FTransform Frame=Mine.GetActorTransform();
+                auto Track=[&](int32 Guard,int32 Unit,int32 Wave,int32 Tier,AActor* Body,FVector Fallback)
+                {
+                    auto& Sample=Tracks.AddDefaulted_GetRef();
+                    Sample.Guard=Guard;
+                    Sample.Unit=Unit;
+                    Sample.Wave=Wave;
+                    Sample.Tier=Tier;
+                    Sample.Body=Body;
+                    Sample.Local=Frame.InverseTransformPosition(Body?Body->GetActorLocation():Fallback);
+                };
+                GuardAlive.Reset();
+                for(int32 I=0;I<Mine.Guards.Num();++I)
+                {
+                    const bool Alive=S.Guards.IsValidIndex(I) && S.Guards[I]>0;
+                    GuardAlive.Add(Alive);
+                    if(Alive && Mine.Sentries.IsValidIndex(I) && Mine.Sentries[I].Actor.IsValid())
+                        Track(I,-1,-1,Mine.Guards[I].Model,Mine.Sentries[I].Actor.Get(),Mine.Guards[I].Point);
+                }
+                for(int32 K=0;K<S.Waves.Num();++K)
+                {
+                    const auto& W=S.Waves[K];
+                    if(W.Model<0 || W.HP<=0 || W.Distance<0)continue;
+                    auto* Bot=Mine.Mobile.IsValidIndex(K)?Mine.Mobile[K].Actor.Get():nullptr;
+                    Track(-1,-1,K,W.Model,Bot,Mine.WavePoint(W));
+                }
+                for(int32 I=0;I<Team.Num();++I)
+                {
+                    const auto& B=Team[I];
+                    if(B.Bay!=EJTSMineBay::Field)continue;
+                    auto* Robot=Mine.Units.IsValidIndex(I)?Mine.Units[I].Get():nullptr;
+                    Track(-1,I,-1,B.Model,Robot,Mine.FleetPoint(B));
+                }
+            }
             else
             {
                 Mine.PublishSkills();
@@ -126,7 +198,13 @@ void AJTSMineTerminal::Refresh()
             }
         }
     }
-    if(!Screen && IsValid(Station) && Station->Mine)Show();
+    if(IsValid(Station) && Station->Mine)
+    {
+        if(!Screen)Show();
+        if(Screen && Station->IsCommand())
+            if(auto* PC=Cast<APlayerController>(GetOwner());PC && PC->IsLocalController())
+                RefreshFeed(*Station->Mine,*PC);
+    }
 }
 float AJTSMineTerminal::AvailableKg() const
 {
@@ -140,6 +218,29 @@ void AJTSMineTerminal::Show()
     auto* View=GetWorld()->GetGameViewport();
     if(!View || !PC || !PC->IsLocalController())return;
     if(Station->Action==EJTSMineAction::Research) Screen=SNew(SJTSReclaimSkillTree).Session(this);
+    else if(Station->IsCommand())
+    {
+        PreviousView=PC->GetViewTarget();
+        if(auto* HUD=Cast<AJTSPrototypeHUD>(PC->GetHUD()))
+        {
+            if(auto* Widget=HUD->GetPrototypeWidget())
+            {
+                RestoreHud=[Weak=TWeakObjectPtr<UJTSPrototypeHUDWidget>(Widget),Visibility=Widget->GetVisibility()]()
+                {
+                    if(Weak.IsValid())Weak->SetVisibility(Visibility);
+                };
+                Widget->SetVisibility(ESlateVisibility::Collapsed);
+            }
+        }
+        for(AActor* Cover:Station->Mine->VisorOccluders)
+            if(IsValid(Cover) && !PC->HiddenActors.Contains(Cover))
+            {
+                PC->HiddenActors.Add(Cover);
+                HiddenForView.Add(Cover);
+            }
+        PC->SetViewTarget(this);
+        Screen=SNew(SJTSMineCommand).Session(this);
+    }
     else Screen=SNew(SJTSWorkshop).Session(this);
     View->AddViewportWidgetContent(Screen.ToSharedRef(),500);
     PreviousCursor=PC->bShowMouseCursor;
@@ -154,9 +255,14 @@ void AJTSMineTerminal::EndPlay(EEndPlayReason::Type Reason)
         if(auto* View=GetWorld()->GetGameViewport())View->RemoveViewportWidgetContent(Screen.ToSharedRef());
         if(auto* PC=Cast<APlayerController>(GetOwner()))
         {
+            for(auto& Badge:HiddenBadges)PC->HiddenPrimitiveComponents.Remove(Badge);
+            for(auto& Cover:HiddenForView)if(Cover.IsValid())PC->HiddenActors.Remove(Cover.Get());
+            if(PC->GetViewTarget()==this)
+                PC->SetViewTarget(PreviousView.IsValid()?PreviousView.Get():PC->GetPawn());
             PC->bShowMouseCursor=PreviousCursor;
             PC->SetInputMode(FInputModeGameOnly());
         }
+        if(RestoreHud)RestoreHud();
         Screen.Reset();
     }
     Super::EndPlay(Reason);
@@ -179,28 +285,69 @@ void AJTSMineTerminal::Undo_Implementation(int32 Revision,const TArray<int32>& C
     ForceNetUpdate();
 }
 
+void AJTSMineTerminal::CalcCamera(float DeltaTime,FMinimalViewInfo& Out)
+{
+    const auto* Mine=IsValid(Station)?Station->Mine.Get():nullptr;
+    if(!Mine || !Station->IsCommand()){Super::CalcCamera(DeltaTime,Out);return;}
+    const FTransform Frame=Mine->GetActorTransform();
+    MoveFeed(*Mine,DeltaTime);
+    Out.Location=Frame.TransformPosition(Mine->ObservationEye);
+    const FVector Forward=(Frame.GetLocation()-Out.Location).GetSafeNormal();
+    Out.Rotation=FRotationMatrix::MakeFromXY(Forward,Mine->GetActorRightVector()).Rotator();
+    int32 W=0,H=0;
+    if(auto* PC=Cast<APlayerController>(GetOwner()))PC->GetViewportSize(W,H);
+    const float Aspect=H>0?float(W)/H:16.f/9;
+    Out.AspectRatioAxisConstraint=AspectRatio_MaintainXFOV;
+    Out.bConstrainAspectRatio=false;
+    Out.FOV=Out.DesiredFOV=FMath::RadiansToDegrees(2.f*FMath::Atan(FMath::Max(1.02f,(Team.Num()>18?.76f:.66f)*Aspect)/Magnification));
+    Out.OffCenterProjectionOffset=LensOffset;
+    // Section the rock above the gallery without affecting the other players.
+    Out.PerspectiveNearClipPlane=Mine->ObservationEye.Size()*.765f;
+}
+
+void AJTSMineTerminal::Deploy_Implementation(const TArray<int32>& Selection,int32 District,int32 Stage)
+{
+    if(!Allowed() || !Station->IsCommand() || !Station->Mine->Stations.Contains(Station) ||
+        District< -1 || District>=4 || Stage< -1 || Stage>=5 || (District<0 && Stage>=0))return;
+    auto& Mine=*Station->Mine;
+    auto& Fleet=Mine.State().Fleet;
+    if(Selection.IsEmpty() || Selection.Num()>Fleet.Num() || Selection.Num()>36)return;
+    for(int32 Id:Selection)if(!Fleet.IsValidIndex(Id))return;
+    int32 Count=0;
+    for(int32 Id:Selection)
+    {
+        auto& B=Fleet[Id];
+        if(B.Wait>0 || B.Repair || B.HP<=0 || (B.Target==District && B.TargetStage==Stage))continue;
+        B.Target=District;
+        B.TargetStage=Stage;
+        if(B.Route>=0)
+        {
+            const auto* Stop=Mine.Guards.FindByPredicate([&](const auto& G){return G.District==District && G.Stage==Stage;});
+            if(B.Route!=District || (Stop && Stop->Along<B.Distance)) B.Returning=true;
+        }
+        ++Count;
+    }
+    if(Count)Mine.Expedition->RequestSave();
+    Notice=Count?FString::Printf(TEXT("已调度 %d 台"),Count):TEXT("任务未变或机体检修中");
+    Refresh();
+    ForceNetUpdate();
+}
+
 void AJTSMineTerminal::Submit_Implementation(const FShopOrder& O)
 {
     if(O.Op==EShopOp::Close || !Allowed()){Destroy();return;}
-    if(Station->Action!=EJTSMineAction::Manufacture)return;
     auto& Mine=*Station->Mine;
     auto& S=Mine.State();
-    Notice.Empty();
-    if(Station->Slot==0)
+    if(Station->IsCommand())
     {
-        if(O.Op!=EShopOp::Dispatch || O.A< -1 || O.A>=S.Fleet.Num() || O.B< -1 || O.B>3)return;
-        for(int I=0;I<S.Fleet.Num();++I)
-        {
-            auto& B=S.Fleet[I];
-            if((O.A<0 || O.A==I) && B.Wait<=0 && B.Target!=O.B)
-            {
-                B.Target=O.B;
-                if(B.Route>=0)B.Returning=true;
-            }
-        }
+        if(O.Op!=EShopOp::Dispatch || O.A< -1 || O.A>=S.Fleet.Num())return;
+        TArray<int32> Selection;
+        for(int32 I=0;I<S.Fleet.Num();++I)if(O.A<0 || O.A==I)Selection.Add(I);
+        Deploy_Implementation(Selection,O.B,-1);
+        return;
     }
-    else if(Station->IsTable())Notice=History.Apply(S,O);
-    else return;
+    if(!Station->IsTable())return;
+    Notice=History.Apply(S,O);
     if(Notice.IsEmpty())Mine.Expedition->RequestSave();
     Refresh();
     ForceNetUpdate();

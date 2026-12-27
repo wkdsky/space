@@ -22,15 +22,18 @@ public:
 	bool Knows(EJTSItemId Id, FName Species=NAME_None) const;
 	void SetCatalog(UJTSAnalysisCatalog* Value);
 	bool Analyze(const FJTSItemInstance& Item);
+	bool RegisterEcoSpecimens();
 	void ObservePickup(const FJTSItemInstance& Item);
 	const FJTSAnalyzedTypeRecord* GetRecord(EJTSItemId Id, FName Species=NAME_None) const;
-	UJTSAnalysisCatalog* GetCatalog() const { return Catalog; }
+	UJTSAnalysisCatalog* GetCatalog() const { return ExtendedCatalog ? ExtendedCatalog.Get() : Catalog.Get(); }
 	const TArray<FJTSAnalyzedTypeRecord>& GetRecords() const { return Records; }
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 protected:
 	virtual void BeginPlay() override;
 private:
 	void Persist();
-	UPROPERTY(Replicated) TObjectPtr<UJTSAnalysisCatalog> Catalog;
+	UFUNCTION() void OnRep_Catalog();
+	UPROPERTY(Transient) TObjectPtr<UJTSAnalysisCatalog> ExtendedCatalog;
+	UPROPERTY(ReplicatedUsing=OnRep_Catalog) TObjectPtr<UJTSAnalysisCatalog> Catalog;
 	UPROPERTY(Replicated) TArray<FJTSAnalyzedTypeRecord> Records;
 };

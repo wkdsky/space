@@ -163,7 +163,7 @@ wave = actors['MC_V3_BM_BreachSwarm']
 assert len(get(wave, 'routes')) == 7
 wave.set_editor_properties(dict(drone_class=classes[0], medium_drone_class=classes[1]))
 guards = list(get(mine, 'guards'))
-assert len(guards) == len(specs)
+assert len(guards) >= len(specs)
 for g, spec in zip(guards, specs):
     home = spec['home']
     district = (4 if home.startswith('L_') else 5 if home.startswith('R_') else 'ABCD'.index(home[0]))

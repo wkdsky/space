@@ -1,0 +1,27 @@
+{
+  "SK_JTS_ThermalWorm_R4A2": {
+    "UntamedToTamed": {
+      "frames": 37,
+      "max_vertex_error_m": 1.2922838550366578e-06,
+      "worst_frame": 25
+    },
+    "TamedToUntamed": {
+      "frames": 37,
+      "max_vertex_error_m": 1.2922838550366578e-06,
+      "worst_frame": 11
+    }
+  },
+  "SK_JTS_ThermalWorm_Juvenile_R4A2": {
+    "UntamedToTamed": {
+      "frames": 37,
+      "max_vertex_error_m": 8.765126153775782e-07,
+      "worst_frame": 12
+    },
+    "TamedToUntamed": {
+      "frames": 37,
+      "max_vertex_error_m": 8.765126153775782e-07,
+      "worst_frame": 24
+    }
+  },
+  "specimen_max_error_m": 1.8189185285171422e-07
+}

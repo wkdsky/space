@@ -25,6 +25,7 @@ struct FJTSMineUnit
     UPROPERTY() int32 Route=-1;
     float StatScale() const { return bEnhanced ? 1.25f : 1.f; }
     UPROPERTY() int32 Target=-1;
+    UPROPERTY() int32 TargetStage=INDEX_NONE;
     UPROPERTY() float Distance=0;
     UPROPERTY() float HP=0;
     UPROPERTY() float Wait=0;

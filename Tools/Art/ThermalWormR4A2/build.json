@@ -1,0 +1,682 @@
+[
+  {
+    "name": "SK_JTS_ThermalWorm_R4A2",
+    "vertices": 10768,
+    "tris": 21112,
+    "non_manifold": 0,
+    "rest_length_m": 1.895648330450058,
+    "bones": {
+      "Root": null,
+      "Spine_11": "Root",
+      "Spine_10": "Spine_11",
+      "Spine_09": "Spine_10",
+      "Spine_08": "Spine_09",
+      "Spine_07": "Spine_08",
+      "Spine_06": "Spine_07",
+      "Spine_05": "Spine_06",
+      "Spine_04": "Spine_05",
+      "Spine_03": "Spine_04",
+      "Spine_02": "Spine_03",
+      "Spine_01": "Spine_02",
+      "Neck_Collar_Sheath": "Spine_01",
+      "Head_Root_Tuck": "Neck_Collar_Sheath",
+      "InnerMaw_Retract": "Head_Root_Tuck",
+      "Petal_UL": "Head_Root_Tuck",
+      "Petal_LL": "Head_Root_Tuck",
+      "Petal_LR": "Head_Root_Tuck",
+      "Petal_UR": "Head_Root_Tuck",
+      "Seg_01_Plate_1": "Spine_01",
+      "Seg_01_Plate_2": "Spine_01",
+      "Seg_01_Plate_3": "Spine_01",
+      "Seg_01_Plate_4": "Spine_01",
+      "Seg_01_Plate_5": "Spine_01",
+      "Seg_02_Plate_1": "Spine_02",
+      "Seg_02_Plate_2": "Spine_02",
+      "Seg_02_Plate_3": "Spine_02",
+      "Seg_02_Plate_4": "Spine_02",
+      "Seg_02_Plate_5": "Spine_02",
+      "Seg_03_Plate_1": "Spine_03",
+      "Seg_03_Plate_2": "Spine_03",
+      "Seg_03_Plate_3": "Spine_03",
+      "Seg_03_Plate_4": "Spine_03",
+      "Seg_03_Plate_5": "Spine_03",
+      "Seg_04_Plate_1": "Spine_04",
+      "Seg_04_Plate_2": "Spine_04",
+      "Seg_04_Plate_3": "Spine_04",
+      "Seg_04_Plate_4": "Spine_04",
+      "Seg_04_Plate_5": "Spine_04",
+      "Seg_05_Plate_1": "Spine_05",
+      "Seg_05_Plate_2": "Spine_05",
+      "Seg_05_Plate_3": "Spine_05",
+      "Seg_05_Plate_4": "Spine_05",
+      "Seg_05_Plate_5": "Spine_05",
+      "Seg_06_Plate_1": "Spine_06",
+      "Seg_06_Plate_2": "Spine_06",
+      "Seg_06_Plate_3": "Spine_06",
+      "Seg_06_Plate_4": "Spine_06",
+      "Seg_06_Plate_5": "Spine_06",
+      "Seg_07_Plate_1": "Spine_07",
+      "Seg_07_Plate_2": "Spine_07",
+      "Seg_07_Plate_3": "Spine_07",
+      "Seg_07_Plate_4": "Spine_07",
+      "Seg_07_Plate_5": "Spine_07",
+      "Seg_08_Plate_1": "Spine_08",
+      "Seg_08_Plate_2": "Spine_08",
+      "Seg_08_Plate_3": "Spine_08",
+      "Seg_08_Plate_4": "Spine_08",
+      "Seg_08_Plate_5": "Spine_08",
+      "Seg_09_Plate_1": "Spine_09",
+      "Seg_09_Plate_2": "Spine_09",
+      "Seg_09_Plate_3": "Spine_09",
+      "Seg_09_Plate_4": "Spine_09",
+      "Seg_09_Plate_5": "Spine_09",
+      "Seg_10_Plate_1": "Spine_10",
+      "Seg_10_Plate_2": "Spine_10",
+      "Seg_10_Plate_3": "Spine_10",
+      "Seg_10_Plate_4": "Spine_10",
+      "Seg_10_Plate_5": "Spine_10"
+    },
+    "segments": 10,
+    "groups": {
+      "Belly": 1464,
+      "Dorsal": 3000,
+      "Tail": 80,
+      "Collar": 480,
+      "Petal_UL": 614,
+      "Orbit": 432,
+      "Eye": 480,
+      "Glint": 144,
+      "Petal_LL": 614,
+      "Petal_LR": 614,
+      "Petal_UR": 614,
+      "Gullet": 1056,
+      "Enamel": 1176
+    },
+    "material_slots": [
+      "M_Worm_MineralArmor",
+      "M_Worm_ThermalSeams",
+      "M_Worm_VentralSlate",
+      "M_Worm_Maw_Teeth",
+      "M_Worm_CrystalEyes"
+    ],
+    "closed_teeth_hits": {
+      "Belly": 0,
+      "Dorsal": 0,
+      "Tail": 0,
+      "Collar": 0,
+      "Petal_UL": 0,
+      "Orbit": 0,
+      "Eye": 0,
+      "Glint": 0,
+      "Petal_LL": 0,
+      "Petal_LR": 0,
+      "Petal_UR": 0,
+      "shell": 0
+    },
+    "closed_sheath_hits": {
+      "Belly": 0,
+      "Dorsal": 0,
+      "Tail": 0,
+      "Collar": 0,
+      "Petal_UL": 0,
+      "Orbit": 0,
+      "Eye": 0,
+      "Glint": 0,
+      "Petal_LL": 0,
+      "Petal_LR": 0,
+      "Petal_UR": 0,
+      "shell": 0
+    },
+    "closed_tooth_vertex_shell_min_mm": 111.85139417648315,
+    "closed_axial_setback_mm": 252.32595825195312,
+    "max_join_mm": 2.9802322387695312e-05,
+    "unseated_frames": [],
+    "samples": 147,
+    "intrusions": [],
+    "open_panel_contacts": [],
+    "heat_max_error": 3.774960836144814e-07,
+    "reverse_max_error_m": 0.0,
+    "keys": [
+      {
+        "frame": 0.0,
+        "heat": 1.0,
+        "neck": [
+          -6.05359673500061e-08,
+          -1.4118609215074684e-07,
+          0.6788895130157471
+        ],
+        "keys": [
+          1.0
+        ]
+      },
+      {
+        "frame": 12.6,
+        "heat": 0.34124991297721863,
+        "neck": [
+          0.00031714513897895813,
+          -7.569394074380398e-05,
+          0.5834686756134033
+        ],
+        "keys": [
+          0.6499998569488525
+        ]
+      },
+      {
+        "frame": 25.2,
+        "heat": 0.1575000137090683,
+        "neck": [
+          2.3635104298591614e-05,
+          -0.0001843143254518509,
+          0.35630831122398376
+        ],
+        "keys": [
+          0.29999998211860657
+        ]
+      },
+      {
+        "frame": 36.0,
+        "heat": 0.0,
+        "neck": [
+          9.639188647270203e-08,
+          2.076849341392517e-07,
+          0.2892799377441406
+        ],
+        "keys": [
+          0.0
+        ]
+      }
+    ],
+    "original": {
+      "file": "SourceArt\\ThermalWorm\\SK_JTS_ThermalWorm.blend",
+      "fps": 30,
+      "actions": {
+        "Anim_TamedToUntamed": [
+          0.0,
+          36.0
+        ],
+        "Anim_UntamedToTamed": [
+          0.0,
+          36.0
+        ]
+      },
+      "bones": {
+        "Root": null,
+        "Spine_11": "Root",
+        "Spine_10": "Spine_11",
+        "Spine_09": "Spine_10",
+        "Spine_08": "Spine_09",
+        "Spine_07": "Spine_08",
+        "Spine_06": "Spine_07",
+        "Spine_05": "Spine_06",
+        "Spine_04": "Spine_05",
+        "Spine_03": "Spine_04",
+        "Spine_02": "Spine_03",
+        "Spine_01": "Spine_02",
+        "Neck_Collar_Sheath": "Spine_01",
+        "Head_Root_Tuck": "Neck_Collar_Sheath",
+        "InnerMaw_Retract": "Head_Root_Tuck",
+        "Petal_UL": "Head_Root_Tuck",
+        "Petal_UR": "Head_Root_Tuck",
+        "Petal_LL": "Head_Root_Tuck",
+        "Petal_LR": "Head_Root_Tuck",
+        "Seg_01_Plate_1": "Spine_01",
+        "Seg_01_Plate_2": "Spine_01",
+        "Seg_01_Plate_3": "Spine_01",
+        "Seg_01_Plate_4": "Spine_01",
+        "Seg_01_Plate_5": "Spine_01",
+        "Seg_02_Plate_1": "Spine_02",
+        "Seg_02_Plate_2": "Spine_02",
+        "Seg_02_Plate_3": "Spine_02",
+        "Seg_02_Plate_4": "Spine_02",
+        "Seg_02_Plate_5": "Spine_02",
+        "Seg_03_Plate_1": "Spine_03",
+        "Seg_03_Plate_2": "Spine_03",
+        "Seg_03_Plate_3": "Spine_03",
+        "Seg_03_Plate_4": "Spine_03",
+        "Seg_03_Plate_5": "Spine_03",
+        "Seg_04_Plate_1": "Spine_04",
+        "Seg_04_Plate_2": "Spine_04",
+        "Seg_04_Plate_3": "Spine_04",
+        "Seg_04_Plate_4": "Spine_04",
+        "Seg_04_Plate_5": "Spine_04",
+        "Seg_05_Plate_1": "Spine_05",
+        "Seg_05_Plate_2": "Spine_05",
+        "Seg_05_Plate_3": "Spine_05",
+        "Seg_05_Plate_4": "Spine_05",
+        "Seg_05_Plate_5": "Spine_05",
+        "Seg_06_Plate_1": "Spine_06",
+        "Seg_06_Plate_2": "Spine_06",
+        "Seg_06_Plate_3": "Spine_06",
+        "Seg_06_Plate_4": "Spine_06",
+        "Seg_06_Plate_5": "Spine_06",
+        "Seg_07_Plate_1": "Spine_07",
+        "Seg_07_Plate_2": "Spine_07",
+        "Seg_07_Plate_3": "Spine_07",
+        "Seg_07_Plate_4": "Spine_07",
+        "Seg_07_Plate_5": "Spine_07",
+        "Seg_08_Plate_1": "Spine_08",
+        "Seg_08_Plate_2": "Spine_08",
+        "Seg_08_Plate_3": "Spine_08",
+        "Seg_08_Plate_4": "Spine_08",
+        "Seg_08_Plate_5": "Spine_08",
+        "Seg_09_Plate_1": "Spine_09",
+        "Seg_09_Plate_2": "Spine_09",
+        "Seg_09_Plate_3": "Spine_09",
+        "Seg_09_Plate_4": "Spine_09",
+        "Seg_09_Plate_5": "Spine_09",
+        "Seg_10_Plate_1": "Spine_10",
+        "Seg_10_Plate_2": "Spine_10",
+        "Seg_10_Plate_3": "Spine_10",
+        "Seg_10_Plate_4": "Spine_10",
+        "Seg_10_Plate_5": "Spine_10"
+      },
+      "vertices": 14372,
+      "tris": 27792,
+      "material_slots": [
+        "M_Worm_MineralArmor",
+        "M_Worm_ThermalSeams",
+        "M_Worm_CuteFace_Skin",
+        "M_Worm_Maw_Teeth",
+        "M_Worm_CuteEyes"
+      ],
+      "rest_length_m": 1.899999976158142
+    },
+    "same_hierarchy": true,
+    "fbx": {
+      "bytes": 1846540,
+      "bones": 69,
+      "collar_parent": "Spine_01",
+      "shape_keys": [
+        "Basis",
+        "RollSheath"
+      ],
+      "actions": {
+        "Armature|TamedToUntamed": [
+          [
+            0.0,
+            36.0
+          ],
+          []
+        ],
+        "Armature|UntamedToTamed": [
+          [
+            0.0,
+            36.0
+          ],
+          []
+        ],
+        "Key|TamedToUntamed": [
+          [
+            0.0,
+            36.0
+          ],
+          [
+            [
+              "key_blocks[\"RollSheath\"].value",
+              0.0,
+              0.5000000596046448,
+              1.0
+            ]
+          ]
+        ],
+        "Key|UntamedToTamed": [
+          [
+            0.0,
+            36.0
+          ],
+          [
+            [
+              "key_blocks[\"RollSheath\"].value",
+              1.0,
+              0.5000000596046448,
+              0.0
+            ]
+          ]
+        ]
+      },
+      "triangles": 21112,
+      "slots": 5,
+      "uv": 1
+    }
+  },
+  {
+    "name": "SK_JTS_ThermalWorm_Juvenile_R4A2",
+    "vertices": 7508,
+    "tris": 14732,
+    "non_manifold": 0,
+    "rest_length_m": 1.1455240547657013,
+    "bones": {
+      "Root": null,
+      "Spine_11": "Root",
+      "Spine_10": "Spine_11",
+      "Spine_09": "Spine_10",
+      "Spine_08": "Spine_09",
+      "Spine_07": "Spine_08",
+      "Spine_06": "Spine_07",
+      "Spine_05": "Spine_06",
+      "Spine_04": "Spine_05",
+      "Spine_03": "Spine_04",
+      "Spine_02": "Spine_03",
+      "Spine_01": "Spine_02",
+      "Neck_Collar_Sheath": "Spine_01",
+      "Head_Root_Tuck": "Neck_Collar_Sheath",
+      "InnerMaw_Retract": "Head_Root_Tuck",
+      "Petal_UL": "Head_Root_Tuck",
+      "Petal_LL": "Head_Root_Tuck",
+      "Petal_LR": "Head_Root_Tuck",
+      "Petal_UR": "Head_Root_Tuck",
+      "Seg_01_Plate_1": "Spine_01",
+      "Seg_01_Plate_2": "Spine_01",
+      "Seg_01_Plate_3": "Spine_01",
+      "Seg_01_Plate_4": "Spine_01",
+      "Seg_01_Plate_5": "Spine_01",
+      "Seg_02_Plate_1": "Spine_02",
+      "Seg_02_Plate_2": "Spine_02",
+      "Seg_02_Plate_3": "Spine_02",
+      "Seg_02_Plate_4": "Spine_02",
+      "Seg_02_Plate_5": "Spine_02",
+      "Seg_03_Plate_1": "Spine_03",
+      "Seg_03_Plate_2": "Spine_03",
+      "Seg_03_Plate_3": "Spine_03",
+      "Seg_03_Plate_4": "Spine_03",
+      "Seg_03_Plate_5": "Spine_03",
+      "Seg_04_Plate_1": "Spine_04",
+      "Seg_04_Plate_2": "Spine_04",
+      "Seg_04_Plate_3": "Spine_04",
+      "Seg_04_Plate_4": "Spine_04",
+      "Seg_04_Plate_5": "Spine_04",
+      "Seg_05_Plate_1": "Spine_05",
+      "Seg_05_Plate_2": "Spine_05",
+      "Seg_05_Plate_3": "Spine_05",
+      "Seg_05_Plate_4": "Spine_05",
+      "Seg_05_Plate_5": "Spine_05",
+      "Seg_06_Plate_1": "Spine_06",
+      "Seg_06_Plate_2": "Spine_06",
+      "Seg_06_Plate_3": "Spine_06",
+      "Seg_06_Plate_4": "Spine_06",
+      "Seg_06_Plate_5": "Spine_06",
+      "Seg_07_Plate_1": "Spine_07",
+      "Seg_07_Plate_2": "Spine_07",
+      "Seg_07_Plate_3": "Spine_07",
+      "Seg_07_Plate_4": "Spine_07",
+      "Seg_07_Plate_5": "Spine_07",
+      "Seg_08_Plate_1": "Spine_08",
+      "Seg_08_Plate_2": "Spine_08",
+      "Seg_08_Plate_3": "Spine_08",
+      "Seg_08_Plate_4": "Spine_08",
+      "Seg_08_Plate_5": "Spine_08",
+      "Seg_09_Plate_1": "Spine_09",
+      "Seg_09_Plate_2": "Spine_09",
+      "Seg_09_Plate_3": "Spine_09",
+      "Seg_09_Plate_4": "Spine_09",
+      "Seg_09_Plate_5": "Spine_09",
+      "Seg_10_Plate_1": "Spine_10",
+      "Seg_10_Plate_2": "Spine_10",
+      "Seg_10_Plate_3": "Spine_10",
+      "Seg_10_Plate_4": "Spine_10",
+      "Seg_10_Plate_5": "Spine_10"
+    },
+    "segments": 7,
+    "groups": {
+      "Belly": 580,
+      "Dorsal": 2520,
+      "Tail": 80,
+      "Collar": 384,
+      "Petal_UL": 392,
+      "Orbit": 432,
+      "Eye": 480,
+      "Glint": 144,
+      "Petal_LL": 392,
+      "Petal_LR": 392,
+      "Petal_UR": 392,
+      "Gullet": 792,
+      "Enamel": 528
+    },
+    "material_slots": [
+      "M_Worm_MineralArmor_Young",
+      "M_Worm_ThermalSeams_Young",
+      "M_Worm_VentralSlate_Young",
+      "M_Worm_Maw_Teeth_Young",
+      "M_Worm_CrystalEyes_Young"
+    ],
+    "closed_teeth_hits": {
+      "Belly": 0,
+      "Dorsal": 0,
+      "Tail": 0,
+      "Collar": 0,
+      "Petal_UL": 0,
+      "Orbit": 0,
+      "Eye": 0,
+      "Glint": 0,
+      "Petal_LL": 0,
+      "Petal_LR": 0,
+      "Petal_UR": 0,
+      "shell": 0
+    },
+    "closed_sheath_hits": {
+      "Belly": 0,
+      "Dorsal": 0,
+      "Tail": 0,
+      "Collar": 0,
+      "Petal_UL": 0,
+      "Orbit": 0,
+      "Eye": 0,
+      "Glint": 0,
+      "Petal_LL": 0,
+      "Petal_LR": 0,
+      "Petal_UR": 0,
+      "shell": 0
+    },
+    "closed_tooth_vertex_shell_min_mm": 92.3590287566185,
+    "closed_axial_setback_mm": 175.54808044433594,
+    "max_join_mm": 2.9802322387695312e-05,
+    "unseated_frames": [],
+    "samples": 147,
+    "intrusions": [],
+    "open_panel_contacts": [],
+    "heat_max_error": 3.2186508180931384e-07,
+    "reverse_max_error_m": 0.0,
+    "keys": [
+      {
+        "frame": 0.0,
+        "heat": 1.0,
+        "neck": [
+          -1.019798219203949e-07,
+          -7.067876595101552e-08,
+          0.3476155698299408
+        ],
+        "keys": [
+          1.0
+        ]
+      },
+      {
+        "frame": 12.6,
+        "heat": 0.3412499725818634,
+        "neck": [
+          0.00015336251817643642,
+          -8.052343036979437e-05,
+          0.3061184883117676
+        ],
+        "keys": [
+          0.6499999761581421
+        ]
+      },
+      {
+        "frame": 25.2,
+        "heat": 0.15749995410442352,
+        "neck": [
+          8.307397365570068e-07,
+          -9.366404265165329e-05,
+          0.22935529053211212
+        ],
+        "keys": [
+          0.2999998927116394
+        ]
+      },
+      {
+        "frame": 36.0,
+        "heat": 0.0,
+        "neck": [
+          -4.0046870708465576e-08,
+          2.3469328880310059e-07,
+          0.2293899655342102
+        ],
+        "keys": [
+          0.0
+        ]
+      }
+    ],
+    "original": {
+      "file": "SourceArt\\ThermalWorm\\SK_JTS_ThermalWorm_Juvenile.blend",
+      "fps": 30,
+      "actions": {
+        "Anim_TamedToUntamed": [
+          0.0,
+          36.0
+        ],
+        "Anim_UntamedToTamed": [
+          0.0,
+          36.0
+        ]
+      },
+      "bones": {
+        "Root": null,
+        "Spine_11": "Root",
+        "Spine_10": "Spine_11",
+        "Spine_09": "Spine_10",
+        "Spine_08": "Spine_09",
+        "Spine_07": "Spine_08",
+        "Spine_06": "Spine_07",
+        "Spine_05": "Spine_06",
+        "Spine_04": "Spine_05",
+        "Spine_03": "Spine_04",
+        "Spine_02": "Spine_03",
+        "Spine_01": "Spine_02",
+        "Neck_Collar_Sheath": "Spine_01",
+        "Head_Root_Tuck": "Neck_Collar_Sheath",
+        "InnerMaw_Retract": "Head_Root_Tuck",
+        "Petal_UL": "Head_Root_Tuck",
+        "Petal_UR": "Head_Root_Tuck",
+        "Petal_LL": "Head_Root_Tuck",
+        "Petal_LR": "Head_Root_Tuck",
+        "Seg_01_Plate_1": "Spine_01",
+        "Seg_01_Plate_2": "Spine_01",
+        "Seg_01_Plate_3": "Spine_01",
+        "Seg_01_Plate_4": "Spine_01",
+        "Seg_01_Plate_5": "Spine_01",
+        "Seg_02_Plate_1": "Spine_02",
+        "Seg_02_Plate_2": "Spine_02",
+        "Seg_02_Plate_3": "Spine_02",
+        "Seg_02_Plate_4": "Spine_02",
+        "Seg_02_Plate_5": "Spine_02",
+        "Seg_03_Plate_1": "Spine_03",
+        "Seg_03_Plate_2": "Spine_03",
+        "Seg_03_Plate_3": "Spine_03",
+        "Seg_03_Plate_4": "Spine_03",
+        "Seg_03_Plate_5": "Spine_03",
+        "Seg_04_Plate_1": "Spine_04",
+        "Seg_04_Plate_2": "Spine_04",
+        "Seg_04_Plate_3": "Spine_04",
+        "Seg_04_Plate_4": "Spine_04",
+        "Seg_04_Plate_5": "Spine_04",
+        "Seg_05_Plate_1": "Spine_05",
+        "Seg_05_Plate_2": "Spine_05",
+        "Seg_05_Plate_3": "Spine_05",
+        "Seg_05_Plate_4": "Spine_05",
+        "Seg_05_Plate_5": "Spine_05",
+        "Seg_06_Plate_1": "Spine_06",
+        "Seg_06_Plate_2": "Spine_06",
+        "Seg_06_Plate_3": "Spine_06",
+        "Seg_06_Plate_4": "Spine_06",
+        "Seg_06_Plate_5": "Spine_06",
+        "Seg_07_Plate_1": "Spine_07",
+        "Seg_07_Plate_2": "Spine_07",
+        "Seg_07_Plate_3": "Spine_07",
+        "Seg_07_Plate_4": "Spine_07",
+        "Seg_07_Plate_5": "Spine_07",
+        "Seg_08_Plate_1": "Spine_08",
+        "Seg_08_Plate_2": "Spine_08",
+        "Seg_08_Plate_3": "Spine_08",
+        "Seg_08_Plate_4": "Spine_08",
+        "Seg_08_Plate_5": "Spine_08",
+        "Seg_09_Plate_1": "Spine_09",
+        "Seg_09_Plate_2": "Spine_09",
+        "Seg_09_Plate_3": "Spine_09",
+        "Seg_09_Plate_4": "Spine_09",
+        "Seg_09_Plate_5": "Spine_09",
+        "Seg_10_Plate_1": "Spine_10",
+        "Seg_10_Plate_2": "Spine_10",
+        "Seg_10_Plate_3": "Spine_10",
+        "Seg_10_Plate_4": "Spine_10",
+        "Seg_10_Plate_5": "Spine_10"
+      },
+      "vertices": 13772,
+      "tris": 26952,
+      "material_slots": [
+        "M_Worm_MineralArmor",
+        "M_Worm_ThermalSeams",
+        "M_Worm_CuteFace_Skin",
+        "M_Worm_Maw_Teeth",
+        "M_Worm_CuteEyes"
+      ],
+      "rest_length_m": 1.899999976158142
+    },
+    "same_hierarchy": true,
+    "fbx": {
+      "bytes": 1671388,
+      "bones": 69,
+      "collar_parent": "Spine_01",
+      "shape_keys": [
+        "Basis",
+        "RollSheath"
+      ],
+      "actions": {
+        "Armature|TamedToUntamed": [
+          [
+            0.0,
+            36.0
+          ],
+          []
+        ],
+        "Armature|UntamedToTamed": [
+          [
+            0.0,
+            36.0
+          ],
+          []
+        ],
+        "Key|TamedToUntamed": [
+          [
+            0.0,
+            36.0
+          ],
+          [
+            [
+              "key_blocks[\"RollSheath\"].value",
+              0.0,
+              0.49999991059303284,
+              1.0
+            ]
+          ]
+        ],
+        "Key|UntamedToTamed": [
+          [
+            0.0,
+            36.0
+          ],
+          [
+            [
+              "key_blocks[\"RollSheath\"].value",
+              1.0,
+              0.49999991059303284,
+              0.0
+            ]
+          ]
+        ]
+      },
+      "triangles": 14732,
+      "slots": 5,
+      "uv": 1
+    }
+  }
+]

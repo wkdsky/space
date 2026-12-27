@@ -21,6 +21,7 @@
 #include "Components/Border.h"
 #include "space/UI/FrontEnd/JTSGradientBar.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Camera/CameraActor.h"
 #include "EngineUtils.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
@@ -310,6 +311,38 @@ void UJTSFrontEndShellWidget::NativeTick(const FGeometry& G,float D)
 {
  Super::NativeTick(G,D);
  if (!SettingsModel || !GetOwningPlayer() || !GetWorld() || GetWorld()->bIsTearingDown) return;
+ // Use the replicated deadline so a late countdown update shortens the local shot.
+ if (bLobby)
+ {
+  const auto* State=GetWorld()->GetGameState<AJTSGameState>();
+  if (State && State->GetLaunchDeadline()>0)
+  {
+   if (!bDeparting)
+   {
+    bDeparting=true;
+    const auto* Profile=GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>()->Profile.Get();
+    for (TActorIterator<AJTSPreLaunchLobbyStage> It(GetWorld());It;++It)
+    {
+     It->RestoreCamera();
+     if (It->DepartureView && Profile && !Profile->bReducedMotion)
+     {
+      const float Remaining=FMath::Max(0.,State->GetLaunchDeadline()-State->GetSynchronizedServerTimeSeconds());
+      GetOwningPlayer()->SetViewTargetWithBlend(It->DepartureView.Get(),Remaining,VTBlend_Cubic,1.f,true);
+     }
+     break;
+    }
+    SetIsEnabled(false);
+   }
+   SetRenderOpacity(FMath::Max(0.f,GetRenderOpacity()-D*3.f));
+   return;
+  }
+  if (bDeparting)
+  {
+   bDeparting=false;
+   SetRenderOpacity(1.f);
+   SetIsEnabled(true);
+  }
+ }
  SettingsModel->Tick(); RefreshElapsed+=D;
  if (RefreshElapsed<.2f) return; RefreshElapsed=0;
  if (bLobby && !bProfileSent)

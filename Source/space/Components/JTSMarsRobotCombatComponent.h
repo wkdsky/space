@@ -40,9 +40,11 @@ class SPACE_API UJTSMarsRobotCombatComponent : public UActorComponent
 public:
     UJTSMarsRobotCombatComponent();
     void Orders(const FVector& Anchor,const TArray<AJTSCharacter*>& Players);
+    void SetDefence(class AJTSMineSettlement& OwnerMine,int32 SectorIndex,TConstArrayView<AActor*> Robots);
+    void RelaxFleet(UJTSMarsRobotMotionComponent& Motion);
     // Returns damage to the primary target. Only rail rounds carry damage beyond it.
     float FireFleet(UJTSMarsRobotMotionComponent& Motion,float Dt,float Power,const FVector& Aim,
-        float& ThroughDamage);
+        float& ThroughDamage,bool bDuel=false);
     void SetRoute(TArray<FVector> Points, const FVector& Facing, bool bRestored);
     bool HasRoute() const {return !Route.IsEmpty();}
     void Simulate(UJTSMarsRobotMotionComponent& Motion,float Now,float Dt);
@@ -50,6 +52,9 @@ public:
     AActor* GetCombatTarget() const {return Target.Get();}
 private:
     TWeakObjectPtr<class AJTSMineSettlement> Mine;
+    int32 Sector=INDEX_NONE;
+    TArray<TWeakObjectPtr<AActor>> Opponents;
+    bool InSightZone(const AActor* Actor) const;
     float NextMineSearch=0;
     float Reload[2]={};
     bool Clear(const FVector& Start,AActor* Player) const;

@@ -36,7 +36,7 @@ void AJTSItemSupplyRack::BeginPlay()
         Slots.Init(0,FMath::Clamp(SlotCount,1,32));
         for (int32 I=0;I<FMath::Clamp(Count,0,Slots.Num());++I) Slots[I]=1;
         Refresh();
-        GetWorldTimerManager().SetTimer(RefreshTimer,this,&ThisClass::Refresh,.25f,true);
+        if (!bFiniteSupply) GetWorldTimerManager().SetTimer(RefreshTimer,this,&ThisClass::Refresh,.25f,true);
     }
     OnRep_Slots();
 }
@@ -95,7 +95,7 @@ void AJTSItemSupplyRack::Interact_Implementation(APawn* Pawn)
 }
 void AJTSItemSupplyRack::Refresh()
 {
-    if (!HasAuthority() || ItemId==EJTSItemId::None) return;
+    if (bFiniteSupply || !HasAuthority() || ItemId==EJTSItemId::None) return;
     const auto* E=GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
     const bool Stopped=E && !StopFlag.IsNone() && E->GetSnapshot().FacilityFlagIds.Contains(StopFlag);
     if (Stopped)
@@ -132,7 +132,16 @@ void AJTSItemSupplyRack::RemoveSupplies()
     for (TActorIterator<AJTSWorldPickupActor> It(GetWorld());It;++It)
         if (It->GetItemInstance().ItemId==ItemId) It->Destroy();
 }
-void AJTSItemSupplyRack::OnRep_Slots() { OnSlotsChanged.Broadcast(); }
+void AJTSItemSupplyRack::OnRep_Slots()
+{
+    if (bFiniteSupply && SlotCount==1)
+    {
+        const bool Available=GetSupplyCount()!=0;
+        Mesh->SetVisibility(Available);
+        Mesh->SetCollisionEnabled(Available?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+    }
+    OnSlotsChanged.Broadcast();
+}
 void AJTSItemSupplyRack::EndPlay(const EEndPlayReason::Type Reason)
 {
     GetWorldTimerManager().ClearTimer(RefreshTimer); GetWorldTimerManager().ClearTimer(RefillTimer);

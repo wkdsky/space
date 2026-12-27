@@ -1,6 +1,8 @@
 #include "space/Components/JTSMarsRobotMotionComponent.h"
 
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "space/Core/JTSWorkshop.h"
 #include "Engine/SkeletalMesh.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/World/JTSPlanetAnchor.h"
@@ -446,11 +448,19 @@ void UJTSMarsRobotMotionComponent::ApplyPose(USkeletalMeshComponent& Mesh)
     EvaluatePose(Pose,Mesh.GetComponentTransform());
     if(Setup.bFleet && !Mounts.IsEmpty() && !Mounts.Contains(nullptr))
     {
-        // The factory replaces the sentry's rigid guns and melee tool.
+        const bool Melee=State.bBlade || State.bHammer || State.Action!=ERobotPoseAction::Ranged;
+        const int32 Tool=Setup.Tier==EJTSRobotTier::Medium ? Setup.Weapons.IndexOfByKey(JTSShop::Laser) : 0;
+        for(int32 I=0;I<Mounts.Num();++I)
+            Mounts[I]->SetVisibility(!Melee || I!=Tool);
+        // Restore the rig's flipping carriage and telescoping tool only for the strike.
         static const FName Stock[]={TEXT("J_Weapon_FrontGun"),TEXT("J_FixedLaser"),TEXT("J_CrystalCannon"),
             TEXT("J_Pitch"),TEXT("J_HammerSleeve1"),TEXT("J_HammerSleeve2"),TEXT("J_HammerHead")};
-        for(FName Name:Stock)
+        for(int32 I=0;I<UE_ARRAY_COUNT(Stock);++I)
+        {
+            if(Melee && I>=3)continue;
+            const FName Name=Stock[I];
             if(const int32* Index=Indices.Find(Name)) Pose[*Index].SetScale3D(FVector::ZeroVector);
+        }
     }
 }
 

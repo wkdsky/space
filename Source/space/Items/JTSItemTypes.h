@@ -59,7 +59,8 @@ enum class EJTSItemId : uint8
 	ClimbingRope UMETA(DisplayName = "Climbing Rope"),
 	WormKingPheromone UMETA(DisplayName = "蠕王信息素"),
 	Fertilizer UMETA(DisplayName = "生物肥料"),
-	NoctisEMP UMETA(DisplayName = "N1 EMP 爆弹")
+	NoctisEMP UMETA(DisplayName = "N1 EMP 爆弹"),
+	EcoProbeSpade UMETA(DisplayName = "工兵探测铲")
 };
 
 /** Item behavior is composed from these capability bits instead of mutually exclusive item classes. */
@@ -247,6 +248,7 @@ struct SPACE_API FJTSItemInstance
 	bool CanStackWith(const FJTSItemInstance& Other) const
 	{
 		if (IsEmpty() || Other.IsEmpty() || ItemId != Other.ItemId || SpecimenId != Other.SpecimenId) return false;
+		if (ItemId == EJTSItemId::CombinerCoreModule || ItemId == EJTSItemId::EcoProbeSpade) return false;
 		if (IsBiologicalCorpse() && CreatureLifeStage != Other.CreatureLifeStage) return false;
 		if (CredentialIds != Other.CredentialIds || bNeedsHandScan != Other.bNeedsHandScan) return false;
 		if (!IsStellar()) return true;
