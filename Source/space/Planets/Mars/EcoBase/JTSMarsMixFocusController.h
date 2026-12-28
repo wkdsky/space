@@ -19,6 +19,15 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void TickComponent(float Dt, ELevelTick Type, FActorComponentTickFunction* Tick) override;
 	UPROPERTY(BlueprintAssignable) FJTSMixHaptic Feedback;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+	void UseSpade(AJTSMarsEcoStation* Target);
+	void SetProbing(bool Held);
+	bool IsProbing() const;
+	void SolveSpadeGrip(FVector& Center,FQuat& Palm,float& Lean);
+	void StartSpadeStroke(FVector Target,FVector Normal,FVector Out,bool Toss);
+	void PoseSpade(UStaticMeshComponent* Tool, const FVector& Hand, double WrapCenter);
+	float GetSpadeSupport() const { return SupportAlpha; }
+	UFUNCTION(Server,Reliable) void ServerSetProbe(FGuid Item);
 	UFUNCTION(Server,Reliable) void ServerUseEco(AJTSMarsEcoStation* Port, FGuid Expected, int32 Revision);
 	UFUNCTION(Server,Reliable) void ServerBeginTube(AJTSMarsEcoStation* Port);
 	UFUNCTION(Server,Reliable) void ServerEndTube(AJTSMarsMixConsole* Hub, int32 Index, int32 Token);
@@ -30,6 +39,15 @@ public:
 	static float CubicEaseInOut(float Alpha);
 private:
 	friend class SJTSEcoFocus;
+	UPROPERTY(Replicated) FGuid ProbeItem;
+	float ProbeBlend=0;
+	double LastPoseTime=-1;
+	float SupportAlpha=0;
+	double StrokeTime=-2, ShaftGrip=41., GripOffset=41., SpadeLength=112.86, ProbeGround=0;
+	bool bThrowStone=false;
+	FVector StrokePoint=FVector::ZeroVector, StrokeNormal=FVector::ZeroVector, StrokeOut=FVector::ZeroVector;
+	FQuat SpadeOrientation=FQuat::Identity;
+	double LastSpadeUse=-1;
 	TWeakObjectPtr<AJTSMarsEcoStation> Station;
 	TWeakObjectPtr<APlayerController> PC;
 	TWeakObjectPtr<AActor> Previous;

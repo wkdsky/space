@@ -21,7 +21,30 @@
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Player/JTSCharacter.h"
 #include "space/Systems/JTSExpeditionSaveGame.h"
+#include "space/Systems/JTSLocalProfileSubsystem.h"
 #include "space/Systems/JTSExpeditionSubsystem.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSAvatarSaveRoundTrip,"JTS.Mars.AvatarAppearanceSave",
+ EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FJTSAvatarSaveRoundTrip::RunTest(const FString&)
+{
+ auto* Profile = NewObject<UJTSLocalProfileSave>();
+ auto& A = Profile->Appearance;
+ TestTrue(TEXT("Missing fields default to graphite / tape / plain"),
+  A.BeltColor == FColor(54,58,64) && A.ChestPatch == EJTSAvatarPatch::YellowTape && A.ShoulderPatch == EJTSAvatarPatch::None);
+ A.HelmetColor=FColor::Cyan; A.UpperColor=FColor::Magenta; A.LowerColor=FColor::Red; A.BeltColor=FColor::Yellow;
+ for (int32 I=0; I<8; ++I)
+ {
+  A.ChestPatch=EJTSAvatarPatch(I); A.ShoulderPatch=EJTSAvatarPatch(7-I);
+  TArray<uint8> Bytes;
+  if (!TestTrue(TEXT("write profile"),UGameplayStatics::SaveGameToMemory(Profile,Bytes))) return false;
+  auto* Copy=Cast<UJTSLocalProfileSave>(UGameplayStatics::LoadGameFromMemory(Bytes));
+  TestTrue(TEXT("four colors and independent patch pair"),Copy && Copy->Appearance==A && A.IsValid());
+ }
+ A.ShoulderPatch=EJTSAvatarPatch(8);
+ TestFalse(TEXT("invalid patch rejected"), A.IsValid());
+ return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSMarsEcoOptics,"JTS.Mars.EcoBase.M2",
 	EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
@@ -101,7 +124,7 @@ bool FJTSMarsEcoAuthority::RunTest(const FString&)
 	TestTrue(TEXT("POD 03 team flag without slot"),Hub->bBadge && Snapshot.EcoBase.bBadge && Inv->GetUsedSlotCount()==0 && !Port->CanInteract_Implementation(Pawn));
 	auto* Peer=W->SpawnActor<AJTSCharacter>(FVector(-120,240,0),FRotator::ZeroRotator);
 	TestFalse(TEXT("badge already shared with peer"),Port->CanInteract_Implementation(Peer));
-	TestTrue(TEXT("probe before/over/after"),Port->ProbePeriod(-100)>0 && Port->ProbePeriod(0)==0 && Port->ProbePeriod(100)>0);
+	TestTrue(TEXT("probe before/over/after"),FMath::IsNearlyEqual(Port->ProbePeriod(-75),.095f) && Port->ProbePeriod(-74)==0 && Port->ProbePeriod(74)==0 && Port->ProbePeriod(75)>0);
 	const auto Core=EJTSItemId::CombinerCoreModule;
 	const auto Spade=EJTSItemId::EcoProbeSpade;
 	TestTrue(TEXT("tools cannot stack"),Inv->GetEffectiveStackLimit(Core)==1 && Inv->GetEffectiveStackLimit(Spade)==1);
@@ -139,6 +162,35 @@ bool FJTSMarsEcoAuthority::RunTest(const FString&)
 	TestTrue(TEXT("A/B two, C zero"),Used.Num()==2 && !Inv->GetItemCount(Core));
 	Hub->Changed();
 	TestTrue(TEXT("three lamps no main power"),Hub->AllLines() && !Hub->bPowered && !Snapshot.FacilityFlagIds.Contains(Power));
+	// Race a peer for every physical roll, then replay the captured revision.
+	Port->Kind=EJTSEcoPort::Tape;
+	auto* PeerPC=W->SpawnActor<APlayerController>();
+	PeerPC->Possess(Peer);
+	if (!Peer->GetPlayerState()) Peer->SetPlayerState(W->SpawnActor<APlayerState>());
+	for (int32 J=0;J<12;++J)
+	{
+		Port->Index=J;
+		const int32 Seen=Port->Revision();
+		Hub->Use(Port,J%2?Pawn:Peer,FGuid(),Seen);
+		Hub->Use(Port,J%2?Peer:Pawn,FGuid(),Seen);
+		TestEqual(TEXT("one physical roll per transaction"),Port->Revision(),Seen+1);
+	}
+	TestEqual(TEXT("12 finite rolls"),Hub->TapeTakenMask,4095);
+	for (int32 J=0;J<3;++J)
+	{
+		auto& Line=Hub->Branches[J];
+		Line.WireState=EJTSEcoWire::Buried;
+		const int32 N=J?3:2;
+		for (int32 K=N-1;K>=0;--K)
+		{
+			TestTrue(TEXT("dig"),Line.DigOrPatch(K,N,0,Hub->TapeSpent));
+			TestFalse(TEXT("no free tape"),Line.DigOrPatch(K,N,0,Hub->TapeSpent));
+			TestTrue(TEXT("spend one"),Line.DigOrPatch(K,N,Hub->TapeTakenMask,Hub->TapeSpent));
+			TestFalse(TEXT("replay"),Line.DigOrPatch(K,N,Hub->TapeTakenMask,Hub->TapeSpent));
+			TestEqual(TEXT("whole branch required"),Line.IsLit(),K==0);
+		}
+	}
+	TestEqual(TEXT("4 rolls remain"),Hub->TapeSpent,8);
 	auto Device=UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::PortableCommunicator);
 	Inv->RestoreItems({Device},0);
 	Port->Kind=EJTSEcoPort::MainDock;
@@ -180,6 +232,40 @@ bool FJTSMarsEcoAuthority::RunTest(const FString&)
 	for (int32 I=0; I<4; ++I) First.Readings.At(I)=Hub->Puzzle()[0].goal[I];
 	First.StableSince=1;
 	First.Settle(Hub->Puzzle()[0],2);
+	// Real possess/claim paths for three concurrent owners and a fourth contender.
+	for (auto& Slot:Hub->Slots) Slot.Release();
+	TArray<AJTSCharacter*> Team={Pawn,Peer};
+	for (int32 J=2;J<4;++J)
+	{
+		auto* Member=W->SpawnActor<AJTSCharacter>(FVector(120,J==2?120:-120,0),FRotator::ZeroRotator);
+		W->SpawnActor<APlayerController>()->Possess(Member);
+		if (!Member->GetPlayerState()) Member->SetPlayerState(W->SpawnActor<APlayerState>());
+		Team.Add(Member);
+	}
+	TArray<AJTSMarsEcoStation*> Stations;
+	for (int32 J=0;J<3;++J)
+	{
+		auto* P=W->SpawnActor<AJTSMarsEcoStation>();
+		P->Hub=Hub; P->Kind=EJTSEcoPort::Tube; P->Index=J;
+		Stations.Add(P);
+		TestTrue(TEXT("independent station"),Hub->BeginTube(P,Team[J]));
+		TestFalse(TEXT("fourth excluded"),Hub->BeginTube(P,Team[3]));
+	}
+	W->TimeSeconds+=.25;
+	for (int32 J=0;J<3;++J)
+	{
+		auto& S=Hub->Slots[J];
+		Hub->AdjustTube(Team[J],J,S.Epoch,3+J,S.Readings,false);
+		Hub->AdjustTube(Team[3],J,S.Epoch,15,S.Readings,true);
+		TestEqual(TEXT("skip lost packets and isolate peers"),S.Seq,3+J);
+	}
+	Team[1]->GetController()->UnPossess();
+	Team[2]->SetActorLocation(FVector(1600,0,0));
+	Hub->Poll();
+	TestTrue(TEXT("disconnect and out of range"),First.OwnerPlayerState && !Hub->Slots[1].OwnerPlayerState && !Hub->Slots[2].OwnerPlayerState);
+	W->TimeSeconds+=4.1;
+	Hub->Poll();
+	TestFalse(TEXT("timeout releases stale owner"),IsValid(First.OwnerPlayerState));
 	Hub->Hold(Pawn,true);
 	TestFalse(TEXT("early breaker"),Hub->FinishHold(Pawn));
 	Hub->Hold(Pawn,false);
@@ -212,8 +298,19 @@ bool FJTSMarsEcoAuthority::RunTest(const FString&)
 	TArray<uint8> Bytes;
 	UGameplayStatics::SaveGameToMemory(Save,Bytes);
 	auto* Copy=Cast<UJTSExpeditionSaveGame>(UGameplayStatics::LoadGameFromMemory(Bytes));
-	TestTrue(TEXT("round trip"),Copy && Copy->Snapshot.EcoBase.LockedMask==7 && Copy->Snapshot.EcoBase.SpentCores.Num()==2 &&
+	TestTrue(TEXT("round trip"),Copy && Copy->Snapshot.EcoBase.TapeSpent==8 && Copy->Snapshot.EcoBase.TapeTakenMask==4095 &&
+		Copy->Snapshot.EcoBase.Branches[2].RepairedMask==7 && Copy->Snapshot.EcoBase.LockedMask==7 && Copy->Snapshot.EcoBase.SpentCores.Num()==2 &&
 		Copy->Snapshot.EcoBase.LabDevice.InstanceId==Device.InstanceId && Copy->Snapshot.AnalyzedTypes.Num()==5 && Copy->Snapshot.EcoBase.bPowered);
+	FJTSEcoSave R5;
+	R5.Schema=1;
+	R5.Branches.SetNum(3);
+	R5.Branches[1].WireState=EJTSEcoWire::Exposed;
+	R5.Branches[2].WireState=EJTSEcoWire::Repaired;
+	TSet<FName> NoFlags;
+	R5.Migrate(NoFlags);
+	R5.Migrate(NoFlags);
+	TestTrue(TEXT("R5 migration idempotent"),R5.Schema==2 && R5.Branches[1].FoundMask==1 &&
+		R5.Branches[2].RepairedMask==255 && !R5.TapeSpent);
 	FJTSEcoSave Old;
 	TSet<FName> Flags={TEXT("Mars_Sector_A_Repaired"),TEXT("Mars_Sector_B_Repaired"),TEXT("Mars_Sector_C_Repaired")};
 	Old.Migrate(Flags);
@@ -320,7 +417,7 @@ bool FJTSMarsEcoScreenTest::RunTest(const FString&)
 // Opt-in standalone PIE fixture. Only changes the disposable presentation state in this world.
 // The authority automation case above separately verifies inventory, occupancy, hold and saving.
 static FAutoConsoleCommandWithWorldAndArgs GEcoReview(
-	TEXT("JTS.Eco.Review"),TEXT("Isolated PIE only (-EcoReview): blackout, lit, solar, focus <index>, release."),
+	TEXT("JTS.Eco.Review"),TEXT("Isolated PIE only (-EcoReview): blackout, lit, solar, goals, focus <index>, release."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args,UWorld* World)
 {
 	if (!World || World->WorldType!=EWorldType::PIE || World->GetNetMode()!=NM_Standalone ||
@@ -334,6 +431,15 @@ static FAutoConsoleCommandWithWorldAndArgs GEcoReview(
 		auto* Hub=*It;
 		if (!Hub->Projector->IsReady() || Hub->Branches.Num()!=3 || Hub->Slots.Num()!=3) continue;
 		const FString& Mode=Args[0];
+		if (Mode==TEXT("goals"))
+		{
+			for (int32 I=0;I<3;++I)
+			{
+				const auto& G=Hub->Puzzle()[I].goal;
+				UE_LOG(LogTemp,Display,TEXT("EcoReview Goal %d %.6f %.6f %.6f %.6f"),I,G[0],G[1],G[2],G[3]);
+			}
+			continue;
+		}
 		if (Mode==TEXT("release"))
 		{
 			for (auto& S:Hub->Slots) S.Release();

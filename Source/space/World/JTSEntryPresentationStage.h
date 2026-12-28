@@ -20,6 +20,7 @@ class SPACE_API AJTSEntryPresentationStage : public AActor
 public:
  AJTSEntryPresentationStage();
  virtual void BeginPlay() override;
+ virtual void EndPlay(const EEndPlayReason::Type Reason) override;
  UFUNCTION(BlueprintCallable) void ShowView(FName View);
  UFUNCTION(BlueprintCallable) void PreviewAppearance(const FJTSAvatarAppearance& Appearance);
  UPROPERTY(VisibleAnywhere) TObjectPtr<class UCameraComponent> PresentationCamera;

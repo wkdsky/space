@@ -1,5 +1,6 @@
 #include "space/World/JTSEntryPresentationStage.h"
 #include "Camera/CameraComponent.h"
+#include "space/Core/JTSGameInstance.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "space/Components/JTSAvatarAppearanceComponent.h"
 #include "space/Systems/JTSLocalProfileSubsystem.h"
@@ -22,10 +23,19 @@ void AJTSEntryPresentationStage::BeginPlay()
  if (auto* Local=GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>()) PreviewAppearance(Local->Profile->Appearance);
  if (AppearanceComponent->Catalog && AppearanceComponent->Catalog->PreviewIdle) PreviewMesh->PlayAnimation(AppearanceComponent->Catalog->PreviewIdle,true);
 }
+void AJTSEntryPresentationStage::EndPlay(const EEndPlayReason::Type Reason)
+{
+ if (Reason==EEndPlayReason::LevelTransition && GetNetMode()!=NM_DedicatedServer)
+ {
+  if (auto* Instance=Cast<UJTSGameInstance>(GetGameInstance())) Instance->HoldMenuBackdrop();
+ }
+ Super::EndPlay(Reason);
+}
 void AJTSEntryPresentationStage::ShowView(FName Name)
 {
  if (const FJTSMenuCameraView* View=Views.Find(Name))
  {
+  PreviewMesh->SetVisibility(Name!=TEXT("Home"),true);
   PresentationCamera->SetRelativeTransform(View->Transform);
   PresentationCamera->SetFieldOfView(View->FOV);
  }

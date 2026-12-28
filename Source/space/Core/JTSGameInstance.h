@@ -27,7 +27,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Settings")
 	FLinearColor GetSelectedAvatarLinearColor() const;
 
+	// The two front-end worlds share their backdrop. Retain content assets
+	// through travel GC, never actors, material instances owned by a world or UI.
+	void HoldMenuBackdrop();
+
+	virtual void LoadComplete(const float LoadTime, const FString& MapName) override
+	{
+		Super::LoadComplete(LoadTime, MapName);
+		MenuTravelAssets.Reset();
+	}
+
 private:
+	UPROPERTY(Transient)
+	TSet<TObjectPtr<UObject>> MenuTravelAssets;
+
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Settings", meta = (AllowPrivateAccess = "true"))
 	EJTSAvatarColor SelectedAvatarColor = EJTSAvatarColor::Blue;
 };

@@ -280,6 +280,7 @@ private:
     UPROPERTY(Replicated) bool bCommunicatorFocus=false;
     UPROPERTY(Replicated) bool bCommunicatorFocusFirstPerson = false;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> CommunicatorBody;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> StowedCommunicator;
     UPROPERTY(VisibleAnywhere) TObjectPtr<class UJTSCommunicatorDisplay> CommunicatorScreen;
     UPROPERTY(VisibleAnywhere, Category="Communicator") TObjectPtr<UJTSCommunicatorPointer> CommunicatorPointer;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Communicator|Pose", meta=(AllowPrivateAccess="true", ClampMin="0.01"))

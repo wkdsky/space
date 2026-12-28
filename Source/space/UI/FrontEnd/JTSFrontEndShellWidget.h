@@ -14,6 +14,11 @@ class SPACE_API UJTSFrontEndShellWidget : public UUserWidget
 public:
  UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="FrontEnd") bool bLobby = false;
  UPROPERTY(EditDefaultsOnly, Category="FrontEnd") TObjectPtr<UJTSAvatarCatalog> AvatarCatalog;
+ UPROPERTY(EditDefaultsOnly, Category="FrontEnd|Brand") TObjectPtr<class UTexture2D> LogoZH;
+ UPROPERTY(EditDefaultsOnly, Category="FrontEnd|Brand") TObjectPtr<UTexture2D> LogoEN;
+ /** English counterparts of the authored Home and Studio labels, keyed by widget name. */
+ UPROPERTY(EditDefaultsOnly, Category="FrontEnd|Brand") TMap<FName,FText> EnglishLabels;
+ UFUNCTION(BlueprintCallable, Category="FrontEnd") void RefreshLogoForCulture();
  UFUNCTION(BlueprintCallable) void DispatchAction(FName Action,int32 Index=0);
  UFUNCTION(BlueprintCallable) void Navigate(FName Page);
  UFUNCTION(BlueprintPure) FName GetCurrentPage() const { return CurrentPage; }
@@ -30,8 +35,13 @@ private:
  void Back();
  void Refresh();
  void Preview();
+ void RestorePreviewPads();
+ TArray<TWeakObjectPtr<AActor>> HiddenPreviewPads;
  void RefreshAvatarViews();
  void EditAvatar();
+ TMap<FName,FText> OriginalLabels;
+ void RefreshProfileName();
+ UFUNCTION() void ProfileCommitted(const FText& Value,ETextCommit::Type Method);
  void RenameAvatar(const FString& Name);
  bool CanEditAppearance() const;
  void SetText(FName Name,const FString& Text);
@@ -54,6 +64,8 @@ private:
  bool bSyncingColor=false;
  bool bHeadView=false;
  bool bDeparting=false;
+ bool bReturningHome=false;
+ bool bLeaveIssued=false;
  UPROPERTY(Transient) TObjectPtr<class UWidgetSwitcher> Pages;
  UPROPERTY(Transient) TObjectPtr<class UJTSFrontEndSettingsModel> SettingsModel;
  UPROPERTY(Transient) TObjectPtr<UWidget> Confirmation;

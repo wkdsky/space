@@ -3,7 +3,29 @@
 #include "space/Core/JTSGameInstance.h"
 
 #include "space/Systems/JTSOnlineSessionSubsystem.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "EngineUtils.h"
+#include "Materials/MaterialInterface.h"
 #include "GameFramework/GameUserSettings.h"
+
+void UJTSGameInstance::HoldMenuBackdrop()
+{
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer) return;
+	for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+	{
+		const auto* Mesh = It->GetStaticMeshComponent();
+		if (!Mesh) continue;
+		if (UStaticMesh* Asset = Mesh->GetStaticMesh(); Asset && Asset->IsAsset()) MenuTravelAssets.Add(Asset);
+		for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
+		{
+			UMaterialInterface* Material = Mesh->GetMaterial(Slot);
+			if (Material && Material->IsAsset()) MenuTravelAssets.Add(Material);
+		}
+	}
+}
 
 void UJTSGameInstance::Init()
 {

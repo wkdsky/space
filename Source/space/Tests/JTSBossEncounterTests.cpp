@@ -87,6 +87,22 @@ bool FJTSNestBossTriggerTest::RunTest(const FString&)
 	Encounter->RebuildRidges();
 	TestEqual(TEXT("One independent strip per nest; no ring mesh"), Encounter->Ridges->GetNumSections(), 7);
 	TestEqual(TEXT("Ridges cannot displace a walking capsule"), Encounter->Ridges->GetCollisionEnabled(), ECollisionEnabled::NoCollision);
+	for (int32 I = 0; I < 7; ++I)
+	{
+		const FProcMeshSection* Strip = Encounter->Ridges->GetProcMeshSection(I);
+		if (!TestTrue(TEXT("Projected ejecta has triangles"), Strip && !Strip->ProcIndexBuffer.IsEmpty())) return false;
+		const auto& V = Strip->ProcVertexBuffer;
+		TestTrue(TEXT("Both ends fade away"), V[0].Color.A == 0 && V.Last().Color.A == 0);
+		TestTrue(TEXT("Some ejecta remains visible"), V.ContainsByPredicate([](const FProcMeshVertex& P) { return P.Color.A > 64; }));
+		TestFalse(TEXT("Decorative banks never generate collision"), Strip->bEnableCollision);
+		for (int32 J = 0; J < Strip->ProcIndexBuffer.Num(); J += 3)
+		{
+			const auto& Indices = Strip->ProcIndexBuffer;
+			const FVector P = V[Indices[J]].Position;
+			const FVector Face = (V[Indices[J+1]].Position - P) ^ (V[Indices[J+2]].Position - P);
+			if (!TestTrue(TEXT("Tapered tips contain no collapsed triangles"), !Face.IsNearlyZero())) return false;
+		}
+	}
 	for (int32 I = 0; I < 6; ++I) Encounter->Nests[I]->CommitEntranceBlockade();
 	S.Advance(1.2f);
 	TestFalse(TEXT("Six of seven never wakes the boss"), Encounter->AreAllNestsDestroyed());

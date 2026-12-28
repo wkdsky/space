@@ -12,6 +12,7 @@
 #include "space/Components/JTSMeleeComponent.h"
 #include "space/Components/JTSMiningStrikeComponent.h"
 #include "JTSMiningPose.h"
+#include "space/Planets/Mars/EcoBase/JTSMarsMixFocusController.h"
 #include "space/Components/JTSRangedWeaponComponent.h"
 #include "space/Components/JTSStellarWeaponComponent.h"
 #include "space/Components/JTSWallClimbComponent.h"
@@ -667,6 +668,83 @@ void UJTSAnimInstance::ApplyFacingPose()
                 TurnBone(TEXT("head"), ActorRight, Raise * 10.f);
                 return;
             }
+			if (Player && !bDriving)
+			{
+				const auto* Items=Player->FindComponentByClass<UJTSInventoryComponent>();
+				auto* Spade=Player->FindComponentByClass<UJTSMarsMixFocusController>();
+				if (Items && Items->GetActiveItemId()==EJTSItemId::EcoProbeSpade && Spade)
+				{
+					FVector Center;
+					FQuat Palm;
+					float Load;
+					Spade->SolveSpadeGrip(Center,Palm,Load);
+					const FTransform& Frame=Mesh->GetComponentTransform();
+					const float Assist=Spade->GetSpadeSupport();
+					const FVector Axis=Frame.InverseTransformVectorNoScale(Palm.GetAxisZ());
+					const FVector RearGoal=Frame.InverseTransformPosition(Center);
+					const FVector FrontGoal=RearGoal-Axis*21.;
+					const FVector Toward=Frame.InverseTransformVectorNoScale(Center-Player->GetActorLocation())-Axis*86.;
+					const double Turn=FMath::Atan2(Toward|ActorRight,Toward|ActorForward);
+					const FQuat Swivel(ActorUp,Assist*FMath::Clamp(Turn,-1.45,1.45));
+					const FVector Facing=Swivel.RotateVector(ActorForward);
+					const FVector Across=Swivel.RotateVector(ActorRight);
+					const int32 SpineBase=Mesh->GetBoneIndex(TEXT("spine_01"));
+					if (Assist>0 && Pose.IsValidIndex(SpineBase))
+						RotateBranch(TEXT("spine_01"),Pose[SpineBase].GetLocation(),Swivel);
+					for (const FName Joint : {FName(TEXT("spine_01")),FName(TEXT("spine_02")),FName(TEXT("spine_03"))})
+					{
+						const int32 Index=Mesh->GetBoneIndex(Joint);
+						if (!Pose.IsValidIndex(Index)) continue;
+						const double Weight=Joint==TEXT("spine_01")?.62:.19;
+						const FQuat Bend(Across,FMath::DegreesToRadians(Load*43.*Weight));
+						const FQuat Roll(Facing,FMath::DegreesToRadians(Load*(Assist*27.-18.)*Weight));
+						RotateBranch(Joint,Pose[Index].GetLocation(),Bend*Roll);
+					}
+					const int32 Neck=Mesh->GetBoneIndex(TEXT("neck_01"));
+					if (Pose.IsValidIndex(Neck))
+						RotateBranch(TEXT("neck_01"),Pose[Neck].GetLocation(),
+							FQuat(Facing,FMath::DegreesToRadians(Load*(15.-Assist*23.)))*FQuat(Across,FMath::DegreesToRadians(-Load*27.)));
+					const FQuat Wrist=Frame.InverseTransformRotation(Palm)*RightPalm->RelativeRotation.Quaternion().Inverse();
+					const FQuat Brace=FRotationMatrix::MakeFromZY(-Axis,-Facing-ActorUp*.4).ToQuat()
+						* LeftPalm->RelativeRotation.Quaternion().Inverse();
+					// Fit both wrists within reach by bending the knees. Preserve the animated feet.
+					const int32 Hip=Mesh->GetBoneIndex(TEXT("pelvis"));
+					const int32 Shoulder=Mesh->GetBoneIndex(TEXT("upperarm_l"));
+					const int32 Glove=Mesh->GetBoneIndex(LeftPalm->BoneName);
+					const int32 LFoot=Mesh->GetBoneIndex(TEXT("foot_l")), RFoot=Mesh->GetBoneIndex(TEXT("foot_r"));
+					if (Assist>0.f && Pose.IsValidIndex(Hip) && Pose.IsValidIndex(Shoulder) &&
+						Pose.IsValidIndex(Glove) && Pose.IsValidIndex(LFoot) && Pose.IsValidIndex(RFoot))
+					{
+						const FTransform LPlant=Pose[LFoot], RPlant=Pose[RFoot];
+						const FVector Goal=FrontGoal-Brace.RotateVector(LeftPalm->RelativeLocation*Pose[Glove].GetScale3D());
+						const FVector Gap=Goal-Pose[Shoulder].GetLocation();
+						const FVector Planar=FVector::VectorPlaneProject(Gap,ActorUp);
+						const FVector Reach=(Planar-Planar.GetClampedToMaxSize(30.)).GetClampedToMaxSize(19.);
+						const double Down=FMath::Clamp(-(Gap|ActorUp)-FMath::Sqrt(FMath::Max(0.,51.*51.-(Planar-Reach).SizeSquared())),0.,49.);
+						const FVector Shift=(Reach-ActorUp*Down)*Assist;
+						for (int32 Bone=Hip;Bone<Pose.Num();++Bone)
+							if (IsUnder(Bone,Hip)) Pose[Bone].AddToTranslation(Shift);
+						PlaceLimb(TEXT("thigh_l"),TEXT("calf_l"),TEXT("foot_l"),LPlant.GetLocation(),ActorForward-ActorRight*.38);
+						PlaceLimb(TEXT("thigh_r"),TEXT("calf_r"),TEXT("foot_r"),RPlant.GetLocation(),ActorForward+ActorRight*.38);
+						RotateBranch(TEXT("foot_l"),Pose[LFoot].GetLocation(),LPlant.GetRotation()*Pose[LFoot].GetRotation().Inverse());
+						RotateBranch(TEXT("foot_r"),Pose[RFoot].GetLocation(),RPlant.GetRotation()*Pose[RFoot].GetRotation().Inverse());
+					}
+					PlacePalm(false,*RightPalm,RearGoal,Wrist);
+					if (Assist>0.f && LeftPalm)
+					{
+						const int32 Rear=Mesh->GetBoneIndex(RightPalm->BoneName);
+						const int32 Front=Mesh->GetBoneIndex(LeftPalm->BoneName);
+						if (Pose.IsValidIndex(Rear) && Pose.IsValidIndex(Front))
+						{
+							const FVector Held=(RightPalm->GetSocketLocalTransform()*Pose[Rear]).GetLocation();
+							const FVector Rest=(LeftPalm->GetSocketLocalTransform()*Pose[Front]).GetLocation();
+							PlacePalm(true,*LeftPalm,FMath::Lerp(Rest,Held-Axis*21.,Assist),
+								FQuat::Slerp(Pose[Front].GetRotation(),Brace,Assist));
+						}
+					}
+					return;
+				}
+			}
 			if (Player && bActiveRangedWeapon)
 			{
 				const auto* Inventory = Player->FindComponentByClass<UJTSInventoryComponent>();

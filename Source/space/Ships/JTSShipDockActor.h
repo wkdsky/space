@@ -12,6 +12,16 @@ class UBoxComponent;
 class AJTSPortableCredentialDock;
 class UJTSInventoryComponent;
 
+USTRUCT(BlueprintType)
+struct FJTSShipCredentialSlot
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly) TSubclassOf<AJTSPortableCredentialDock> DockClass;
+	/** Local to the detachable cabin, independent of the screen hinge. */
+	UPROPERTY(EditDefaultsOnly) FTransform CabinTransform;
+};
+
 /** One replicated command prevents partially updated start time/direction on clients. */
 USTRUCT()
 struct FJTSShipDockPose
@@ -66,8 +76,8 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UBoxComponent> ScreenTarget;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly) EJTSShipDockService Service = EJTSShipDockService::Custom;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly) FText DisplayName;
-	UPROPERTY(EditDefaultsOnly, Category="Portable Device") TSubclassOf<AJTSPortableCredentialDock> CredentialDockClass;
-	UPROPERTY(EditDefaultsOnly, Category="Portable Device") FTransform CredentialDockTransform;
+	/** Array order is the persistent expedition slot index. */
+	UPROPERTY(EditDefaultsOnly, Category="Portable Device") TArray<FJTSShipCredentialSlot> CredentialSlots;
 	/** Built-in consoles share screen interaction, but never take part in the module mechanism. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly) bool bDeployable = true;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly) FVector StowedOffset = FVector(0, -150, 15);
@@ -75,7 +85,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly) FVector DeployedOffset = FVector(0, 35, -110);
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly) FVector FoldedScreenLocation = FVector(0, 65, 20);
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly) FVector FoldedTrayLocation = FVector(0, 46, -20);
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly) float BayDoorTravel = 54;
+	/** The canopy origin is its hinge. The component's local +Y faces outboard on either fork. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta=(ClampMin="0", ClampMax="135", Units="Degrees"))
+	float CanopyOpenAngle = 104.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly) float DeploymentDuration = 3.2f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly) float RetractionDuration = 2.8f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly) float InteractionDistance = 185;
@@ -90,6 +102,6 @@ private:
 	void ApplyPose();
 	double ServerTime() const;
 	UPROPERTY(ReplicatedUsing=OnRep_Pose) FJTSShipDockPose Pose;
-	UPROPERTY(Replicated) TArray<TObjectPtr<AJTSPortableCredentialDock>> CredentialDocks;
-	UPROPERTY(EditDefaultsOnly, Category="Portable Device") FVector2D SlotSpacing = FVector2D(37, 28);
+	UFUNCTION() void OnRep_CredentialDocks();
+	UPROPERTY(ReplicatedUsing=OnRep_CredentialDocks) TArray<TObjectPtr<AJTSPortableCredentialDock>> CredentialDocks;
 };

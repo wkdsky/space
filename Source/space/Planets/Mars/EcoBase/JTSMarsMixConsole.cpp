@@ -42,7 +42,7 @@ void AJTSMarsMixConsole::BeginPlay()
 
 void AJTSMarsMixConsole::Restore(FJTSEcoSave& Data)
 {
-	if (Data.Schema != 1 || Data.Version != 2 || Data.Round < 1) return;
+	if (Data.Schema != 2 || Data.Version != 2 || Data.Round < 1) return;
 	Seed = Data.Seed ? Data.Seed : FMath::RandRange(1,MAX_int32-1);
 	Round = Data.Round;
 	MarsMix::Generator(Seed).Make(Round,Layout);
@@ -64,6 +64,8 @@ void AJTSMarsMixConsole::Restore(FJTSEcoSave& Data)
 			S.bLocked = (Data.LockedMask & (1<<I)) && MarsMix::Check(Layout[I], S.Values(S.Readings));
 		}
 	}
+	TapeTakenMask = Data.TapeTakenMask & 0xfff;
+	TapeSpent = FMath::Clamp(Data.TapeSpent,0,12);
 	bBadge = Data.bBadge;
 	bPowered = Data.bPowered;
 	bCatalog = Data.bCatalog;
@@ -76,7 +78,9 @@ void AJTSMarsMixConsole::Restore(FJTSEcoSave& Data)
 void AJTSMarsMixConsole::SaveProgress(FJTSEcoSave& Data) const
 {
 	if (Slots.Num()!=3) return;
-	Data.Schema=1;
+	Data.Schema=2;
+	Data.TapeTakenMask=TapeTakenMask;
+	Data.TapeSpent=TapeSpent;
 	Data.Version=Version;
 	Data.Seed=Seed;
 	Data.Round=Round;
@@ -178,8 +182,10 @@ void AJTSMarsMixConsole::AdjustTube(APawn* Pawn, int32 Index, int32 Epoch, int32
 {
 	if (!Owns(Pawn,Index,Epoch) || !Decoding()) return;
 	auto& S=Slots[Index];
+	if (Seq==S.Seq) { S.LastContact=GetWorld()->GetTimeSeconds(); return; }
 	if (S.Station.IsValid() && S.Station->InReach(Pawn) && S.Adjust(Epoch,Seq,Values,Held,GetWorld()->GetTimeSeconds()))
 	{
+		S.LastContact=S.LastPacket;
 		if (BreakerHolder && !S.bLocked) Hold(nullptr,false);
 		Changed();
 	}
@@ -192,7 +198,7 @@ void AJTSMarsMixConsole::Poll()
 	{
 		auto& S=Slots[I];
 		if (!S.Station.IsValid() && !S.OwnerPlayerState && S.StableSince<0) continue;
-		if (!Decoding() || !IsValid(S.OwnerPlayerState) || !S.Station.IsValid() || !S.Station->InReach(S.OwnerPlayerState->GetPawn()))
+		if (GetWorld()->GetTimeSeconds()-S.LastContact>4. || !Decoding() || !IsValid(S.OwnerPlayerState) || !S.Station.IsValid() || !S.Station->InReach(S.OwnerPlayerState->GetPawn()))
 		{
 			S.Release();
 			Dirty=true;
@@ -256,6 +262,8 @@ void AJTSMarsMixConsole::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(AJTSMarsMixConsole,Round);
 	DOREPLIFETIME(AJTSMarsMixConsole,Slots);
 	DOREPLIFETIME(AJTSMarsMixConsole,Branches);
+	DOREPLIFETIME(AJTSMarsMixConsole,TapeTakenMask);
+	DOREPLIFETIME(AJTSMarsMixConsole,TapeSpent);
 	DOREPLIFETIME(AJTSMarsMixConsole,bBadge);
 	DOREPLIFETIME(AJTSMarsMixConsole,bPowered);
 	DOREPLIFETIME(AJTSMarsMixConsole,bCatalog);

@@ -2406,6 +2406,8 @@ void UJTSPrototypeHUDWidget::RefreshInventorySlots()
 					? UJTSDiscoveryComponent::DisplayName(this,Item).ToString()
 					: Item.CustomDisplayName.ToString());
 			if (Reveal.bHideName) SlotLabel = TEXT("???");
+			else if (Item.ItemId==EJTSItemId::EcoProbeSpade) SlotLabel=NSLOCTEXT("JTS","QuickSpade","探测铲").ToString();
+			else if (Item.ItemId==EJTSItemId::PortableCommunicator) SlotLabel=NSLOCTEXT("JTS","QuickComms","通讯器").ToString();
 			if (auto* Badge=Cast<UTextBlock>(GetWidgetFromName(*FString::Printf(TEXT("InventoryStellarStack%d"),VisualSlotIndex))))
 			{
 				Badge->SetText(FText::FromString(!Item.IsEmpty() && Item.IsStellar()?FJTSItemInstance::StackBadge(Item.StackCount):FString()));

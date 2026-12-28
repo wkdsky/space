@@ -21,6 +21,8 @@
 #include "space/Systems/JTSExpeditionSubsystem.h"
 #include "space/Systems/JTSMarsPerceptionSubsystem.h"
 
+DEFINE_LOG_CATEGORY_STATIC(LogMarsProbe,Log,All);
+
 AJTSMarsEcoStation::AJTSMarsEcoStation()
 {
 	bReplicates=true;
@@ -61,20 +63,42 @@ void AJTSMarsEcoStation::BeginPlay()
 		Neutral[I]=Handles[I]->GetRelativeRotation();
 	}
 	BindHub();
-	if (HasAuthority() && Kind==EJTSEcoPort::Cable)
-		GetWorldTimerManager().SetTimer(ProbeTimer,this,&ThisClass::Scan,.08f,true);
+	if (Kind==EJTSEcoPort::Cable)
+	{
+		InteractionZone->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		for (const float Cm : BreaksCm)
+		{
+			auto* Zone=NewObject<UBoxComponent>(this);
+			Zone->SetupAttachment(RootComponent);
+			Zone->SetRelativeLocation(Cable->GetLocationAtDistanceAlongSpline(Cm,ESplineCoordinateSpace::Local));
+			Zone->SetBoxExtent(FVector(48));
+			Zone->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			Zone->SetCollisionResponseToAllChannels(ECR_Overlap);
+			Zone->SetGenerateOverlapEvents(false);
+			Zone->RegisterComponent();
+		}
+		if (GetNetMode()!=NM_DedicatedServer)
+			GetWorldTimerManager().SetTimer(ProbeTimer,this,&ThisClass::Scan,.02f,true);
+	}
 }
 
 void AJTSMarsEcoStation::BindHub()
 {
-	if (!Hub || GetNetMode()==NM_DedicatedServer) return;
+	if (!Hub) return;
 	Hub->OnState.AddUniqueDynamic(this,&ThisClass::Refresh);
 	Refresh();
 }
 
 void AJTSMarsEcoStation::Refresh()
 {
-	if (!IsValid(Hub) || GetNetMode()==NM_DedicatedServer) return;
+	if (!IsValid(Hub)) return;
+	if (Kind==EJTSEcoPort::Tape)
+	{
+		const bool Available=Index>=0 && Index<12 && !(Hub->TapeTakenMask & (1<<Index));
+		Body->SetVisibility(Available);
+		SetActorEnableCollision(Available);
+	}
+	if (GetNetMode()==NM_DedicatedServer) return;
 	if (Kind==EJTSEcoPort::Tube && Hub->Slots.IsValidIndex(Index))
 	{
 		const auto& S=Hub->Slots[Index];
@@ -123,7 +147,7 @@ bool AJTSMarsEcoStation::InReach(APawn* Pawn) const
 		!C->GetPlayerState() || !C->GetController() || C->GetWorld()!=GetWorld() || !State ||
 		(State->GetGameplayPhase()!=EJTSGameplayPhase::MoonExploration && State->GetGameplayPhase()!=EJTSGameplayPhase::SpaceFlight)) return false;
 	const FVector Eye=C->GetPawnViewLocation();
-	const FVector Target=GetActorLocation();
+	const FVector Target=InteractionPoint(Pawn);
 	if (FVector::DistSquared(Eye,Target)>FMath::Square(RangeCm)) return false;
 	if (Kind==EJTSEcoPort::Breaker && FVector::DotProduct((Target-Eye).GetSafeNormal(),C->GetBaseAimRotation().Vector())<.75) return false;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(EcoEye),false,C);
@@ -133,42 +157,67 @@ bool AJTSMarsEcoStation::InReach(APawn* Pawn) const
 
 float AJTSMarsEcoStation::ProbePeriod(float DeltaCm)
 {
-	return FMath::Abs(DeltaCm)<=32.f ? 0.f : FMath::Lerp(.16f,.48f,FMath::Clamp((FMath::Abs(DeltaCm)-32)/260,0.f,1.f));
+	return FMath::Abs(DeltaCm)<=74.f ? 0.f : .095f;
+}
+
+FVector AJTSMarsEcoStation::InteractionPoint(APawn* Pawn) const
+{
+	if (Kind==EJTSEcoPort::Cable && Pawn)
+		return Pawn->GetActorLocation()-Pawn->GetActorUpVector()*(Pawn->GetSimpleCollisionHalfHeight()-12);
+	if (Kind==EJTSEcoPort::Rock) return Body->Bounds.Origin+Body->GetUpVector()*Body->Bounds.BoxExtent.GetMax();
+	return GetActorLocation();
+}
+
+int32 AJTSMarsEcoStation::Sample(APawn* Pawn, float& Period) const
+{
+	Period=-1;
+	auto* C=Cast<AJTSCharacter>(Pawn);
+	if (!IsValid(Hub) || !Hub->Branches.IsValidIndex(Index) || !UJTSMarsPerceptionSubsystem::IsActivePlayer(C) ||
+		C->GetInventoryComponent()->GetActiveItemId()!=EJTSItemId::EcoProbeSpade) return INDEX_NONE;
+	const FVector Up=C->GetActorUpVector();
+	const FVector Feet=C->GetActorLocation()-Up*C->GetSimpleCollisionHalfHeight();
+	// The sensing spline is sampled on the real surface. Copper lies 34 cm radially below it.
+	const float Along=Cable->GetDistanceAlongSplineAtLocation(Feet,ESplineCoordinateSpace::World);
+	const FVector Delta=Feet-Cable->GetLocationAtDistanceAlongSpline(Along,ESplineCoordinateSpace::World);
+	if (FMath::Abs(Delta|Up)>45 || FVector::VectorPlaneProject(Delta,Up).SizeSquared()>43*43) return INDEX_NONE;
+	Period=ProbePeriod(100);
+	for (int32 J=0; J<FMath::Min(8,BreaksCm.Num()); ++J)
+		if (!(Hub->Branches[Index].RepairedMask & (1<<J)) && !ProbePeriod(Along-BreaksCm[J]))
+		{
+			Period=0;
+			return J;
+		}
+	return INDEX_NONE;
 }
 
 bool AJTSMarsEcoStation::AtBreak(APawn* Pawn, float& Period) const
 {
-	Period=-1;
-	auto* C=Cast<AJTSCharacter>(Pawn);
-	if (!UJTSMarsPerceptionSubsystem::IsActivePlayer(C) || C->GetInventoryComponent()->GetActiveItemId()!=EJTSItemId::EcoProbeSpade) return false;
-	const FVector Feet=C->GetActorLocation()-C->GetActorUpVector()*C->GetSimpleCollisionHalfHeight();
-	const float Along=Cable->GetDistanceAlongSplineAtLocation(Feet,ESplineCoordinateSpace::World);
-	if (FVector::Dist(Feet,Cable->GetLocationAtDistanceAlongSpline(Along,ESplineCoordinateSpace::World))>62) return false;
-	Period=ProbePeriod(Along-BreakCm);
-	return Period==0;
+	return Sample(Pawn,Period)!=INDEX_NONE;
 }
 
 void AJTSMarsEcoStation::Scan()
 {
 	if (!IsValid(Hub) || !Hub->Branches.IsValidIndex(Index)) return;
-	if (Hub->Branches[Index].WireState!=EJTSEcoWire::Buried)
-	{
-		GetWorldTimerManager().ClearTimer(ProbeTimer);
-		return;
-	}
 	const double Now=GetWorld()->GetTimeSeconds();
 	for (auto It=GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
-		APawn* Pawn=nullptr;
-		if (It->IsValid()) Pawn=It->Get()->GetPawn();
-		float Period;
-		const bool Silent=AtBreak(Pawn,Period);
-		if (Period<0) { NextBeep.Remove(Pawn); continue; }
+		if (!It->IsValid() || !It->Get()->IsLocalController()) continue;
+		APawn* Pawn=It->Get()->GetPawn();
+		if (!Pawn) continue;
+		auto* Focus=Pawn->FindComponentByClass<UJTSMarsMixFocusController>();
+		float Period=-1;
+		const bool Silent=Focus && Focus->IsProbing() && AtBreak(Pawn,Period);
+		if (Period<0)
+		{
+			if (NextBeep.Remove(Pawn) && Focus) Focus->Feedback.Broadcast(EJTSEcoCue::ProbeSilent,Index,0);
+			continue;
+		}
 		double& Next=NextBeep.FindOrAdd(Pawn);
 		if (Silent ? Next<0 : Next>Now) continue;
-		if (auto* Focus=Pawn->FindComponentByClass<UJTSMarsMixFocusController>())
-			Focus->ClientProbe(Silent?EJTSEcoCue::ProbeSilent:EJTSEcoCue::ProbeGreen,Index);
-		Next=Silent?-1:Now+Period;
+		Focus->Feedback.Broadcast(Silent?EJTSEcoCue::ProbeSilent:EJTSEcoCue::ProbeGreen,Index,0);
+		UE_LOG(LogMarsProbe,Verbose,TEXT("line=%d time=%.4f cue=%s speed=%.2f"),Index,Now,
+			Silent?TEXT("silent"):TEXT("green"),Pawn->GetVelocity().Size());
+		Next=Silent?-1:(Next>0 && Now-Next<Period ? Next : Now)+Period;
 	}
 }
 
@@ -187,11 +236,15 @@ bool AJTSMarsEcoStation::CanInteract_Implementation(APawn* Pawn) const
 	switch (Kind)
 	{
 	case EJTSEcoPort::BadgePod03: return !Hub->bBadge;
-	case EJTSEcoPort::Cable: return Hub->Branches[Index].WireState!=EJTSEcoWire::Repaired &&
-		Pawn->FindComponentByClass<UJTSInventoryComponent>() &&
-		Pawn->FindComponentByClass<UJTSInventoryComponent>()->GetActiveItemId()==EJTSItemId::EcoProbeSpade;
+	case EJTSEcoPort::Tape: return Index>=0 && Index<12 && !(Hub->TapeTakenMask & (1<<Index));
+	case EJTSEcoPort::Cable:
+	{
+		float Period;
+		return AtBreak(Pawn,Period);
+	}
 	case EJTSEcoPort::Box: return Hub->Branches[Index].BoxState!=EJTSEcoBox::Ready;
-	case EJTSEcoPort::Rock: return RockIndex>=0 && RockIndex<4 && (Hub->Branches[Index].RockMask & (1<<RockIndex));
+	case EJTSEcoPort::Rock: return Pawn->FindComponentByClass<UJTSInventoryComponent>() &&
+		Pawn->FindComponentByClass<UJTSInventoryComponent>()->GetActiveItemId()==EJTSItemId::EcoProbeSpade && RockIndex>=0 && RockIndex<4 && (Hub->Branches[Index].RockMask & (1<<RockIndex));
 	case EJTSEcoPort::EDS: return !Hub->Branches[Index].bClean;
 	case EJTSEcoPort::MainDock: return Hub->MainDock.IsValid() || (!Hub->bPowered && Hub->AllLines() && Hub->bBadge);
 	case EJTSEcoPort::Tube: return (HasAuthority() || Hub->Projector->IsReady()) && Hub->Decoding() && Hub->Slots.IsValidIndex(Index) && !Hub->Slots[Index].OwnerPlayerState;
@@ -210,7 +263,18 @@ bool AJTSMarsEcoStation::CanExecuteInteraction_Implementation(APawn* Pawn) const
 
 FText AJTSMarsEcoStation::GetInteractionPrompt_Implementation(APawn* Pawn) const
 {
-	return Kind==EJTSEcoPort::Cable || !CanInteract_Implementation(Pawn) ? FText::GetEmpty():Prompt;
+	if (!CanInteract_Implementation(Pawn)) return FText::GetEmpty();
+	if (Kind==EJTSEcoPort::Cable)
+	{
+		float Period;
+		const int32 Gap=Sample(Pawn,Period);
+		if (Gap<0 || !(Hub->Branches[Index].FoundMask & (1<<Gap))) return NSLOCTEXT("Eco","Dig","[左键] 铲开覆土");
+		const int32 Left=int32(FPlatformMath::CountBits(uint32(Hub->TapeTakenMask)))-Hub->TapeSpent;
+		return Left>0 ? FText::Format(NSLOCTEXT("Eco","Patch","[左键] 修补断点 · 绑带 {0}"),FText::AsNumber(Left)) :
+			NSLOCTEXT("Eco","NeedTape","请到工具舱领取修补绑带");
+	}
+	if (Kind==EJTSEcoPort::Rock) return NSLOCTEXT("Eco","RockToss","[左键] 铲起并抛出");
+	return Prompt;
 }
 
 float AJTSMarsEcoStation::GetInteractionHoldDuration_Implementation(APawn*) const
@@ -248,9 +312,9 @@ void AJTSMarsMixConsole::Use(AJTSMarsEcoStation* Port, APawn* Pawn, FGuid Item, 
 		if (Kind==EJTSEcoPort::Cable)
 		{
 			float Period;
-			if (!Item.IsValid() || !Port->AtBreak(Pawn,Period)) return;
-			B.WireState=B.WireState==EJTSEcoWire::Buried?EJTSEcoWire::Exposed:EJTSEcoWire::Repaired;
-			++B.Revision;
+			const int32 Gap=Port->Sample(Pawn,Period);
+			if (!Item.IsValid() || !B.DigOrPatch(Gap,Port->BreaksCm.Num(),TapeTakenMask,TapeSpent)) return;
+			if (!(B.RepairedMask & (1<<Gap))) Port->MulticastSpade(Pawn,Port->InteractionPoint(Pawn));
 		}
 		else if (Kind==EJTSEcoPort::Box)
 		{
@@ -261,6 +325,8 @@ void AJTSMarsMixConsole::Use(AJTSMarsEcoStation* Port, APawn* Pawn, FGuid Item, 
 		}
 		else if (Kind==EJTSEcoPort::Rock)
 		{
+			if (!Item.IsValid()) return;
+			Port->MulticastSpade(Pawn,Port->GetActorLocation());
 			B.RockMask &= ~(1<<Port->RockIndex);
 			++B.Revision;
 		}
@@ -270,6 +336,11 @@ void AJTSMarsMixConsole::Use(AJTSMarsEcoStation* Port, APawn* Pawn, FGuid Item, 
 			if (Cue!=EJTSEcoCue::Cancel) MulticastCue(Cue,I,B.RockMask);
 			if (Cue!=EJTSEcoCue::Sweep) return;
 		}
+	}
+	else if (Kind==EJTSEcoPort::Tape)
+	{
+		TapeTakenMask |= 1<<I;
+		++DeskRevision;
 	}
 	else if (Kind==EJTSEcoPort::BadgePod03)
 	{

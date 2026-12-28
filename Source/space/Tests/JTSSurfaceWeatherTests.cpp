@@ -13,6 +13,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Level.h"
 #include "space/World/Facility/JTSFacilityController.h"
+#include "space/Planets/Mars/EcoBase/JTSMarsMixConsole.h"
+#include "space/Planets/Mars/EcoBase/JTSMarsEcoPresentation.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Items/JTSItemDefinitionLibrary.h"
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
@@ -182,13 +184,17 @@ bool FJTSMarsGardenMapTest::RunTest(const FString&)
     for (AActor* Actor:Map->PersistentLevel->Actors)
         if (IsValid(Actor)) Actors.Add(Actor->GetActorLabel(),Actor);
     auto* Source=Cast<AJTSDustDevilSpawner>(Actors.FindRef(TEXT("MC_Surface_DustDevilSpawner")));
-    auto* Dome=Actors.FindRef(TEXT("MC_R_Lift_Housing"));
+    auto* Dome=Actors.FindRef(TEXT("MC_Eco_DomeRib"));
     auto* Power=Cast<AJTSFacilityController>(Actors.FindRef(TEXT("MC_Power")));
-    auto* Lining=Cast<AStaticMeshActor>(Actors.FindRef(TEXT("MC_Garden_LanternLining")));
+    auto* Hub=Cast<AJTSMarsMixConsole>(Actors.FindRef(TEXT("MC_Eco_Hub")));
+    auto* Beds=Cast<AStaticMeshActor>(Actors.FindRef(TEXT("MC_Eco_Skirt")));
     if (!TestNotNull(TEXT("Station has a level-owned spawner"),Source) || !TestNotNull(TEXT("Existing dome frame"),Dome)
-        || !TestNotNull(TEXT("Original power controller"),Power) || !TestNotNull(TEXT("Powered glazing"),Lining)) return false;
-    TestTrue(TEXT("Glazing initially dark and on existing power circuit"),Lining->IsHidden() && Power->PoweredActors.Contains(Lining));
-    TestTrue(TEXT("Lining has no collision"),Lining->GetStaticMeshComponent()->GetCollisionEnabled()==ECollisionEnabled::NoCollision);
+        || !TestNotNull(TEXT("Original power controller"),Power) || !TestNotNull(TEXT("Dome power bus"),Hub)
+        || !TestNotNull(TEXT("Hydroponic ring"),Beds)) return false;
+    TestTrue(TEXT("Surface lighting starts dark and remains on the shared circuit"),!Hub->HasPower() &&
+        Power->PoweredActors.Contains(Actors.FindRef(TEXT("MC_CSL_Powered"))) &&
+        Hub->Presentation->Links.ContainsByPredicate([&](const FJTSEcoDisplayLink& Link)
+        {return Link.Mode==EJTSEcoDisplay::Powered && Link.Target && Link.Target==Actors.FindRef(TEXT("MC_CSL_SurfaceWash0"));}));
     TestTrue(TEXT("Generator bound to Mars"),Source->ActorHasTag(TEXT("Mars")) && Source->StormClass);
     if (!Source->StormClass) return false;
     auto* Weather=Source->StormClass->GetDefaultObject<AJTSDustDevil>();
@@ -196,43 +202,30 @@ bool FJTSMarsGardenMapTest::RunTest(const FString&)
         Weather->GroundDust->GetStaticMesh() && Weather->Wind->GetSound() && Weather->Wind->bOverrideAttenuation);
     TestEqual(TEXT("Wind falloff ends at 30 metres"),Weather->Wind->AttenuationOverrides.AttenuationShapeExtents.X+
         Weather->Wind->AttenuationOverrides.FalloffDistance,3000.);
-    for (const TCHAR* Center:{TEXT("MC_R_Dome_Ribs"),TEXT("MC_Station_Landing"),TEXT("MC_S22_SurfaceCollapsePit"),
+    for (const TCHAR* Center:{TEXT("MC_Eco_DomeRib"),TEXT("MC_Station_Landing"),
          TEXT("MC_Noctis_Entrance"),TEXT("Mars_Site_Shaft_1"),TEXT("Mars_Site_Shaft_2")})
     {
         AActor* Expected=Actors.FindRef(Center);
         TestTrue(Center,Expected && Source->Exclusions.ContainsByPredicate([Expected](const FJTSDustExclusion& Zone)
             {return Zone.Center==Expected && Zone.Radius>0;}));
     }
-    int32 Inner=0,Outer=0,Trees=0;
     for (const TCHAR* Label : {TEXT("MC_Noctis_Landing"), TEXT("MC_Noctis_ExitShaft_Surface")})
     {
         AActor* Center = Actors.FindRef(Label);
         TestTrue(Label, Center && Source->Exclusions.ContainsByPredicate([Center](const FJTSDustExclusion& Zone)
             { return Zone.Center == Center && Zone.Radius >= 1200.f; }));
     }
-    const auto Frame=Dome->GetActorTransform();
-    for (const auto& Pair:Actors)
-    {
-        if (Pair.Key.StartsWith(TEXT("MC_Garden_FruitTree_"))) ++Trees;
-        if (!Pair.Key.StartsWith(TEXT("MC_R_Dome_Grow_")) && !Pair.Key.StartsWith(TEXT("MC_Garden_FrozenBed_"))) continue;
-        auto* Bed=Cast<AStaticMeshActor>(Pair.Value);
-        if (!Bed || !Bed->GetStaticMeshComponent()->GetStaticMesh()) { AddError(Pair.Key); continue; }
-        const auto* Mesh=Bed->GetStaticMeshComponent();
-        const FBox Box=Mesh->GetStaticMesh()->GetBoundingBox();
-        const FVector Center=Frame.InverseTransformPosition(Mesh->GetComponentTransform().TransformPosition(Box.GetCenter()));
-        const bool IsInner=Center.Size2D()<1100;
-        if (IsInner) ++Inner; else ++Outer;
-        for (double X:{Box.Min.X,Box.Max.X}) for (double Y:{Box.Min.Y,Box.Max.Y})
-        {
-            const FVector Q=Frame.InverseTransformPosition(Mesh->GetComponentTransform().TransformPosition(FVector(X,Y,Box.Min.Z)));
-            TestTrue(Pair.Key,Q.X*FMath::Sign(Center.X)>=199.9 && Q.Size2D()<=(IsInner?1000.1:1600.1));
-            // Projection on the bed's radial axis bounds its entire inside edge, including edge midpoints.
-            TestTrue(TEXT("Clear inner edge"),(Q.X*Center.X+Q.Y*Center.Y)/Center.Size2D()>=(IsInner?699.9:1199.9));
-        }
-    }
-    TestTrue(TEXT("Both planted rings and frozen fruit trees exist"),Inner>=8 && Outer>=8 && Trees>=4);
-    AddInfo(FString::Printf(TEXT("Persisted garden: %d inner beds, %d outer beds, %d trees, %d exclusions"),
-        Inner,Outer,Trees,Source->Exclusions.Num()));
+    // The rebuilt dome packs the reservoirs, soil and foliage into one mesh around the lift.
+    const auto* Ring=Beds->GetStaticMeshComponent();
+    if (!TestNotNull(TEXT("Persisted cultivation mesh"),Ring->GetStaticMesh().Get())) return false;
+    TestTrue(TEXT("Leaf and soil surfaces"),Ring->GetMaterialIndex(TEXT("MI_Eco_LeafAtlas"))!=INDEX_NONE &&
+        Ring->GetMaterialIndex(TEXT("MI_Eco_Loam"))!=INDEX_NONE);
+    const FVector Extent=Ring->GetStaticMesh()->GetBoundingBox().GetExtent();
+    TestTrue(TEXT("Ring spans dome and shares its origin"),Extent.X>1000 && Extent.Y>1000 &&
+        FVector::DistSquared(Beds->GetActorLocation(),Dome->GetActorLocation())<1);
+    for (const auto& Zone:Source->Exclusions)
+        TestTrue(TEXT("All weather exclusions have a live center"),IsValid(Zone.Center) && Zone.Radius>0);
+    AddInfo(FString::Printf(TEXT("Persisted hydroponics %.0f x %.0f cm, %d exclusions"),2*Extent.X,2*Extent.Y,Source->Exclusions.Num()));
     return true;
 }
 #endif

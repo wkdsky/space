@@ -1,5 +1,6 @@
 """Configure original shipping maps only after the complete asset-first gate."""
 import unreal
+import runpy
 import json
 import gc
 from pathlib import Path
@@ -132,9 +133,8 @@ def configure(kind):
         m=stage.get_editor_property('preview_mesh')
         m.set_relative_location(unreal.Vector(-50,-80,0),False,False)
         m.set_relative_rotation(unreal.Rotator(yaw=200),False,False)
-        m.set_skeletal_mesh_asset(unreal.load_asset(DEST+'/Characters/SK_FE_Explorer'))
-        m.set_animation_mode(unreal.AnimationMode.ANIMATION_SINGLE_NODE)
-        data=m.get_editor_property('animation_data');data.set_editor_property('anim_to_play',unreal.load_asset(DEST+'/Animations/A_FE_Idle'));data.set_editor_property('saved_looping',True);m.set_editor_property('animation_data',data)
+        suit=runpy.run_path(str(ROOT/'Tools/Art/frontend_suit_unreal.py'))
+        suit['bind_preview'](m,component.get_editor_property('catalog'))
         stage.show_view('Home')
     else:
         stage=ACTORS.spawn_actor_from_class(unreal.load_class(None,'/Script/space.JTSPreLaunchLobbyStage'),unreal.Vector())

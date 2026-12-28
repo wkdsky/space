@@ -1,12 +1,22 @@
 #include "space/Components/JTSAvatarAppearanceComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimSequence.h"
+#include "GameFramework/Character.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 void UJTSAvatarAppearanceComponent::Apply(const FJTSAvatarAppearance& A)
 {
  if (!A.IsValid()) return;
- USkeletalMeshComponent* Mesh=GetOwner()->FindComponentByClass<USkeletalMeshComponent>();
+ auto* Character = Cast<ACharacter>(GetOwner());
+ auto* Mesh = Character ? Character->GetMesh() : GetOwner()->FindComponentByClass<USkeletalMeshComponent>();
  if (!Mesh) return;
+ // A single-model catalog previews the expedition rig on the entry and lobby stages.
+ if (Catalog && Catalog->Suits.Num()==1 && Catalog->Suits[0] && Mesh->GetSkeletalMeshAsset()!=Catalog->Suits[0])
+ {
+  Mesh->SetSkeletalMesh(Catalog->Suits[0]);
+  Mesh->EmptyOverrideMaterials();
+  if (Catalog->PreviewIdle) Mesh->PlayAnimation(Catalog->PreviewIdle,true);
+ }
  const int32 SuitSlot = Mesh->GetMaterialIndex(TEXT("M_JTS_Suit_Base"));
  if (SuitSlot != INDEX_NONE)
  {
@@ -14,9 +24,28 @@ void UJTSAvatarAppearanceComponent::Apply(const FJTSAvatarAppearance& A)
   if (!Suit) Suit = Mesh->CreateDynamicMaterialInstance(SuitSlot);
   if (Suit)
   {
-   Suit->SetVectorParameterValue(TEXT("PrimaryColor"), FLinearColor::FromSRGBColor(A.UpperColor));
-   Suit->SetVectorParameterValue(TEXT("UnderSuitColor"), FLinearColor::FromSRGBColor(A.LowerColor));
-   Suit->SetVectorParameterValue(TEXT("TrimColor"), FLinearColor::FromSRGBColor(A.HelmetColor));
+   Suit->SetVectorParameterValue(TEXT("UpperColor"), FLinearColor::FromSRGBColor(A.UpperColor));
+   Suit->SetVectorParameterValue(TEXT("LowerColor"), FLinearColor::FromSRGBColor(A.LowerColor));
+   Suit->SetVectorParameterValue(TEXT("HelmetColor"), FLinearColor::FromSRGBColor(A.HelmetColor));
+   Suit->SetVectorParameterValue(TEXT("BeltColor"), FLinearColor::FromSRGBColor(A.BeltColor));
+  }
+  const int32 VisorSlot = Mesh->GetMaterialIndex(TEXT("M_JTS_Visor_Emote"));
+  if (VisorSlot != INDEX_NONE)
+  {
+   auto* Glass = Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(VisorSlot));
+   if (!Glass) Glass = Mesh->CreateDynamicMaterialInstance(VisorSlot);
+   if (Glass) Glass->SetScalarParameterValue(TEXT("FaceDecal"), A.Eyes);
+  }
+  const int32 PatchSlot = Mesh->GetMaterialIndex(TEXT("M_JTS_Decal_Patches"));
+  if (PatchSlot != INDEX_NONE)
+  {
+   auto* Badge = Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(PatchSlot));
+   if (!Badge) Badge = Mesh->CreateDynamicMaterialInstance(PatchSlot);
+   if (Badge)
+   {
+    Badge->SetScalarParameterValue(TEXT("ChestPatch"), static_cast<uint8>(A.ChestPatch));
+    Badge->SetScalarParameterValue(TEXT("ShoulderPatch"), static_cast<uint8>(A.ShoulderPatch));
+   }
   }
   return;
  }

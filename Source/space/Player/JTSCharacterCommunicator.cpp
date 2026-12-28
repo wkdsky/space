@@ -435,34 +435,86 @@ void AJTSCharacter::UpdateCommunicator(float Delta)
     if (bLocal && bLocalCommunicatorFocus && !CanFocusCommunicator()) RequestCommunicatorFocus(false);
     const bool bFocus = bHeld && IsCommunicatorFocused();
     const bool bEye = bLocal && bFirstPersonView && PC->GetViewTarget() == this;
+    // Both docks extract the device from the replicated slots. The same display follows the glass between the belt and hand.
+    const bool bStow = !bHeld && !bEye && InventoryComponent && GetMesh()->IsVisible()
+        && InventoryComponent->GetItemCount(EJTSItemId::PortableCommunicator) > 0
+        && GetMesh()->DoesSocketExist(TEXT("CommunicatorClip"));
+    if (bStow && !StowedCommunicator->GetStaticMesh())
+    {
+        if (const auto* Item = UJTSItemDefinitionLibrary::GetItemDefinition(this, EJTSItemId::PortableCommunicator))
+            StowedCommunicator->SetStaticMesh(Item->HeldPresentation.Mesh);
+    }
+    if (StowedCommunicator->IsVisible() != bStow) StowedCommunicator->SetVisibility(bStow);
     const bool bUsePointer = bHeld && bEye && PC->IsAltCursorHeld();
     if (!bUsePointer) ReleaseCommunicatorCursor();
 
     if (!bHeld)
     {
-        if (!CommunicatorBody->IsVisible() && !SavedCommunicatorLens.IsSet()) return;
-        CommunicatorBody->SetVisibility(false, true);
-        CommunicatorLampUnread.Reset();
+        if (CommunicatorBody->IsVisible()) CommunicatorBody->SetVisibility(false);
+        if (!bStow && !CommunicatorScreen->IsVisible() && !SavedCommunicatorLens.IsSet()) return;
         CommunicatorTransition = CommunicatorRaise = 0.f;
-        RestoreCommunicatorLens();
-        return;
+        if (SavedCommunicatorLens.IsSet()) RestoreCommunicatorLens();
     }
-
-    if (!CommunicatorBody->IsVisible() || !CommunicatorBody->GetStaticMesh())
+    else if (!CommunicatorBody->IsVisible() || !CommunicatorBody->GetStaticMesh())
     {
         const auto* Definition = UJTSItemDefinitionLibrary::GetItemDefinition(this, EJTSItemId::PortableCommunicator);
-        if (!Definition || !Definition->HeldPresentation.Mesh)
+        if (Definition && Definition->HeldPresentation.Mesh)
         {
-            if (bLocal && bFocus) RequestCommunicatorFocus(false);
+            CommunicatorBody->SetStaticMesh(Definition->HeldPresentation.Mesh);
+            CommunicatorBody->SetVisibility(true);
+        }
+        else if (bLocal && bFocus) RequestCommunicatorFocus(false);
+    }
+
+    UStaticMeshComponent* Shell = bHeld ? CommunicatorBody.Get() : StowedCommunicator.Get();
+    static const FName GlassSocket(TEXT("DisplaySurface"));
+    if (!Shell->IsVisible() || !Shell->GetStaticMesh())
+    {
+        if (CommunicatorScreen->IsVisible()) CommunicatorScreen->SetVisibility(false);
+        if (CommunicatorScreen->IsComponentTickEnabled()) CommunicatorScreen->SetComponentTickEnabled(false);
+        CommunicatorLampUnread.Reset();
+        return;
+    }
+    if (CommunicatorScreen->GetAttachParent() != Shell || CommunicatorScreen->GetAttachSocketName() != GlassSocket)
+    {
+        if (!Shell->DoesSocketExist(GlassSocket))
+        {
+            CommunicatorScreen->SetVisibility(false);
             return;
         }
-        CommunicatorBody->SetStaticMesh(Definition->HeldPresentation.Mesh);
-        CommunicatorBody->SetVisibility(true);
-        // Mount the interactive plane on the same authored glass surface as the shell.
-        if (CommunicatorBody->DoesSocketExist(TEXT("DisplaySurface")))
-            CommunicatorScreen->AttachToComponent(CommunicatorBody,
-                FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("DisplaySurface"));
+        // Preserve the raster-to-glass ratio while inheriting the clip's smaller scale.
+        const FAttachmentTransformRules Mount(EAttachmentRule::SnapToTarget, EAttachmentRule::SnapToTarget,
+            EAttachmentRule::KeepRelative, false);
+        CommunicatorScreen->AttachToComponent(Shell, Mount, GlassSocket);
+        CommunicatorLampUnread.Reset();
     }
+    // Automatic widget ticking can go dormant while the holstered component is invisible.
+    if (!CommunicatorScreen->IsVisible() || !CommunicatorScreen->IsComponentTickEnabled())
+    {
+        CommunicatorScreen->SetVisibility(true);
+        CommunicatorScreen->SetComponentTickEnabled(true);
+        CommunicatorScreen->RequestRenderUpdate();
+    }
+    if (bLocal) CommunicatorScreen->SetOwnerPlayer(PC->GetLocalPlayer());
+    if (!CommunicatorScreen->GetUserWidgetObject()) CommunicatorScreen->InitWidget();
+    if (auto* Widget = Cast<UJTSCommunicatorScreen>(CommunicatorScreen->GetUserWidgetObject()))
+    {
+        Widget->SetMapViewer(this);
+        if (bLocal && Widget->GetOwningPlayer() != PC) Widget->SetOwningPlayer(PC);
+        Widget->SetInteractive(bUsePointer);
+        if (bLocal)
+        {
+            const bool bUnread = Widget->HasUnreadIntel();
+            if (!CommunicatorLampUnread.IsSet() || CommunicatorLampUnread.GetValue() != bUnread)
+            {
+                Shell->SetVectorParameterValueOnMaterials(TEXT("IndicatorColor"),
+                    bUnread ? FVector(.95,.32,.09) : FVector(.06,.47,.64));
+                CommunicatorLampUnread = bUnread;
+            }
+        }
+    }
+    // The stowed screen remains a live read-only view. Only a held device can aim or take input.
+    if (!bHeld) return;
 
     if (bUsePointer && !CommunicatorPointer->IsActive())
     {
@@ -505,31 +557,6 @@ void AJTSCharacter::UpdateCommunicator(float Delta)
         const FVector Read = Raised.GetLocation();
         const FQuat WorldTilt = FQuat::Slerp(Frame * CommunicatorAngledTilt.Quaternion(), Raised.GetRotation(), CommunicatorRaise);
         CommunicatorBody->SetWorldTransform(FTransform(WorldTilt, FMath::Lerp(Carry, Read, CommunicatorRaise)));
-    }
-    // Automatic widget ticking can go dormant while the holstered component is invisible.
-    if (!CommunicatorScreen->IsVisible() || !CommunicatorScreen->IsComponentTickEnabled())
-    {
-        CommunicatorScreen->SetVisibility(true);
-        CommunicatorScreen->SetComponentTickEnabled(true);
-        CommunicatorScreen->RequestRenderUpdate();
-    }
-    if (bLocal) CommunicatorScreen->SetOwnerPlayer(PC->GetLocalPlayer());
-    if (!CommunicatorScreen->GetUserWidgetObject()) CommunicatorScreen->InitWidget();
-    if (auto* Widget = Cast<UJTSCommunicatorScreen>(CommunicatorScreen->GetUserWidgetObject()))
-    {
-        Widget->SetMapViewer(this);
-        if (bLocal && Widget->GetOwningPlayer() != PC) Widget->SetOwningPlayer(PC);
-        Widget->SetInteractive(bUsePointer);
-        if (bLocal)
-        {
-            const bool bUnread = Widget->HasUnreadIntel();
-            if (!CommunicatorLampUnread.IsSet() || CommunicatorLampUnread.GetValue() != bUnread)
-            {
-                CommunicatorBody->SetVectorParameterValueOnMaterials(TEXT("IndicatorColor"),
-                    bUnread ? FVector(.95,.32,.09) : FVector(.06,.47,.64));
-                CommunicatorLampUnread = bUnread;
-            }
-        }
     }
     if (bEye && bCommunicatorDepthOfField && CommunicatorRaise > UE_KINDA_SMALL_NUMBER)
     {

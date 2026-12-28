@@ -38,11 +38,24 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category="Emergence") float Radius = 5000;
 	UPROPERTY(EditDefaultsOnly, Category="Emergence") float MaximumHeight = 500;
 	UPROPERTY(EditDefaultsOnly, Category="Emergence") TSubclassOf<UCameraShakeBase> ShakeClass;
+	/** Opt-in surface effects, evaluated locally from the replicated action clock. */
+	UPROPERTY(EditDefaultsOnly, Category="Surface Feedback") TObjectPtr<class UNiagaraSystem> ImpactDust;
+	UPROPERTY(EditDefaultsOnly, Category="Surface Feedback") TObjectPtr<class UStaticMesh> ImpactStone;
+	UPROPERTY(EditDefaultsOnly, Category="Surface Feedback") TArray<int32> MirrorSlots;
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
+	void RefreshSurfaceFX();
+	void UpdateSurfaceFX();
+	void SampleEnvironment();
 	void UpdateFeedback();
+	UPROPERTY(Transient) TArray<TObjectPtr<class UMaterialInstanceDynamic>> Mirrors;
+	UPROPERTY(Transient) TObjectPtr<class USceneCaptureComponentCube> Probe;
+	UPROPERTY(Transient) TObjectPtr<class UInstancedStaticMeshComponent> Chips;
+	FTimerHandle SurfaceTimer;
+	double LastStart = -1;
+	int32 LastBurst = INDEX_NONE;
 	void StopFeedback();
 	TMap<TWeakObjectPtr<APlayerCameraManager>, TWeakObjectPtr<UCameraShakeBase>> Shakes;
 	FTimerHandle FeedbackTimer;

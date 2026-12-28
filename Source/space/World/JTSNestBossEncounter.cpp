@@ -392,15 +392,20 @@ void AJTSNestBossEncounter::RebuildRidges()
 	const FVector Up = Planet->GetRadialUpVector(Center);
 	const FTransform Inverse = GetActorTransform().Inverse();
 	int32 Section = 0;
-	for (const AJTSPlanetEcologyHabitat* Nest : Nests)
+	for (int32 NestIndex = 0; NestIndex < Nests.Num(); ++NestIndex)
 	{
+		const AJTSPlanetEcologyHabitat* Nest = Nests[NestIndex];
 		if (!IsValid(Nest)) continue;
 		const FVector Start = Nest->GetActorLocation();
 		const FVector Direction = FVector::VectorPlaneProject(Start - Center, Up).GetSafeNormal();
 		const FVector Side = FVector::CrossProduct(Up, Direction).GetSafeNormal();
 		FJTSPlanetSurfaceHit End;
 		if (!Planet->ProjectPointToSurface(Center + Direction * EndRingRadius, End)) continue;
-		const int32 Steps = FMath::Clamp(FMath::CeilToInt(FVector::Dist(Start, End.ImpactPoint) / 45.f), 16, 256);
+		const float Length = FVector::Dist(Start, End.ImpactPoint);
+		const int32 Steps = FMath::Clamp(FMath::CeilToInt(Length / 25.f), 24, 256);
+		constexpr int32 Columns = 13;
+		// Use the authored index, independent of local projection failures and spawn order.
+		const float Seed = NestIndex * 17.37f + 5.23f;
 		TArray<FVector> Vertices, Normals;
 		TArray<FVector2D> UV;
 		TArray<FLinearColor> Colors;
@@ -409,31 +414,58 @@ void AJTSNestBossEncounter::RebuildRidges()
 		for (int32 Row = 0; Row <= Steps && bSupported; ++Row)
 		{
 			const float T = float(Row) / Steps;
-			const float Fade = FMath::Sin(PI * FMath::Clamp(T * 7, 0.f, .5f)) * FMath::Sin(PI * FMath::Clamp((1 - T) * 9, 0.f, .5f));
-			const float Width = RidgeHalfWidth * (.22f + .78f * Fade) * (.8f + .16f * FMath::Sin(T * 42 + Section * 2));
-			const FVector Mid = FMath::Lerp(Start, End.ImpactPoint, T) + Side * FMath::Sin(T * PI) * FMath::Sin(T * 13 + Section) * 28;
-			for (int32 Column = 0; Column < 9; ++Column)
+			const float Fade = FMath::SmoothStep(0.f, .145f, T) * FMath::SmoothStep(0.f, .18f, 1.f - T);
+			const float S = T * Length / 310.f;
+			const auto Noise = [Seed, S](float Frequency, float Offset)
 			{
-				const float Across = (Column - 4) / 4.f;
+				return FMath::PerlinNoise1D(Seed + S * Frequency + Offset);
+			};
+			const float Bend = 1.8f * Noise(.42f, 0) + .52f * Noise(1.05f, 3) + .14f * Noise(2.8f, 7);
+			const FVector Mid = FMath::Lerp(Start, End.ImpactPoint, T) + Side * (RidgeHalfWidth * Bend * Fade);
+			const float Width = RidgeHalfWidth * Fade * (1.28f + .62f * Noise(.94f, 22) + .28f * Noise(3.2f, 56));
+			const float Deposit = FMath::SmoothStep(-.54f, .34f, Noise(1.37f, 41) + .35f * Noise(4.f, 10));
+			for (int32 Column = 0; Column < Columns; ++Column)
+			{
+				const float Across = 2.f * Column / (Columns - 1) - 1.f;
+				const float Bank = FMath::Abs(Across);
+				const float Jag = Noise(3.7f, Across < 0 ? 85.f : 21.f);
+				const float Edge = 1.f - FMath::SmoothStep(.18f, 1.f, Bank);
+				const float Grain = FMath::PerlinNoise2D(FVector2D(S * 6.f, Seed + Across * 4.f));
 				FJTSPlanetSurfaceHit Hit;
-				if (!Planet->ProjectPointToSurface(Mid + Side * Across * Width, Hit)) { bSupported = false; break; }
-				// Twin lifted lips flank the dark central split; all relief stays below walking collision.
-				const float Lip = FMath::Pow(FMath::Max(0.f, FMath::Sin(PI * FMath::Abs(Across))), .7f);
-				const float Ridge = Lip * RidgeHeight * Fade * (.9f + .1f * FMath::Sin(T * 139 + Section));
-				const FVector Normal = Hit.ImpactNormal.GetSafeNormal();
-				Vertices.Add(Inverse.TransformPosition(Hit.ImpactPoint + Normal * (.65f + Ridge)));
-				Normals.Add(Inverse.TransformVectorNoScale(Normal));
-				UV.Add(FVector2D(T * FVector::Dist(Start, End.ImpactPoint) / 180, Column / 8.f));
-				const float Shade = Column == 4 ? .38f : .70f + .22f * FMath::Abs(Across);
-				Colors.Add(FLinearColor(Shade, Shade, Shade, 1));
-				if (Row < Steps && Column < 8)
+				if (!Planet->ProjectPointToSurface(Mid + Side * (Across * Width * (1.f + .23f * Jag)), Hit))
 				{
-					const int32 I = Row * 9 + Column;
-					Triangles.Append({I, I + 9, I + 1, I + 1, I + 9, I + 10});
+					bSupported = false;
+					break;
+				}
+				const float Lip = FMath::Max(0.f, 1.f - FMath::Square((Bank - .38f - .13f * Jag) * 3.2f));
+				const float Relief = RidgeHeight * Lip * (.55f + Deposit + .52f * Grain);
+				const float Lift = -.36f + Fade * Edge * (1.24f + Relief);
+				const FVector Normal = Hit.ImpactNormal.GetSafeNormal();
+				Vertices.Add(Inverse.TransformPosition(Hit.ImpactPoint + Normal * Lift));
+				Normals.Add(Inverse.TransformVectorNoScale(Normal));
+				UV.Add(FVector2D(S + Seed, Across * .5f + .5f));
+				const float Density = FMath::Clamp(.30f + .63f * Deposit + .32f * Grain, .08f, 1.f);
+				Colors.Add(FLinearColor(.44f + .35f * Lip + .16f * Grain, Edge, Fade, Edge * Fade * Density));
+				if (Row < Steps && Column < Columns - 1)
+				{
+					// Both end rows converge to a point. Omit the collapsed half of each quad.
+					const int32 I = Row * Columns + Column;
+					if (Row > 0) Triangles.Append({I, I + Columns, I + 1});
+					if (Row < Steps - 1) Triangles.Append({I + 1, I + Columns, I + Columns + 1});
 				}
 			}
 		}
 		if (!bSupported) continue;
+		// Recover the slope of the displaced banks while keeping the tips aligned with the surface.
+		for (int32 I = Columns; I < Vertices.Num() - Columns; ++I)
+		{
+			if (I % Columns == 0 || I % Columns == Columns - 1) continue;
+			const FVector Along = Vertices[I + Columns] - Vertices[I - Columns];
+			const FVector Cross = Vertices[I + 1] - Vertices[I - 1];
+			const FVector Raised = (Cross ^ Along).GetSafeNormal();
+			Normals[I] = FMath::Lerp(Normals[I], Raised, .8f * Colors[I].A).GetSafeNormal();
+		}
+
 		Ridges->CreateMeshSection_LinearColor(Section, Vertices, Triangles, Normals, UV, Colors, TArray<FProcMeshTangent>(), false);
 		Ridges->SetMaterial(Section++, RidgeMaterial);
 	}

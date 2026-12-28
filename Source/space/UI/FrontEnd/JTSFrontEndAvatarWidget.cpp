@@ -214,12 +214,14 @@ int32 UJTSFrontEndAvatarWidget::NativePaint(const FPaintArgs& Args,const FGeomet
   if (Anchor.X<0 || Anchor.X>G.GetLocalSize().X || Anchor.Y<70 || Anchor.Y>G.GetLocalSize().Y) continue;
   const bool Active=ActiveAvatar()==I;
   const bool Editing=EditingAvatar==I;
+  // Home has no persistent status. Keep the lobby roster visible between interactions.
+  if (!Active && !Editing && A.Status.IsEmpty()) continue;
   const FVector2D Pos(Anchor.X-160,Anchor.Y-62);
   auto Geometry=[&](FVector2D P,FVector2D Size){return G.ToPaintGeometry(Size,FSlateLayoutTransform(P));};
   if (!Editing)
   {
-   FSlateDrawElement::MakeBox(Out,Layer+1,Geometry(Pos,FVector2D(320,74)),&Plate,ESlateDrawEffect::None,Plate.GetTint(Style));
-   FSlateDrawElement::MakeBox(Out,Layer+2,Geometry(Pos+FVector2D(Active ? 28 : 70,0),FVector2D(Active ? 264 : 180,Active ? 3 : 1)),&Line,ESlateDrawEffect::None,Accent*FLinearColor(1,1,1,Active ? 1.f : .3f));
+   FSlateDrawElement::MakeBox(Out,Layer+1,Geometry(Pos,FVector2D(320,74)),&Plate,ESlateDrawEffect::None,Plate.GetTint(Style)*Style.GetColorAndOpacityTint());
+   FSlateDrawElement::MakeBox(Out,Layer+2,Geometry(Pos+FVector2D(Active ? 28 : 70,0),FVector2D(Active ? 264 : 180,Active ? 3 : 1)),&Line,ESlateDrawEffect::None,Style.GetColorAndOpacityTint()*Accent*FLinearColor(1,1,1,Active ? 1.f : .3f));
   }
   auto Text=[&](const FString& Value,const FSlateFontInfo& Font,float Y,FLinearColor Tint)
   {

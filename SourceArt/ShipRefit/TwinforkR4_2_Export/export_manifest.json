@@ -1,0 +1,5573 @@
+{
+  "version": "Twinfork R4.2 / 2A",
+  "units": "cm",
+  "axes": "UE +X bow, +Y right, +Z up. Studio mirrors UE Y. FBX -Y forward +Z up. UE project importer reflects X. UE local = FBX vertices * (-1,1,1) * component_scale. Scale struts additionally by length / 100 along Z. Use supplied normals.",
+  "workflow": "Import LOD0 then attach corresponding LOD1/LOD2 FBX. Component scale is separate from hardpoint and placement transforms. Map slots by name. Stock ForkArmor and ForkArmorBays are mutually exclusive. Use bays for both docks. 4 closed ship proxies are separate meshes. Include UCX meshes with their matching render mesh for Unreal collision import.",
+  "textures": [],
+  "shading": "Linear RGB, procedural object space. No external bitmap dependencies. Use two-sided surfaces for graphics and open trim. Apply parameters by slot in UE.",
+  "counts": {
+    "unique_files": [
+      207231,
+      100293,
+      46663
+    ],
+    "bare": [
+      120789,
+      55957,
+      22551
+    ],
+    "stock_with_console": [
+      123143,
+      57037,
+      23289
+    ],
+    "equipment": [
+      92458,
+      49128,
+      28600
+    ],
+    "equipped": [
+      214625,
+      106582,
+      52175
+    ],
+    "collision": 594
+  },
+  "assets": {
+    "SM_Mech_CabinArmor": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_CabinArmor",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_silk",
+        "R42_carbon",
+        "R42_graphite",
+        "R42_foil",
+        "R42_teal",
+        "R42_ice",
+        "R42_orange",
+        "R42_canopy",
+        "R42_nickel",
+        "R42_deep",
+        "R42_copper",
+        "R42_plasma",
+        "R42_ion"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_CabinArmor.fbx",
+          "triangles": 27408,
+          "max_local_error_cm": 0.0,
+          "sha256": "9eb1e42bbcfb65964352bde3b02a3fed7b45d09db3cb199194476d3c57c9d787"
+        },
+        {
+          "file": "LOD1/SM_Mech_CabinArmor.fbx",
+          "triangles": 13858,
+          "max_local_error_cm": 0.0,
+          "sha256": "cb1d8946adb96cdacff53dc6ad0bd1e696d327c2af9e5059aae9923fc7a7f5d2"
+        },
+        {
+          "file": "LOD2/SM_Mech_CabinArmor.fbx",
+          "triangles": 6516,
+          "max_local_error_cm": 0.0,
+          "sha256": "ef3a9e1eba35fb26768457fa95e7d8cc58f0785aee3c790fcf5f5e58b187eaea"
+        }
+      ]
+    },
+    "SM_Mech_CabinFrame": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_CabinFrame",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_carbon",
+        "R42_foil",
+        "R42_teal",
+        "R42_graphite",
+        "R42_tread",
+        "R42_orange",
+        "R42_etch",
+        "R42_nickel",
+        "R42_oled",
+        "R42_ion",
+        "R42_gold"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_CabinFrame.fbx",
+          "triangles": 4604,
+          "max_local_error_cm": 0.0,
+          "sha256": "c23a0bc72117910578e78d2934b7cca0642d232dfee082abc5acff6b3898a1ee"
+        },
+        {
+          "file": "LOD1/SM_Mech_CabinFrame.fbx",
+          "triangles": 1718,
+          "max_local_error_cm": 0.0,
+          "sha256": "4badf2a4ac3b9d95ce8e1a9398170914be3f5299035863d33d796089ee033437"
+        },
+        {
+          "file": "LOD2/SM_Mech_CabinFrame.fbx",
+          "triangles": 502,
+          "max_local_error_cm": 0.0,
+          "sha256": "1f79a3cb0d5703d399f3e4319a91ea8a070d3e530e35ee1d8a1f9d32c300a643"
+        }
+      ]
+    },
+    "SM_Mech_ForkArmor": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_ForkArmor",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_silk",
+        "R42_carbon",
+        "R42_graphite",
+        "R42_deep",
+        "R42_foil",
+        "R42_ion",
+        "R42_orange",
+        "R42_copper",
+        "R42_oled",
+        "R42_ice",
+        "R42_teal",
+        "R42_nickel",
+        "R42_etch"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_ForkArmor.fbx",
+          "triangles": 33148,
+          "max_local_error_cm": 0.0,
+          "sha256": "5e2b41e4a42ddb5fc1fb9754d56257f2e80806474f8b74a6da68ba75708fb6fd"
+        },
+        {
+          "file": "LOD1/SM_Mech_ForkArmor.fbx",
+          "triangles": 14588,
+          "max_local_error_cm": 0.0,
+          "sha256": "448380e5ee2ca001fcd71c2f64782551078acfa2b38afee5122b7d6cb3fabfec"
+        },
+        {
+          "file": "LOD2/SM_Mech_ForkArmor.fbx",
+          "triangles": 5057,
+          "max_local_error_cm": 0.0,
+          "sha256": "1ba13d5407e9c23cb59b924906ed7f20bf48e9bba8abe42dcf66d29f9c5605fa"
+        }
+      ]
+    },
+    "SM_Mech_ForkFrame": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_ForkFrame",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_silk",
+        "R42_carbon",
+        "R42_orange",
+        "R42_graphite",
+        "R42_foil",
+        "R42_copper",
+        "R42_ion",
+        "R42_nickel",
+        "R42_deep",
+        "R42_ice"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_ForkFrame.fbx",
+          "triangles": 26880,
+          "max_local_error_cm": 0.0,
+          "sha256": "4c4b44b7712e1052a153cde2b28024d697ea58ba8985b355e95a01f573ca193a"
+        },
+        {
+          "file": "LOD1/SM_Mech_ForkFrame.fbx",
+          "triangles": 12894,
+          "max_local_error_cm": 0.0,
+          "sha256": "05bef315c6a1cd5edc8ecc4c17510336c570236df86514acebceb47847b0aa28"
+        },
+        {
+          "file": "LOD2/SM_Mech_ForkFrame.fbx",
+          "triangles": 4282,
+          "max_local_error_cm": 0.0,
+          "sha256": "8de828b29713f37eda76273790d97f8ac52786b302fba342450d2cd4d6ad2d90"
+        }
+      ]
+    },
+    "SM_Mech_RearPiston": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_RearPiston",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "eject",
+          "origin_UE_cm": [
+            -560.0,
+            0.0,
+            35.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -560.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              35.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_carbon",
+        "R42_nickel",
+        "R42_graphite"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_RearPiston.fbx",
+          "triangles": 188,
+          "max_local_error_cm": 0.0,
+          "sha256": "83e03735b5366b6d048db810f7e535238d5b3d59e52a593770516b8fe669e548"
+        },
+        {
+          "file": "LOD1/SM_Mech_RearPiston.fbx",
+          "triangles": 78,
+          "max_local_error_cm": 0.0,
+          "sha256": "eab63bf95959cca9288aeb69c9ba6f9fbc2616fa779bc7fd6885ad431f67082f"
+        },
+        {
+          "file": "LOD2/SM_Mech_RearPiston.fbx",
+          "triangles": 42,
+          "max_local_error_cm": 0.0,
+          "sha256": "3532f795f45627c0ae1565794795abdb4f5e1626e68657711bc6134d49dec8b8"
+        }
+      ]
+    },
+    "SM_Mech_RearCradle": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_RearCradle",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            -510.0,
+            0.0,
+            35.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -510.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              35.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_silk",
+        "R42_nickel",
+        "R42_graphite",
+        "R42_carbon",
+        "R42_foil",
+        "R42_frost",
+        "R42_orange"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_RearCradle.fbx",
+          "triangles": 7402,
+          "max_local_error_cm": 0.0,
+          "sha256": "39cfc8b51f78c524fd40a462db1977414e9ff5634957fbe7e464bd5330215726"
+        },
+        {
+          "file": "LOD1/SM_Mech_RearCradle.fbx",
+          "triangles": 3132,
+          "max_local_error_cm": 0.0,
+          "sha256": "06d14ef31fe426ecd81cdf382e26c0c6fd960c4e7f70e34b8cc13b8e48c3f50c"
+        },
+        {
+          "file": "LOD2/SM_Mech_RearCradle.fbx",
+          "triangles": 2356,
+          "max_local_error_cm": 0.0,
+          "sha256": "8a00da5f84aafa150107e3107d9940e89bf8150dcdfdae12f5d2c3b5b303c37a"
+        }
+      ]
+    },
+    "SM_Mech_CabinSocket": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_CabinSocket",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            0.0,
+            -191.0,
+            32.0
+          ],
+          "matrix_UE": [
+            [
+              -1.0,
+              -0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0,
+              -191.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              32.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_graphite",
+        "R42_silk",
+        "R42_carbon",
+        "R42_nickel",
+        "R42_deep",
+        "R42_teal",
+        "R42_orange"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_CabinSocket.fbx",
+          "triangles": 1834,
+          "max_local_error_cm": 0.0,
+          "sha256": "71b7870ac41ae7283286b994cba8931de4156458d048f63ba6d62e98a10f4334"
+        },
+        {
+          "file": "LOD1/SM_Mech_CabinSocket.fbx",
+          "triangles": 780,
+          "max_local_error_cm": 0.0,
+          "sha256": "d62504620c0ebcf1ef8c3a47965ef2e99aa97a4e4fa32a47cede311dcfbade06"
+        },
+        {
+          "file": "LOD2/SM_Mech_CabinSocket.fbx",
+          "triangles": 427,
+          "max_local_error_cm": 0.0,
+          "sha256": "f49db370a046b564c4742ac026af026efdb7fafcd9a8904a47b9442a2e5a0c08"
+        }
+      ]
+    },
+    "SM_Mech_CouplerHousing": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_CouplerHousing",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            0.0,
+            -402.0,
+            32.0
+          ],
+          "matrix_UE": [
+            [
+              -1.0,
+              -0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0,
+              -402.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              32.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            0.0,
+            402.0,
+            32.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              402.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              32.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_graphite",
+        "R42_silk",
+        "R42_teal",
+        "R42_foil",
+        "R42_deep"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_CouplerHousing.fbx",
+          "triangles": 410,
+          "max_local_error_cm": 0.0,
+          "sha256": "7ac075bd23c8f256a3102fd456e9285957866b5503d92d653353628d72c5ebf8"
+        },
+        {
+          "file": "LOD1/SM_Mech_CouplerHousing.fbx",
+          "triangles": 168,
+          "max_local_error_cm": 0.0,
+          "sha256": "caefff69fca57991aa3166c9b4f56403e8214e5149992bbb2a1655e31b11f9b2"
+        },
+        {
+          "file": "LOD2/SM_Mech_CouplerHousing.fbx",
+          "triangles": 114,
+          "max_local_error_cm": 0.0,
+          "sha256": "6e4279c3bd60263d92f46b3d337352b308a93062f078046fee95a57c32346f12"
+        }
+      ]
+    },
+    "SM_Mech_CouplerPins": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_CouplerPins",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "pin",
+          "origin_UE_cm": [
+            0.0,
+            -209.0,
+            64.0
+          ],
+          "matrix_UE": [
+            [
+              -1.0,
+              -0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0,
+              -209.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              64.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "pin",
+          "origin_UE_cm": [
+            0.0,
+            209.0,
+            64.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              209.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              64.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_orange",
+        "R42_nickel",
+        "R42_graphite"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_CouplerPins.fbx",
+          "triangles": 196,
+          "max_local_error_cm": 0.0,
+          "sha256": "76635dbce306fd21ad9a404dca2daad41195ee2e8e049e3c4fd83f0a3e9c542d"
+        },
+        {
+          "file": "LOD1/SM_Mech_CouplerPins.fbx",
+          "triangles": 96,
+          "max_local_error_cm": 0.0,
+          "sha256": "e7585178d002e6aa9cee697a471016ea4dca7d542c68a6406bd3d424c2c6e084"
+        },
+        {
+          "file": "LOD2/SM_Mech_CouplerPins.fbx",
+          "triangles": 60,
+          "max_local_error_cm": 0.0,
+          "sha256": "632276f48276763ae947a372699a023b5ef834fe32a16e5042c4e0eb9e549e49"
+        }
+      ]
+    },
+    "SM_Mech_CouplerSlide": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_CouplerSlide",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "slide",
+          "origin_UE_cm": [
+            0.0,
+            -402.0,
+            32.0
+          ],
+          "matrix_UE": [
+            [
+              -1.0,
+              -0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0,
+              -402.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              32.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "slide",
+          "origin_UE_cm": [
+            0.0,
+            402.0,
+            32.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              402.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              32.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_copper",
+        "R42_deep",
+        "R42_nickel",
+        "R42_graphite",
+        "R42_foil",
+        "R42_orange"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_CouplerSlide.fbx",
+          "triangles": 804,
+          "max_local_error_cm": 0.0,
+          "sha256": "f4f0bd8574ee8abadf80329278213eb15b82250b3fd8046eb1347e235f76899f"
+        },
+        {
+          "file": "LOD1/SM_Mech_CouplerSlide.fbx",
+          "triangles": 332,
+          "max_local_error_cm": 0.0,
+          "sha256": "1ec82b9fdc3635f3855285b12edb808e9a543d31dc406b7005efde6f8dc3dfb3"
+        },
+        {
+          "file": "LOD2/SM_Mech_CouplerSlide.fbx",
+          "triangles": 208,
+          "max_local_error_cm": 0.0,
+          "sha256": "b57d9963ffaf099aa47e13585e87a62c476e3dbf7c5059c8d740fd201f6cb29d"
+        }
+      ]
+    },
+    "SM_Mech_CabinSocketOpposite": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_CabinSocket",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            0.0,
+            191.0,
+            32.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              191.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              32.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_graphite",
+        "R42_silk",
+        "R42_carbon",
+        "R42_nickel",
+        "R42_deep",
+        "R42_teal",
+        "R42_orange"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_CabinSocketOpposite.fbx",
+          "triangles": 1833,
+          "max_local_error_cm": 0.0,
+          "sha256": "fd9d053209263be4bb07f3d76479981372bdcb93df08408015bc964bf9e95bbe"
+        },
+        {
+          "file": "LOD1/SM_Mech_CabinSocketOpposite.fbx",
+          "triangles": 781,
+          "max_local_error_cm": 0.0,
+          "sha256": "4a054123b3eb916551ee43d4622802bd8b726794bbf3f027a183d9597ad0e328"
+        },
+        {
+          "file": "LOD2/SM_Mech_CabinSocketOpposite.fbx",
+          "triangles": 429,
+          "max_local_error_cm": 0.0,
+          "sha256": "dc25f0f971e371cb4e65205705c7f09825a2759f4b02d448a53f431c5f0e213b"
+        }
+      ]
+    },
+    "SM_Mech_GearUpper": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_GearUpper",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "GearUpper",
+          "origin_UE_cm": [
+            250.0,
+            -555.0,
+            -62.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              250.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              -555.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -62.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "GearUpper",
+          "origin_UE_cm": [
+            250.0,
+            555.0,
+            -62.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              250.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              555.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -62.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_graphite",
+        "R42_silk",
+        "R42_orange",
+        "R42_foil",
+        "R42_copper",
+        "R42_nickel"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_GearUpper.fbx",
+          "triangles": 1154,
+          "max_local_error_cm": 0.0,
+          "sha256": "fe363809b2fa9dfc899fe4291a959da131ae704ecf93db27f382c967afcb0a51"
+        },
+        {
+          "file": "LOD1/SM_Mech_GearUpper.fbx",
+          "triangles": 482,
+          "max_local_error_cm": 0.0,
+          "sha256": "938e4574a6a838a7ac0492a6a19038536a2c07ca3131a573d5936137b5d53b7e"
+        },
+        {
+          "file": "LOD2/SM_Mech_GearUpper.fbx",
+          "triangles": 210,
+          "max_local_error_cm": 0.0,
+          "sha256": "5504388d2683aafe18c6d0b0e260d92cf2b97ad93728350a20c5be053855037c"
+        }
+      ]
+    },
+    "SM_Mech_GearShin": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_GearShin",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "GearShin",
+          "origin_UE_cm": [
+            250.0,
+            -555.0,
+            -132.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              250.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              -555.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -132.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "GearShin",
+          "origin_UE_cm": [
+            250.0,
+            555.0,
+            -132.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              250.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              555.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -132.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_nickel",
+        "R42_foil",
+        "R42_graphite",
+        "R42_copper",
+        "R42_teal"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_GearShin.fbx",
+          "triangles": 710,
+          "max_local_error_cm": 0.0,
+          "sha256": "a329b85d57e8c481335f4fd871017fc475a7c0a0109bc5301c26904205e2841c"
+        },
+        {
+          "file": "LOD1/SM_Mech_GearShin.fbx",
+          "triangles": 296,
+          "max_local_error_cm": 0.0,
+          "sha256": "61431689776c0853d29fdb837bd66e775f71751368b2900616f5680ef5382570"
+        },
+        {
+          "file": "LOD2/SM_Mech_GearShin.fbx",
+          "triangles": 116,
+          "max_local_error_cm": 0.0,
+          "sha256": "f545cf3451174b17270dde54bc4d2d0a8e3a7908c43ad35b7d57f9ce7455a991"
+        }
+      ]
+    },
+    "SM_Mech_GearFoot": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_GearFoot",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "GearFoot",
+          "origin_UE_cm": [
+            250.0,
+            -555.0,
+            -172.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              250.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              -555.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -172.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "GearFoot",
+          "origin_UE_cm": [
+            250.0,
+            555.0,
+            -172.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              250.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              555.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -172.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_foil",
+        "R42_graphite",
+        "R42_copper",
+        "R42_nickel",
+        "R42_tread",
+        "R42_orange",
+        "R42_gold",
+        "R42_ice"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_GearFoot.fbx",
+          "triangles": 1804,
+          "max_local_error_cm": 0.0,
+          "sha256": "a4587f2fbb227759e7b52d7813cb15239c10daf48386bd0cef366a49d133e8e0"
+        },
+        {
+          "file": "LOD1/SM_Mech_GearFoot.fbx",
+          "triangles": 956,
+          "max_local_error_cm": 0.0,
+          "sha256": "a84a3eaada2365811fcb876627ce7111dbde0189d3dbfb4b73bb1962dcddfa68"
+        },
+        {
+          "file": "LOD2/SM_Mech_GearFoot.fbx",
+          "triangles": 218,
+          "max_local_error_cm": 0.0,
+          "sha256": "d564fe211ab67796d14a530c67d362e0052cc0449a3a5d236773b571d18637df"
+        }
+      ]
+    },
+    "SM_Mech_GearUpperRear": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_GearUpper",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "GearUpper",
+          "origin_UE_cm": [
+            -470.0,
+            -555.0,
+            -62.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -470.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              -555.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -62.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "GearUpper",
+          "origin_UE_cm": [
+            -470.0,
+            555.0,
+            -62.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -470.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              555.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -62.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_graphite",
+        "R42_silk",
+        "R42_orange",
+        "R42_foil",
+        "R42_copper",
+        "R42_nickel"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_GearUpperRear.fbx",
+          "triangles": 1154,
+          "max_local_error_cm": 0.0,
+          "sha256": "ea270173b0eb2c36b6011e3e8a236339dedd387d69a34683070278fb512e5477"
+        },
+        {
+          "file": "LOD1/SM_Mech_GearUpperRear.fbx",
+          "triangles": 482,
+          "max_local_error_cm": 0.0,
+          "sha256": "bdbf7d7b3cc045625e501d6b4745d6d27ec027a2607f436108ca86444c4eb7be"
+        },
+        {
+          "file": "LOD2/SM_Mech_GearUpperRear.fbx",
+          "triangles": 210,
+          "max_local_error_cm": 0.0,
+          "sha256": "d0fc9851ef37180551e8066d09330bc3a42d5d71fca45b301bc6a8dd20fa68c5"
+        }
+      ]
+    },
+    "SM_Mech_GearShinRear": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_GearShin",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "GearShin",
+          "origin_UE_cm": [
+            -470.0,
+            -555.0,
+            -132.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -470.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              -555.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -132.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "GearShin",
+          "origin_UE_cm": [
+            -470.0,
+            555.0,
+            -132.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -470.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              555.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -132.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_nickel",
+        "R42_foil",
+        "R42_graphite",
+        "R42_copper",
+        "R42_teal"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_GearShinRear.fbx",
+          "triangles": 710,
+          "max_local_error_cm": 0.0,
+          "sha256": "dc81e65f0ad737f60cd5bf4132f66fef358bd041a94c0a9ddc022b44d0d3e942"
+        },
+        {
+          "file": "LOD1/SM_Mech_GearShinRear.fbx",
+          "triangles": 296,
+          "max_local_error_cm": 0.0,
+          "sha256": "65afa08fdd795a364d48dee24fbdfccd1e6caade3aa8f78b7a78ae9ad7303931"
+        },
+        {
+          "file": "LOD2/SM_Mech_GearShinRear.fbx",
+          "triangles": 116,
+          "max_local_error_cm": 0.0,
+          "sha256": "85840f1c550b840aadb7b2bc272af35f589bc671b1bb830dbabf22e609fa68b3"
+        }
+      ]
+    },
+    "SM_Mech_GearFootRear": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_GearFoot",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "GearFoot",
+          "origin_UE_cm": [
+            -470.0,
+            -555.0,
+            -172.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -470.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              -555.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -172.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "GearFoot",
+          "origin_UE_cm": [
+            -470.0,
+            555.0,
+            -172.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -470.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              555.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -172.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_foil",
+        "R42_graphite",
+        "R42_copper",
+        "R42_nickel",
+        "R42_tread",
+        "R42_orange",
+        "R42_gold",
+        "R42_ice"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_GearFootRear.fbx",
+          "triangles": 1804,
+          "max_local_error_cm": 0.0,
+          "sha256": "24da129741f5a0ff923dadfe325142d0859fea3d68bcb8bbba2fbcace532bf87"
+        },
+        {
+          "file": "LOD1/SM_Mech_GearFootRear.fbx",
+          "triangles": 956,
+          "max_local_error_cm": 0.0,
+          "sha256": "b624bb7c9d56c89247d121c7467d7b16eea3ba1c55c2c6296d1c551e7061b1a3"
+        },
+        {
+          "file": "LOD2/SM_Mech_GearFootRear.fbx",
+          "triangles": 218,
+          "max_local_error_cm": 0.0,
+          "sha256": "a83b2d9d4b1525c092da354b815ccc06d0a223decabc338f53406e5a7ff646b5"
+        }
+      ]
+    },
+    "SM_CommsCradle": {
+      "original": "/Game/Space/Ships/Communicator/SM_CommsCradle",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            310.0,
+            -112.5,
+            25.0
+          ],
+          "matrix_UE": [
+            [
+              0.898794,
+              0.438371,
+              0.0,
+              310.0
+            ],
+            [
+              -0.438371,
+              0.898794,
+              0.0,
+              -112.5
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              25.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            310.0,
+            112.5,
+            25.0
+          ],
+          "matrix_UE": [
+            [
+              0.898794,
+              -0.438371,
+              0.0,
+              310.0
+            ],
+            [
+              0.438371,
+              0.898794,
+              0.0,
+              112.5
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              25.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            309.0,
+            -111.5,
+            -9.0
+          ],
+          "matrix_UE": [
+            [
+              0.882948,
+              0.469472,
+              0.0,
+              309.0
+            ],
+            [
+              -0.469472,
+              0.882948,
+              0.0,
+              -111.5
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -9.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            309.0,
+            111.5,
+            -9.0
+          ],
+          "matrix_UE": [
+            [
+              0.882948,
+              -0.469472,
+              0.0,
+              309.0
+            ],
+            [
+              0.469472,
+              0.882948,
+              0.0,
+              111.5
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -9.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_magnesium",
+        "R42_tread",
+        "R42_nickel",
+        "R42_copper",
+        "R42_graphite",
+        "R42_silk",
+        "R42_gold"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_CommsCradle.fbx",
+          "triangles": 2680,
+          "max_local_error_cm": 0.0,
+          "sha256": "297a001fc89df37809c82754da204526f19e54cc23b90860978975555f4fbd9f"
+        },
+        {
+          "file": "LOD1/SM_CommsCradle.fbx",
+          "triangles": 1212,
+          "max_local_error_cm": 0.0,
+          "sha256": "04674a2a7a4490fd727b6b46a76a6050a6079b2f59f12e4b0ed984615c4866be"
+        },
+        {
+          "file": "LOD2/SM_CommsCradle.fbx",
+          "triangles": 612,
+          "max_local_error_cm": 0.0,
+          "sha256": "b9591c2d70b30b098b5e4617acb92abd0044161a3e16ce8bf9e7495a3eda10cb"
+        }
+      ]
+    },
+    "SM_CommsTerminal": {
+      "original": "/Game/Space/Ships/Communicator/SM_CommsTerminal",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            315.75229,
+            -115.30557,
+            25.0
+          ],
+          "matrix_UE": [
+            [
+              0.898794,
+              0.438371,
+              0.0,
+              315.752289
+            ],
+            [
+              -0.438371,
+              0.898794,
+              0.0,
+              -115.305573
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              25.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_magnesium",
+        "R42_tread",
+        "R42_nickel",
+        "R42_phosphor",
+        "R42_display",
+        "R42_gold",
+        "R42_ice",
+        "R42_teal"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_CommsTerminal.fbx",
+          "triangles": 2031,
+          "max_local_error_cm": 0.0,
+          "sha256": "9de3e308d1b0dd51ca4d688cb4f7472d053029e32dbd79bc53b28b053c1f5e85"
+        },
+        {
+          "file": "LOD1/SM_CommsTerminal.fbx",
+          "triangles": 711,
+          "max_local_error_cm": 0.0,
+          "sha256": "6b485282c952344ca51760c15c03d8ae0f4a15844f784de922f020a30d83f039"
+        },
+        {
+          "file": "LOD2/SM_CommsTerminal.fbx",
+          "triangles": 689,
+          "max_local_error_cm": 0.0,
+          "sha256": "8ffaf6ae34852ffca3a11b699f30cc93f1f9a01cdac8c8b28db5a605fa395d04"
+        }
+      ]
+    },
+    "SM_CommsTerminal2": {
+      "original": "/Game/Space/Ships/Communicator/SM_CommsTerminal",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            315.75229,
+            115.30557,
+            25.0
+          ],
+          "matrix_UE": [
+            [
+              0.898794,
+              -0.438371,
+              0.0,
+              315.752289
+            ],
+            [
+              0.438371,
+              0.898794,
+              0.0,
+              115.305573
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              25.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_magnesium",
+        "R42_tread",
+        "R42_nickel",
+        "R42_phosphor",
+        "R42_display",
+        "R42_gold",
+        "R42_ice",
+        "R42_teal"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_CommsTerminal2.fbx",
+          "triangles": 2100,
+          "max_local_error_cm": 0.0,
+          "sha256": "d7ec5a46f48540c52149b32cb805d7e5a713c3d77244eb2de5584d9c3350749c"
+        },
+        {
+          "file": "LOD1/SM_CommsTerminal2.fbx",
+          "triangles": 711,
+          "max_local_error_cm": 0.0,
+          "sha256": "c6f6ce7f178c83aeb2e59f73dcda41a668f8bd712c615e26803bac51a7f5c7ea"
+        },
+        {
+          "file": "LOD2/SM_CommsTerminal2.fbx",
+          "triangles": 689,
+          "max_local_error_cm": 0.0,
+          "sha256": "87bfa29ca2c44e523433a1654e1fd82097e516aeac88947f4539a3840f7c75a2"
+        }
+      ]
+    },
+    "SM_CommsTerminal3": {
+      "original": "/Game/Space/Ships/Communicator/SM_CommsTerminal",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            314.65088,
+            -114.50462,
+            -9.0
+          ],
+          "matrix_UE": [
+            [
+              0.882948,
+              0.469472,
+              0.0,
+              314.650879
+            ],
+            [
+              -0.469472,
+              0.882948,
+              0.0,
+              -114.504616
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -9.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_magnesium",
+        "R42_tread",
+        "R42_nickel",
+        "R42_phosphor",
+        "R42_display",
+        "R42_gold",
+        "R42_ice",
+        "R42_teal"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_CommsTerminal3.fbx",
+          "triangles": 2139,
+          "max_local_error_cm": 0.0,
+          "sha256": "254691fe68c199318a59e7d47022f77bf7b740d4dd71f61a284e450f85398252"
+        },
+        {
+          "file": "LOD1/SM_CommsTerminal3.fbx",
+          "triangles": 711,
+          "max_local_error_cm": 0.0,
+          "sha256": "dee9fa8625c1329679f3c2ca6b3d4121ce866c2a9003c0538e05aeeddb3004b4"
+        },
+        {
+          "file": "LOD2/SM_CommsTerminal3.fbx",
+          "triangles": 689,
+          "max_local_error_cm": 0.0,
+          "sha256": "cdf636c4b394f0775e8f699624d19431c24d0e1ba6756dede8af1b49081da073"
+        }
+      ]
+    },
+    "SM_CommsTerminal4": {
+      "original": "/Game/Space/Ships/Communicator/SM_CommsTerminal",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            314.65088,
+            114.50462,
+            -9.0
+          ],
+          "matrix_UE": [
+            [
+              0.882948,
+              -0.469472,
+              0.0,
+              314.650879
+            ],
+            [
+              0.469472,
+              0.882948,
+              0.0,
+              114.504616
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -9.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_magnesium",
+        "R42_tread",
+        "R42_nickel",
+        "R42_phosphor",
+        "R42_display",
+        "R42_gold",
+        "R42_ice",
+        "R42_teal"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_CommsTerminal4.fbx",
+          "triangles": 2027,
+          "max_local_error_cm": 0.0,
+          "sha256": "f5fd11d19a5d5184623f40363b44769257bc7943b8edf81615a4d2ad6f0f8ab9"
+        },
+        {
+          "file": "LOD1/SM_CommsTerminal4.fbx",
+          "triangles": 711,
+          "max_local_error_cm": 0.0,
+          "sha256": "0af2e5c304564f79f381693da7445b74a20db8718afa09774ced045b7240ba50"
+        },
+        {
+          "file": "LOD2/SM_CommsTerminal4.fbx",
+          "triangles": 689,
+          "max_local_error_cm": 0.0,
+          "sha256": "c9a57f7f50f2b58a01a78ad4ba72154ce87f8ac8b7099dd7e390fd27eb91a6fa"
+        }
+      ]
+    },
+    "SM_CommsSaddles": {
+      "original": null,
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_foil"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_CommsSaddles.fbx",
+          "triangles": 1080,
+          "max_local_error_cm": 0.0,
+          "sha256": "32a8236fe0d0e70b57f00fb4fdeda4a225b82c7d827623b0ed3758ac3236dbe9"
+        },
+        {
+          "file": "LOD1/SM_CommsSaddles.fbx",
+          "triangles": 464,
+          "max_local_error_cm": 0.0,
+          "sha256": "ef68b40a8b285399bae43161ca193f29caf3b858ac9719de14d09b7c86f37203"
+        },
+        {
+          "file": "LOD2/SM_CommsSaddles.fbx",
+          "triangles": 464,
+          "max_local_error_cm": 0.0,
+          "sha256": "eb9f6d0caf2d02fde97f0651d2b16dea73661a834c9270b04117eb3f6cdf41c1"
+        }
+      ]
+    },
+    "SM_Ship_CentralTerminal": {
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Ship_CentralTerminal",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            308.0,
+            0.0,
+            5.0
+          ],
+          "matrix_UE": [
+            [
+              -0.0,
+              1.0,
+              0.0,
+              308.0
+            ],
+            [
+              -1.0,
+              -0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              5.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        -1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        -1,
+        1
+      ],
+      "slots": [
+        "R42_carbon",
+        "R42_silk",
+        "R42_graphite",
+        "R42_foil",
+        "R42_oled",
+        "R42_display",
+        "R42_etch",
+        "R42_teal",
+        "R42_gold",
+        "R42_ice"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Ship_CentralTerminal.fbx",
+          "triangles": 2354,
+          "max_local_error_cm": 0.0,
+          "sha256": "81ab5f05459846d5fd26871f2850c77e3a2388738ec84cc48f26a89bb007fb55"
+        },
+        {
+          "file": "LOD1/SM_Ship_CentralTerminal.fbx",
+          "triangles": 1080,
+          "max_local_error_cm": 0.0,
+          "sha256": "8920033c3dbd0d38144a93ef12b3a14e7d4d0c6fd6090063894ecaf1f0acef19"
+        },
+        {
+          "file": "LOD2/SM_Ship_CentralTerminal.fbx",
+          "triangles": 738,
+          "max_local_error_cm": 0.0,
+          "sha256": "5113a3600520cffbc3241306debb49e5e82757b6d4f778f8f44aad2587d96adf"
+        }
+      ]
+    },
+    "SM_Laser_Mount": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Laser_Mount",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            130.0,
+            -520.0,
+            130.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              130.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              -520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              130.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            130.0,
+            520.0,
+            130.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              130.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              130.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_graphite",
+        "R42_orange",
+        "R42_foil",
+        "R42_ion",
+        "R42_carbon"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Laser_Mount.fbx",
+          "triangles": 1132,
+          "max_local_error_cm": 0.0,
+          "sha256": "cf29f6b5bf36815b0b53ff67f900a4ddd5577fb90358c23c1a43daff6e8d8460"
+        },
+        {
+          "file": "LOD1/SM_Laser_Mount.fbx",
+          "triangles": 716,
+          "max_local_error_cm": 0.0,
+          "sha256": "b76430e59036550fefe3f625283294cf41030cab2c58d04b6de7a8ba455e851e"
+        },
+        {
+          "file": "LOD2/SM_Laser_Mount.fbx",
+          "triangles": 520,
+          "max_local_error_cm": 0.0,
+          "sha256": "77190847265465b968245f0205df11e47ce9fbf32e600d21f7023bcee8021442"
+        }
+      ]
+    },
+    "SM_Laser_MountAft": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Laser_Mount",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            -320.0,
+            -520.0,
+            135.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -320.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              -520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              135.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            -320.0,
+            520.0,
+            135.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -320.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              135.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_graphite",
+        "R42_orange",
+        "R42_foil",
+        "R42_ion",
+        "R42_carbon"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Laser_MountAft.fbx",
+          "triangles": 1132,
+          "max_local_error_cm": 0.0,
+          "sha256": "b0401b0f3bf3246640dbe20e2644b5449f525877123e086b7b4fb80f3a4e1b5d"
+        },
+        {
+          "file": "LOD1/SM_Laser_MountAft.fbx",
+          "triangles": 716,
+          "max_local_error_cm": 0.0,
+          "sha256": "a27f3524fff00144d6b6d7fd9062c580445a7090ed4ae121e744d0458d673847"
+        },
+        {
+          "file": "LOD2/SM_Laser_MountAft.fbx",
+          "triangles": 520,
+          "max_local_error_cm": 0.0,
+          "sha256": "0158ec8410e66e216ae8f1f917d24baa62a244211a1c6dd4226f5df2a139e4f2"
+        }
+      ]
+    },
+    "SM_Laser_MountRoof": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Laser_Mount",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            -120.0,
+            0.0,
+            238.0
+          ],
+          "matrix_UE": [
+            [
+              1.2,
+              0.0,
+              0.0,
+              -120.0
+            ],
+            [
+              0.0,
+              1.2,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.2,
+              238.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_graphite",
+        "R42_orange",
+        "R42_foil",
+        "R42_ion",
+        "R42_carbon"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Laser_MountRoof.fbx",
+          "triangles": 1132,
+          "max_local_error_cm": 0.0,
+          "sha256": "98057c0f1929678b7a2463cf648ffeac3696f7c2815d39f739269b1d8795b4ff"
+        },
+        {
+          "file": "LOD1/SM_Laser_MountRoof.fbx",
+          "triangles": 716,
+          "max_local_error_cm": 0.0,
+          "sha256": "a55eb9ee5f996a792bbac520925dd5504f62ee83038f9202e5639249058a015b"
+        },
+        {
+          "file": "LOD2/SM_Laser_MountRoof.fbx",
+          "triangles": 520,
+          "max_local_error_cm": 0.0,
+          "sha256": "06fd012b518f0b61f019c5b5ee8c2444fd17a87451b08c37a5961ee8827af9b3"
+        }
+      ]
+    },
+    "SM_Laser_Cradle": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Laser_Cradle",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            130.0,
+            -520.0,
+            130.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              130.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              -520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              130.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            130.0,
+            520.0,
+            130.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              130.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              130.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            -320.0,
+            520.0,
+            135.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -320.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              135.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            -320.0,
+            -520.0,
+            135.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -320.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              -520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              135.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            -120.0,
+            0.0,
+            238.0
+          ],
+          "matrix_UE": [
+            [
+              1.2,
+              0.0,
+              0.0,
+              -120.0
+            ],
+            [
+              0.0,
+              1.2,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.2,
+              238.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_carbon",
+        "R42_silk",
+        "R42_orange",
+        "R42_foil",
+        "R42_ice"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Laser_Cradle.fbx",
+          "triangles": 1370,
+          "max_local_error_cm": 0.0,
+          "sha256": "cbac13c9136f88620d2f1379f8887419fc282a19223991a6e1bbcfedc4816969"
+        },
+        {
+          "file": "LOD1/SM_Laser_Cradle.fbx",
+          "triangles": 1028,
+          "max_local_error_cm": 0.0,
+          "sha256": "41d9172d3998517447a6dd5957ac0cb42f8b5573dfe08bc8ffe7a4f63a30f60e"
+        },
+        {
+          "file": "LOD2/SM_Laser_Cradle.fbx",
+          "triangles": 558,
+          "max_local_error_cm": 0.0,
+          "sha256": "c5b235ffc87ae62947cb21ac6a79333d1e3777052ce3a4e702fc47216409b111"
+        }
+      ]
+    },
+    "SM_Laser_Gun": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Laser_Gun",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            130.0,
+            -520.0,
+            178.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              130.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              -520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              178.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            130.0,
+            520.0,
+            178.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              130.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              178.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            -320.0,
+            520.0,
+            183.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -320.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              183.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            -320.0,
+            -520.0,
+            183.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -320.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              -520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              183.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            -120.0,
+            0.0,
+            295.60001
+          ],
+          "matrix_UE": [
+            [
+              1.2,
+              0.0,
+              0.0,
+              -120.0
+            ],
+            [
+              0.0,
+              1.2,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.2,
+              295.600006
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_graphite",
+        "R42_silk",
+        "R42_ion",
+        "R42_carbon",
+        "R42_foil",
+        "R42_orange",
+        "R42_ice"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Laser_Gun.fbx",
+          "triangles": 3028,
+          "max_local_error_cm": 0.0,
+          "sha256": "5369e05c51c7bc6622aee9ebf4675b354938dc10ddd38800175641d442a4110e"
+        },
+        {
+          "file": "LOD1/SM_Laser_Gun.fbx",
+          "triangles": 1348,
+          "max_local_error_cm": 0.0,
+          "sha256": "25de7dc137246e28045696ef9fe0edf24d03be109142d2efdc581e1eb38779af"
+        },
+        {
+          "file": "LOD2/SM_Laser_Gun.fbx",
+          "triangles": 684,
+          "max_local_error_cm": 0.0,
+          "sha256": "ccf7b92b81faef9ecd1303c21ce55ea8e205905d4e988a69ced31ae2b3bacd8b"
+        }
+      ]
+    },
+    "SM_Nose_RecessHousing": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Nose_RecessHousing",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            648.0,
+            -520.0,
+            6.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              648.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              -520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              6.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            648.0,
+            520.0,
+            6.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              648.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              6.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_silk",
+        "R42_carbon",
+        "R42_foil",
+        "R42_orange",
+        "R42_deep",
+        "R42_ion",
+        "R42_graphite"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Nose_RecessHousing.fbx",
+          "triangles": 1522,
+          "max_local_error_cm": 0.0,
+          "sha256": "0b9cfd5be6d1ebe7d23d41da99f32439edd3d0b4cdf7a9812d7557d184f4176e"
+        },
+        {
+          "file": "LOD1/SM_Nose_RecessHousing.fbx",
+          "triangles": 797,
+          "max_local_error_cm": 0.0,
+          "sha256": "d1039fa13066c8157b16b8f7857e242050df4c6966533028d4963626639598da"
+        },
+        {
+          "file": "LOD2/SM_Nose_RecessHousing.fbx",
+          "triangles": 425,
+          "max_local_error_cm": 0.0,
+          "sha256": "4bbff5cfdada42b04bcc3ed91b0cf8ded84aea055d091c5f7c1c4e0c6c51e370"
+        }
+      ]
+    },
+    "SM_Nose_RecessBarrel": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Nose_RecessBarrel",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            680.0,
+            -520.0,
+            6.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              680.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              -520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              6.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            680.0,
+            520.0,
+            6.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              680.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              520.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              6.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_foil",
+        "R42_carbon",
+        "R42_ice",
+        "R42_deep",
+        "R42_ion"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Nose_RecessBarrel.fbx",
+          "triangles": 1598,
+          "max_local_error_cm": 0.0,
+          "sha256": "edaa584e42ecf9e5c34d778e5ba7700bd609ba2fbc43ff139692f7830d4f7e6c"
+        },
+        {
+          "file": "LOD1/SM_Nose_RecessBarrel.fbx",
+          "triangles": 820,
+          "max_local_error_cm": 0.0,
+          "sha256": "9eac984b064ef314f93f13f01cbdc02b4bb7f2b9ae823c6905b0931c74240768"
+        },
+        {
+          "file": "LOD2/SM_Nose_RecessBarrel.fbx",
+          "triangles": 416,
+          "max_local_error_cm": 0.0,
+          "sha256": "0b19cfd094d8cb294d69b9f4ff199b4fa6d77a71c746ea00fb8b97e7af5ac590"
+        }
+      ]
+    },
+    "SM_Mech_MainCannon": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_MainCannon",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "cabin",
+          "origin_UE_cm": [
+            0.0,
+            0.0,
+            -65.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -65.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_carbon",
+        "R42_graphite",
+        "R42_silk",
+        "R42_orange",
+        "R42_copper",
+        "R42_foil",
+        "R42_ion",
+        "R42_deep",
+        "R42_ice"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_MainCannon.fbx",
+          "triangles": 6884,
+          "max_local_error_cm": 0.0,
+          "sha256": "f4472a85cf7434bd04ecddc83ceaea3185251df5d98c80b3c084bf07ff4386b7"
+        },
+        {
+          "file": "LOD1/SM_Mech_MainCannon.fbx",
+          "triangles": 3680,
+          "max_local_error_cm": 0.0,
+          "sha256": "6c6fd130bb63dc52d18f692f67912ad555a15e7c7f3593274f4fdf09bc154ddb"
+        },
+        {
+          "file": "LOD2/SM_Mech_MainCannon.fbx",
+          "triangles": 1812,
+          "max_local_error_cm": 0.0,
+          "sha256": "35c42f31234f80a7c01c570ea60e1f846d6039b825307d16c4ebb985906857c9"
+        }
+      ]
+    },
+    "SM_Dock_Strut": {
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Strut",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            -118.0,
+            629.0,
+            -33.5
+          ],
+          "matrix_UE": [
+            [
+              -1.0,
+              0.0,
+              -0.0,
+              -118.0
+            ],
+            [
+              0.0,
+              0.762106,
+              0.96,
+              629.0
+            ],
+            [
+              0.0,
+              0.647453,
+              -1.130001,
+              -33.5
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "Material",
+          "origin_UE_cm": [
+            -12.0,
+            629.0,
+            -33.5
+          ],
+          "matrix_UE": [
+            [
+              -1.0,
+              0.0,
+              -0.0,
+              -12.0
+            ],
+            [
+              0.0,
+              0.762106,
+              0.96,
+              629.0
+            ],
+            [
+              0.0,
+              0.647453,
+              -1.130001,
+              -33.5
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "Weapon",
+          "origin_UE_cm": [
+            187.0,
+            -629.0,
+            -33.5
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              -0.0,
+              -0.0,
+              187.0
+            ],
+            [
+              -0.0,
+              -0.762106,
+              -0.96,
+              -629.0
+            ],
+            [
+              0.0,
+              0.647453,
+              -1.130001,
+              -33.5
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "root": "Weapon",
+          "origin_UE_cm": [
+            63.0,
+            -629.0,
+            -33.5
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              -0.0,
+              -0.0,
+              63.0
+            ],
+            [
+              -0.0,
+              -0.762106,
+              -0.96,
+              -629.0
+            ],
+            [
+              0.0,
+              0.647453,
+              -1.130001,
+              -33.5
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_nickel",
+        "R42_graphite",
+        "R42_orange"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Dock_Strut.fbx",
+          "triangles": 260,
+          "max_local_error_cm": 0.0,
+          "sha256": "5066d3e5704e4e9e00a9750c434f4baccee65790b07c7b228d77a512e433cc9b"
+        },
+        {
+          "file": "LOD1/SM_Dock_Strut.fbx",
+          "triangles": 208,
+          "max_local_error_cm": 0.0,
+          "sha256": "235c7229f9ff31a2b308a304cec9f5e248f920ba82ad88204b179bfe5336a934"
+        },
+        {
+          "file": "LOD2/SM_Dock_Strut.fbx",
+          "triangles": 138,
+          "max_local_error_cm": 0.0,
+          "sha256": "b878565a2eaf9aad909a17ef671c3d50bcc15cb475d09a3fccacba5a88b18d63"
+        }
+      ]
+    },
+    "SM_Dock_Material_Mount": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_DockMaterialMount",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "Material",
+          "origin_UE_cm": [
+            -65.0,
+            646.0,
+            -5.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -65.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              646.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -5.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_graphite",
+        "R42_foil",
+        "R42_carbon",
+        "R42_ion",
+        "R42_display",
+        "R42_orange",
+        "R42_silk"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Dock_Material_Mount.fbx",
+          "triangles": 5400,
+          "max_local_error_cm": 0.0,
+          "sha256": "597880af44db9f7f72bf5a731e3ad9305847da593cff2fce39d7e0fe87a2267f"
+        },
+        {
+          "file": "LOD1/SM_Dock_Material_Mount.fbx",
+          "triangles": 3792,
+          "max_local_error_cm": 0.0,
+          "sha256": "1ba4534121f4857f82feb65568162cc569e9a862cd862b76a01a7fa76e8559e8"
+        },
+        {
+          "file": "LOD2/SM_Dock_Material_Mount.fbx",
+          "triangles": 1990,
+          "max_local_error_cm": 0.0,
+          "sha256": "775db28541c78a6aeb5d249a6aac06b77f85bd502f2378fbd8820064d992b9ca"
+        }
+      ]
+    },
+    "SM_Dock_Material_LowerDoor": {
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Material_LowerDoor",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "Material",
+          "origin_UE_cm": [
+            -65.0,
+            634.0,
+            -59.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -65.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              634.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -59.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        -1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        -1,
+        1
+      ],
+      "slots": [
+        "R42_carbon",
+        "R42_silk",
+        "R42_foil",
+        "R42_ion"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Dock_Material_LowerDoor.fbx",
+          "triangles": 694,
+          "max_local_error_cm": 0.0,
+          "sha256": "58ccc25582d5f7bcf85c43d7b3d37785c5faf860b2336feca04c019fb0c74db2"
+        },
+        {
+          "file": "LOD1/SM_Dock_Material_LowerDoor.fbx",
+          "triangles": 392,
+          "max_local_error_cm": 0.0,
+          "sha256": "a92a136e1a2692ef0a967a215d77dbd4bc11f4e7545b53e85356a12681853e00"
+        },
+        {
+          "file": "LOD2/SM_Dock_Material_LowerDoor.fbx",
+          "triangles": 196,
+          "max_local_error_cm": 0.0,
+          "sha256": "23a6c26bf5b42353e69f56946d75804f7fc73a1ebc96da4953301645073f6338"
+        }
+      ]
+    },
+    "SM_Dock_Material_UpperDoor": {
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Material_UpperDoor",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "Material",
+          "origin_UE_cm": [
+            -65.0,
+            634.0,
+            49.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -65.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              634.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              49.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        -1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        -1,
+        1
+      ],
+      "slots": [
+        "R42_carbon",
+        "R42_silk",
+        "R42_foil",
+        "R42_ion",
+        "R42_graphite",
+        "R42_etch"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Dock_Material_UpperDoor.fbx",
+          "triangles": 1026,
+          "max_local_error_cm": 0.0,
+          "sha256": "140cc5255e916c347c3998369e63c19aa9af43e85535d905c7b667f6f1ada5ab"
+        },
+        {
+          "file": "LOD1/SM_Dock_Material_UpperDoor.fbx",
+          "triangles": 508,
+          "max_local_error_cm": 0.0,
+          "sha256": "eee7483f7acdb55f86bd51ab827ca3d72135e377a4af639b5cafaae59374d6e4"
+        },
+        {
+          "file": "LOD2/SM_Dock_Material_UpperDoor.fbx",
+          "triangles": 254,
+          "max_local_error_cm": 0.0,
+          "sha256": "8299980f01bea8b0021551fa3e3916284753529bd6a900266a5102f534201984"
+        }
+      ]
+    },
+    "SM_Dock_Material_Body": {
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Material_Body",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "Material",
+          "origin_UE_cm": [
+            -65.0,
+            681.0,
+            -115.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -65.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              681.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -115.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        -1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        -1,
+        1
+      ],
+      "slots": [
+        "R42_graphite",
+        "R42_silk",
+        "R42_carbon",
+        "R42_foil",
+        "R42_ion",
+        "R42_canopy",
+        "R42_teal",
+        "R42_nickel",
+        "R42_ice",
+        "R42_etch",
+        "R42_copper",
+        "R42_deep"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Dock_Material_Body.fbx",
+          "triangles": 3586,
+          "max_local_error_cm": 0.0,
+          "sha256": "121f61333ca571bb38a6bd1b9b59693626e8f9eca30f1489c85a9648d7812aaa"
+        },
+        {
+          "file": "LOD1/SM_Dock_Material_Body.fbx",
+          "triangles": 1776,
+          "max_local_error_cm": 0.0,
+          "sha256": "20a23cb1baa1b415aa0512ae20001f791db5cd5452d5072f13e986a60a96aab2"
+        },
+        {
+          "file": "LOD2/SM_Dock_Material_Body.fbx",
+          "triangles": 952,
+          "max_local_error_cm": 0.0,
+          "sha256": "8bd7720a4f071dc4259c18d586409a3a6b092e844377a7a1628049bc4d620e49"
+        }
+      ]
+    },
+    "SM_Dock_Material_Screen": {
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Material_Screen",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "Material",
+          "origin_UE_cm": [
+            -65.0,
+            711.0,
+            -95.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -65.0
+            ],
+            [
+              0.0,
+              0.990268,
+              -0.139173,
+              711.0
+            ],
+            [
+              0.0,
+              0.139173,
+              0.990268,
+              -95.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        -1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        -1,
+        1
+      ],
+      "slots": [
+        "R42_silk",
+        "R42_carbon",
+        "R42_oled",
+        "R42_ion",
+        "R42_ice",
+        "R42_foil",
+        "R42_display"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Dock_Material_Screen.fbx",
+          "triangles": 1881,
+          "max_local_error_cm": 0.0,
+          "sha256": "652bfc0d2e17d2c4cff9d2338e9ed61c27a9919a8f1203575406c1f9b0d56e04"
+        },
+        {
+          "file": "LOD1/SM_Dock_Material_Screen.fbx",
+          "triangles": 988,
+          "max_local_error_cm": 0.0,
+          "sha256": "d16be7b44d944b442064cecb7f60f9933440a7121e69faee2448b6bc203de38d"
+        },
+        {
+          "file": "LOD2/SM_Dock_Material_Screen.fbx",
+          "triangles": 674,
+          "max_local_error_cm": 0.0,
+          "sha256": "2aba02b72946e301e55de1eb8dc5408f3dcae94fa543a6aa3ac5cd26b8c9b27f"
+        }
+      ]
+    },
+    "SM_Dock_Material_Tray": {
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Material_Tray",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "Material",
+          "origin_UE_cm": [
+            -65.0,
+            711.0,
+            -135.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              -65.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              711.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -135.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        -1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        -1,
+        1
+      ],
+      "slots": [
+        "R42_silk",
+        "R42_carbon",
+        "R42_ion",
+        "R42_graphite",
+        "R42_foil",
+        "R42_nickel"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Dock_Material_Tray.fbx",
+          "triangles": 1404,
+          "max_local_error_cm": 0.0,
+          "sha256": "462d276349f278bb16d70e16740996051c5e3f3fa758e0f6cbb8997fc843aaf1"
+        },
+        {
+          "file": "LOD1/SM_Dock_Material_Tray.fbx",
+          "triangles": 874,
+          "max_local_error_cm": 0.0,
+          "sha256": "35fe06996053c48c59abfc08adc2521e9f3d7e51ae31e13dc795596dd3c44e4f"
+        },
+        {
+          "file": "LOD2/SM_Dock_Material_Tray.fbx",
+          "triangles": 612,
+          "max_local_error_cm": 0.0,
+          "sha256": "03a8be2ddf6e00554ba122076d1e4f08f83c5254ddd8a163797e5f31d37ab948"
+        }
+      ]
+    },
+    "SM_Dock_Weapon_Mount": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_DockWeaponMount",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "Weapon",
+          "origin_UE_cm": [
+            125.0,
+            -646.0,
+            -5.0
+          ],
+          "matrix_UE": [
+            [
+              -1.0,
+              -0.0,
+              0.0,
+              125.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0,
+              -646.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -5.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_graphite",
+        "R42_foil",
+        "R42_carbon",
+        "R42_gold",
+        "R42_display",
+        "R42_orange",
+        "R42_silk"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Dock_Weapon_Mount.fbx",
+          "triangles": 5408,
+          "max_local_error_cm": 0.0,
+          "sha256": "a9dc0bd9457794f050ee709a080fd254840c6c20d0787a8fd71f0b1d401bacd1"
+        },
+        {
+          "file": "LOD1/SM_Dock_Weapon_Mount.fbx",
+          "triangles": 3792,
+          "max_local_error_cm": 0.0,
+          "sha256": "2f6ac76d6e09ceebc637ff8e1ce15b75daeeb4b93998a53a0a11549bf6f6ae2b"
+        },
+        {
+          "file": "LOD2/SM_Dock_Weapon_Mount.fbx",
+          "triangles": 1990,
+          "max_local_error_cm": 0.0,
+          "sha256": "7d47eb80571760633f99c5e6ec9e563335a6d20bf7edd28f18dc05d86332e3a2"
+        }
+      ]
+    },
+    "SM_Dock_Weapon_LowerDoor": {
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Weapon_LowerDoor",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "Weapon",
+          "origin_UE_cm": [
+            125.0,
+            -634.0,
+            -59.0
+          ],
+          "matrix_UE": [
+            [
+              -1.0,
+              -0.0,
+              0.0,
+              125.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0,
+              -634.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -59.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        -1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        -1,
+        1
+      ],
+      "slots": [
+        "R42_carbon",
+        "R42_silk",
+        "R42_foil",
+        "R42_gold"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Dock_Weapon_LowerDoor.fbx",
+          "triangles": 694,
+          "max_local_error_cm": 0.0,
+          "sha256": "5c0e9fdfed3303eb8dee665fc0296f6535d2c48f4010b5d604b85fee8d3dadd2"
+        },
+        {
+          "file": "LOD1/SM_Dock_Weapon_LowerDoor.fbx",
+          "triangles": 392,
+          "max_local_error_cm": 0.0,
+          "sha256": "1ef82a5403e3449dfb88c7b038ff79f387d483e9086cd2e5bb1121df178940bf"
+        },
+        {
+          "file": "LOD2/SM_Dock_Weapon_LowerDoor.fbx",
+          "triangles": 196,
+          "max_local_error_cm": 0.0,
+          "sha256": "5ee205021059893e3efe289d26b742e36eda0f5707c8a7c683ba75b2132fa447"
+        }
+      ]
+    },
+    "SM_Dock_Weapon_UpperDoor": {
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Weapon_UpperDoor",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "Weapon",
+          "origin_UE_cm": [
+            125.0,
+            -634.0,
+            49.0
+          ],
+          "matrix_UE": [
+            [
+              -1.0,
+              -0.0,
+              0.0,
+              125.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0,
+              -634.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              49.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        -1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        -1,
+        1
+      ],
+      "slots": [
+        "R42_carbon",
+        "R42_silk",
+        "R42_foil",
+        "R42_gold",
+        "R42_graphite",
+        "R42_etch"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Dock_Weapon_UpperDoor.fbx",
+          "triangles": 1030,
+          "max_local_error_cm": 0.0,
+          "sha256": "1d7dd4d6ffefe7fd9cd06c91c20b4d3e0e92b9e32b2a51ed0f843fb616175e99"
+        },
+        {
+          "file": "LOD1/SM_Dock_Weapon_UpperDoor.fbx",
+          "triangles": 508,
+          "max_local_error_cm": 0.0,
+          "sha256": "c4b6b35e701fd1d5ce0a8a28bf7c0919a6f747cbfeb6383773877dfbf3c9a667"
+        },
+        {
+          "file": "LOD2/SM_Dock_Weapon_UpperDoor.fbx",
+          "triangles": 254,
+          "max_local_error_cm": 0.0,
+          "sha256": "4cd921497fe62f33580f945ef29e9e72baec3432a1098fae33fd2df15b7163e3"
+        }
+      ]
+    },
+    "SM_Dock_Weapon_Body": {
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Weapon_Body",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "Weapon",
+          "origin_UE_cm": [
+            125.0,
+            -681.0,
+            -115.0
+          ],
+          "matrix_UE": [
+            [
+              -1.0,
+              -0.0,
+              0.0,
+              125.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0,
+              -681.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -115.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        -1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        -1,
+        1
+      ],
+      "slots": [
+        "R42_graphite",
+        "R42_silk",
+        "R42_carbon",
+        "R42_foil",
+        "R42_gold",
+        "R42_nickel",
+        "R42_copper",
+        "R42_deep",
+        "R42_orange"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Dock_Weapon_Body.fbx",
+          "triangles": 4046,
+          "max_local_error_cm": 0.0,
+          "sha256": "a19cac1239b197438d7b7bdb19fb83010d8e6a67a241e9e907fcf05895bf6098"
+        },
+        {
+          "file": "LOD1/SM_Dock_Weapon_Body.fbx",
+          "triangles": 2008,
+          "max_local_error_cm": 0.0,
+          "sha256": "76f4d19a7408ab278eb17360138984d3f811787b3f52471dd55d17b8499aeeec"
+        },
+        {
+          "file": "LOD2/SM_Dock_Weapon_Body.fbx",
+          "triangles": 1102,
+          "max_local_error_cm": 0.0,
+          "sha256": "7acff3d22d8847d587e2ab19327f85e382d02dbeaf240151fe7bd1649ee163c4"
+        }
+      ]
+    },
+    "SM_Dock_Weapon_Screen": {
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Weapon_Screen",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "Weapon",
+          "origin_UE_cm": [
+            124.99999,
+            -711.0,
+            -95.0
+          ],
+          "matrix_UE": [
+            [
+              -1.0,
+              -0.0,
+              0.0,
+              124.999992
+            ],
+            [
+              0.0,
+              -0.990268,
+              0.139173,
+              -711.0
+            ],
+            [
+              0.0,
+              0.139173,
+              0.990268,
+              -95.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        -1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        -1,
+        1
+      ],
+      "slots": [
+        "R42_silk",
+        "R42_carbon",
+        "R42_oled",
+        "R42_gold",
+        "R42_etch",
+        "R42_foil",
+        "R42_display"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Dock_Weapon_Screen.fbx",
+          "triangles": 1548,
+          "max_local_error_cm": 0.0,
+          "sha256": "bc0bd7e5c9549151f274e8d884b37e35dadcdd044e00897326d40186987610b5"
+        },
+        {
+          "file": "LOD1/SM_Dock_Weapon_Screen.fbx",
+          "triangles": 834,
+          "max_local_error_cm": 0.0,
+          "sha256": "474fd1414acdd14009eae1aca89a3077725a0890a57bb4d7fd5ab0400acf19f7"
+        },
+        {
+          "file": "LOD2/SM_Dock_Weapon_Screen.fbx",
+          "triangles": 602,
+          "max_local_error_cm": 0.0,
+          "sha256": "1342a897a39b52bfc72e753b9746645c5c5afb3546e416d931f158dfc9e277c6"
+        }
+      ]
+    },
+    "SM_Dock_Weapon_Tray": {
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Weapon_Tray",
+      "category": "equipment",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "Weapon",
+          "origin_UE_cm": [
+            124.99999,
+            -711.0,
+            -135.0
+          ],
+          "matrix_UE": [
+            [
+              -1.0,
+              -0.0,
+              0.0,
+              124.999992
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0,
+              -711.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              -135.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        -1,
+        -1,
+        1
+      ],
+      "FBX_pre_scale": [
+        1,
+        -1,
+        1
+      ],
+      "slots": [
+        "R42_silk",
+        "R42_carbon",
+        "R42_gold",
+        "R42_graphite",
+        "R42_foil",
+        "R42_orange"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Dock_Weapon_Tray.fbx",
+          "triangles": 1476,
+          "max_local_error_cm": 0.0,
+          "sha256": "ebd10a99ad4b9ef8a1e679ce880e406cc3320a06de9f5f3b5ac50841c29d2efb"
+        },
+        {
+          "file": "LOD1/SM_Dock_Weapon_Tray.fbx",
+          "triangles": 822,
+          "max_local_error_cm": 0.0,
+          "sha256": "989c5b90db2edf26dce3a7779a78ff37d42c6828756731e966a2b186491992b8"
+        },
+        {
+          "file": "LOD2/SM_Dock_Weapon_Tray.fbx",
+          "triangles": 516,
+          "max_local_error_cm": 0.0,
+          "sha256": "763ac566e8d1cf73b243ca863cd70dad7b30edaa604d797d0fc2f8e38daabc27"
+        }
+      ]
+    },
+    "SM_Mech_ForkArmorBays": {
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Mech_ForkArmor",
+      "category": "stock",
+      "pivot_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "installed": [
+        {
+          "root": "ship",
+          "origin_UE_cm": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "matrix_UE": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ]
+        }
+      ],
+      "component_scale": [
+        1,
+        1,
+        1
+      ],
+      "FBX_pre_scale": [
+        -1,
+        1,
+        1
+      ],
+      "slots": [
+        "R42_silk",
+        "R42_carbon",
+        "R42_graphite",
+        "R42_deep",
+        "R42_foil",
+        "R42_ion",
+        "R42_orange",
+        "R42_copper",
+        "R42_oled",
+        "R42_ice",
+        "R42_teal",
+        "R42_nickel",
+        "R42_etch"
+      ],
+      "LODs": [
+        {
+          "file": "LOD0/SM_Mech_ForkArmorBays.fbx",
+          "triangles": 34526,
+          "max_local_error_cm": 0.0,
+          "sha256": "dc5a79931a38f6d329bd2bc6a7fce9a1af81fcd8f75486cffb0dd9f6e8b5fc63"
+        },
+        {
+          "file": "LOD1/SM_Mech_ForkArmorBays.fbx",
+          "triangles": 16085,
+          "max_local_error_cm": 0.0,
+          "sha256": "5ba795adcbbf8a7d0d31a1adcd2ea32970c728022f95569e913d6035aafa4bb8"
+        },
+        {
+          "file": "LOD2/SM_Mech_ForkArmorBays.fbx",
+          "triangles": 6081,
+          "max_local_error_cm": 0.0,
+          "sha256": "e36562416ff1033a9bc30716042bb58ecad395dd2c63eedd01648d5f5d3231b3"
+        }
+      ]
+    }
+  },
+  "collision": {
+    "SM_Refit_Col_Cabin": {
+      "file": "Collision/SM_Refit_Col_Cabin.fbx",
+      "triangles": 72,
+      "max_local_error_cm": 0.0,
+      "sha256": "c363a27f5c2a547f7efe30637907252bf9353f6f69c855b1469b79655687d376",
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Refit_Col_Cabin",
+      "root": "cabin",
+      "closed_convex": true
+    },
+    "SM_Refit_Col_Left": {
+      "file": "Collision/SM_Refit_Col_Left.fbx",
+      "triangles": 68,
+      "max_local_error_cm": 0.0,
+      "sha256": "183284e27f1ccf2d547129e640e1a89eae3e4ba7c82289cbbbd397a6366207ed",
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Refit_Col_Left",
+      "root": "ship",
+      "closed_convex": true
+    },
+    "SM_Refit_Col_Right": {
+      "file": "Collision/SM_Refit_Col_Right.fbx",
+      "triangles": 66,
+      "max_local_error_cm": 0.0,
+      "sha256": "f6bd16b62c2bf33b6fe97a64daa1d9412e32d46b9c2f0c3e118dee74d26d4973",
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Refit_Col_Right",
+      "root": "ship",
+      "closed_convex": true
+    },
+    "SM_Refit_Col_Bridge": {
+      "file": "Collision/SM_Refit_Col_Bridge.fbx",
+      "triangles": 48,
+      "max_local_error_cm": 0.0,
+      "sha256": "1e86f97d61c1dda35f93174ec3540ad6b155cf51ef6be7dbf09dd41b1640d7a7",
+      "original": "/Game/Space/Ships/Refit/Meshes/SM_Refit_Col_Bridge",
+      "root": "ship",
+      "closed_convex": true
+    },
+    "UCX_SM_Dock_Material_Body_00": {
+      "file": "Collision/UCX_SM_Dock_Material_Body_00.fbx",
+      "triangles": 52,
+      "max_local_error_cm": 0.0,
+      "sha256": "3265261e11fb3f41c223a9642e1cd80814804d56cdc5e88f5b2e1f4040ffa57d",
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Material_Body",
+      "attach": "SM_Dock_Material_Body",
+      "closed_convex": true
+    },
+    "UCX_SM_Dock_Material_Screen_00": {
+      "file": "Collision/UCX_SM_Dock_Material_Screen_00.fbx",
+      "triangles": 56,
+      "max_local_error_cm": 0.0,
+      "sha256": "637d656ad7d24d63a0bfe637ec5159352591a579c2562132faeb66d6754b8f13",
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Material_Screen",
+      "attach": "SM_Dock_Material_Screen",
+      "closed_convex": true
+    },
+    "UCX_SM_Dock_Material_Tray_00": {
+      "file": "Collision/UCX_SM_Dock_Material_Tray_00.fbx",
+      "triangles": 56,
+      "max_local_error_cm": 0.0,
+      "sha256": "09e244384f053f312382ebab5a3a98a51f3791ddeb7bea78cd46ecc6dfb655b4",
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Material_Tray",
+      "attach": "SM_Dock_Material_Tray",
+      "closed_convex": true
+    },
+    "UCX_SM_Dock_Weapon_Body_00": {
+      "file": "Collision/UCX_SM_Dock_Weapon_Body_00.fbx",
+      "triangles": 48,
+      "max_local_error_cm": 0.0,
+      "sha256": "5991e3b3cb4229f79766f398ba794e0c8d41bd6a82a00d7ae5908917db46259b",
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Weapon_Body",
+      "attach": "SM_Dock_Weapon_Body",
+      "closed_convex": true
+    },
+    "UCX_SM_Dock_Weapon_Screen_00": {
+      "file": "Collision/UCX_SM_Dock_Weapon_Screen_00.fbx",
+      "triangles": 56,
+      "max_local_error_cm": 0.0,
+      "sha256": "d041fd6ced0b75b9250c03d5d04244151656af098aa61574845453b1db470f14",
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Weapon_Screen",
+      "attach": "SM_Dock_Weapon_Screen",
+      "closed_convex": true
+    },
+    "UCX_SM_Dock_Weapon_Tray_00": {
+      "file": "Collision/UCX_SM_Dock_Weapon_Tray_00.fbx",
+      "triangles": 72,
+      "max_local_error_cm": 0.0,
+      "sha256": "28fa37490d1e3c34b8fc1be959ecb0521343f410ee48d0afce8633fe2f74f5b5",
+      "original": "/Game/Space/Ships/Docks/Meshes/SM_Dock_Weapon_Tray",
+      "attach": "SM_Dock_Weapon_Tray",
+      "closed_convex": true
+    }
+  },
+  "materials": {
+    "R42_silk": {
+      "BaseColor_linear": [
+        0.63,
+        0.704,
+        0.752
+      ],
+      "Metallic": 0.41,
+      "Roughness": 0.235,
+      "ClearCoat": 0.62,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.63,
+        0.704,
+        0.752
+      ],
+      "EmissionStrength": 0.0,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_carbon": {
+      "BaseColor_linear": [
+        0.026,
+        0.034,
+        0.046
+      ],
+      "Metallic": 0.56,
+      "Roughness": 0.33,
+      "ClearCoat": 0.25,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.026,
+        0.034,
+        0.046
+      ],
+      "EmissionStrength": 0.0,
+      "Alpha": 1,
+      "blend": "Opaque",
+      "procedural": "LocalPosition cm rotated about Y by 0.785 rad, checker at 2.1/cm",
+      "checker_linear": [
+        [
+          0.022,
+          0.029,
+          0.041
+        ],
+        [
+          0.035,
+          0.047,
+          0.057
+        ]
+      ]
+    },
+    "R42_graphite": {
+      "BaseColor_linear": [
+        0.049,
+        0.066,
+        0.085
+      ],
+      "Metallic": 0.73,
+      "Roughness": 0.29,
+      "ClearCoat": 0.3,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.049,
+        0.066,
+        0.085
+      ],
+      "EmissionStrength": 0.0,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_foil": {
+      "BaseColor_linear": [
+        0.32,
+        0.402,
+        0.461
+      ],
+      "Metallic": 0.86,
+      "Roughness": 0.24,
+      "ClearCoat": 0.24,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.32,
+        0.402,
+        0.461
+      ],
+      "EmissionStrength": 0.0,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_teal": {
+      "BaseColor_linear": [
+        0.006,
+        0.097,
+        0.121
+      ],
+      "Metallic": 0.57,
+      "Roughness": 0.23,
+      "ClearCoat": 0.6,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.006,
+        0.097,
+        0.121
+      ],
+      "EmissionStrength": 0.0,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_ice": {
+      "BaseColor_linear": [
+        0.52,
+        0.945,
+        1.0
+      ],
+      "Metallic": 0.25,
+      "Roughness": 0.3,
+      "ClearCoat": 0.0,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.52,
+        0.945,
+        1.0
+      ],
+      "EmissionStrength": 6.0,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_orange": {
+      "BaseColor_linear": [
+        0.98,
+        0.142,
+        0.007
+      ],
+      "Metallic": 0.35,
+      "Roughness": 0.265,
+      "ClearCoat": 0.45,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.98,
+        0.142,
+        0.007
+      ],
+      "EmissionStrength": 0.0,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_canopy": {
+      "BaseColor_linear": [
+        0.009,
+        0.083,
+        0.123
+      ],
+      "Metallic": 0.58,
+      "Roughness": 0.106,
+      "ClearCoat": 0.31,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.009,
+        0.083,
+        0.123
+      ],
+      "EmissionStrength": 0.0,
+      "Alpha": 0.193,
+      "blend": "Translucent / two-sided",
+      "IOR": 1.55,
+      "Opacity": "saturate(0.193 + Fresnel(IOR))",
+      "transmission_tint": [
+        0.66,
+        0.88,
+        0.94
+      ]
+    },
+    "R42_nickel": {
+      "BaseColor_linear": [
+        0.63,
+        0.717,
+        0.78
+      ],
+      "Metallic": 0.91,
+      "Roughness": 0.19,
+      "ClearCoat": 0.0,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.63,
+        0.717,
+        0.78
+      ],
+      "EmissionStrength": 0.0,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_deep": {
+      "BaseColor_linear": [
+        0.008,
+        0.013,
+        0.02
+      ],
+      "Metallic": 0.39,
+      "Roughness": 0.35,
+      "ClearCoat": 0.0,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.008,
+        0.013,
+        0.02
+      ],
+      "EmissionStrength": 0.0,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_copper": {
+      "BaseColor_linear": [
+        0.57,
+        0.248,
+        0.121
+      ],
+      "Metallic": 0.85,
+      "Roughness": 0.265,
+      "ClearCoat": 0.0,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.57,
+        0.248,
+        0.121
+      ],
+      "EmissionStrength": 0.0,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_plasma": {
+      "BaseColor_linear": [
+        0.015,
+        0.52,
+        0.9
+      ],
+      "Metallic": 0.3,
+      "Roughness": 0.2,
+      "ClearCoat": 0.0,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.015,
+        0.52,
+        0.9
+      ],
+      "EmissionStrength": 2.7,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_ion": {
+      "BaseColor_linear": [
+        0.05,
+        0.69,
+        1.0
+      ],
+      "Metallic": 0.25,
+      "Roughness": 0.3,
+      "ClearCoat": 0.0,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.05,
+        0.69,
+        1.0
+      ],
+      "EmissionStrength": 4.0,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_tread": {
+      "BaseColor_linear": [
+        0.013,
+        0.019,
+        0.028
+      ],
+      "Metallic": 0.06,
+      "Roughness": 0.56,
+      "ClearCoat": 0.0,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.013,
+        0.019,
+        0.028
+      ],
+      "EmissionStrength": 0.0,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_etch": {
+      "BaseColor_linear": [
+        0.66,
+        0.84,
+        0.91
+      ],
+      "Metallic": 0.25,
+      "Roughness": 0.3,
+      "ClearCoat": 0.0,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.66,
+        0.84,
+        0.91
+      ],
+      "EmissionStrength": 0.35,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_oled": {
+      "BaseColor_linear": [
+        0.003,
+        0.019,
+        0.032
+      ],
+      "Metallic": 0.51,
+      "Roughness": 0.16,
+      "ClearCoat": 0.53,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.003,
+        0.019,
+        0.032
+      ],
+      "EmissionStrength": 0.0,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_gold": {
+      "BaseColor_linear": [
+        1.0,
+        0.16,
+        0.008
+      ],
+      "Metallic": 0.25,
+      "Roughness": 0.3,
+      "ClearCoat": 0.0,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        1.0,
+        0.16,
+        0.008
+      ],
+      "EmissionStrength": 3.6,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_frost": {
+      "BaseColor_linear": [
+        0.82,
+        0.84,
+        0.83
+      ],
+      "Metallic": 0.26,
+      "Roughness": 0.225,
+      "ClearCoat": 0.5,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.82,
+        0.84,
+        0.83
+      ],
+      "EmissionStrength": 0.0,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_magnesium": {
+      "BaseColor_linear": [
+        0.083,
+        0.12,
+        0.15
+      ],
+      "Metallic": 0.67,
+      "Roughness": 0.38,
+      "ClearCoat": 0.0,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.083,
+        0.12,
+        0.15
+      ],
+      "EmissionStrength": 0.0,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_phosphor": {
+      "BaseColor_linear": [
+        0.006,
+        0.088,
+        0.12
+      ],
+      "Metallic": 0.41,
+      "Roughness": 0.2,
+      "ClearCoat": 0.33,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.006,
+        0.088,
+        0.12
+      ],
+      "EmissionStrength": 0.52,
+      "Alpha": 1,
+      "blend": "Opaque"
+    },
+    "R42_display": {
+      "BaseColor_linear": [
+        0.08,
+        0.73,
+        0.93
+      ],
+      "Metallic": 0.12,
+      "Roughness": 0.3,
+      "ClearCoat": 0.0,
+      "ClearCoatRoughness": 0.13,
+      "Emission_linear": [
+        0.08,
+        0.73,
+        0.93
+      ],
+      "EmissionStrength": 1.35,
+      "Alpha": 1,
+      "blend": "Opaque"
+    }
+  },
+  "BVH": [
+    {
+      "ground_cm": -192.0,
+      "belly_clearance_cm": 47.0,
+      "cabin_vs_equipped_frame_locked": 0,
+      "cabin_vs_equipped_frame_eject": 0,
+      "cabin_vs_equipped_frame_half": 0,
+      "cabin_vs_equipped_frame_separated": 0,
+      "cabin_mounts": {
+        "SM_Mech_CabinSocket": [
+          0
+        ],
+        "SM_Mech_CabinSocketOpposite": [
+          0
+        ],
+        "SM_CommsCradle": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "SM_CommsTerminal": [
+          0
+        ],
+        "SM_CommsTerminal2": [
+          0
+        ],
+        "SM_CommsTerminal3": [
+          0
+        ],
+        "SM_CommsTerminal4": [
+          0
+        ],
+        "SM_CommsSaddles": [
+          0
+        ],
+        "SM_Ship_CentralTerminal": [
+          0
+        ],
+        "SM_Laser_MountRoof": [
+          0
+        ],
+        "SM_Laser_Cradle": [
+          0
+        ],
+        "SM_Laser_Gun": [
+          0
+        ],
+        "SM_Mech_MainCannon": [
+          0
+        ]
+      },
+      "comms_terminal_pairs": [],
+      "fork_mounts": {
+        "SM_Laser_Mount": [
+          0,
+          0
+        ],
+        "SM_Laser_MountAft": [
+          0,
+          0
+        ],
+        "SM_Nose_RecessHousing": [
+          0,
+          0
+        ]
+      },
+      "fuel_longitudinal_cm": 5.0421,
+      "fuel_conservative_cm": 5.0,
+      "fuel_to_saddle_BVH": 0,
+      "Material_201": {},
+      "Weapon_201": {},
+      "hardpoint_0": [],
+      "hardpoint_1": [],
+      "hardpoint_2": [],
+      "turret": {},
+      "nose": {}
+    },
+    {
+      "ground_cm": -192.0,
+      "belly_clearance_cm": 47.0,
+      "cabin_vs_equipped_frame_locked": 0,
+      "cabin_vs_equipped_frame_eject": 0,
+      "cabin_vs_equipped_frame_half": 0,
+      "cabin_vs_equipped_frame_separated": 0,
+      "cabin_mounts": {
+        "SM_Mech_CabinSocket": [
+          0
+        ],
+        "SM_Mech_CabinSocketOpposite": [
+          0
+        ],
+        "SM_CommsCradle": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "SM_CommsTerminal": [
+          0
+        ],
+        "SM_CommsTerminal2": [
+          0
+        ],
+        "SM_CommsTerminal3": [
+          0
+        ],
+        "SM_CommsTerminal4": [
+          0
+        ],
+        "SM_CommsSaddles": [
+          0
+        ],
+        "SM_Ship_CentralTerminal": [
+          0
+        ],
+        "SM_Laser_MountRoof": [
+          0
+        ],
+        "SM_Laser_Cradle": [
+          0
+        ],
+        "SM_Laser_Gun": [
+          0
+        ],
+        "SM_Mech_MainCannon": [
+          0
+        ]
+      },
+      "comms_terminal_pairs": [],
+      "fork_mounts": {
+        "SM_Laser_Mount": [
+          0,
+          0
+        ],
+        "SM_Laser_MountAft": [
+          0,
+          0
+        ],
+        "SM_Nose_RecessHousing": [
+          0,
+          0
+        ]
+      },
+      "fuel_longitudinal_cm": 5.0421,
+      "fuel_conservative_cm": 5.0,
+      "fuel_to_saddle_BVH": 0,
+      "Material_201": {},
+      "Weapon_201": {},
+      "hardpoint_0": [],
+      "hardpoint_1": [],
+      "hardpoint_2": [],
+      "turret": {},
+      "nose": {}
+    },
+    {
+      "ground_cm": -192.0,
+      "belly_clearance_cm": 47.016357421875,
+      "cabin_vs_equipped_frame_locked": 0,
+      "cabin_vs_equipped_frame_eject": 0,
+      "cabin_vs_equipped_frame_half": 0,
+      "cabin_vs_equipped_frame_separated": 0,
+      "cabin_mounts": {
+        "SM_Mech_CabinSocket": [
+          0
+        ],
+        "SM_Mech_CabinSocketOpposite": [
+          0
+        ],
+        "SM_CommsCradle": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "SM_CommsTerminal": [
+          0
+        ],
+        "SM_CommsTerminal2": [
+          0
+        ],
+        "SM_CommsTerminal3": [
+          0
+        ],
+        "SM_CommsTerminal4": [
+          0
+        ],
+        "SM_CommsSaddles": [
+          0
+        ],
+        "SM_Ship_CentralTerminal": [
+          0
+        ],
+        "SM_Laser_MountRoof": [
+          0
+        ],
+        "SM_Laser_Cradle": [
+          0
+        ],
+        "SM_Laser_Gun": [
+          0
+        ],
+        "SM_Mech_MainCannon": [
+          0
+        ]
+      },
+      "comms_terminal_pairs": [],
+      "fork_mounts": {
+        "SM_Laser_Mount": [
+          0,
+          0
+        ],
+        "SM_Laser_MountAft": [
+          0,
+          0
+        ],
+        "SM_Nose_RecessHousing": [
+          0,
+          0
+        ]
+      },
+      "fuel_longitudinal_cm": 5.261,
+      "fuel_conservative_cm": 5.2189,
+      "fuel_to_saddle_BVH": 0,
+      "Material_201": {},
+      "Weapon_201": {},
+      "hardpoint_0": [],
+      "hardpoint_1": [],
+      "hardpoint_2": [],
+      "turret": {},
+      "nose": {}
+    }
+  ],
+  "rig": {
+    "gear": "Hip + (0,0,-70) knee + (0,0,-40) ankle. Y rotation. Four contact surfaces -192.",
+    "coupling": "Pins ride slides, lift Z32. Slide outward 158 cm, rear plate +120 X, cabin +1000 X. Captive slideways fixed.",
+    "dock": "Material (-65,646,-5) yaw 0, Weapon (125,-646,-5) yaw 180. Local +Y face. See pose.py. ScreenTarget anchor (0,9,31 / 29.5), extent (48,5,28).",
+    "terminal": "(308,0,5) yaw -90. Back X302, anchor (0,10,0). Coplanar test uses 0.002 cm outward bias.",
+    "comms": "2+2, only in gameplay. Terminals +6.4 along local X relative to seats.",
+    "turret": "Yaw Z, Pitch about local Y at z48, muzzle +119 X (socket -119 under inherited negative X).",
+    "nose": "Pitch pivot X32, muzzle +30 X (socket -30).",
+    "main": "Fixed +X, muzzle (282,0,-37).",
+    "Bvh_scope": "Surface triangle overlaps between independent groups. Cabin versus fully equipped frame at 0/120/500/1000. 201 samples per dock per LOD, moving parts versus cut skin and each other incl mount. Turret pitch -8..80 step 4, roof yaw step 15 at -8/0/40/80, wing/nose +/-6 and neutral, recoil endpoints. Empty arrays/dicts mean no collisions. Static joins and captive telescoping pairs are not swept solids."
+  }
+}

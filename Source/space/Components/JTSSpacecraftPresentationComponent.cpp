@@ -635,6 +635,43 @@ void UJTSSpacecraftPresentationComponent::EnsureHeadlights()
 	{
 		return;
 	}
+	const FLinearColor BeamColor(0.86f, 0.93f, 1.0f);
+	const auto ConfigureBeam = [&](USpotLightComponent* Beam, USceneComponent* Anchor, const FVector& Offset)
+	{
+		Ship->AddInstanceComponent(Beam);
+		Beam->SetupAttachment(Anchor);
+		Beam->SetMobility(EComponentMobility::Movable);
+		Beam->SetRelativeLocation(Offset);
+		// Tilt down a little so the near ground is in the wash and the far
+		// surface the pilot is flying toward still catches the edge.
+		Beam->SetRelativeRotation(FRotator(-6.0f, 0.0f, 0.0f));
+		Beam->SetIntensity(0.0f);
+		Beam->SetAttenuationRadius(HeadlightRange);
+		// Keep the spacecraft's two forward beam shapes and their existing fade.
+		Beam->SetInnerConeAngle(14.0f);
+		Beam->SetOuterConeAngle(48.0f);
+		Beam->SetUseInverseSquaredFalloff(false);
+		Beam->SetLightFalloffExponent(2.0f);
+		Beam->SetSourceRadius(120.0f);
+		Beam->SetSoftSourceRadius(240.0f);
+		Beam->SetSpecularScale(0.0f);
+		Beam->SetVolumetricScatteringIntensity(0.0f);
+		Beam->InverseExposureBlend = 0.0f;
+		Beam->SetLightColor(BeamColor);
+		Beam->SetCastShadows(false);
+		Beam->SetVisibility(false);
+		Beam->RegisterComponent();
+	};
+
+	// Hulls with integrated light blades provide their own emitters and need no cube housings.
+	for (UActorComponent* Part : Ship->GetComponentsByTag(USceneComponent::StaticClass(), TEXT("IntegratedHeadlight")))
+	{
+		auto* Beam = NewObject<USpotLightComponent>(Ship);
+		ConfigureBeam(Beam, CastChecked<USceneComponent>(Part), FVector::ZeroVector);
+		Headlights.AddDefaulted_GetRef().Beam = Beam;
+	}
+	if (!Headlights.IsEmpty()) return;
+
 	UStaticMeshComponent* Hull = nullptr;
 	{
 		TInlineComponentArray<UStaticMeshComponent*> Meshes(Ship);
@@ -674,7 +711,6 @@ void UJTSSpacecraftPresentationComponent::EnsureHeadlights()
 		: FVector(BoundsOrigin.X + BoundsExtent.X * 0.92f, BoundsExtent.Y * 0.62f, BoundsOrigin.Z + BoundsExtent.Z * 0.35f);
 	const FLinearColor HousingColor(0.035f, 0.038f, 0.042f, 1.0f);
 	const FLinearColor UnlitLensColor(0.08f, 0.09f, 0.10f, 1.0f);
-	const FLinearColor BeamColor(0.86f, 0.93f, 1.0f);
 	// Engine cube is 100 cm. These scales are in the hull component's local
 	// centimetres, so a blueprint mesh scale carries the housings with the hull.
 	const FVector HousingScale = bTwinFork
@@ -734,30 +770,7 @@ void UJTSSpacecraftPresentationComponent::EnsureHeadlights()
 			LensMaterial->SetVectorParameterValue(TEXT("EmissiveColor"), FLinearColor::Black);
 		}
 
-		Ship->AddInstanceComponent(Beam);
-		Beam->SetupAttachment(Housing);
-		Beam->SetMobility(EComponentMobility::Movable);
-		// A few centimetres proud of the lens, in housing-local space, aimed along +X.
-		Beam->SetRelativeLocation(FVector(70.0f, 0.0f, 0.0f));
-		// Tilt down a little so the near ground is in the wash and the far
-		// surface the pilot is flying toward still catches the edge.
-		Beam->SetRelativeRotation(FRotator(-6.0f, 0.0f, 0.0f));
-		Beam->SetIntensity(0.0f);
-		Beam->SetAttenuationRadius(HeadlightRange);
-		// Keep the spacecraft's two forward beam shapes and their existing fade.
-		Beam->SetInnerConeAngle(14.0f);
-		Beam->SetOuterConeAngle(48.0f);
-		Beam->SetUseInverseSquaredFalloff(false);
-		Beam->SetLightFalloffExponent(2.0f);
-		Beam->SetSourceRadius(120.0f);
-		Beam->SetSoftSourceRadius(240.0f);
-		Beam->SetSpecularScale(0.0f);
-		Beam->SetVolumetricScatteringIntensity(0.0f);
-		Beam->InverseExposureBlend = 0.0f;
-		Beam->SetLightColor(BeamColor);
-		Beam->SetCastShadows(false);
-		Beam->SetVisibility(false);
-		Beam->RegisterComponent();
+		ConfigureBeam(Beam, Housing, FVector(70.0f, 0.0f, 0.0f));
 
 		FHeadlightBinding& Binding = Headlights.AddDefaulted_GetRef();
 		Binding.Housing = Housing;

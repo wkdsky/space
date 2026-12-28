@@ -101,11 +101,10 @@ def make_catalog():
     if not data:
         factory=unreal.DataAssetFactory();factory.set_editor_property('data_asset_class',unreal.load_class(None,'/Script/space.JTSAvatarCatalog'))
         data=AT.create_asset('DA_FE_AvatarCatalog',DEST+'/Data',unreal.DataAsset,factory)
-    data.set_editor_property('suits',[unreal.load_asset(DEST+'/Characters/SK_FE_'+n) for n in ['Explorer','Scout','Engineer','Survey','Tactical']])
+        data.set_editor_property('suits',[unreal.load_asset('/Game/Space/Characters/ExoSurveyor/SK_JTS_ExoSurveyor_UAL1')])
+        data.set_editor_property('preview_idle',unreal.load_asset('/Game/Space/Characters/ExoSurveyor/Motion/A_Exo_Stand'))
     if not data.get_editor_property('colors'):
         data.set_editor_property('colors',[unreal.LinearColor(*c) for c in [(.82,.80,.72,1),(1,.26,.035,1),(.06,.24,.55,1),(.10,.39,.24,1),(.31,.12,.5,1)]])
-    data.set_editor_property('preview_idle',unreal.load_asset(DEST+'/Animations/A_FE_Idle'))
-    data.set_editor_property('suit_thumbnails',[unreal.load_asset(DEST+'/UI/T_Thumb_'+n) for n in ['Explorer','Scout','Engineer','Survey','Tactical']])
     EA.save_loaded_asset(data);return data
 
 def build():
@@ -120,11 +119,10 @@ def build():
     size=l.add(unreal.SizeBox,'DesignSize',scale);size.set_width_override(1920);size.set_height_override(1080)
     root=l.add(unreal.CanvasPanel,'Root',size)
     l.pages=l.add(unreal.WidgetSwitcher,'FrontEndPages',root,(0,0,1920,1080))
-    home=l.page('Home','准备好一起出发了吗？','1–4 人共享远征 · 从地球出发，探索真实球面星球')
-    l.image('Logo','UI/T_Logo_Full',home,(52,255,500,136))
-    for n,(title,action,icon) in enumerate([('开始 / 继续远征','Saves','Ship'),('加入远征队','Join','Network'),('设置','Settings','Settings'),('制作与素材来源','Credits','Info'),('退出游戏','Quit','Close')]):
-        l.button('Home_'+action,title,action,home,(56,424+n*78,560,62),primary=n==0,icon=icon)
-    l.text('HomeFoot','同一艘飞船，同一段旅程。',home,(56,964,560,40),16,MUTED)
+    home=l.add(unreal.CanvasPanel,'Home',l.pages)
+    l.image('Logo','UI/T_Logo_Full',home,(74,144,386,105))
+    for n,(title,action,icon) in enumerate([('开始游戏','Saves','Ship'),('加入队伍','Join','Network'),('设置','Settings','Settings'),('制作名单','Credits','Info'),('退出游戏','Quit','Close')]):
+        l.button('Home_'+action,title,action,home,(80,366+n*78,314,61),primary=n==0,icon=icon)
     saves=l.page('Saves','选择远征存档','存档保存在房主设备上。继续远征也会先进入组队大厅。',850)
     for i in range(1,5):
         l.button('Save'+str(i),'空存档','Slot',saves,(56,270+(i-1)*156,620,128),i,primary=False,text_name='SlotLabel'+str(i))
@@ -198,7 +196,7 @@ def build():
     l.text('LobbyHint','',lobby,(56,900,1450,34),20,ORANGE)
     for n,(label,action) in enumerate([('离开队伍','Leave'),('设置','Settings'),('关闭加入','CloseJoining'),('麦克风','Mute'),('准备就绪','Ready'),('出发','Launch')]):
         l.button('Lobby_'+action,label,action,lobby,(56+n*304,974,284,64),primary=action in ['Ready','Launch'],text_name='ReadyLabel' if action=='Ready' else 'MicLabel' if action=='Mute' else None)
-    l.text('ProviderStatus','',root,(1530,36,334,36),14,MUTED)
+    l.text('ProviderStatus','',join,(650,48,300,35),14,MUTED)
     l.text('StatusLine','',root,(840,90,1000,100),19,ORANGE,True)
     confirm=l.panel('ConfirmationLayer',root,(0,0,1920,1080),unreal.LinearColor(0,0,0,.78))
     cc=l.add(unreal.CanvasPanel,'ConfirmationCanvas',confirm)

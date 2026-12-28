@@ -148,9 +148,11 @@ bool FJTSFolioDockProductionTest::RunTest(const FString&)
 		APawn* NearbyPawn = W.World->SpawnActor<AJTSCharacter>();
 		const FVector Front=Dock->GetActorRightVector();
 		const float TrayDepth=FVector::DotProduct(TrayBounds.GetExtent().GetAbs(),Front.GetAbs());
-		NearbyPawn->SetActorLocation(TrayBounds.GetCenter()+Front*(TrayDepth+140));
-		TestTrue(TEXT("The front of a protruding device works beyond the old screen-only radius"),
-			FVector::Dist(NearbyPawn->GetActorLocation(), Dock->GetScreenWorldLocation()) > Dock->InteractionDistance && Dock->CanUseDock(NearbyPawn));
+		// Stand 30 cm inside tray reach, beyond the screen radius even with the shorter folio.
+		NearbyPawn->SetActorLocation(TrayBounds.GetCenter() + Front * (TrayDepth + Dock->InteractionDistance - 30.f));
+		TestTrue(TEXT("Test position is outside the screen radius"),
+			FVector::Dist(NearbyPawn->GetActorLocation(), Dock->GetScreenWorldLocation()) > Dock->InteractionDistance);
+		TestTrue(TEXT("The front of a protruding device still works"), Dock->CanUseDock(NearbyPawn));
 		TestEqual(TEXT("Expanded equipment blocks walkers"), Dock->Tray->GetCollisionResponseToChannel(ECC_Pawn), ECR_Block);
 		TestEqual(TEXT("Expanded equipment has active collision"), Dock->Tray->GetCollisionEnabled(), ECollisionEnabled::QueryOnly);
 		NearbyPawn->Destroy();
@@ -189,6 +191,10 @@ bool FJTSFolioDockProductionTest::RunTest(const FString&)
         if (It->GetOwner() == Terminal)
         {
             Communicator=*It;
+            TestTrue(TEXT("The rack follows the detachable cabin"), It->GetRootComponent()->GetAttachParent() == Ship->CabinAssemblyRoot);
+            const int32 Slot = It->GetRackSlot();
+            if (TestTrue(TEXT("Each slot has a cabin pose"), Terminal->CredentialSlots.IsValidIndex(Slot)))
+                TestTrue(TEXT("Rack pose uses the saved slot order"), It->GetRootComponent()->GetRelativeTransform().Equals(Terminal->CredentialSlots[Slot].CabinTransform, .01f));
             RackIds.Add(It->GetDockedItem().InstanceId);
         }
     TestEqual(TEXT("Central rack issues four distinct instances"),RackIds.Num(),4);

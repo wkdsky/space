@@ -1,11 +1,13 @@
 #include "JTSMarsEcoPresentation.h"
 #include "JTSMarsMixConsole.h"
+#include "JTSMarsEcoStation.h"
 #include "JTSMarsMixProjectorComponent.h"
 #include "JTSMarsMixFocusController.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/LightComponent.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
+#include "Engine/StaticMesh.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
@@ -13,6 +15,7 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "Sound/SoundBase.h"
+#include "Components/AudioComponent.h"
 #include "TimerManager.h"
 
 static void StopRockArc(FJTSEcoDisplayLink& Link)
@@ -37,6 +40,28 @@ void UJTSMarsEcoPresentation::BeginPlay()
 		if (L.Slot >= 0 && GetNetMode()!=NM_DedicatedServer)
 			if (auto* Mesh = L.Target->FindComponentByClass<UStaticMeshComponent>())
 				L.Material = Mesh->CreateDynamicMaterialInstance(L.Slot);
+	}
+	// Both cradles display the same device. The lab anchor is at the foot of the old upright handset.
+	if (GetNetMode()!=NM_DedicatedServer)
+	{
+		UStaticMeshComponent* MainHandset = nullptr;
+		UStaticMeshComponent* LabHandset = nullptr;
+		for (const auto& Link : Links)
+		{
+			if (!IsValid(Link.Target)) continue;
+			if (Link.Mode == EJTSEcoDisplay::MainDevice) MainHandset = Link.Target->FindComponentByClass<UStaticMeshComponent>();
+			if (Link.Mode == EJTSEcoDisplay::LabDevice) LabHandset = Link.Target->FindComponentByClass<UStaticMeshComponent>();
+		}
+		if (MainHandset && LabHandset && MainHandset->GetStaticMesh() && LabHandset->GetStaticMesh() != MainHandset->GetStaticMesh())
+		{
+			const FVector Up = LabHandset->GetUpVector();
+			const FQuat Facing = FRotationMatrix::MakeFromXZ(-LabHandset->GetForwardVector(), Up).ToQuat();
+			const FVector Scale = MainHandset->GetComponentScale();
+			UStaticMesh* Tablet = MainHandset->GetStaticMesh();
+			const FVector Center = LabHandset->GetComponentLocation() - Up * Tablet->GetBoundingBox().Min.Z * Scale.Z;
+			LabHandset->SetStaticMesh(Tablet);
+			LabHandset->SetWorldTransform(FTransform(Facing, Center, Scale));
+		}
 	}
 	Hub->OnState.AddUniqueDynamic(this,&ThisClass::Apply);
 	if (GetNetMode()!=NM_DedicatedServer)
@@ -137,7 +162,12 @@ void UJTSMarsEcoPresentation::Apply()
 			Light->SetVisibility(On);
 		else
 		{
-			L.Target->SetActorHiddenInGame(!On);
+			// The station also owns the transient shovel, airborne rock and dust.
+			// Hiding the actor would cull the entire throw on the frame the mask changes.
+			if (L.Mode==D::Stone && L.Target->IsA<AJTSMarsEcoStation>())
+				CastChecked<AJTSMarsEcoStation>(L.Target)->Body->SetVisibility(On);
+			else
+				L.Target->SetActorHiddenInGame(!On);
 			if (L.Mode==D::Badge || L.Mode==D::Stone || L.Mode==D::Sand || L.Mode==D::Joint)
 				L.Target->SetActorEnableCollision(On);
 		}
@@ -146,29 +176,29 @@ void UJTSMarsEcoPresentation::Apply()
 
 void UJTSMarsEcoPresentation::LocalCue(EJTSEcoCue Event,int32 Index,int32 Detail)
 {
-	if (Event!=EJTSEcoCue::ProbeGreen) return;
-	if (auto* PC=GetWorld()->GetFirstPlayerController())
+	if (Event!=EJTSEcoCue::ProbeGreen && Event!=EJTSEcoCue::ProbeSilent) return;
+	if (IsValid(Beep)) Beep->Stop();
+	if (IsValid(ProbeLamp)) ProbeLamp->SetScalarParameterValue(TEXT("Lit"),0);
+	GetWorld()->GetTimerManager().ClearTimer(ProbeFlash);
+	if (Event==EJTSEcoCue::ProbeSilent) return;
+	auto* PC=GetWorld()->GetFirstPlayerController();
+	if (!PC || !PC->GetPawn()) return;
+	if (Sounds.IsValidIndex(0) && Sounds[0]) Beep=UGameplayStatics::SpawnSound2D(this,Sounds[0],.4f,1.35f);
+	TArray<UStaticMeshComponent*> Parts;
+	PC->GetPawn()->GetComponents(Parts,true);
+	for (auto* Part:Parts)
 	{
-		PC->PlayDynamicForceFeedback(.17f,.05f,true,true,true,true,EDynamicForceFeedbackAction::Start);
-		if (Sounds.IsValidIndex(int32(Event)))
-			UGameplayStatics::PlaySound2D(this,Sounds[int32(Event)],.32f);
-		if (PC->GetPawn())
+		const int32 Slot=Part->GetMaterialIndex(TEXT("MI_Eco_ProbeLED"));
+		if (Slot<0) continue;
+		if (!IsValid(ProbeLamp) || Part->GetMaterial(Slot)!=ProbeLamp)
+			ProbeLamp=Part->CreateDynamicMaterialInstance(Slot);
+		if (IsValid(ProbeLamp)) ProbeLamp->SetScalarParameterValue(TEXT("Lit"),1);
+		GetWorld()->GetTimerManager().SetTimer(ProbeFlash,FTimerDelegate::CreateWeakLambda(this,[this]()
 		{
-			TArray<UStaticMeshComponent*> Parts;
-			PC->GetPawn()->GetComponents(Parts,true);
-			for (auto* Part:Parts)
-			{
-				int32 Slot=Part->GetMaterialIndex(TEXT("MI_Eco_ProbeLED"));
-				if (Slot<0) continue;
-				if (auto* LED=Part->CreateDynamicMaterialInstance(Slot))
-				{
-					LED->SetScalarParameterValue(TEXT("Lit"),1);
-					FTimerHandle Flash;
-					GetWorld()->GetTimerManager().SetTimer(Flash,FTimerDelegate::CreateWeakLambda(LED,[LED]()
-					{ LED->SetScalarParameterValue(TEXT("Lit"),0); }),.08f,false);
-				}
-			}
-		}
+			if (IsValid(ProbeLamp)) ProbeLamp->SetScalarParameterValue(TEXT("Lit"),0);
+			if (IsValid(Beep)) Beep->Stop();
+		}),.048f,false);
+		break;
 	}
 }
 

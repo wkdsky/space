@@ -1,4 +1,5 @@
 """Measured presentation corrections; assets and transforms remain editor configuration."""
+import runpy
 import json
 from pathlib import Path
 REPORT_DIR=Path('D:/projects/space/Saved/Art/FrontEnd')
@@ -78,15 +79,8 @@ elif operation=='import':
         factory=unreal.BlueprintFactory();factory.set_editor_property('parent_class',unreal.load_class(None,'/Game/Space/Blueprints/Player/BP_JTSPlayer_Casual_2.BP_JTSPlayer_Casual_2_C'))
         bp=at.create_asset('BP_FE_LobbyAstronaut',DEST+'/Blueprints',unreal.Blueprint,factory)
     unreal.BlueprintEditorLibrary.compile_blueprint(bp)
-    subobjects=unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem);lib=unreal.SubobjectDataBlueprintFunctionLibrary
-    idle=unreal.load_asset(DEST+'/Animations/A_FE_Idle')
-    for handle in subobjects.k2_gather_subobject_data_for_blueprint(bp):
-        obj=lib.get_object_for_blueprint(lib.get_data(handle),bp)
-        if isinstance(obj,unreal.SkeletalMeshComponent):
-            obj.set_animation_mode(unreal.AnimationMode.ANIMATION_SINGLE_NODE)
-            data=obj.get_editor_property('animation_data');data.set_editor_property('anim_to_play',idle)
-            data.set_editor_property('saved_looping',True);data.set_editor_property('saved_playing',True)
-            obj.set_editor_property('animation_data',data)
+    suit=runpy.run_path(str(ROOT/'Tools/Art/frontend_suit_unreal.py'))
+    suit['bind_lobby'](bp,unreal.load_asset(DEST+'/Data/DA_FE_AvatarCatalog'))
     EA.save_loaded_asset(bp,only_if_is_dirty=False)
     REPORT['imported']=imported;REPORT['lobby_pawn']=path
 

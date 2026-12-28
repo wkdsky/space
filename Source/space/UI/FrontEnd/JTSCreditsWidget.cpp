@@ -34,7 +34,7 @@ void UJTSCreditsWidget::BuildWidgetTree()
 		if (UVerticalBoxSlot* const VerticalSlot = Layout->AddChildToVerticalBox(Child)) { VerticalSlot->SetPadding(Margin); VerticalSlot->SetHorizontalAlignment(HAlign_Fill); }
 	};
 	Add(JTSUITheme::MakeText(WidgetTree, TEXT("Title"), TEXT("CREDITS"), 30.0f, JTSUITheme::Ink));
-	Add(JTSUITheme::MakeText(WidgetTree, TEXT("Copy"), TEXT("JUMP TO SPACE\nA cooperative expedition prototype.\n\nBuilt with Unreal Engine and the project art/content credited in their respective source packages."), 16.0f, JTSUITheme::Muted));
+	Add(JTSUITheme::MakeText(WidgetTree, TEXT("Copy"), TEXT("散养人类 · FREE RANGE\nA cooperative expedition prototype.\n\nBuilt with Unreal Engine and the project art/content credited in their respective source packages."), 16.0f, JTSUITheme::Muted));
 	UButton* const BackButton = JTSUITheme::MakeButton(WidgetTree, TEXT("Back"), TEXT("BACK"), JTSUITheme::EButtonTone::Secondary);
 	BackButton->OnClicked.AddDynamic(this, &UJTSCreditsWidget::Back);
 	Add(BackButton, FMargin(0.0f, 18.0f, 0.0f, 0.0f));

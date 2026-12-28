@@ -1,4 +1,5 @@
 #include "space/Components/JTSWeaponVisualComponent.h"
+#include "space/Planets/Mars/EcoBase/JTSMarsMixFocusController.h"
 #include "space/Components/JTSCorpseMeshComponent.h"
 #include "space/Components/JTSDiscoveryComponent.h"
 #include "space/Components/JTSHandScannerComponent.h"
@@ -1350,6 +1351,13 @@ void UJTSWeaponVisualComponent::ApplyPresentationTransform()
 	{
 		WeaponBody->SetRelativeRotation(FRotator::ZeroRotator);
 		WeaponBody->SetRelativeLocation(DefaultBodyLocation);
+		if (bAuthoredHeldMesh && WeaponBody->IsVisible() && HandAttachmentAnchor)
+		{
+			const auto* Inventory=GetOwner()->FindComponentByClass<UJTSInventoryComponent>();
+			if (Inventory && Inventory->GetActiveItemId()==EJTSItemId::EcoProbeSpade)
+				if (auto* Focus=GetOwner()->FindComponentByClass<UJTSMarsMixFocusController>())
+					Focus->PoseSpade(WeaponBody,HandAttachmentAnchor->GetComponentLocation(),DefaultGripTransform.GetLocation().Z);
+		}
 	}
 	if (IsValid(WeaponBarrel))
 	{

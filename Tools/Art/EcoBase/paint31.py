@@ -138,25 +138,41 @@ def transfer():
 
 
 def manuals():
-    dark='#0b1d28'
-    light='#f2f1e5'
-    colors=['#c9653c','#173847','#42647a','#b5c6ca','#42474c','#8c9f9e','#ecd7be','#3e686f']
-    im=Image.new('RGB',(1024,1024),dark)
-    d=ImageDraw.Draw(im)
-    rng=np.random.default_rng(2311)
-    for i,name in enumerate(('ARES-07','HAB OPS','SERIAL','THERMAL','BIOLOGY','SENSORS','SOLAR','SEC-M3')):
-        x=128*i
-        ink=dark if i in [0,3,5,6] else light
-        d.rounded_rectangle((x+3,4,x+124,1019),9,colors[i])
-        text(d,x+64,72,'%02d'%(i+1),70,ink)
-        d.rectangle((x+12,132,x+116,154),'#ffad54' if i%2 else dark)
-        for j,c in enumerate(name):
-            text(d,x+64,216+77*j,c,62,ink)
-        d.rectangle((x+16,810,x+110,984),'#e7e1d5')
-        for j in range(25):
-            d.line((x+23,823+j*5,x+103,823+j*5),dark,int(rng.integers(1,5)))
-        text(d,x+64,966,'07-%s'%chr(65+i),25,dark)
-    bake('HabManuals',im,rough=.61,metal=.015,strength=.45)
+    titles = ('PROJECT HAIL DUST', 'TWO-BODY PROBLEM', 'RENDEZVOUS WITH PHOBOS',
+              '2009: A DUST ODYSSEY', 'BRAVE NEW DOME', 'WALDEN ON MARS',
+              'FOUNDATION VII', 'DO SHEEP DREAM?')
+    colors = ['#994f39','#253d50','#c6b395','#58666b','#7d393d','#446256','#d2a463','#453952']
+    im = Image.new('RGB', (2048,2048))
+    rng = np.random.default_rng(731)
+    for i, title in enumerate(titles):
+        # Paperbacks are about four times as tall as they are wide in the shelf UVs.
+        page = Image.new('RGB',(2048,512),colors[i])
+        d = ImageDraw.Draw(page)
+        ink = '#222932' if i in (2,6) else '#f8ecd6'
+        foil = '#e2b16f' if i not in (2,6) else '#82422e'
+        for x in (223,1794):
+            d.line((x,73,x,439),foil,6)
+            d.line((x+13,73,x+13,439),foil,2)
+        text(d,130,258,'%02d'%(i+1),90,ink)
+        family = ['georgiab.ttf','bahnschrift.ttf','timesbd.ttf'][i%3]
+        font = ImageFont.truetype('C:/Windows/Fonts/'+family,137)
+        width = font.getlength(title)
+        font = ImageFont.truetype('C:/Windows/Fonts/'+family,int(137*min(1,1460/width)))
+        d.text((1017,253),title,ink,font=font,anchor='mm')
+        d.rounded_rectangle((1853,186,1991,326),9,foil)
+        d.ellipse((1882,216,1962,296),outline=colors[i],width=7)
+        d.line((1870,282,1974,230),colors[i],8)
+        for j in range(32):
+            y = rng.choice([rng.integers(8,44),rng.integers(465,504)])
+            x = rng.integers(2048)
+            d.line((x,y,x+rng.integers(8,102),y+rng.integers(-4,5)),foil,2)
+        y,x = np.indices((512,2048),dtype='f')
+        fold = abs(y-(44+i*2+np.sin(x*.008)*3))
+        grain = rng.normal(0,3,x.shape)+10*np.exp(-fold/4)-21*np.exp(-abs(fold-6)/3)
+        shade = .74+.26*np.sin(y*np.pi/512)**.55-.54*np.exp(-np.minimum(y,511-y)/6)
+        paper = Image.fromarray(pixels(np.asarray(page)*shade[...,None]+grain[...,None]))
+        im.paste(paper.transpose(Image.Transpose.ROTATE_270).resize((256,2048),Image.Resampling.LANCZOS),(i*256,0))
+    bake('HabManuals',im,rough=.72,metal=.008,strength=.29)
 
 
 def cabinet_ids():

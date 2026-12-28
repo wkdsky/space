@@ -65,7 +65,9 @@ private:
 	void UpdateSweeps();
 	void BindPlayer();
 	UFUNCTION() void PawnChanged(APawn* Previous, APawn* Current);
-	FTimerHandle BindTimer, ZoneTimer;
+	FTimerHandle BindTimer, ZoneTimer, ProbeFlash;
+	UPROPERTY(Transient) TObjectPtr<class UAudioComponent> Beep;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> ProbeLamp;
 	int32 Zone = -1;
 	bool bInitialized = false;
 };

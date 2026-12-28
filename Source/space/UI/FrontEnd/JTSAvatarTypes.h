@@ -5,19 +5,32 @@
 
 class USkeletalMesh;
 
+UENUM(BlueprintType)
+enum class EJTSAvatarPatch : uint8
+{
+ None, YellowTape, UEC, Penguin, Cactus, DeadpanSafety, Wrench, Code07
+};
+
 /** Small, server-validated identifiers; art remains editor-owned. */
 USTRUCT(BlueprintType)
 struct SPACE_API FJTSAvatarAppearance
 {
  GENERATED_BODY()
- UPROPERTY(EditAnywhere, BlueprintReadWrite) uint8 Suit = 0;
- UPROPERTY(EditAnywhere, BlueprintReadWrite) uint8 Eyes = 0;
- UPROPERTY(EditAnywhere, BlueprintReadWrite) uint8 Mouth = 1;
- UPROPERTY(EditAnywhere, BlueprintReadWrite) FColor HelmetColor = FColor(255, 128, 64);
- UPROPERTY(EditAnywhere, BlueprintReadWrite) FColor UpperColor = FColor(64, 128, 255);
- UPROPERTY(EditAnywhere, BlueprintReadWrite) FColor LowerColor = FColor(32, 32, 32);
- bool IsValid() const { return Suit < 5 && Eyes < 5 && Mouth < 5; }
- bool operator==(const FJTSAvatarAppearance& B) const { return Suit==B.Suit && Eyes==B.Eyes && Mouth==B.Mouth && HelmetColor==B.HelmetColor && UpperColor==B.UpperColor && LowerColor==B.LowerColor; }
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame) uint8 Suit = 0;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame) uint8 Eyes = 0;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame) uint8 Mouth = 1;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame) FColor HelmetColor = FColor(235, 234, 229);
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame) FColor UpperColor = FColor(164, 173, 182);
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame) FColor LowerColor = FColor(126, 138, 149);
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame) FColor BeltColor = FColor(54, 58, 64);
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame) EJTSAvatarPatch ChestPatch = EJTSAvatarPatch::YellowTape;
+ UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame) EJTSAvatarPatch ShoulderPatch = EJTSAvatarPatch::None;
+ bool IsValid() const
+ {
+  return Suit < 5 && Eyes < 8 && Mouth < 5 && ChestPatch <= EJTSAvatarPatch::Code07 && ShoulderPatch <= EJTSAvatarPatch::Code07;
+ }
+ bool operator==(const FJTSAvatarAppearance& B) const { return Suit==B.Suit && Eyes==B.Eyes && Mouth==B.Mouth && HelmetColor==B.HelmetColor && UpperColor==B.UpperColor && LowerColor==B.LowerColor
+  && BeltColor==B.BeltColor && ChestPatch==B.ChestPatch && ShoulderPatch==B.ShoulderPatch; }
 };
 
 UCLASS(BlueprintType)

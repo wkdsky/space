@@ -1,4 +1,8 @@
 #include "JTSMarsMixFocusController.h"
+#include "Net/UnrealNetwork.h"
+#include "space/Components/JTSInventoryComponent.h"
+#include "EngineUtils.h"
+#include "Engine/StaticMesh.h"
 #include "JTSMarsEcoStation.h"
 #include "JTSMarsEcoPresentation.h"
 #include "JTSMarsMixConsole.h"
@@ -215,9 +219,63 @@ UJTSMarsMixFocusController::UJTSMarsMixFocusController()
 	PrimaryComponentTick.bStartWithTickEnabled=false;
 }
 
+void UJTSMarsMixFocusController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(UJTSMarsMixFocusController,ProbeItem,COND_SkipOwner);
+}
+
+void UJTSMarsMixFocusController::SetProbing(bool Held)
+{
+	auto* Inventory=GetOwner()->FindComponentByClass<UJTSInventoryComponent>();
+	const FGuid Next=Held && Inventory && Inventory->GetActiveItemId()==EJTSItemId::EcoProbeSpade
+		? Inventory->GetActiveItem().InstanceId : FGuid();
+	if (Next==ProbeItem) return;
+	ProbeItem=Next;
+	ServerSetProbe(Next);
+	if (!Next.IsValid()) Feedback.Broadcast(EJTSEcoCue::ProbeSilent,0,0);
+}
+
+void UJTSMarsMixFocusController::ServerSetProbe_Implementation(FGuid Item)
+{
+	auto* Inventory=GetOwner()->FindComponentByClass<UJTSInventoryComponent>();
+	ProbeItem=Inventory && Inventory->GetActiveItemId()==EJTSItemId::EcoProbeSpade &&
+		Inventory->GetActiveItem().InstanceId==Item ? Item : FGuid();
+}
+
+bool UJTSMarsMixFocusController::IsProbing() const
+{
+	if (!ProbeItem.IsValid()) return false;
+	auto* Inventory=GetOwner()->FindComponentByClass<UJTSInventoryComponent>();
+	return Inventory && Inventory->GetActiveItemId()==EJTSItemId::EcoProbeSpade &&
+		Inventory->GetActiveItem().InstanceId==ProbeItem;
+}
+
+void UJTSMarsMixFocusController::UseSpade(AJTSMarsEcoStation* Target)
+{
+	auto* Pawn=Cast<APawn>(GetOwner());
+	auto* Inventory=GetOwner()->FindComponentByClass<UJTSInventoryComponent>();
+	if (!Pawn || !Inventory || Inventory->GetActiveItemId()!=EJTSItemId::EcoProbeSpade) return;
+	if (!Target || (Target->Kind!=EJTSEcoPort::Rock && Target->Kind!=EJTSEcoPort::Cable))
+	{
+		// A first-person camera can look past the break directly under the capsule.
+		Target=nullptr;
+		for (TActorIterator<AJTSMarsEcoStation> It(GetWorld()); It; ++It)
+			if (It->Kind==EJTSEcoPort::Cable && It->CanInteract_Implementation(Pawn)) { Target=*It; break; }
+	}
+	if (Target && Target->CanExecuteInteraction_Implementation(Pawn))
+		ServerUseEco(Target,Inventory->GetActiveItem().InstanceId,Target->Revision());
+}
+
 void UJTSMarsMixFocusController::ServerUseEco_Implementation(AJTSMarsEcoStation* Port,FGuid Expected,int32 Revision)
 {
-	if (IsValid(Port) && IsValid(Port->Hub)) Port->Hub->Use(Port,Cast<APawn>(GetOwner()),Expected,Revision);
+	if (!IsValid(Port) || !IsValid(Port->Hub)) return;
+	const bool Spade=Port->Kind==EJTSEcoPort::Rock || Port->Kind==EJTSEcoPort::Cable;
+	const double Time=GetWorld()->GetTimeSeconds();
+	if (Spade && Time-LastSpadeUse<.95) return;
+	const int32 Before=Port->Revision();
+	Port->Hub->Use(Port,Cast<APawn>(GetOwner()),Expected,Revision);
+	if (Spade && Port->Revision()!=Before) LastSpadeUse=Time;
 }
 
 void UJTSMarsMixFocusController::ServerBeginTube_Implementation(AJTSMarsEcoStation* Port)
@@ -321,11 +379,11 @@ void UJTSMarsMixFocusController::Nudge(double Amount)
 
 void UJTSMarsMixFocusController::Send(bool Held)
 {
-	if (bDirty || Held || bHeldLast) ++Seq;
+	if (bDirty || Held || bHeldLast) ++Seq; // An unchanged sequence is an idle heartbeat.
 	ServerAdjustTube(Station->Hub,Station->Index,Epoch,Seq,Exact,Held);
 	bHeldLast=Held;
 	bDirty=false;
-	SendIn=.05f;
+	SendIn=Held ? .05f : .5f;
 }
 
 void UJTSMarsMixFocusController::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFunction* Tick)
@@ -375,7 +433,7 @@ void UJTSMarsMixFocusController::TickComponent(float Dt,ELevelTick Type,FActorCo
 	if (Direction) Nudge(Direction*Dt*(Current?82.:32.));
 	SendIn-=Dt;
 	const bool Held=bDragging || Direction!=0;
-	if (SendIn<=0 && (Held || bDirty || bHeldLast || Seq>S.Seq)) Send(Held);
+	if (SendIn<=0 || (SendIn<=.45f && (bDirty || Held) && !bHeldLast)) Send(Held);
 
 	// Exact critically damped spring solution. Never feed visual lag back into M2 or the RPC.
 	constexpr double Omega=46;

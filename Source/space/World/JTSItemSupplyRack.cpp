@@ -33,6 +33,8 @@ void AJTSItemSupplyRack::BeginPlay()
             Count=ReserveCount;
             for (FName Flag:CompletionFlags) Count+=!Flag.IsNone() && !E->GetSnapshot().FacilityFlagIds.Contains(Flag);
         }
+        if (bFiniteSupply && !StopFlag.IsNone())
+            if (auto* E=GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>(); E && E->GetSnapshot().FacilityFlagIds.Contains(StopFlag)) Count=0;
         Slots.Init(0,FMath::Clamp(SlotCount,1,32));
         for (int32 I=0;I<FMath::Clamp(Count,0,Slots.Num());++I) Slots[I]=1;
         Refresh();
@@ -91,6 +93,8 @@ void AJTSItemSupplyRack::Interact_Implementation(APawn* Pawn)
     auto* Inventory=Pawn->FindComponentByClass<UJTSInventoryComponent>();
     if (!Inventory->TryTakeIntoQuickbar(ItemId)) return;
     Slots[Slot]=0;
+    if (bFiniteSupply && SlotCount==1 && !StopFlag.IsNone())
+        if (auto* E=GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>()) E->SetFacilityFlag(StopFlag);
     OnRep_Slots(); ForceNetUpdate(); Refresh();
 }
 void AJTSItemSupplyRack::Refresh()

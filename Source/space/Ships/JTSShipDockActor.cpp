@@ -11,6 +11,7 @@
 #include "space/Ships/JTSSpacecraftActor.h"
 #include "space/World/JTSSpaceWorldManager.h"
 #include "space/Items/JTSPortableCredentialDock.h"
+#include "space/Modes/JTSSpaceWorldGameMode.h"
 
 AJTSShipDockActor::AJTSShipDockActor()
 {
@@ -72,22 +73,30 @@ AJTSShipDockActor::AJTSShipDockActor()
 void AJTSShipDockActor::BeginPlay()
 {
 	Super::BeginPlay();
-	if (HasAuthority() && CredentialDockClass)
+	if (!CredentialSlots.IsEmpty())
 	{
-		FActorSpawnParameters Params; Params.Owner=this;
-		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		for (int32 Slot = 0; Slot < 4; ++Slot)
+		AJTSSpacecraftActor* Ship = GetSpacecraft();
+		// Isolated gameplay test worlds have no game mode. Earth never creates the rack.
+		if (HasAuthority() && Ship && (!GetWorld()->GetAuthGameMode() || GetWorld()->GetAuthGameMode<AJTSSpaceWorldGameMode>()))
 		{
-			FTransform Local = CredentialDockTransform;
-			Local.AddToTranslation(FVector(Slot % 2 * SlotSpacing.X, 0, -(Slot / 2) * SlotSpacing.Y));
-			auto* Socket = GetWorld()->SpawnActor<AJTSPortableCredentialDock>(CredentialDockClass,
-				Local * Carriage->GetComponentTransform(), Params);
-			if (!Socket) continue;
-			Socket->AttachToComponent(Carriage, FAttachmentTransformRules::KeepWorldTransform);
-			Socket->SetActorRelativeTransform(Local);
-			Socket->InitializeRackSlot(Slot);
-            CredentialDocks.Add(Socket);
+			USceneComponent* Cabin = Ship->CabinAssemblyRoot;
+			FActorSpawnParameters Params;
+			Params.Owner = this;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			for (int32 Index = 0; Index < CredentialSlots.Num(); ++Index)
+			{
+				const FJTSShipCredentialSlot& Slot = CredentialSlots[Index];
+				if (!Slot.DockClass) continue;
+				auto* Socket = GetWorld()->SpawnActor<AJTSPortableCredentialDock>(Slot.DockClass,
+					Slot.CabinTransform * Cabin->GetComponentTransform(), Params);
+				if (!Socket) continue;
+				Socket->AttachToComponent(Cabin, FAttachmentTransformRules::KeepRelativeTransform);
+				Socket->SetActorRelativeTransform(Slot.CabinTransform);
+				Socket->InitializeRackSlot(Index);
+				CredentialDocks.Add(Socket);
+			}
 		}
+		OnRep_CredentialDocks();
 	}
 	// Render moving hinges every frame, independently of the manager's low-frequency state checks.
 	SetActorTickInterval(0);
@@ -95,6 +104,12 @@ void AJTSShipDockActor::BeginPlay()
 	ApplyPose();
 	SetActorTickEnabled(!IsDeployed() && !IsStowed());
 }
+void AJTSShipDockActor::OnRep_CredentialDocks()
+{
+	// The shared saddle belongs to the console. Individual devices replicate occupancy.
+	if (!CredentialSlots.IsEmpty()) Mount->SetVisibility(!CredentialDocks.IsEmpty());
+}
+
 AJTSSpacecraftActor* AJTSShipDockActor::GetSpacecraft() const { return Cast<AJTSSpacecraftActor>(GetOwner()); }
 void AJTSShipDockActor::EndPlay(EEndPlayReason::Type Reason)
 {
@@ -162,11 +177,8 @@ void AJTSShipDockActor::ApplyPose()
 		const float T = FMath::Clamp((Alpha - Begin) / (End - Begin), 0.f, 1.f);
 		return T * T * (3.f - 2.f * T);
 	};
-	// Reversible mechanism: open flush doors, extract the closed folio, lower it, unfold its two leaves.
-	// Retraction closes the leaves completely before either lift or inward travel can begin.
-	const float Door = Phase(0.f, 0.18f);
-	UpperBayDoor->SetRelativeLocation(FVector(0, -12.f * FMath::Min(Door * 4.f, 1.f), BayDoorTravel * Door));
-	LowerBayDoor->SetRelativeLocation(FVector(0, -12.f * FMath::Min(Door * 4.f, 1.f), -BayDoorTravel * Door));
+	// The same phase drives both directions, including a reversal during extraction.
+	UpperBayDoor->SetRelativeRotation(FRotator(0, 0, -CanopyOpenAngle * Phase(0.f, 0.18f)));
 	const FVector Extracted = FMath::Lerp(StowedOffset, ClearanceOffset, Phase(0.10f, 0.50f));
 	Carriage->SetRelativeLocation(FMath::Lerp(Extracted, DeployedOffset, Phase(0.46f, 0.70f)));
 	for (int32 Index = 0; Index < 2; ++Index)

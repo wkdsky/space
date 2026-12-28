@@ -27,7 +27,7 @@ namespace
 			const double V=Random.FRandRange(-.485f,.485f);
 			const double Speed=Random.FRandRange(31.f,98.f);
 			const double Drift=Random.FRandRange(-31.f,31.f);
-			const double Radius=Random.FRandRange(.32f,1.42f);
+			const double Radius=Random.FRandRange(.55f,2.16f);
 			if (U<0 || U>=1 || FMath::Abs(FMath::Frac(U*Columns)-.5)>.455) continue;
 			const FVector Start=Row.TransformPositionNoScale(FVector((U-.5)*Size.X,V*Size.Y,0));
 			const FVector Velocity=Row.TransformVectorNoScale(FVector(24.,Drift,Speed));

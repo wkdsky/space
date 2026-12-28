@@ -32,7 +32,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TArray<TObjectPtr<UStaticMeshComponent>> Handles;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UCameraComponent> Closeup;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<USplineComponent> Cable;
-	UPROPERTY(EditInstanceOnly, Category="Cable") float BreakCm = 0;
+	UPROPERTY(EditInstanceOnly, Category="Cable") TArray<float> BreaksCm;
+	FVector InteractionPoint(APawn* Pawn) const;
+	int32 Sample(APawn* Pawn, float& Period) const;
+	UFUNCTION(NetMulticast,Reliable) void MulticastSpade(APawn* Pawn, FVector Target);
 	UPROPERTY(EditAnywhere, Category="Eco") float RangeCm = 300;
 	UPROPERTY(EditAnywhere, Category="Eco") bool bRelayRails = false;
 	UFUNCTION(BlueprintImplementableEvent) void UsePoweredDevice(APawn* Pawn);
@@ -55,6 +58,8 @@ private:
 	FVector Home[4]{};
 	FRotator Neutral[4];
 	FTimerHandle ProbeTimer;
+	UPROPERTY(EditAnywhere,Category="Eco") TObjectPtr<class USoundBase> ShovelSound;
+	UPROPERTY(EditAnywhere,Category="Eco") TObjectPtr<UStaticMesh> ShovelMesh;
 	void Scan();
 	TMap<TWeakObjectPtr<APawn>, double> NextBeep;
 };

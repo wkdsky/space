@@ -1,6 +1,7 @@
 #include "space/Player/JTSCharacter.h"
 #include "HAL/IConsoleManager.h"
 #include "space/Planets/Mars/EcoBase/JTSMarsMixFocusController.h"
+#include "space/Planets/Mars/EcoBase/JTSMarsEcoStation.h"
 #include "space/Components/JTSInteriorStateComponent.h"
 // Copyright Epic Games, Inc. All Rights Reserved.
 
@@ -145,6 +146,11 @@ AJTSCharacter::AJTSCharacter(const FObjectInitializer& ObjectInitializer)
 
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
+    StowedCommunicator=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StowedCommunicator"));
+    StowedCommunicator->SetupAttachment(GetMesh(), TEXT("CommunicatorClip"));
+    StowedCommunicator->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    StowedCommunicator->SetGenerateOverlapEvents(false);
+    StowedCommunicator->SetVisibility(false);
     CommunicatorBody=CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CommunicatorBody"));
     CommunicatorBody->SetupAttachment(GetRootComponent());
     CommunicatorBody->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -318,10 +324,8 @@ void AJTSCharacter::ApplyProgressionMovementSpeed()
 {
 	if (UCharacterMovementComponent* const MovementComponent = GetCharacterMovement())
 	{
-		const AJTSPlayerState* const ProgressionPlayerState = GetProgressionPlayerState();
-		const float SpeedBonus = ProgressionPlayerState != nullptr ? ProgressionPlayerState->GetRunSpeedBonus() : 0.0f;
-		const float BaseSpeed = CanSprintNow() ? SprintingSpeed : WalkingSpeed;
-		const float NewSpeed = (BaseSpeed + SpeedBonus) * UJTSMarsPerceptionSubsystem::GetSubmergedSpeedMultiplier(this);
+		const float BaseSpeed = CanSprintNow() ? GetSprintSpeedLimit() : GetWalkSpeedLimit();
+		const float NewSpeed = BaseSpeed * UJTSMarsPerceptionSubsystem::GetSubmergedSpeedMultiplier(this);
 		if (!FMath::IsNearlyEqual(MovementComponent->MaxWalkSpeed, NewSpeed)) MovementComponent->MaxWalkSpeed = NewSpeed;
 	}
 }
@@ -565,7 +569,7 @@ float AJTSCharacter::GetCapsuleSupportDistanceAlongDirection(const FVector& Supp
 
 float AJTSCharacter::GetWalkSpeedLimit() const
 {
-	const auto* Progression = GetPlayerState<AJTSPlayerState>();
+	const auto* Progression = GetProgressionPlayerState();
 	return WalkingSpeed + (Progression ? Progression->GetRunSpeedBonus() : 0.0f);
 }
 
@@ -894,8 +898,7 @@ void AJTSCharacter::Tick(float DeltaSeconds)
 		if (auto* Perception = GetWorld()->GetSubsystem<UJTSMarsPerceptionSubsystem>())
 		{
 			const float Speed = FVector::VectorPlaneProject(GetVelocity(), GetActorUpVector()).Size();
-			const auto* Progression = GetPlayerState<AJTSPlayerState>();
-			const float WalkLimit = WalkingSpeed + (Progression ? Progression->GetRunSpeedBonus() : 0.f);
+			const float WalkLimit = GetWalkSpeedLimit();
 			Perception->ReportFootstep(this, Speed, WalkLimit, bSprintInputActive);
 		}
 	}
@@ -1829,6 +1832,12 @@ void AJTSCharacter::HandleAttackStarted(const FInputActionValue& Value)
 	}
 	if (ActiveWindrowTurner || bWindrowPushPress) return;
 	InteractionComponent->RefreshInteractable();
+	if (InventoryComponent && InventoryComponent->GetActiveItemId()==EJTSItemId::EcoProbeSpade)
+	{
+		if (auto* Focus=FindComponentByClass<UJTSMarsMixFocusController>())
+			Focus->UseSpade(Cast<AJTSMarsEcoStation>(InteractionComponent->GetCurrentInteractable()));
+		return;
+	}
 	auto* Turner = Cast<AJTSWindrowTurner>(InteractionComponent->GetCurrentInteractable());
 	const bool bAiming = (StellarWeaponComponent && StellarWeaponComponent->IsAiming())
 		|| (RangedWeaponComponent && RangedWeaponComponent->IsAiming());
@@ -2143,6 +2152,11 @@ void AJTSCharacter::HandleAimStarted(const FInputActionValue& Value)
 	{
 		return;
 	}
+	if (InventoryComponent && InventoryComponent->GetActiveItemId()==EJTSItemId::EcoProbeSpade)
+	{
+		if (auto* Focus=FindComponentByClass<UJTSMarsMixFocusController>()) Focus->SetProbing(true);
+		return;
+	}
 	RangedWeaponComponent->StartAim();
 }
 
@@ -2181,6 +2195,7 @@ void AJTSCharacter::HandleReturnToNormalWeapon(const FInputActionValue& Value)
 void AJTSCharacter::HandleAimReleased(const FInputActionValue& Value)
 {
 	static_cast<void>(Value);
+	if (auto* Focus=FindComponentByClass<UJTSMarsMixFocusController>()) Focus->SetProbing(false);
 	if (StellarWeaponComponent) StellarWeaponComponent->SetSecondary(false);
 	if (IsValid(RangedWeaponComponent))
 	{
@@ -3321,13 +3336,7 @@ void AJTSCharacter::ApplyAvatarColor()
 	if (State && AvatarAppearance)
 	{
 		const auto* PreviousMesh = GetMesh()->GetSkeletalMeshAsset();
-		FJTSAvatarAppearance Appearance = State->GetAppearance();
-		if (GetMesh()->GetMaterialIndex(TEXT("M_JTS_Suit_Base")) != INDEX_NONE
-			&& Appearance.UpperColor == FJTSAvatarAppearance().UpperColor)
-		{
-			Appearance.UpperColor = State->GetAvatarLinearColor().ToFColorSRGB();
-		}
-		AvatarAppearance->Apply(Appearance);
+		AvatarAppearance->Apply(State->GetAppearance());
 		if (FirstPersonArms)
 		{
 			const TArray<FName> Slots = FirstPersonArms->GetMaterialSlotNames();

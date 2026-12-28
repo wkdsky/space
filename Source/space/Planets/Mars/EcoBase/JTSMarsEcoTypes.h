@@ -10,7 +10,7 @@ enum class EJTSEcoFault : uint8 { Unknown, Burnt, Tripped };
 UENUM(BlueprintType)
 enum class EJTSEcoBox : uint8 { Closed, Diagnosed, Empty, Ready };
 UENUM(BlueprintType)
-enum class EJTSEcoPort : uint8 { BadgePod03, Cable, Box, Rock, EDS, MainDock, Tube, Breaker, LabDock, PoweredDevice, Airlock };
+enum class EJTSEcoPort : uint8 { BadgePod03, Cable, Box, Rock, EDS, MainDock, Tube, Breaker, LabDock, PoweredDevice, Airlock, Tape };
 UENUM(BlueprintType)
 enum class EJTSMixAction : uint8 { Unlock, Reset, Leave };
 UENUM(BlueprintType)
@@ -30,6 +30,9 @@ struct FJTSEcoBranch
 	UPROPERTY(BlueprintReadOnly) int32 RockMask = 0;
 	UPROPERTY(BlueprintReadOnly) bool bClean = false;
 	UPROPERTY(BlueprintReadOnly) int32 Revision = 0;
+	UPROPERTY(BlueprintReadOnly) int32 FoundMask = 0;
+	UPROPERTY(BlueprintReadOnly) int32 RepairedMask = 0;
+	bool DigOrPatch(int32 Gap, int32 Count, int32 Taken, int32& Spent);
 	bool IsLit() const { return WireState == EJTSEcoWire::Repaired && BoxState == EJTSEcoBox::Ready && bClean; }
 	bool AdvanceBox(const FJTSItemInstance& Held, FGuid Expected, TSet<FGuid>& Used, TFunctionRef<bool()> Consume);
 	EJTSEcoCue Pulse();
@@ -58,6 +61,8 @@ struct FJTSEcoSave
 	UPROPERTY() int32 Round = 1;
 	UPROPERTY() TArray<FJTSEcoBranch> Branches;
 	UPROPERTY() TSet<FGuid> SpentCores;
+	UPROPERTY() int32 TapeTakenMask = 0;
+	UPROPERTY() int32 TapeSpent = 0;
 	UPROPERTY() bool bBadge = false;
 	UPROPERTY() bool bPowered = false;
 	UPROPERTY() bool bCatalog = false;

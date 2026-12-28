@@ -21,8 +21,36 @@ void FJTSEcoSave::Migrate(TSet<FName>& Flags)
 			}
 		}
 	}
+	if (Schema == 1)
+	{
+		Schema = 2;
+		// R5 had one excavation per line. A completed line stays complete, without charging new stock.
+		Branches.SetNum(3);
+		for (auto& B : Branches)
+		{
+			B.RepairedMask = B.WireState == EJTSEcoWire::Repaired ? 0xff : 0;
+			B.FoundMask = B.WireState == EJTSEcoWire::Exposed ? 1 : B.RepairedMask;
+		}
+	}
 	bPowered |= Flags.Contains(Power);
 	if (bPowered) Flags.Add(Power);
+}
+
+bool FJTSEcoBranch::DigOrPatch(int32 Gap, int32 Count, int32 Taken, int32& Spent)
+{
+	if (Count<1 || Count>8 || Gap<0 || Gap>=Count || WireState==EJTSEcoWire::Repaired) return false;
+	const int32 Bit=1<<Gap;
+	if (RepairedMask & Bit) return false;
+	if (FoundMask & Bit)
+	{
+		if (Spent<0 || Spent>=int32(FPlatformMath::CountBits(uint32(Taken & 0xfff)))) return false;
+		++Spent;
+		RepairedMask |= Bit;
+	}
+	FoundMask |= Bit;
+	WireState=RepairedMask==((1<<Count)-1) ? EJTSEcoWire::Repaired : EJTSEcoWire::Exposed;
+	++Revision;
+	return true;
 }
 
 bool FJTSEcoBranch::AdvanceBox(const FJTSItemInstance& Held, FGuid Expected, TSet<FGuid>& Used,
@@ -76,6 +104,7 @@ bool FJTSMixSlot::Claim(APlayerState* PS, double Now)
 	OwnerPlayerState = PS;
 	++Epoch;
 	Seq = 0;
+	LastContact = Now;
 	LastPacket = Now - .05;
 	return true;
 }

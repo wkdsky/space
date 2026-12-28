@@ -22,7 +22,7 @@ struct FJTSMixSlot
 	UPROPERTY(BlueprintReadOnly) bool bLocked = false;
 
 	TWeakObjectPtr<AJTSMarsEcoStation> Station;
-	double LastPacket = -1;
+	double LastPacket = -1, LastContact = -1;
 	bool Claim(APlayerState* PS, double Now);
 	void Release();
 	bool Adjust(int32 InEpoch, int32 InSeq, FJTSMixValues Next, bool Held, double Now);
@@ -55,6 +55,8 @@ public:
 	UPROPERTY(ReplicatedUsing=RefreshView, BlueprintReadOnly) int32 Round = 1;
 	UPROPERTY(ReplicatedUsing=RefreshView, BlueprintReadOnly) TArray<FJTSMixSlot> Slots;
 	UPROPERTY(ReplicatedUsing=RefreshView, BlueprintReadOnly) TArray<FJTSEcoBranch> Branches;
+	UPROPERTY(ReplicatedUsing=RefreshView, BlueprintReadOnly) int32 TapeTakenMask = 0;
+	UPROPERTY(ReplicatedUsing=RefreshView, BlueprintReadOnly) int32 TapeSpent = 0;
 	UPROPERTY(ReplicatedUsing=RefreshView, BlueprintReadOnly) bool bBadge = false;
 	UPROPERTY(ReplicatedUsing=RefreshView, BlueprintReadOnly) bool bCatalog = false;
 	UPROPERTY(ReplicatedUsing=RefreshView, BlueprintReadOnly) bool bPowered = false;

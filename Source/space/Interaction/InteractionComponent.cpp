@@ -693,6 +693,8 @@ FVector UInteractionComponent::GetInteractionTargetWorldLocation(const AActor* C
 		return Habitat->GetInteractionAnchorWorldLocation();
 	if (const auto* Creature = Cast<AJTSPlanetSurfaceCreature>(Candidate)) return Creature->GetCorpseInteractionLocation();
 
+	if (const auto* Port=Cast<AJTSMarsEcoStation>(Candidate))
+		return Port->InteractionPoint(Cast<APawn>(GetOwner()));
 	const FBox CandidateBounds = Candidate->GetComponentsBoundingBox(true);
 	return CandidateBounds.IsValid ? CandidateBounds.GetCenter() : Candidate->GetActorLocation();
 }
