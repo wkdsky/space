@@ -51,8 +51,8 @@ AJTSPlanetBoss::AJTSPlanetBoss()
 	Health = CreateDefaultSubobject<UJTSHealthComponent>(TEXT("Health"));
 	CreateDefaultSubobject<UJTSExperienceRewardComponent>(TEXT("ExperienceReward"))->bBossReward = true;
 	Combat = CreateDefaultSubobject<UJTSBossCombatComponent>(TEXT("Combat"));
-	CreateDefaultSubobject<UJTSBossEmergenceFeedbackComponent>(TEXT("EmergenceFeedback"));
-	CreateDefaultSubobject<UJTSBossDeathPresentationComponent>(TEXT("DeathPresentation"));
+	EmergenceFeedback = CreateDefaultSubobject<UJTSBossEmergenceFeedbackComponent>(TEXT("EmergenceFeedback"));
+	DeathPresentation = CreateDefaultSubobject<UJTSBossDeathPresentationComponent>(TEXT("DeathPresentation"));
 	Steering = CreateDefaultSubobject<UJTSPlanetSurfaceSteeringComponent>(TEXT("SurfaceSteering"));
 	Steering->BodyRadius = 115;
 	Steering->BodyGroundClearance = 55;
@@ -246,6 +246,7 @@ void AJTSPlanetBoss::RefreshAction()
 	}
 	auto* Stasis = FindComponentByClass<UJTSBossStasisPresentationComponent>();
 	auto* Clip = Animations.FindRef(Action).Get();
+	if (Combat->IsLeftSwipe() && Combat->LeftSwipe) Clip = Combat->LeftSwipe;
 	if (Stasis && Action == EJTSBossAction::ClawSwipe && Stasis->LeftClawSwipe
 		&& (Combat->GetSecondAim() | GetActorRightVector()) < 0)
 		Clip = Stasis->LeftClawSwipe;

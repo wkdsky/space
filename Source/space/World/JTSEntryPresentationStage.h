@@ -20,6 +20,10 @@ class SPACE_API AJTSEntryPresentationStage : public AActor
 public:
  AJTSEntryPresentationStage();
  virtual void BeginPlay() override;
+ virtual void CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult) override;
+
+ // Shared by the entry and crew shots, including the blended lobby arrival.
+ static void FramePresentation(const UWorld* World,FMinimalViewInfo& View);
  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
  UFUNCTION(BlueprintCallable) void ShowView(FName View);
  UFUNCTION(BlueprintCallable) void PreviewAppearance(const FJTSAvatarAppearance& Appearance);

@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "space/Components/JTSExperienceRewardComponent.h"
+#include "space/Characters/JTSPlanetSurfaceCreature.h"
 
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
@@ -50,6 +51,7 @@ static bool IsExpeditionParticipant(const AJTSPlayerState* Player)
 
 AJTSPlayerState* UJTSExperienceRewardComponent::ResolvePlayer(AController* Controller, AActor* Causer)
 {
+	if (const auto* Wild = Cast<AJTSPlanetSurfaceCreature>(Causer); !Controller && Wild && Wild->MoonTactics()) return nullptr;
 	// Account for direct melee, delayed projectiles and deployables owned by a pawn.
 	if (!Controller && IsValid(Causer))
 	{

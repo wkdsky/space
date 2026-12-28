@@ -1,4 +1,5 @@
 #include "space/Components/JTSHealthComponent.h"
+#include "space/Planets/Moon/JTSMoonTactics.h"
 #include "space/Components/JTSExperienceRewardComponent.h"
 #include "space/Player/JTSPlayerState.h"
 #include "space/Interaction/JTSMeleeTarget.h"
@@ -69,7 +70,8 @@ float UJTSHealthComponent::ApplyDamageInternal(float Damage, AController* Instig
 		|| IJTSMeleeTarget::Execute_BlocksDamage(GetOwner(),Cast<APawn>(DamageCauser)))) return 0.f;
 
 	const auto* Attacker = Cast<AJTSPlayerController>(InstigatorController);
-	if (!Attacker && !InstigatorController && DamageCauser)
+	const auto* WildSource = Cast<AJTSPlanetSurfaceCreature>(DamageCauser);
+	if (!Attacker && !InstigatorController && DamageCauser && !(WildSource && WildSource->MoonTactics()))
 	{
 		const auto* Pawn = Cast<APawn>(DamageCauser);
 		Attacker = Cast<AJTSPlayerController>(Pawn ? Pawn->GetController() : DamageCauser->GetInstigatorController());
@@ -87,6 +89,8 @@ float UJTSHealthComponent::ApplyDamageInternal(float Damage, AController* Instig
 	{
 		if (!bBypassArmor)
 		{
+			if (const auto* Creature = Cast<AJTSPlanetSurfaceCreature>(GetOwner()); Creature && Creature->MoonTactics())
+				Damage *= Creature->MoonTactics()->Armor(DamageCauser, InstigatorController);
 			// Only player attacks against creatures benefit. Mining, friendly fire,
 			// environmental damage and scripted executions keep their own values.
 			if (GetOwner() && GetOwner()->FindComponentByClass<UJTSExperienceRewardComponent>())

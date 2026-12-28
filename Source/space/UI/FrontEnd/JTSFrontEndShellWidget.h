@@ -27,16 +27,24 @@ public:
  UPROPERTY(EditDefaultsOnly, Category="FrontEnd") FLinearColor SelectionOutline=FLinearColor(0.f,.8f,1.f,1.f);
  UPROPERTY(EditDefaultsOnly, Category="FrontEnd") float SelectionOutlineWidth=2.f;
 protected:
+ virtual TSharedRef<SWidget> RebuildWidget() override;
+ virtual void ReleaseSlateResources(bool bReleaseChildren) override;
  virtual void NativeConstruct() override;
  virtual void NativeDestruct() override;
  virtual void NativeTick(const FGeometry& Geometry,float Delta) override;
  virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry,const FKeyEvent& Event) override;
 private:
+ void ConfigureLobbyLayout();
+ void SetLobbyOpacity(float Alpha);
+ void UpdateHomeScrim(float Alpha);
+ TSharedPtr<class SRetainerWidget> LobbyContent;
+ UPROPERTY(Transient) TObjectPtr<class UJTSGradientBar> HomeScrim;
+ uint64 LastLobbyFrame=MAX_uint64;
+ float LobbyOpacity=1.f;
+ float ScrimOpacity=-1.f;
  void Back();
  void Refresh();
  void Preview();
- void RestorePreviewPads();
- TArray<TWeakObjectPtr<AActor>> HiddenPreviewPads;
  void RefreshAvatarViews();
  void EditAvatar();
  TMap<FName,FText> OriginalLabels;

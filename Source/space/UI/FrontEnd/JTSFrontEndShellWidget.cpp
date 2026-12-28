@@ -14,11 +14,16 @@
 #include "space/World/JTSPreLaunchLobbyStage.h"
 #include "space/Components/JTSAvatarAppearanceComponent.h"
 #include "Blueprint/WidgetTree.h"
+#include "Slate/SRetainerWidget.h"
+#include "Widgets/SOverlay.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/WidgetSwitcher.h"
 #include "Components/PanelWidget.h"
-#include "Components/EditableTextBox.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/ButtonSlot.h"
+#include "Components/EditableTextBox.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Components/ScaleBox.h"
 #include "Components/Image.h"
 #include "Engine/Texture2D.h"
 #include "Internationalization/Internationalization.h"
@@ -33,7 +38,6 @@
 #include "Camera/CameraActor.h"
 #include "EngineUtils.h"
 #include "InputCoreTypes.h"
-#include "Kismet/GameplayStatics.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "LevelSequenceActor.h"
 #include "LevelSequencePlayer.h"
@@ -49,10 +53,115 @@ namespace
   };
  const TArray<FName> SettingNames={TEXT("Window"),TEXT("Resolution"),TEXT("Quality"),TEXT("Vsync"),TEXT("FPS"),TEXT("Master"),TEXT("Music"),TEXT("Effects"),TEXT("Voice"),TEXT("Mic"),TEXT("Input"),TEXT("Output"),TEXT("Sensitivity"),TEXT("Invert"),TEXT("UIScale"),TEXT("Motion")};
 }
+TSharedRef<SWidget> UJTSFrontEndShellWidget::RebuildWidget()
+{
+ TSharedRef<SWidget> Content=Super::RebuildWidget();
+ if (!bLobby || IsDesignTime()) return Content;
+
+ // Both layers fill the player viewport, outside the authored safe area and scale box.
+ HomeScrim=NewObject<UJTSGradientBar>(this);
+ HomeScrim->SetVisibility(ESlateVisibility::Collapsed);
+ ScrimOpacity=-1.f;
+ SAssignNew(LobbyContent,SRetainerWidget)[Content];
+ LobbyContent->SetWorld(GetWorld());
+ SetLobbyOpacity(0.f);
+ return SNew(SOverlay)
+  +SOverlay::Slot()[HomeScrim->TakeWidget()]
+  +SOverlay::Slot()[LobbyContent.ToSharedRef()];
+}
+
+void UJTSFrontEndShellWidget::ReleaseSlateResources(bool bReleaseChildren)
+{
+ LobbyContent.Reset();
+ HomeScrim=nullptr;
+ Super::ReleaseSlateResources(bReleaseChildren);
+}
+
+void UJTSFrontEndShellWidget::SetLobbyOpacity(float Alpha)
+{
+ LobbyOpacity=FMath::Clamp(Alpha,0.f,1.f);
+ if (!LobbyContent) return;
+ // Slate can draw RoundedBox outlines independently of the brush tint.
+ // Composite the whole subtree only while fading. Keep the shell ticking when collapsed.
+ const bool bHidden=LobbyOpacity<=.01f;
+ const bool bFading=!bHidden && LobbyOpacity<1.f;
+ LobbyContent->SetVisibility(bHidden ? EVisibility::Collapsed :
+  (LobbyOpacity<AJTSPreLaunchLobbyStage::InteractiveOpacity || bReturningHome ? EVisibility::HitTestInvisible : EVisibility::SelfHitTestInvisible));
+ LobbyContent->SetRetainedRendering(bFading);
+ LobbyContent->SetRenderOpacity(LobbyOpacity);
+}
+
+void UJTSFrontEndShellWidget::UpdateHomeScrim(float Alpha)
+{
+ if (!HomeScrim || ScrimOpacity==Alpha) return;
+ ScrimOpacity=Alpha;
+ HomeScrim->SetVisibility(Alpha>0.f ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+ if (Alpha<=0.f) return;
+ // Same evenly spaced linear-color stops as HomeScrim in the Home backdrop.
+ TArray<FLinearColor> Stops;
+ for (float Opacity : {.88f,.81f,.68f,.34f,.10f,.02f,.01f,.04f,.17f})
+  Stops.Emplace(.0016f,.0033f,.007f,Opacity*Alpha);
+ HomeScrim->SetStops(Stops);
+}
+
+namespace
+{
+ void PlaceLobbyControl(UWidget* Control,float X,float Y,float Width,float Height)
+ {
+  if (auto* Slot=Control ? Cast<UCanvasPanelSlot>(Control->Slot) : nullptr)
+  {
+   if (Slot->GetPosition()!=FVector2D(X,Y)) Slot->SetPosition(FVector2D(X,Y));
+   if (Slot->GetSize()!=FVector2D(Width,Height)) Slot->SetSize(FVector2D(Width,Height));
+  }
+ }
+}
+
+void UJTSFrontEndShellWidget::ConfigureLobbyLayout()
+{
+ if (auto* Content=FindControl(TEXT("Lobby_Ready_Content")))
+  if (auto* ButtonSlot=Cast<UButtonSlot>(Content->Slot)) ButtonSlot->SetHorizontalAlignment(HAlign_Center);
+ // The projected avatar surface needs clicks in open space, behind the control plane.
+ if (auto* Fit=FindControl(TEXT("LobbyFit")))
+ {
+  Fit->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+  if (auto* CanvasSlot=Cast<UCanvasPanelSlot>(Fit->Slot)) CanvasSlot->SetZOrder(2);
+ }
+ for (const TCHAR* Key : {TEXT("Lobby_Kicker"),TEXT("Lobby_Sub"),TEXT("ProviderStatus"),TEXT("LobbyTopRule"),
+                    TEXT("CopyCode_Label"),TEXT("LobbyDot"),TEXT("LobbyAccess")})
+  if (auto* Control=FindControl(Key)) Control->SetVisibility(ESlateVisibility::Collapsed);
+
+ auto Place=[this](FName Key,float X,float Y,float W,float H){ PlaceLobbyControl(FindControl(Key),X,Y,W,H); };
+ Place(TEXT("Lobby_Plate"),58,50,608,76);
+ Place(TEXT("Lobby_Title"),80,70,90,36);
+ Place(TEXT("LobbyCode"),171,57,140,60);
+ Place(TEXT("CopyCode"),312,66,48,44);
+ Place(TEXT("LobbyCount"),384,70,74,36);
+ Place(TEXT("Lobby_CloseJoining"),461,65,187,46);
+ if (auto* Copy=FindControl(TEXT("CopyCode"))) Copy->SetToolTipText(FText::FromString(TEXT("复制房间码")));
+
+ for (int32 I=0;I<4;++I)
+ {
+  auto Key=[I](const TCHAR* Prefix){return FName(*FString::Printf(TEXT("%s%d"),Prefix,I));};
+  Place(Key(TEXT("CrewPanel")),58+455*I,825,439,88);
+  Place(Key(TEXT("CrewNumber")),18,9,44,32);
+  Place(Key(TEXT("CrewHost")),392,12,24,24);
+  Place(Key(TEXT("CrewState")),20,44,226,32);
+  Place(Key(TEXT("MuteCrew")),251,43,96,34);
+  Place(Key(TEXT("KickCrew")),355,43,68,34);
+ }
+ Place(TEXT("LobbyShelf"),58,930,1804,98);
+ Place(TEXT("Lobby_Leave"),80,954,126,50);
+ Place(TEXT("Lobby_Mute"),220,954,156,50);
+ Place(TEXT("Lobby_Settings"),390,954,128,50);
+ Place(TEXT("LobbyHint"),560,959,520,40);
+ Place(TEXT("Lobby_Launch"),1598,949,242,60);
+}
+
 void UJTSFrontEndShellWidget::NativeConstruct()
 {
  Super::NativeConstruct(); SetIsFocusable(true);
  if (!GetOwningPlayer() || !GetGameInstance() || !GetWorld() || GetWorld()->bIsTearingDown) return;
+ if (bLobby) ConfigureLobbyLayout();
  Pages=Cast<UWidgetSwitcher>(GetWidgetFromName(TEXT("FrontEndPages")));
  Confirmation=GetWidgetFromName(TEXT("ConfirmationLayer"));
  if (Confirmation) Confirmation->SetVisibility(ESlateVisibility::Collapsed);
@@ -91,8 +200,14 @@ void UJTSFrontEndShellWidget::NativeConstruct()
  }
  History.Reset(); Navigate(bLobby ? TEXT("Lobby") : TEXT("Home")); History.Reset();
  // The engine can redraw during OpenLevel before the first controller tick.
- if (bLobby && GetOwningPlayer()->PlayerCameraManager)
+ if (GetOwningPlayer()->PlayerCameraManager)
   GetOwningPlayer()->PlayerCameraManager->UpdateCamera(0.f);
+ if (bLobby)
+ {
+  const auto* Stage=Cast<AJTSPreLaunchLobbyStage>(GetOwningPlayer()->GetViewTarget());
+  SetLobbyOpacity(Stage ? Stage->GetLobbyOpacity() : 1.f);
+  UpdateHomeScrim(Stage ? Stage->GetHomeScrimOpacity() : 0.f);
+ }
  Status=Online->GetLastError(); Refresh();
 }
 void UJTSFrontEndShellWidget::RefreshLogoForCulture()
@@ -103,15 +218,10 @@ void UJTSFrontEndShellWidget::RefreshLogoForCulture()
  for (FName Key : {FName(TEXT("Logo")),FName(TEXT("StudioEmblem"))})
  {
   auto* Image=Cast<UImage>(GetWidgetFromName(Key));
-  if (!Image) continue;
-  Image->SetBrushFromTexture(Texture);
-  if (Texture && Texture->GetSizeX()>0)
+  if (Image && Texture)
   {
-   if (auto* CanvasSlot=Cast<UCanvasPanelSlot>(Image->Slot))
-   {
-    const double Width=CanvasSlot->GetSize().X;
-    CanvasSlot->SetSize(FVector2D(Width,Width*Texture->GetSizeY()/Texture->GetSizeX()));
-   }
+   if (auto* Material=Image->GetDynamicMaterial())
+    Material->SetTextureParameterValue(TEXT("LogoSDF"),Texture);
   }
  }
  for (const auto& Pair:EnglishLabels)
@@ -125,10 +235,9 @@ void UJTSFrontEndShellWidget::RefreshLogoForCulture()
  if (auto* Badge=GetWidgetFromName(TEXT("Home_Profile")))
   Badge->SetToolTipText(FText::FromString(Zh ? TEXT("点击修改昵称") : TEXT("Click to rename")));
  RefreshProfileName();
- // BaseGame.ini supplies an engine placeholder even when this project has no version.
  FString Version;
  GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"),TEXT("ProjectVersion"),Version,GGameIni);
- SetText(TEXT("BuildVersion"),Version.IsEmpty() || Version==TEXT("1.0.0.0") ? FString(Zh ? TEXT("原型开发版") : TEXT("Prototype")) : FString(TEXT("v"))+Version);
+ SetText(TEXT("BuildVersion"),FString(TEXT("v"))+Version);
 }
 void UJTSFrontEndShellWidget::NativeDestruct()
 {
@@ -139,7 +248,11 @@ void UJTSFrontEndShellWidget::NativeDestruct()
  if (GetGameInstance()) GetGameInstance()->GetSubsystem<UJTSOnlineSessionSubsystem>()->OnSessionOperationFinished.RemoveDynamic(this,&UJTSFrontEndShellWidget::OperationFinished);
  for (UJTSMenuActionButton* B:Actions) if (B) B->OnAction.RemoveAll(this);
  for (UJTSFrontEndAvatarWidget* View:AvatarViews) if (View) { View->SetAvatars({}); View->OnEditAvatar.RemoveAll(this); View->OnRenameAvatar.RemoveAll(this); }
- RestorePreviewPads();
+ if (CurrentPage==TEXT("Appearance") && GetWorld() && !GetWorld()->bIsTearingDown)
+ {
+  for (TActorIterator<AJTSEntryPresentationStage> It(GetWorld());It;++It) It->ShowView(TEXT("Home"));
+  for (TActorIterator<AJTSPreLaunchLobbyStage> It(GetWorld());It;++It) It->RestoreCamera();
+ }
  Super::NativeDestruct();
 }
 void UJTSFrontEndShellWidget::SetText(FName Name,const FString& Value) { if (auto* T=Cast<UTextBlock>(GetWidgetFromName(Name))) T->SetText(FText::FromString(Value)); }
@@ -159,8 +272,14 @@ void UJTSFrontEndShellWidget::Navigate(FName Page)
   for (UJTSMenuActionButton* B:Actions) if (B->HasKeyboardFocus()) { Focus.Add(CurrentPage,B); break; }
   History.Add(CurrentPage);
  }
- if (CurrentPage==TEXT("Appearance")) RestorePreviewPads();
  CurrentPage=Page; Pages->SetActiveWidget(Next); Status.Reset();
+ // The backdrop switcher lives outside the safe area. Select by page name
+ // so reordering a menu in the designer cannot change its backdrop.
+ if (auto* Backdrops=Cast<UWidgetSwitcher>(GetWidgetFromName(TEXT("Backdrops"))))
+ {
+  if (auto* Layer=GetWidgetFromName(FName(*(Next->GetName()+TEXT("Backdrop")))))
+   Backdrops->SetActiveWidget(Layer);
+ }
  if (Page==TEXT("Home"))
  {
   // Only probe local slots on entry, never from the periodic status refresh.
@@ -172,32 +291,8 @@ void UJTSFrontEndShellWidget::Navigate(FName Page)
  if (Page==TEXT("Saves")) SaveSummaries=GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>()->GetSaveSlotSummaries();
  if (Page==TEXT("Appearance"))
  {
+  SetText(TEXT("Appearance_Kicker"),TEXT("外观自定义"));
   bHeadView=false;
-  // Hide only in this local camera. The server and other crew keep their full lineup.
-  const USceneComponent* Subject=nullptr;
-  if (bLobby)
-  {
-   if (const APawn* Pawn=GetOwningPlayerPawn()) Subject=Pawn->GetRootComponent();
-  }
-  else if (TActorIterator<AJTSEntryPresentationStage> Stage(GetWorld()); Stage)
-   Subject=Stage->PreviewMesh.Get();
-  if (Subject)
-  {
-   TArray<AActor*> Pads;
-   UGameplayStatics::GetAllActorsWithTag(GetWorld(),TEXT("CrewPad"),Pads);
-   AActor* Nearest=nullptr;
-   double BestDistance=TNumericLimits<double>::Max();
-   for (AActor* Pad:Pads)
-   {
-    const double Distance=FVector::DistSquared2D(Pad->GetActorLocation(),Subject->GetComponentLocation());
-    if (Distance<BestDistance) { Nearest=Pad; BestDistance=Distance; }
-   }
-   for (AActor* Pad:Pads) if (Pad!=Nearest && !GetOwningPlayer()->HiddenActors.Contains(Pad))
-   {
-    GetOwningPlayer()->HiddenActors.Add(Pad);
-    HiddenPreviewPads.Add(Pad);
-   }
-  }
   Draft=GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>()->Profile->Appearance;
   if (auto* C=Cast<AJTSPlayerController>(GetOwningPlayer())) C->ServerSetReady(false);
   SyncColorControls(); Preview();
@@ -222,7 +317,7 @@ void UJTSFrontEndShellWidget::Navigate(FName Page)
 }
 void UJTSFrontEndShellWidget::Back()
 {
- if (bReturningHome) return;
+ if (bReturningHome || (bLobby && LobbyOpacity<AJTSPreLaunchLobbyStage::InteractiveOpacity)) return;
  if (!PendingAction.IsNone()) { PendingAction=NAME_None; if (Confirmation) Confirmation->SetVisibility(ESlateVisibility::Collapsed); if (ModalReturnFocus.IsValid()) ModalReturnFocus->SetKeyboardFocus(); return; }
  if (SettingsModel->IsVideoPending()) { SettingsModel->RevertVideo(); return; }
  if (Busy()) { Status=TEXT("正在处理连接，请等待结果。"); Refresh(); return; }
@@ -269,12 +364,6 @@ void UJTSFrontEndShellWidget::Confirm(FName A,int32 I,const FString& Message)
  if (Confirmation) Confirmation->SetVisibility(ESlateVisibility::Visible);
  if (auto* Cancel=GetWidgetFromName(TEXT("CancelConfirmation"))) Cancel->SetKeyboardFocus();
 }
-void UJTSFrontEndShellWidget::RestorePreviewPads()
-{
- if (APlayerController* Controller=GetOwningPlayer())
-  for (const auto& Pad:HiddenPreviewPads) if (Pad.IsValid()) Controller->HiddenActors.Remove(Pad.Get());
- HiddenPreviewPads.Reset();
-}
 void UJTSFrontEndShellWidget::Preview()
 {
  for (TActorIterator<AJTSEntryPresentationStage> It(GetWorld());It;++It) { It->ShowView(bHeadView ? TEXT("Head") : TEXT("Full")); It->PreviewAppearance(Draft); }
@@ -298,7 +387,9 @@ bool UJTSFrontEndShellWidget::CanEditAppearance() const
 {
  if (!PendingAction.IsNone() || Busy()) return false;
  const auto* GS=GetWorld()->GetGameState<AJTSGameState>();
- return !bLobby || (GS && GS->GetLaunchDeadline()==0);
+ if (!bLobby) return true;
+ const auto* Stage=Cast<AJTSPreLaunchLobbyStage>(GetOwningPlayer()->GetViewTarget());
+ return Stage && Stage->AcceptsCrewInput() && GS && GS->GetLaunchDeadline()==0;
 }
 void UJTSFrontEndShellWidget::EditAvatar()
 {
@@ -316,15 +407,15 @@ void UJTSFrontEndShellWidget::RefreshAvatarViews()
 {
  TArray<FJTSFrontEndAvatarTarget> Targets;
  const auto* Me=GetOwningPlayer()->GetPlayerState<AJTSPlayerState>();
- // The entry is scenery only. Defer projected names and hit targets until
- // the crew shot has settled, including when joining an existing room.
+ // Project the names as soon as the lobby becomes interactive.
  const auto* Stage=Cast<AJTSPreLaunchLobbyStage>(GetOwningPlayer()->GetViewTarget());
- if (CurrentPage==TEXT("Lobby") && Stage && !Stage->IsRevealingCrew())
+ if (CurrentPage==TEXT("Lobby") && Stage && Stage->AcceptsCrewInput())
  {
   const auto* GS=GetWorld()->GetGameState<AJTSGameState>();
   for (int32 I=0;I<4;++I) if (auto* Player=PlayerAt(I)) if (auto* Pawn=Player->GetPawn())
   {
    FJTSFrontEndAvatarTarget Target; Target.Mesh=Pawn->FindComponentByClass<USkeletalMeshComponent>();
+   Target.bReady=Player->IsReady();
    Target.Name=Player->GetPlayerName(); Target.bEditable=Player==Me && CanEditAppearance();
    Target.Status=FString::Printf(TEXT("%s%s · %s"),Player==Me ? TEXT("你 · ") : TEXT(""),Player->IsExpeditionHost() ? TEXT("队长") : TEXT("队员"),GS && GS->GetLaunchDeadline()>0 ? TEXT("即将出发") : Player->IsReady() ? TEXT("已准备") : TEXT("未准备"));
    Targets.Add(Target);
@@ -388,7 +479,7 @@ void UJTSFrontEndShellWidget::RenameAvatar(const FString& Name)
 }
 void UJTSFrontEndShellWidget::DispatchAction(FName A,int32 I)
 {
- if (bReturningHome) return;
+ if (bReturningHome || (bLobby && LobbyOpacity<AJTSPreLaunchLobbyStage::InteractiveOpacity)) return;
  if (!GetOwningPlayer() || !GetGameInstance() || !GetWorld() || GetWorld()->bIsTearingDown || !SettingsModel) return;
  auto* Online=GetGameInstance()->GetSubsystem<UJTSOnlineSessionSubsystem>();
  auto* Expedition=GetGameInstance()->GetSubsystem<UJTSExpeditionSubsystem>();
@@ -424,7 +515,8 @@ void UJTSFrontEndShellWidget::DispatchAction(FName A,int32 I)
        Cast<AJTSPreLaunchLobbyStage>(GetOwningPlayer()->GetViewTarget()))
    {
     bReturningHome=true;
-    SetIsEnabled(false);
+    // Keep the scrim out of Slate's disabled tint.
+    if (LobbyContent) LobbyContent->SetEnabled(false);
    }
    else Online->LeaveExpedition();
   }
@@ -506,15 +598,26 @@ void UJTSFrontEndShellWidget::NativeTick(const FGeometry& G,float D)
 {
  Super::NativeTick(G,D);
  if (!SettingsModel || !GetOwningPlayer() || !GetWorld() || GetWorld()->bIsTearingDown) return;
+ // An offscreen redraw can tick Slate twice in one game frame.
+ if (bLobby)
+ {
+  if (LastLobbyFrame==GFrameCounter) return;
+  LastLobbyFrame=GFrameCounter;
+ }
  // Stay in the room until the crew is out of shot. The next map opens
  // on that same pose, with no dependence on session teardown latency.
  if (bReturningHome)
  {
   if (bLeaveIssued) return;
   const float Step=GetWorld()->GetDeltaSeconds();
-  SetRenderOpacity(FMath::Max(0.f,GetRenderOpacity()-Step*4.f));
   auto* Stage=Cast<AJTSPreLaunchLobbyStage>(GetOwningPlayer()->GetViewTarget());
-  if (!Stage || Stage->ReturnToMenu(Step))
+  const bool bFinished=!Stage || Stage->ReturnToMenu(Step);
+  if (Stage)
+  {
+   SetLobbyOpacity(Stage->GetLobbyOpacity());
+   UpdateHomeScrim(Stage->GetHomeScrimOpacity());
+  }
+  if (bFinished)
   {
    bLeaveIssued=true;
    if (auto* Instance=Cast<UJTSGameInstance>(GetGameInstance())) Instance->HoldMenuBackdrop();
@@ -544,13 +647,16 @@ void UJTSFrontEndShellWidget::NativeTick(const FGeometry& G,float D)
     }
     SetIsEnabled(false);
    }
-   SetRenderOpacity(FMath::Max(0.f,GetRenderOpacity()-D*3.f));
+   UpdateHomeScrim(0.f);
+   const double Seconds=FMath::Max(0.,State->GetLaunchDeadline()-State->GetSynchronizedServerTimeSeconds());
+   SetText(TEXT("LobbyHint"),FString::Printf(TEXT("即将出发  %.0f"),FMath::CeilToDouble(Seconds)));
+   SetLobbyOpacity(FMath::SmoothStep(0.f,.32f,float(Seconds)));
    return;
   }
   if (bDeparting)
   {
    bDeparting=false;
-   SetRenderOpacity(1.f);
+   SetLobbyOpacity(1.f);
    SetIsEnabled(true);
   }
  }
@@ -568,7 +674,14 @@ void UJTSFrontEndShellWidget::NativeTick(const FGeometry& G,float D)
     break;
    }
   }
-  if (Stage && Stage->IsRevealingCrew()) Stage->AdvanceCrewReveal(GetWorld()->GetDeltaSeconds(),PC->GetPawn());
+  if (Stage)
+  {
+   const bool bWasInteractive=Stage->AcceptsCrewInput();
+   Stage->AdvanceCrewReveal(GetWorld()->GetDeltaSeconds());
+   UpdateHomeScrim(Stage->GetHomeScrimOpacity());
+   if (LobbyOpacity!=Stage->GetLobbyOpacity()) SetLobbyOpacity(Stage->GetLobbyOpacity());
+   if (!bWasInteractive && Stage->AcceptsCrewInput()) RefreshAvatarViews();
+  }
  }
  SettingsModel->Tick(); RefreshElapsed+=D;
  if (RefreshElapsed<.2f) return; RefreshElapsed=0;
@@ -637,8 +750,6 @@ void UJTSFrontEndShellWidget::Refresh()
  auto* P=GetGameInstance()->GetSubsystem<UJTSLocalProfileSubsystem>()->Profile.Get();
  const bool BusyNow=Busy();
  SetText(TEXT("StatusLine"),Status);
- const bool Lan=Online->IsUsingLanFallback();
- if (bLobby) SetText(TEXT("ProviderStatus"),Lan ? TEXT("局域网联机 · 1–4 人") : TEXT("在线联机 · 1–4 人"));
  if (auto* Toast=GetWidgetFromName(TEXT("StatusPlate")))
   Toast->SetVisibility(Status.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
  if (!bLobby && CurrentPage==TEXT("Saves")) for (int32 I=1;I<=4;++I)
@@ -679,10 +790,14 @@ void UJTSFrontEndShellWidget::Refresh()
   Track(TEXT("Track_Effects"),P->EffectsVolume);
   Track(TEXT("Track_Voice"),P->VoiceVolume);
   Track(TEXT("Track_Sensitivity"),(P->Sensitivity-.2f)/2.8f);
-  Track(TEXT("Track_UIScale"),(P->UIScale-.8f)/.2f);
+  Track(TEXT("Track_UIScale"),(P->UIScale-.8f)/.45f);
  }
  SetText(TEXT("VideoCountdown"),SettingsModel->IsVideoPending() ? FString::Printf(TEXT("保留此显示设置？%.0f 秒后恢复"),FMath::CeilToFloat(SettingsModel->SecondsLeft())) : TEXT("更改显示设置后有 15 秒确认时间"));
- SetRenderScale(FVector2D(P->UIScale)); SetRenderTransformPivot(FVector2D(.5,.5));
+ // Fill-aligned scale boxes give their content the inverse layout size,
+ // keeping corner anchors attached even when the player enlarges the UI.
+ for (const FName Name : {FName(TEXT("ResponsiveFrame")),FName(TEXT("DialogScale"))})
+  if (auto* Frame=Cast<UScaleBox>(GetWidgetFromName(Name)))
+   if (Frame->GetUserSpecifiedScale()!=P->UIScale) Frame->SetUserSpecifiedScale(P->UIScale);
  for (TActorIterator<ALevelSequenceActor> It(GetWorld());It;++It) if (It->ActorHasTag(TEXT("FrontEndLoop")) && It->GetSequencePlayer())
  { auto* Player=It->GetSequencePlayer(); if (P->bReducedMotion && Player->IsPlaying()) Player->Pause(); else if (!P->bReducedMotion && !Player->IsPlaying()) Player->Play(); }
  auto* GS=GetWorld()->GetGameState<AJTSGameState>();
@@ -699,27 +814,50 @@ void UJTSFrontEndShellWidget::Refresh()
    const bool Muted=Player && Voice->IsPlayerMuted(Player->GetVoiceIdentityString());
    if (auto* Crown=GetWidgetFromName(*FString::Printf(TEXT("CrewHost%d"),I)))
     Crown->SetVisibility(Host ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
-   SetText(*FString::Printf(TEXT("CrewLabel%d"),I),Player ? Player->GetPlayerName() : FString(TEXT("等待队员")));
+   if (auto* Number=FindControl(*FString::Printf(TEXT("CrewNumber%d"),I)))
+    Number->SetVisibility(Player ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+   if (auto* Label=Cast<UTextBlock>(FindControl(*FString::Printf(TEXT("CrewLabel%d"),I))))
+   {
+    Label->SetText(FText::FromString(Player ? Player->GetPlayerName() : FString(TEXT("等待加入"))));
+    Label->SetJustification(Player ? ETextJustify::Left : ETextJustify::Center);
+    if (Player) PlaceLobbyControl(Label,68,8,312,36);
+    else PlaceLobbyControl(Label,0,26,439,36);
+   }
    SetText(*FString::Printf(TEXT("CrewState%d"),I),Player ? FString::Printf(TEXT("%s%s%s"),
     Player==Me ? TEXT("本机 · ") : TEXT(""),Player->IsReady() ? TEXT("已准备") : TEXT("未准备"),
     Muted ? TEXT(" · 已静音") : Talking ? TEXT(" · 正在说话") : TEXT("")) : FString());
    SetText(*FString::Printf(TEXT("MuteCrew%d_Label"),I),Muted ? TEXT("取消静音") : TEXT("静音"));
   }
-  const bool Open=GS && GS->IsAcceptingNewPlayers();
   const FString Code=Online->GetCurrentJoinCode();
   SetText(TEXT("LobbyCode"),Code.IsEmpty() ? FString(TEXT("—")) : Code);
-  SetText(TEXT("LobbyCount"),FString::Printf(TEXT("%d / %d 人"),Count,Online->GetCurrentMaximumPlayers()));
-  SetText(TEXT("LobbyAccess"),Open ? TEXT("可加入") : TEXT("加入已关闭"));
-  if (auto* Dot=Cast<UBorder>(GetWidgetFromName(TEXT("LobbyDot"))))
-   Dot->SetBrushColor(FLinearColor::FromSRGBColor(Open ? FColor(60,226,242) : FColor(255,159,88)));
+  SetText(TEXT("LobbyCount"),FString::Printf(TEXT("%d/%d"),Count,Online->GetCurrentMaximumPlayers()));
+  const bool bHost=Me && Me->IsExpeditionHost();
+  const bool bShowLaunch=bHost && Me->IsReady();
+  if (auto* Lock=FindControl(TEXT("Lobby_CloseJoining")))
+   Lock->SetVisibility(bHost ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+  if (auto* Plate=FindControl(TEXT("Lobby_Plate"))) PlaceLobbyControl(Plate,58,50,bHost ? 608 : 405,76);
+  if (auto* Launch=FindControl(TEXT("Lobby_Launch")))
+   Launch->SetVisibility(bShowLaunch ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+  if (!bShowLaunch)
+  {
+   PlaceLobbyControl(FindControl(TEXT("Lobby_Appearance")),1393,951,160,56);
+   PlaceLobbyControl(FindControl(TEXT("Lobby_Ready")),1567,949,273,60);
+  }
+  else
+  {
+   PlaceLobbyControl(FindControl(TEXT("Lobby_Appearance")),1137,951,160,56);
+   PlaceLobbyControl(FindControl(TEXT("Lobby_Ready")),1311,951,273,56);
+  }
   if (auto* Mic=GetWidgetFromName(TEXT("Lobby_Mute_Icon")))
    Mic->SetVisibility(Voice->IsInputMuted() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
   if (auto* MutedMic=GetWidgetFromName(TEXT("LobbyMutedIcon")))
    MutedMic->SetVisibility(Voice->IsInputMuted() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
  }
+ if (auto* Icon=GetWidgetFromName(TEXT("Lobby_Ready_Icon")))
+  Icon->SetVisibility(Me && Me->IsReady() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
  SetText(TEXT("ReadyLabel"),Me && Me->IsReady() ? TEXT("取消准备") : TEXT("准备就绪"));
- SetText(TEXT("MicLabel"),Voice->IsInputMuted() ? TEXT("麦克风已静音") : TEXT("麦克风开启"));
- SetText(TEXT("LobbyHint"),GS && GS->GetLaunchDeadline()>0 ? FString::Printf(TEXT("即将出发  %.0f"),FMath::Max(0.,FMath::CeilToDouble(GS->GetLaunchDeadline()-GS->GetSynchronizedServerTimeSeconds()))) : TEXT("所有队员（包括房主）准备后即可出发 · 单人也可开始"));
+ SetText(TEXT("MicLabel"),Voice->IsInputMuted() ? TEXT("已静音") : TEXT("麦克风"));
+ SetText(TEXT("LobbyHint"),FString());
  RefreshAvatarViews();
  for (int32 N=0;N<Actions.Num();++N)
  {
@@ -738,10 +876,10 @@ void UJTSFrontEndShellWidget::Refresh()
   if (B->Action==TEXT("CloseJoining"))
   {
    Enabled &= Me && Me->IsExpeditionHost() && GS && GS->IsWaitingToStart() && GS->GetLaunchDeadline()==0;
-   SetText(TEXT("Lobby_CloseJoining_Label"),GS && !GS->IsAcceptingNewPlayers() ? TEXT("重新开放加入") : TEXT("关闭加入"));
+   SetText(TEXT("Lobby_CloseJoining_Label"),GS && !GS->IsAcceptingNewPlayers() ? TEXT("开放加入") : TEXT("锁定房间"));
   }
-  if (B->Action==TEXT("Kick")) { auto* Target=PlayerAt(B->Index); Enabled &= Me && Me->IsExpeditionHost() && Target && !Target->IsExpeditionHost(); }
-  if (B->Action==TEXT("MutePlayer")) Enabled &= PlayerAt(B->Index)!=nullptr;
+  if (B->Action==TEXT("Kick")) { auto* Target=PlayerAt(B->Index); Enabled &= Me && Me->IsExpeditionHost() && Target && Target!=Me && !Target->IsExpeditionHost(); }
+  if (B->Action==TEXT("MutePlayer")) { const auto* Target=PlayerAt(B->Index); Enabled &= Target && Target!=Me; }
   if (B->Action==TEXT("Ready") || B->Action==TEXT("Appearance")) Enabled &= !bLobby || (GS && GS->GetLaunchDeadline()==0);
   if (B->Action==TEXT("VideoKeep") || B->Action==TEXT("VideoRevert")) Enabled=SettingsModel->IsVideoPending();
   if (B->Action==TEXT("Kick") || B->Action==TEXT("MutePlayer"))
@@ -750,7 +888,7 @@ void UJTSFrontEndShellWidget::Refresh()
   const bool PaletteMatch=B->Action==TEXT("Palette") && B->Index>=0 && B->Index<UE_ARRAY_COUNT(Presets)
    && Draft.HelmetColor==Presets[B->Index][0] && Draft.UpperColor==Presets[B->Index][1]
    && Draft.LowerColor==Presets[B->Index][2] && Draft.BeltColor==Presets[B->Index][3];
-  const bool CancelReady=B->Action==TEXT("Ready") && Me && Me->IsReady();
+  const bool CancelReady=B->Action==TEXT("Ready") && Me && Me->IsReady() && Me->IsExpeditionHost();
   const bool Selected=CancelReady || (!bLobby && B->Action==TEXT("Listing") && ListingOffset+B->Index==SelectedListing)
    || (B->Action==TEXT("Privacy") && B->Index==int32(bPrivate))
    || PaletteMatch || (B->Action==TEXT("ChestPatch") && int32(Draft.ChestPatch)==B->Index)

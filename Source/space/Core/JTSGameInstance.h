@@ -9,7 +9,7 @@
 #include "JTSGameInstance.generated.h"
 
 /** Local-only preferences. Shared expedition state lives in UJTSExpeditionSubsystem instead. */
-UCLASS()
+UCLASS(Config=Game)
 class SPACE_API UJTSGameInstance : public UGameInstance
 {
 	GENERATED_BODY()
@@ -31,13 +31,18 @@ public:
 	// through travel GC, never actors, material instances owned by a world or UI.
 	void HoldMenuBackdrop();
 
-	virtual void LoadComplete(const float LoadTime, const FString& MapName) override
-	{
-		Super::LoadComplete(LoadTime, MapName);
-		MenuTravelAssets.Reset();
-	}
+	void PrewarmCrew();
+	virtual void LoadComplete(const float LoadTime, const FString& MapName) override;
+
+	UPROPERTY(Config) TSoftObjectPtr<class UMaterialInterface> AvatarRim;
+	UPROPERTY(Config) TSoftObjectPtr<UMaterialInterface> PreviewVisor;
+	UPROPERTY(Config) TSoftObjectPtr<UMaterialInterface> LobbyVisor;
+	UPROPERTY(Config) TSoftObjectPtr<UMaterialInterface> VisorInk;
 
 private:
+	UPROPERTY(Config) TArray<TSoftObjectPtr<UMaterialInterface>> LobbyPreload;
+	TSharedPtr<struct FStreamableHandle> CrewLoad;
+
 	UPROPERTY(Transient)
 	TSet<TObjectPtr<UObject>> MenuTravelAssets;
 

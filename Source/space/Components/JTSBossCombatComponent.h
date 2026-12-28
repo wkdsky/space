@@ -71,6 +71,14 @@ public:
 	double GetActionStart() const { return ActionStart; }
 	const FVector& GetAttackAim() const { return AttackAim; }
 	const FVector& GetSecondAim() const { return SecondAim; }
+	/** Opt-in for rigs with ground-contact attacks. Other encounters retain their existing selector. */
+	UPROPERTY(EditDefaultsOnly, Category="Boss|Contact") bool bPhysicalMoveset = false;
+	UPROPERTY(EditDefaultsOnly, Category="Boss|Contact") TObjectPtr<UAnimSequence> LeftSwipe;
+	UPROPERTY(EditDefaultsOnly, Category="Boss|Contact") FVector2D SlamLeft;
+	UPROPERTY(EditDefaultsOnly, Category="Boss|Contact") FVector2D SlamRight;
+	UPROPERTY(EditDefaultsOnly, Category="Boss|Contact") float ChargeContact = 150;
+	UPROPERTY(EditDefaultsOnly, Category="Boss|Contact") float SwipeStartDegrees = 0;
+	bool IsLeftSwipe() const;
 	void InterruptBrood();
 	bool IsVulnerable() const;
 	bool IsDamageable() const;
@@ -95,7 +103,16 @@ private:
 	UFUNCTION() void OnRep_Action();
 	void Update();
 	void BeginAction(EJTSBossAction NewAction);
+	friend class FJTSPhysicalMovesTest;
 	void ChooseAttack(APawn* Pawn);
+	EJTSBossAction SelectPhysical(float Distance, float Front, float BodyRadius, double Time) const;
+	void ApplyPhysical(float Phase, const FVector& PreviousLocation, const FJTSBossAttack& Attack);
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastContact(EJTSBossAction Move, FVector_NetQuantize10 Center, FVector_NetQuantizeNormal Normal, float Radius, bool bFirst);
+	int32 RepeatCount = 0;
+	float PreviousPhase = -1;
+	FVector LastContact = FVector::ZeroVector;
+	EJTSBossAction LastRanged = EJTSBossAction::Idle;
 	APawn* FindTarget() const;
 	float Face(const FVector& Point, float Dt);
 	void Move(const FVector& Direction, float Speed, float Dt);

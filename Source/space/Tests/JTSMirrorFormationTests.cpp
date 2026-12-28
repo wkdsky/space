@@ -89,8 +89,20 @@ bool FJTSMirrorFormationTest::RunTest(const FString&)
 	for(float Angle : {0.f,90.f,180.f,270.f})
 	{
 		UpdateView(Angle);
-		TestTrue(TEXT("Active glare remains visible at every camera heading"),Mirrors[0]->CanGlareAt(PC));
+		const bool bGlare = Mirrors[0]->CanGlareAt(PC);
+		if (!bGlare)
+		{
+			const auto* M = Mirrors[0];
+			const auto* Aim = FindFProperty<FStructProperty>(M->GetClass(), TEXT("AimDirection"))->ContainerPtrToValuePtr<FVector_NetQuantizeNormal>(M);
+			AddError(FString::Printf(TEXT("Heading %.0f, pivot %s, pawn %s, camera %s, axis %s, half angle %.1f, clear %d, active %d"),
+				Angle,*Bugs[0]->GetActorLocation().ToString(),*Player->GetPawnViewLocation().ToString(),
+				*Camera->GetActorLocation().ToString(),*Aim->ToString(),M->GlareHalfAngle,
+				M->HasClearGlarePath(Camera->GetActorLocation(), Player),M->IsReflecting()));
+		}
+		TestTrue(TEXT("Active glare remains visible at every camera heading"),bGlare);
 	}
+	Player->SetActorLocation(Origin-Forward*480+Up*100); UpdateView(0);
+	TestFalse(TEXT("Crossing behind the aimed lunar reflector leaves the glare cone"),Mirrors[0]->CanGlareAt(PC));
 	Player->SetActorLocation(Origin+Forward*2400+Up*100); UpdateView(0);
 	TestFalse(TEXT("Leaving individual aggro range stops glare"),Mirrors[0]->CanGlareAt(PC));
 	// Alarm coverage is centred on the mouth, not the defender's current station.

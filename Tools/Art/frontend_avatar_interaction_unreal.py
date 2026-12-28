@@ -1,4 +1,4 @@
-"""Author the direct avatar entry point and its lightweight hover material."""
+"""Author the direct avatar entry point. The runtime supplies the configured rim overlay."""
 from pathlib import Path
 import unreal
 
@@ -12,73 +12,7 @@ def call(name, *args):
     return UMG.call_method(name, args)
 
 
-def hover_material():
-    path = DEST + '/Materials/M_FE_AvatarHover'
-    mat = unreal.load_asset(path)
-    if mat and EA.get_metadata_tag(mat, 'JTS.AvatarHover') == '4':
-        return mat
-    if not mat:
-        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-            'M_FE_AvatarHover', DEST + '/Materials', unreal.Material, unreal.MaterialFactoryNew())
-    me = unreal.MaterialEditingLibrary
-    me.delete_all_material_expressions(mat)
-    mat.set_editor_property('material_domain', unreal.MaterialDomain.MD_POST_PROCESS)
-    mat.set_editor_property('blendable_location', unreal.BlendableLocation.BL_SCENE_COLOR_AFTER_TONEMAPPING)
-    mat.set_editor_property('blend_mode', unreal.BlendMode.BLEND_OPAQUE)
-    tint = me.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -600, 180)
-    tint.set_editor_property('parameter_name', 'Tint')
-    tint.set_editor_property('default_value', unreal.LinearColor(.15, .8, .85, 1))
-    strength = me.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -600, 350)
-    strength.set_editor_property('parameter_name', 'Strength')
-    strength.set_editor_property('default_value', 0.0)
-    stencil = me.create_material_expression(mat, unreal.MaterialExpressionSceneTexture, -600, -180)
-    stencil.set_editor_property('scene_texture_id', unreal.SceneTextureId.PPI_CUSTOM_STENCIL)
-    scene = me.create_material_expression(mat, unreal.MaterialExpressionSceneTexture, -600, -350)
-    scene.set_editor_property('scene_texture_id', unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
-    depth = me.create_material_expression(mat, unreal.MaterialExpressionSceneTexture, -600, -520)
-    depth.set_editor_property('scene_texture_id', unreal.SceneTextureId.PPI_SCENE_DEPTH)
-    custom_depth = me.create_material_expression(mat, unreal.MaterialExpressionSceneTexture, -600, -690)
-    custom_depth.set_editor_property('scene_texture_id', unreal.SceneTextureId.PPI_CUSTOM_DEPTH)
-    width = me.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -600, 500)
-    width.set_editor_property('parameter_name', 'Width')
-    width.set_editor_property('default_value', 2.5)
-    index = me.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -600, 650)
-    index.set_editor_property('parameter_name', 'Stencil')
-    index.set_editor_property('default_value', 250)
-    outline = me.create_material_expression(mat, unreal.MaterialExpressionCustom, -100, 0)
-    names = ['Scene', 'StencilSample', 'Depth', 'CustomDepth', 'Tint', 'Strength', 'Width', 'Stencil']
-    inputs = []
-    for name in names:
-        value = unreal.CustomInput()
-        value.set_editor_property('input_name', name)
-        inputs.append(value)
-    outline.set_editor_property('inputs', inputs)
-    outline.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    outline.set_editor_property('code', '''
-float2 uv = GetDefaultSceneTextureUV(Parameters, PPI_CustomStencil);
-float2 texel = GetSceneTextureBufferSize(PPI_CustomStencil).zw;
-float center = abs(StencilSample.r - Stencil) < 0.5;
-float edge = 0;
-[unroll] for (int y = -1; y <= 1; ++y) {
-    [unroll] for (int x = -1; x <= 1; ++x) {
-        float2 p = ClampSceneTextureUV(uv + float2(x,y) * texel * Width, PPI_CustomStencil);
-        float match = abs(SceneTextureLookup(p, PPI_CustomStencil, false).r - Stencil) < 0.5;
-        float visible = SceneTextureLookup(p, PPI_CustomDepth, false).r <= SceneTextureLookup(p, PPI_SceneDepth, false).r + 1.0;
-        edge = max(edge, match * visible);
-    }
-}
-return lerp(Scene.rgb, Tint.rgb, edge * (1 - center) * saturate(Strength));
-''')
-    for source, name in zip((scene, stencil, depth, custom_depth, tint, strength, width, index), names):
-        assert me.connect_material_expressions(source, '', outline, name)
-    assert me.connect_material_property(outline, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    me.recompile_material(mat)
-    EA.set_metadata_tag(mat, 'JTS.AvatarHover', '4')
-    assert EA.save_loaded_asset(mat)
-    return mat
-
-
-def configure_widget(bp, material):
+def configure_widget(bp):
     widgets = {str(i.widget_name): i.widget for i in call('GetWidgets', bp).widgets}
     for name in ('Home_Appearance', 'Lobby_Appearance'):
         if name in widgets:
@@ -101,9 +35,6 @@ def configure_widget(bp, material):
         view.set_editor_property('detail_font', unreal.SlateFontInfo(
             font_object=unreal.load_asset(DEST + '/Fonts/F_JTS_UI_Regular_Font'), size=14))
         view.set_editor_property('accent', unreal.LinearColor(.15, .8, .85, 1))
-        view.set_editor_property('hover_material', material)
-        view.set_editor_property('outline_stencil', 250)
-        view.set_editor_property('outline_width', 2.5)
         editor_style = widgets['ExpeditionName'].get_editor_property('widget_style')
         editor_style.set_editor_property('background_color', unreal.SlateColor(specified_color=unreal.LinearColor(.025,.04,.055,1)))
         view.set_editor_property('name_editor_style', editor_style)
@@ -157,7 +88,7 @@ def configure_widget(bp, material):
     return {'widget': bp.get_path_name(), 'direct_avatar_entry': True}
 
 
-material = hover_material()
+material = unreal.load_asset(DEST + '/Materials/M_FE_AvatarHover_Rim')
 REPORT = {'material': material.get_path_name(), 'widgets': [
-    configure_widget(unreal.load_asset(DEST + '/Widgets/' + name), material)
+    configure_widget(unreal.load_asset(DEST + '/Widgets/' + name))
     for name in ('WBP_FE_Main', 'WBP_FE_Lobby')]}

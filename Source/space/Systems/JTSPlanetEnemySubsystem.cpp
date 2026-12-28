@@ -1,4 +1,5 @@
 #include "space/Systems/JTSPlanetEnemySubsystem.h"
+#include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Systems/JTSPlanetEnemyPursuit.h"
 #include "space/Systems/JTSPlanetAntFragments.h"
 #include "space/Systems/JTSPlanetAntSimulation.h"
@@ -29,11 +30,12 @@ namespace
 	constexpr float SpatialCellSize = 256;
 	TAutoConsoleVariable<int32> CVarDebugBodyCollision(TEXT("jts.EnemyBody.Debug"), 0,
 		TEXT("Draw authoritative ground footprints, heights and residual overlap statistics (0/1)."), ECVF_Cheat);
-	FIntVector BucketFor(const FVector& P)
-	{
-		return FIntVector(FMath::FloorToInt(P.X / SpatialCellSize),
-			FMath::FloorToInt(P.Y / SpatialCellSize), FMath::FloorToInt(P.Z / SpatialCellSize));
-	}
+}
+
+FIntVector UJTSPlanetEnemySubsystem::SpatialKey(const FVector& P)
+{
+	return FIntVector(FMath::FloorToInt(P.X / SpatialCellSize),
+		FMath::FloorToInt(P.Y / SpatialCellSize), FMath::FloorToInt(P.Z / SpatialCellSize));
 }
 
 bool UJTSPlanetEnemySubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -81,6 +83,7 @@ bool UJTSPlanetEnemySubsystem::IsTickable() const
 FMassEntityHandle UJTSPlanetEnemySubsystem::RegisterEnemy(AActor* Actor, AJTSPlanetAnchor* Planet,
 	const FVector& HomeLocation, const FVector& GroundLocation, const FJTSPlanetEnemyBehavior& Behavior)
 {
+	if (const auto* Animal = Cast<AJTSPlanetSurfaceCreature>(Actor); Animal && Animal->MoonTactics()) return {};
 	if (!IsValid(Actor) || !Actor->HasAuthority() || !IsValid(Planet) || Actor->GetWorld() != GetWorld())
 	{
 		return FMassEntityHandle();
@@ -760,7 +763,7 @@ FVector UJTSPlanetEnemySubsystem::GetSeparation(const AActor* Actor, const AJTSP
 {
     const float Range = FMath::Clamp(Radius, 0.0f, SpatialCellSize - 1);
     if (Range <= 0) return FVector::ZeroVector;
-    const FIntVector Center = BucketFor(Actor->GetActorLocation());
+    const FIntVector Center = SpatialKey(Actor->GetActorLocation());
     FVector Force = FVector::ZeroVector;
     int32 Inspected = 0;
     for (int32 X = -1; X <= 1; ++X)
@@ -849,7 +852,7 @@ void UJTSPlanetEnemySubsystem::Tick(float DeltaTime)
         SightParams.AddIgnoredActor(Actor); // Build the crowd ignore list once, rather than once per ray.
 		// This solver is the sole owner of registered monster/monster contacts. Terrain/player responses remain native.
 		EnvironmentParams.AddIgnoredActor(Actor);
-		SpatialBuckets.FindOrAdd(BucketFor(Actor->GetActorLocation())).Add(FCrowdSample{Actor, Planet, Actor->GetActorLocation(),
+		SpatialBuckets.FindOrAdd(SpatialKey(Actor->GetActorLocation())).Add(FCrowdSample{Actor, Planet, Actor->GetActorLocation(),
 			Manager.GetFragmentDataChecked<FJTSPlanetEnemyMovementFragment>(Entity).Velocity,
 			Manager.GetFragmentDataChecked<FJTSPlanetEnemyBehaviorFragment>(Entity).Values.CollisionRadius});
         LiveEntities.Add(Entity);

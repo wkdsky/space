@@ -59,6 +59,7 @@ public:
 	bool FindSeparationGoal(AJTSPlanetAnchor* Planet, FVector& OutGoal) const;
 	void ReleaseGuardStation();
 	void RejectGuardStation();
+	bool AimAtPredator(AActor* Target);
 	bool HasClearGlarePath(const FVector& Eye, const AActor* ViewerPawn) const;
 protected:
 	virtual void BeginPlay() override;

@@ -17,6 +17,9 @@ public:
 	UJTSColonyDefenseComponent();
 	void Initialize(AJTSPlanetAnchor* Planet, AJTSPlanetEnemySettlement* Workers, AJTSPlanetEnemySettlement* Soldiers);
 	void Deactivate();
+	FVector EntranceFor(const AJTSPlanetSurfaceCreature* Creature) const;
+	bool OfferFood(AJTSPlanetSurfaceCreature* Worker);
+	int32 Deliveries() const { return Delivered; }
 	void RegisterResident(AJTSPlanetSurfaceCreature* Creature, const AJTSPlanetEnemySettlement* Settlement);
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Colony") void RaiseAlarm(APawn* Attacker);
 	UFUNCTION(BlueprintPure, Category="Colony") int32 GetLivingWorkers() const;
@@ -36,7 +39,10 @@ protected:
 private:
 	void ServiceColony();
 	bool Release(AJTSPlanetSurfaceCreature* Creature);
-	FVector EntranceFor(const AJTSPlanetSurfaceCreature* Creature) const;
+	int32 Delivered = 0;
+	void TryPatrol(double Now);
+	double NextPatrol = 0;
+	double NextMeal = 0;
 	TWeakObjectPtr<AJTSPlanetAnchor> ActivePlanet;
 	TWeakObjectPtr<AJTSPlanetEnemySettlement> WorkerSettlement;
 	TWeakObjectPtr<AJTSPlanetEnemySettlement> SoldierSettlement;

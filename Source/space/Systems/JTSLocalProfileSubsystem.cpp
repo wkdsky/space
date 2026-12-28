@@ -13,7 +13,7 @@ void UJTSLocalProfileSubsystem::Initialize(FSubsystemCollectionBase& Collection)
  FString Name;
  if (!Profile->DisplayName.IsEmpty() && !AJTSPlayerState::NormalizeDisplayName(Profile->DisplayName,Name)) Profile->DisplayName.Reset();
  else Profile->DisplayName=Name;
- Profile->UIScale=FMath::Clamp(Profile->UIScale,.8f,1.f);
+ Profile->UIScale=FMath::Clamp(Profile->UIScale,.8f,1.25f);
 }
 bool UJTSLocalProfileSubsystem::Save()
 {

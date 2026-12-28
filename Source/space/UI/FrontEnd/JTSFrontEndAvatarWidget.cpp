@@ -3,7 +3,9 @@
 #include "Blueprint/SlateBlueprintLibrary.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Blueprint/WidgetTree.h"
-#include "Camera/CameraComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "space/Core/JTSGameInstance.h"
+#include "space/World/JTSPreLaunchLobbyStage.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -41,6 +43,9 @@ void UJTSFrontEndAvatarWidget::NativeConstruct()
 {
  Super::NativeConstruct();
  SetIsFocusable(true);
+ NameFont.Size=FMath::Min(float(NameFont.Size),17.f);
+ if (auto* Instance=Cast<UJTSGameInstance>(GetGameInstance()))
+  if (auto* Rim=Instance->AvatarRim.LoadSynchronous()) HoverMID=UMaterialInstanceDynamic::Create(Rim,this);
  ForceVolatile(true); // Projected labels follow animation even beneath an invalidation panel.
  if (NameEditor)
  {
@@ -94,7 +99,9 @@ int32 UJTSFrontEndAvatarWidget::HitAvatar(const FGeometry& G,const FVector2D& Sc
   auto* Mesh=A.Mesh.Get();
   if (!A.bEditable || !IsValid(Mesh) || !Mesh->IsVisible()) continue;
   const float Scale=Mesh->GetComponentScale().GetAbsMax();
-  for (const auto& Region:PointerRegions)
+  const auto& Rig=GetDefault<UJTSFrontEndAvatarWidget>()->RigPointerRegions;
+  const auto& Regions=!Rig.IsEmpty() && Mesh->DoesSocketExist(Rig[0].StartBone) ? Rig : PointerRegions;
+  for (const auto& Region:Regions)
   {
    if (!Mesh->DoesSocketExist(Region.StartBone) || !Mesh->DoesSocketExist(Region.EndBone)) continue;
    FVector RayPoint,BodyPoint;
@@ -105,6 +112,18 @@ int32 UJTSFrontEndAvatarWidget::HitAvatar(const FGeometry& G,const FVector2D& Sc
  return INDEX_NONE;
 }
 
+FVector2D UJTSFrontEndAvatarWidget::NameSize(const FJTSFrontEndAvatarTarget& Target,FString& Display) const
+{
+ const auto Measure=FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+ Display=Target.Name.IsEmpty() ? TEXT("宇航员") : Target.Name;
+ if (Measure->Measure(Display,NameFont).X>204)
+ {
+  while (!Display.IsEmpty() && Measure->Measure(Display+TEXT("…"),NameFont).X>204) Display.LeftChopInline(1);
+  Display+=TEXT("…");
+ }
+ return FVector2D(Measure->Measure(Display,NameFont).X+(Target.Status.IsEmpty() ? 36 : 54),44);
+}
+
 int32 UJTSFrontEndAvatarWidget::HitNameplate(const FGeometry& G,const FVector2D& Screen) const
 {
  const FVector2D Pointer=G.AbsoluteToLocal(Screen);
@@ -113,7 +132,12 @@ int32 UJTSFrontEndAvatarWidget::HitNameplate(const FGeometry& G,const FVector2D&
   const auto& A=Avatars[I]; FVector2D Anchor;
   if (A.bEditable && IsValid(A.Mesh) && A.Mesh->IsVisible()
       && Project(G,A.Mesh->GetSocketLocation(NameAnchor)+NameOffset,Anchor)
-      && FSlateRect(Anchor.X-160,Anchor.Y-62,Anchor.X+160,Anchor.Y+12).ContainsPoint(Pointer)) return I;
+      && Anchor.Y>=70)
+  {
+   FString Display;
+   const double Half=NameSize(A,Display).X*.5;
+   if (FSlateRect(Anchor.X-Half,Anchor.Y-50,Anchor.X+Half,Anchor.Y-6).ContainsPoint(Pointer)) return I;
+  }
  }
  return INDEX_NONE;
 }
@@ -150,14 +174,11 @@ void UJTSFrontEndAvatarWidget::SetHovered(int32 Index)
 
 void UJTSFrontEndAvatarWidget::ClearHighlight()
 {
- if (HighlightedMesh.IsValid())
- {
-  HighlightedMesh->SetRenderCustomDepth(bOriginalCustomDepth);
-  HighlightedMesh->SetCustomDepthStencilValue(OriginalStencil);
-  HighlightedMesh->SetCustomDepthStencilWriteMask(static_cast<ERendererStencilMask>(OriginalStencilMask));
- }
- if (HighlightCamera.IsValid() && HoverMID) HighlightCamera->RemoveBlendable(HoverMID);
- HighlightCamera.Reset(); HighlightedMesh.Reset(); Highlight=0.f;
+ if (HighlightedMesh.IsValid() && HighlightedMesh->GetOverlayMaterial()==HoverMID)
+  HighlightedMesh->SetOverlayMaterial(PreviousOverlay);
+ if (HighlightedPad.IsValid()) HighlightedPad->SetScalarParameterValueOnMaterials(TEXT("PadFocus"),1.f);
+ PreviousOverlay=nullptr;
+ HighlightedPad.Reset(); HighlightedMesh.Reset(); Highlight=0.f;
 }
 
 void UJTSFrontEndAvatarWidget::NativeTick(const FGeometry& G,float Delta)
@@ -170,40 +191,35 @@ void UJTSFrontEndAvatarWidget::NativeTick(const FGeometry& G,float Delta)
   if (Project(G,Avatars[EditingAvatar].Mesh->GetSocketLocation(NameAnchor)+NameOffset,Anchor))
    CastChecked<UCanvasPanelSlot>(NameEditor->Slot)->SetPosition(Anchor-FVector2D(160,62));
  }
- if (IsHovered() && !bKeyboardFocus && !IsEditingName() && FSlateApplication::IsInitialized()) UpdateHovered(G,FSlateApplication::Get().GetCursorPos());
+ if (IsHovered() && !bKeyboardFocus && !IsEditingName() && FSlateApplication::IsInitialized()) UpdateHovered(G,PointerPosition);
  const int32 Active=ActiveAvatar();
  auto* Mesh=Avatars.IsValidIndex(Active) ? Avatars[Active].Mesh.Get() : nullptr;
- if (Mesh && Mesh!=HighlightedMesh.Get())
+ if (Mesh && HoverMID && Mesh!=HighlightedMesh.Get())
  {
   ClearHighlight();
-  auto* ViewTarget=GetOwningPlayer() ? GetOwningPlayer()->GetViewTarget() : nullptr;
-  auto* Camera=ViewTarget ? ViewTarget->FindComponentByClass<UCameraComponent>() : nullptr;
-  if (HoverMaterial && Camera)
-  {
-   if (!HoverMID) HoverMID=UMaterialInstanceDynamic::Create(HoverMaterial,this);
-   HighlightedMesh=Mesh; HighlightCamera=Camera;
-   bOriginalCustomDepth=Mesh->bRenderCustomDepth; OriginalStencil=Mesh->CustomDepthStencilValue;
-   OriginalStencilMask=static_cast<uint8>(Mesh->CustomDepthStencilWriteMask);
-   Mesh->SetCustomDepthStencilValue(OutlineStencil);
-   Mesh->SetCustomDepthStencilWriteMask(ERendererStencilMask::ERSM_255);
-   Mesh->SetRenderCustomDepth(true);
-   HoverMID->SetVectorParameterValue(TEXT("Tint"),Accent);
-   HoverMID->SetScalarParameterValue(TEXT("Width"),OutlineWidth);
-   HoverMID->SetScalarParameterValue(TEXT("Stencil"),OutlineStencil);
-   Camera->AddOrUpdateBlendable(HoverMID,1.f);
-  }
+  PreviousOverlay=Mesh->GetOverlayMaterial();
+  HighlightedMesh=Mesh;
+  Mesh->SetOverlayMaterial(HoverMID);
+  if (auto* Stage=Cast<AJTSPreLaunchLobbyStage>(GetOwningPlayer()->GetViewTarget()))
+   HighlightedPad=Stage->NearestPad(Mesh->GetComponentLocation());
  }
- Highlight=FMath::FInterpTo(Highlight,Mesh ? 1.f : 0.f,Delta,16.f);
- if (HoverMID) HoverMID->SetScalarParameterValue(TEXT("Strength"),Highlight);
- if (!Mesh && Highlight<.01f) ClearHighlight();
+ if (!HighlightedMesh.IsValid()) return;
+ const float Next=FMath::FInterpConstantTo(Highlight,Mesh ? 1.f : 0.f,Delta,1.f/.15f);
+ if (Next==Highlight) return;
+ Highlight=Next;
+ const float Strength=FMath::SmoothStep(0.f,1.f,Highlight);
+ HoverMID->SetScalarParameterValue(TEXT("Strength"),Strength);
+ if (HighlightedPad.IsValid()) HighlightedPad->SetScalarParameterValueOnMaterials(TEXT("PadFocus"),1.f+.45f*Strength);
+ if (!Mesh && Highlight==0.f) ClearHighlight();
 }
 
 int32 UJTSFrontEndAvatarWidget::NativePaint(const FPaintArgs& Args,const FGeometry& G,const FSlateRect& Cull,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool bEnabled) const
 {
  Layer=Super::NativePaint(Args,G,Cull,Out,Layer,Style,bEnabled);
  const auto FontMeasure=FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
- const FSlateRoundedBoxBrush Plate(FLinearColor(.012f,.024f,.034f,.9f),10.f);
- const FSlateRoundedBoxBrush Line(Accent,2.f);
+ const FSlateRoundedBoxBrush Plate(FLinearColor::White,22.f);
+ const FSlateRoundedBoxBrush Line(FLinearColor::White,.5f);
+ const FSlateRoundedBoxBrush Dot(FLinearColor::White,4.f);
  for (int32 I=0;I<Avatars.Num();++I)
  {
   const auto& A=Avatars[I];
@@ -216,26 +232,32 @@ int32 UJTSFrontEndAvatarWidget::NativePaint(const FPaintArgs& Args,const FGeomet
   const bool Editing=EditingAvatar==I;
   // Home has no persistent status. Keep the lobby roster visible between interactions.
   if (!Active && !Editing && A.Status.IsEmpty()) continue;
-  const FVector2D Pos(Anchor.X-160,Anchor.Y-62);
-  auto Geometry=[&](FVector2D P,FVector2D Size){return G.ToPaintGeometry(Size,FSlateLayoutTransform(P));};
+  FString Name;
+  const FVector2D Size=NameSize(A,Name);
+  const FVector2D Pos=Anchor-FVector2D(Size.X*.5,50);
+  const auto Tint=Style.GetColorAndOpacityTint();
+  auto Geometry=[&](FVector2D P,FVector2D S){return G.ToPaintGeometry(S,FSlateLayoutTransform(P));};
+  auto Text=[&](const FString& Value,const FSlateFontInfo& Font,FVector2D Center,FLinearColor Color)
+  {
+   const FVector2D Extent=FontMeasure->Measure(Value,Font);
+   FSlateDrawElement::MakeText(Out,Layer+3,Geometry(Center-Extent*.5,Extent),Value,Font,ESlateDrawEffect::None,Color*Tint);
+  };
   if (!Editing)
   {
-   FSlateDrawElement::MakeBox(Out,Layer+1,Geometry(Pos,FVector2D(320,74)),&Plate,ESlateDrawEffect::None,Plate.GetTint(Style)*Style.GetColorAndOpacityTint());
-   FSlateDrawElement::MakeBox(Out,Layer+2,Geometry(Pos+FVector2D(Active ? 28 : 70,0),FVector2D(Active ? 264 : 180,Active ? 3 : 1)),&Line,ESlateDrawEffect::None,Style.GetColorAndOpacityTint()*Accent*FLinearColor(1,1,1,Active ? 1.f : .3f));
+   FSlateDrawElement::MakeBox(Out,Layer+1,Geometry(Pos,Size),&Plate,ESlateDrawEffect::None,Tint*FLinearColor(.006f,.015f,.028f,Active ? .66f : .52f));
+   FSlateDrawElement::MakeBox(Out,Layer+2,Geometry(Pos+FVector2D(22,0),FVector2D(Size.X-44,1)),&Line,ESlateDrawEffect::None,Tint*FLinearColor(.72f,.92f,1.f,Active ? .82f : .38f));
+   if (!A.Status.IsEmpty())
+    FSlateDrawElement::MakeBox(Out,Layer+2,Geometry(Pos+FVector2D(18,18),FVector2D(8,8)),&Dot,ESlateDrawEffect::None,
+     Tint*(A.bReady ? FLinearColor(.21f,1.f,.61f) : FLinearColor(1.f,.57f,.20f)));
+   Text(Name,NameFont,Anchor+FVector2D(A.Status.IsEmpty() ? 0 : 9,-28),FLinearColor(.92f,.96f,1.f));
   }
-  auto Text=[&](const FString& Value,const FSlateFontInfo& Font,float Y,FLinearColor Tint)
+  if (Active || Editing)
   {
-   const FVector2D Size=FontMeasure->Measure(Value,Font);
-   FSlateDrawElement::MakeText(Out,Layer+3,Geometry(FVector2D(Anchor.X-Size.X*.5f,Pos.Y+Y),Size),Value,Font,ESlateDrawEffect::None,Tint*Style.GetColorAndOpacityTint());
-  };
-  FString Name=A.Name.IsEmpty() ? TEXT("宇航员") : A.Name;
-  if (FontMeasure->Measure(Name,NameFont).X>288)
-  {
-   while (!Name.IsEmpty() && FontMeasure->Measure(Name+TEXT("…"),NameFont).X>288) Name.LeftChopInline(1);
-   Name+=TEXT("…");
+   const FString Hint=Editing ? TEXT("回车保存 · Esc 取消") : bHoveredName ? TEXT("点击改名") : TEXT("点击编辑外观");
+   const FVector2D Center=Anchor+FVector2D(0,Editing ? 2 : 10);
+   Text(Hint,DetailFont,Center+FVector2D(0,1),FLinearColor(0,0,0,.85f));
+   Text(Hint,DetailFont,Center,FLinearColor(.78f,.94f,1.f));
   }
-  if (!Editing) Text(Name,NameFont,10,FLinearColor(.92f,.96f,1.f,1));
-  Text(Editing ? TEXT("回车保存 · Esc 取消") : Active ? bHoveredName ? TEXT("修改名字 · 点击") : TEXT("编辑外观 · 点击 / 确认") : A.Status,DetailFont,Editing ? 53 : 43,Active || Editing ? Accent : FLinearColor(.56f,.66f,.72f,1));
  }
  return Layer+3;
 }
@@ -243,7 +265,8 @@ int32 UJTSFrontEndAvatarWidget::NativePaint(const FPaintArgs& Args,const FGeomet
 FReply UJTSFrontEndAvatarWidget::NativeOnMouseMove(const FGeometry& G,const FPointerEvent& E)
 {
  bKeyboardFocus=false;
- if (!IsEditingName()) UpdateHovered(G,E.GetScreenSpacePosition());
+ PointerPosition=E.GetScreenSpacePosition();
+ if (!IsEditingName()) UpdateHovered(G,PointerPosition);
  return FReply::Unhandled();
 }
 void UJTSFrontEndAvatarWidget::NativeOnMouseLeave(const FPointerEvent& E)

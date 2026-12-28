@@ -1,5 +1,7 @@
 #include "space/Characters/JTSPlanetSurfaceCreature.h"
 #include "space/Components/JTSLouseBehavior.h"
+#include "space/Systems/JTSPlanetEnemySubsystem.h"
+#include "space/Planets/Moon/JTSMoonTactics.h"
 #include "space/Components/JTSCreatureTacticsComponent.h"
 #include "space/World/Facility/JTSInteriorZone.h"
 #include "space/Items/JTSWorldPickupActor.h"
@@ -19,6 +21,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
+#include "ProfilingDebugging/CsvProfiler.h"
 #include "space/Components/JTSHealthComponent.h"
 #include "space/Components/JTSExperienceRewardComponent.h"
 #include "space/Components/JTSMirrorDefenseComponent.h"
@@ -106,6 +109,7 @@ void AJTSPlanetSurfaceCreature::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (HasAuthority())
 		if (auto* Mouth = Cast<AJTSPlanetEcologyHabitat>(RefugeActor.Get())) Mouth->Blockade->UnregisterResident(this, true);
+	if (Lunar) Lunar->Unregister();
 	GetWorldTimerManager().ClearTimer(BehaviorTimer);
 	Super::EndPlay(Reason);
 }
@@ -142,7 +146,16 @@ bool AJTSPlanetSurfaceCreature::InitializeForSettlement_Implementation(AJTSPlane
 	FJTSPlanetSurfaceHit SpawnSurface;
 	if (!CreatureTactics->bAquaticPatrol
 		&& (!AJTSInteriorZone::ProjectGameplayGround(Planet, GroundLocation, SpawnSurface) || !Steering->IsWalkable(Planet, SpawnSurface))) return false;
+	if (FJTSMoonTactics::Enabled(MoonRole, Planet->GetPlanetId()))
+	{
+		const auto* Host = GetWorld()->GetSubsystem<UJTSPlanetEnemySubsystem>();
+		if (!Host || Host->HasMassDriver(this)) return false;
+	}
+	if (Lunar) { Lunar->Unregister(); Lunar.Reset(); }
 	ActivePlanet = Planet;
+	if (FJTSMoonTactics::Enabled(MoonRole, Planet->GetPlanetId()))
+		Lunar = MakeShared<FJTSMoonTactics>(*this, MoonRole);
+	if (Lunar) Lunar->Register();
 	Home = bDefendsNest ? HomeLocation : GroundLocation;
 	Refuge = HomeLocation;
 	Goal = GroundLocation;
@@ -198,6 +211,12 @@ void AJTSPlanetSurfaceCreature::SetState(EJTSForagerState NewState, float Durati
 {
 	const bool bChanged = State != NewState;
 	State = NewState;
+	if (Lunar)
+	{
+		MoonActionStart = GetWorld()->GetTimeSeconds();
+		MoonTarget = Lunar->Target();
+		Lunar->Publish();
+	}
 	const TObjectPtr<UAnimSequence>* Clip = Animations.Find(State);
 	const float* ConfiguredRate = AnimationPlayRates.Find(State);
 	const float Rate = ConfiguredRate ? FMath::Max(0.1f, *ConfiguredRate) : 1.0f;
@@ -238,7 +257,8 @@ void AJTSPlanetSurfaceCreature::OnRep_State()
 	{
 		const bool bLoop = State == EJTSForagerState::Idle || State == EJTSForagerState::Walk
 			|| State == EJTSForagerState::Feed || State == EJTSForagerState::Flee || State == EJTSForagerState::Reflect
-			|| State == EJTSForagerState::MirrorRetract || State == EJTSForagerState::MirrorPause;
+			|| State == EJTSForagerState::MirrorRetract || State == EJTSForagerState::MirrorPause
+			|| State == EJTSForagerState::Carry || State == EJTSForagerState::Guard || State == EJTSForagerState::Warn;
 		Mesh->PlayAnimation(*Clip, bLoop);
 		const float* Rate = AnimationPlayRates.Find(AnimationState);
 		Mesh->SetPlayRate(Rate ? FMath::Max(0.1f, *Rate) : 1.0f);
@@ -250,6 +270,7 @@ void AJTSPlanetSurfaceCreature::OnRep_State()
 				(*Clip)->GetPlayLength()/FMath::Max(.1f,Mesh->GetPlayRate())+.1f,false);
 		}
 	}
+	if (MoonRole != EJTSMoonRole::None) PresentMoonActivity();
     if (auto* T=FindComponentByClass<UJTSCreatureTacticsComponent>()) T->RefreshPresentation();
 }
 
@@ -303,8 +324,9 @@ bool AJTSPlanetSurfaceCreature::AdvanceMovement(const FVector& Destination, floa
 			Tangent * (ArrivalSpeed * StepTime / Remaining), Ground, Heading);
 		if (!bAdvancedOnLane && !Steering->Advance(Planet, GetActorLocation(), Offset, ArrivalSpeed, StepTime, Ground, Heading)) return false;
 		// A species cannot wander out of its authored illumination or activity boundary.
-		if (Habitat.IsValid() && !bReturningFromFeeding && !bEntranceDefense && !Habitat->ContainsPoint(Ground, Planet)) return false;
+		if (Habitat.IsValid() && !bReturningFromFeeding && !bEntranceDefense && !(Lunar && (State == EJTSForagerState::Flee || Lunar->OnPatrol())) && !Habitat->ContainsPoint(Ground, Planet)) return false;
 		if (Tactics && !Tactics->AllowsMovementAt(Ground)) return false;
+		if (Lunar) Ground = Lunar->Separate(Ground);
 		FJTSPlanetSurfaceFrame Frame;
 		if (!AJTSInteriorZone::GroundFrame(Planet, Ground, Heading, Frame)) return false;
 		if (bGridBUG)
@@ -315,6 +337,7 @@ bool AJTSPlanetSurfaceCreature::AdvanceMovement(const FVector& Destination, floa
 		}
 		const FQuat Rotation = FQuat::Slerp(GetActorQuat(), Frame.Transform.GetRotation(), FMath::Clamp(StepTime * 9.0f, 0.0f, 1.0f));
 		SetActorLocationAndRotation(Ground, Rotation, false);
+		if (Lunar) Lunar->Publish();
 	}
 	Body->ComponentVelocity = (GetActorLocation() - Previous) / FMath::Max(DeltaSeconds, 0.001f);
 	return true;
@@ -387,6 +410,7 @@ void AJTSPlanetSurfaceCreature::LeaveColony(const FTransform& MouthPose, const F
 void AJTSPlanetSurfaceCreature::RecallToColony(const FVector& Entrance)
 {
 	if (!HasAuthority() || !IsAlive()) return;
+	if (Lunar) Lunar->Recall();
 	if (bColonySheltered)
 	{
 		if (bEntranceDefense && bReturningFromDefense) EntranceDefenseOrigin = Entrance;
@@ -412,6 +436,7 @@ void AJTSPlanetSurfaceCreature::DefendEntrance(APawn* Target, const FVector& Ori
 	bReturningFromDefense = false;
 	if (!bEntranceDefense)
 	{
+		if (Lunar) Lunar->Recall();
 		MirrorAggressors.Reset();
 		bMirrorRetaliation = false;
 		Aggressor.Reset();
@@ -527,6 +552,7 @@ bool AJTSPlanetSurfaceCreature::UpdateEntranceDefense(double Now, float Dt)
 		bExitingEntrance = false;
 		SetState(EJTSForagerState::Flee, 20);
 	}
+	if (Lunar && Lunar->Defend(EntranceDefenseTarget.Get(), Now, Dt)) return true;
 	if ((State == EJTSForagerState::Emerge || State == EJTSForagerState::Hit || State == EJTSForagerState::Attack) && Now < StateEnd) return true;
 	Target = EntranceDefenseTarget.Get();
 	if (MirrorDefense->bEnabled)
@@ -575,6 +601,7 @@ void AJTSPlanetSurfaceCreature::UpdateMeleePursuit(APawn* Target, double Now, fl
 			FJTSPlanetSurfaceFrame Frame;
 			if (AJTSInteriorZone::GroundFrame(ActivePlanet.Get(), GetActorLocation(), Surface.ImpactPoint - GetActorLocation(), Frame))
 				SetActorRotation(Frame.Transform.GetRotation());
+			if (Lunar) return; // Lunar strikes own their entire contact window.
 			if (Now >= NextAttack)
 			{
 				UGameplayStatics::ApplyDamage(Target, AttackDamage, nullptr, this, nullptr);
@@ -612,6 +639,7 @@ void AJTSPlanetSurfaceCreature::SetWindCarried(bool bCarried,float ImmunitySecon
 
 void AJTSPlanetSurfaceCreature::UpdateBehavior()
 {
+	CSV_SCOPED_TIMING_STAT_EXCLUSIVE_CONDITIONAL(MoonBehavior, Lunar.IsValid());
     if (bWindCarried) return;
 	if (!HasAuthority() || !ActivePlanet.IsValid() || Health->IsDead()) return;
 	const double Now = GetWorld()->GetTimeSeconds();
@@ -622,6 +650,7 @@ void AJTSPlanetSurfaceCreature::UpdateBehavior()
 	Body->ComponentVelocity = FVector::ZeroVector;
 	SetActorTickEnabled(false);
 	if (IsHidden()) return;
+	if (Lunar) Lunar->ServiceBody(Now);
     if (auto* Louse=FindComponentByClass<UJTSLouseBehavior>())
     {
         const FVector Start=GetActorLocation();
@@ -650,6 +679,7 @@ void AJTSPlanetSurfaceCreature::UpdateBehavior()
 		return;
 	}
 	if (UpdateEntranceDefense(Now, Dt)) return;
+	if (Lunar && Lunar->UpdateCombat(Now, Dt)) return;
 	if (MirrorDefense->bEnabled && bMirrorRetaliation)
 	{
 		APawn* Target = FindMirrorAggressor();
@@ -703,6 +733,7 @@ void AJTSPlanetSurfaceCreature::UpdateBehavior()
 	const bool bEnded = Now >= StateEnd;
 	if (State == EJTSForagerState::Burrow) { if (bEnded) SetState(EJTSForagerState::Hidden, FMath::FRandRange(12.0f, 28.0f)); return; }
 	if (State == EJTSForagerState::Hidden) { if (!bReturningFromFeeding && bEnded && !FindThreat()) SetState(EJTSForagerState::Emerge, 0); return; }
+	if (Lunar && Lunar->UpdateActivity(Now, Dt)) return;
 	if (State == EJTSForagerState::Startle || State == EJTSForagerState::Hit)
 	{
 		if (bEnded) SetState((bDefendsNest || (bRetaliates && Aggressor.IsValid())) ? EJTSForagerState::Idle : EJTSForagerState::Flee, 15);
@@ -835,7 +866,10 @@ void AJTSPlanetSurfaceCreature::UpdateBehavior()
 
 void AJTSPlanetSurfaceCreature::OnDamaged(float Current, float Maximum, float Damage, AActor* Causer)
 {
-	if (!HasAuthority() || Health->IsDead() || MarsRobot) return;
+	if (!HasAuthority() || MarsRobot) return;
+	if (Lunar && Damage > 0) MulticastContact(EJTSMoonContact::Impact);
+	if (Lunar && Lunar->Damaged(Causer, Damage)) return;
+	if (Health->IsDead()) return;
 	APawn* Pawn = Cast<APawn>(Causer);
 	if (!Pawn && IsValid(Causer)) Pawn = Causer->GetInstigator();
 	if (bColonyResident && RefugeActor.IsValid())
@@ -878,7 +912,13 @@ void AJTSPlanetSurfaceCreature::OnDied(AController* InstigatorController, AActor
 	MirrorDefense->StopReflection();
 	if (auto* Mouth = Cast<AJTSPlanetEcologyHabitat>(RefugeActor.Get())) Mouth->Blockade->UnregisterResident(this, true);
 	GetWorldTimerManager().ClearTimer(BehaviorTimer);
+	if (Lunar) Lunar->Unregister();
 	SetState(EJTSForagerState::Dead, 0);
+	if (Lunar && Cast<AJTSPlanetSurfaceCreature>(Causer))
+	{
+		SetLifeSpan(4.f);
+		return;
+	}
 	CorpseSample=UJTSItemDefinitionLibrary::MakeInstance(EJTSItemId::MoonAntCorpse,1);
 	CorpseSample.SpecimenId=SpecimenId;
 	CorpseSample.CreatureLifeStage = LifeStage;
@@ -925,7 +965,11 @@ FVector AJTSPlanetSurfaceCreature::GetMeleeTargetAnchorWorldLocation_Implementat
 	return CombatBody->IsQueryCollisionEnabled() ? CombatBody->Bounds.Origin : GetActorLocation() + GetActorUpVector() * 20;
 }
 void AJTSPlanetSurfaceCreature::OnSettlementAttackStarted_Implementation() { if (HasAuthority() && !MirrorDefense->bEnabled) SetState(EJTSForagerState::Attack, 0); }
-void AJTSPlanetSurfaceCreature::OnSettlementForceImpact_Implementation(FVector Direction, float Speed) { if (HasAuthority() && !Health->IsDead()) SetState(EJTSForagerState::Hit, 0); }
+void AJTSPlanetSurfaceCreature::OnSettlementForceImpact_Implementation(FVector Direction, float Speed) {
+	if (!HasAuthority() || Health->IsDead()) return;
+	if (Lunar && Lunar->Impulse(Speed)) return;
+	SetState(EJTSForagerState::Hit, 0);
+}
 
 void AJTSPlanetSurfaceCreature::Tick(float DeltaSeconds)
 {
@@ -954,6 +998,8 @@ void AJTSPlanetSurfaceCreature::GetLifetimeReplicatedProps(TArray<FLifetimePrope
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AJTSPlanetSurfaceCreature, State);
+	DOREPLIFETIME(AJTSPlanetSurfaceCreature, MoonTarget);
+	DOREPLIFETIME(AJTSPlanetSurfaceCreature, MoonActionStart);
 	DOREPLIFETIME(AJTSPlanetSurfaceCreature, CorpseSample);
 	DOREPLIFETIME(AJTSPlanetSurfaceCreature, LifeStage);
 }

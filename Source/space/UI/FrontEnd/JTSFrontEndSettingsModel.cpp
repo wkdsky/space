@@ -35,7 +35,7 @@ void UJTSFrontEndSettingsModel::Change(FName S,int32 D)
  else if (S==TEXT("Sensitivity")) P->Sensitivity=FMath::Clamp(P->Sensitivity+.1f*D,.2f,3.f);
  else if (S==TEXT("Invert")) P->bInvertY=!P->bInvertY;
  else if (S==TEXT("Motion")) P->bReducedMotion=!P->bReducedMotion;
- else if (S==TEXT("UIScale")) P->UIScale=FMath::Clamp(P->UIScale+.1f*D,.8f,1.f);
+ else if (S==TEXT("UIScale")) P->UIScale=FMath::Clamp(P->UIScale+.05f*D,.8f,1.25f);
  SaveLocal();
 }
 FString UJTSFrontEndSettingsModel::Label(FName S) const

@@ -3,6 +3,7 @@
 #include "space/Components/JTSBossPhaseComponent.h"
 #include "space/Components/JTSBossStasisCombatComponent.h"
 #include "Camera/CameraShakeBase.h"
+#include "space/Components/JTSBossEmergenceFeedbackComponent.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 #include "GameFramework/GameStateBase.h"
@@ -134,6 +135,8 @@ void UJTSBossCombatComponent::ResetCombat()
 	Target.Reset();
 	ReadyAt.Reset();
 	LastAttack = EJTSBossAction::Slam;
+	RepeatCount = 0;
+	LastRanged = EJTSBossAction::Idle;
 	LastUpdate = NextDecision = NextStagger = 0;
 	ActiveStaggerSeconds = StaggerDamage = TurnVelocity = 0;
 	ComboCount = 0;
@@ -166,6 +169,8 @@ void UJTSBossCombatComponent::BeginAction(EJTSBossAction NewAction)
 	ActionStart = Now();
 	HitPlayers.Reset();
 	bImpactApplied = false;
+	PreviousPhase = -1;
+	LastContact = FVector::ZeroVector;
 	bTravelStopped = false;
 	if (Boss.IsValid())
 	{
@@ -173,11 +178,13 @@ void UJTSBossCombatComponent::BeginAction(EJTSBossAction NewAction)
 		LastLeapGround = AttackOrigin;
 		AttackForward = Boss->GetActorForwardVector();
 		AttackAim = Target.IsValid() ? Target->GetActorLocation() : AttackOrigin + AttackForward * 350;
+		if (bPhysicalMoveset && Action == EJTSBossAction::ClawSwipe)
+			SecondAim = (AttackAim - AttackOrigin).GetSafeNormal();
 		if (Stasis) SecondAim = Stasis->LockAttack(Action, Target.Get());
 		if (Planet && NewAction == EJTSBossAction::Leap)
 		{
 			const FVector Up = AJTSInteriorZone::GetGameplayUp(*Planet, AttackOrigin);
-			const FVector Offset = FVector::VectorPlaneProject(AttackAim - AttackOrigin, Up).GetClampedToMaxSize(1900);
+			const FVector Offset = FVector::VectorPlaneProject(AttackAim - AttackOrigin, Up).GetClampedToMaxSize(bPhysicalMoveset ? Attacks.FindRef(NewAction).Reach : 1900.f);
 			FVector Destination = AttackOrigin + Offset;
 			if (IsValid(ArenaZone)) Destination = ArenaZone->ClampToBounds(Destination, GetArenaInset() + 1);
 			FJTSPlanetSurfaceHit Hit;
@@ -250,7 +257,7 @@ void UJTSBossCombatComponent::MoveLeap(float Progress)
 	FJTSPlanetSurfaceHit Ground;
 	if (!AJTSInteriorZone::ProjectGameplayGround(Planet, FMath::Lerp(AttackOrigin, AttackAim, Progress), Ground))
 	{
-		if (bArenaBound)
+		if (bArenaBound || bPhysicalMoveset)
 		{
 			bTravelStopped = true;
 			Boss->SetActorLocation(LastLeapGround);
@@ -258,8 +265,9 @@ void UJTSBossCombatComponent::MoveLeap(float Progress)
 		return;
 	}
 	const FVector Up = AJTSInteriorZone::GetGameplayUp(*Planet, Ground.ImpactPoint);
-	const FVector Destination = Ground.ImpactPoint + Up * (Progress >= 1 ? 0 : FMath::Sin(PI * Progress) * LeapHeight);
-	if (bArenaBound)
+	const float Lift = bPhysicalMoveset ? 4 * Progress * (1 - Progress) : FMath::Sin(PI * Progress);
+	const FVector Destination = Ground.ImpactPoint + Up * (Progress >= 1 ? 0 : Lift * LeapHeight);
+	if (bArenaBound || bPhysicalMoveset)
 	{
 		const float Radius = Boss->Steering->BodyRadius;
 		const float Clearance = Radius + Boss->Steering->BodyGroundClearance;
@@ -267,7 +275,11 @@ void UJTSBossCombatComponent::MoveLeap(float Progress)
 		FCollisionQueryParams Query(SCENE_QUERY_STAT(BossLeapTraversal), true, Boss.Get());
 		Query.AddIgnoredActor(Planet->GetGameplaySurfaceActor());
 		FHitResult Blocker;
-		if (!IsInsideMovementBounds(Ground.ImpactPoint) || !IsInsideMovementBounds(Destination)
+		if ((bPhysicalMoveset && (!Boss->Steering->IsWalkable(Planet, Ground)
+			|| FMath::Abs((Ground.ImpactPoint - LastLeapGround) | Up) >
+				Boss->Steering->MaxStepHeight + FVector::VectorPlaneProject(Ground.ImpactPoint - LastLeapGround, Up).Size()
+				* FMath::Tan(FMath::DegreesToRadians(Boss->Steering->MaxSlopeDegrees))))
+			|| !IsInsideMovementBounds(Ground.ImpactPoint) || !IsInsideMovementBounds(Destination)
 			|| GetWorld()->SweepSingleByObjectType(Blocker, Origin + AJTSInteriorZone::GetGameplayUp(*Planet, Origin) * Clearance,
 				Destination + Up * Clearance, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(Radius), Query))
 		{
@@ -277,7 +289,9 @@ void UJTSBossCombatComponent::MoveLeap(float Progress)
 		}
 	}
 	LastLeapGround = Ground.ImpactPoint;
-	Boss->SetActorLocationAndRotation(Destination, FRotationMatrix::MakeFromZX(Up, AttackForward).ToQuat());
+	const FVector LandingUp = bPhysicalMoveset
+		? FMath::Lerp(Up, Ground.ImpactNormal, FMath::SmoothStep(.78f, 1.f, Progress)).GetSafeNormal() : Up;
+	Boss->SetActorLocationAndRotation(Destination, FRotationMatrix::MakeFromZX(LandingUp, AttackForward).ToQuat());
 }
 void UJTSBossCombatComponent::ApproachLure(AActor* Source)
 {
@@ -299,6 +313,45 @@ void UJTSBossCombatComponent::InterruptBrood()
 	NextDecision = Now() + Stasis->GetPause();
 	BeginAction(EJTSBossAction::Idle);
 }
+bool UJTSBossCombatComponent::IsLeftSwipe() const
+{
+	return bPhysicalMoveset && Action == EJTSBossAction::ClawSwipe && (SecondAim | GetOwner()->GetActorRightVector()) < 0;
+}
+
+EJTSBossAction UJTSBossCombatComponent::SelectPhysical(float Distance, float Front, float BodyRadius, double Time) const
+{
+	using A = EJTSBossAction;
+	auto Ready = [&](A Move)
+	{
+		return Attacks.Contains(Move) && Time >= ReadyAt.FindRef(Move) && (LastAttack != Move || RepeatCount < 2);
+	};
+	if (Front >= .9f)
+	{
+		const bool Jump = Distance >= 800 && Distance <= 2000 && Ready(A::Leap);
+		const bool Rush = Distance >= 700 && Distance <= 2200 && Ready(A::Charge);
+		if (Jump && (!Rush || LastRanged == A::Charge || (LastRanged == A::Idle && Distance <= 1500))) return A::Leap;
+		if (Rush) return A::Charge;
+		if (Jump) return A::Leap;
+	}
+	if (Front < .82f && Front > -.33f && Ready(A::ClawSwipe))
+	{
+		const auto& Swipe = Attacks[A::ClawSwipe];
+		if (FMath::Abs(Distance - Swipe.Reach) <= Swipe.Radius + BodyRadius) return A::ClawSwipe;
+	}
+	if (Front < .88f) return A::Walk;
+	const bool Bite = Distance < 400 && Ready(A::Bite);
+	const bool Sweep = Ready(A::Sweep) && FMath::Abs(Distance - Attacks[A::Sweep].Reach) <= Attacks[A::Sweep].Radius + BodyRadius;
+	const FVector2D TargetPoint(Distance * Front, Distance * FMath::Sqrt(FMath::Max(0.f, 1 - Front * Front)));
+	const bool Slam = Ready(A::Slam) && FMath::Min((TargetPoint - SlamRight).Size(),
+		(TargetPoint - FVector2D(SlamLeft.X, -SlamLeft.Y)).Size()) <= Attacks[A::Slam].Radius + BodyRadius;
+	if (Bite && (Distance < 260 || LastAttack == A::Sweep) && LastAttack != A::Bite) return A::Bite;
+	if (Slam && LastAttack != A::Slam) return A::Slam;
+	if (Sweep && LastAttack != A::Sweep) return A::Sweep;
+	if (Bite) return A::Bite;
+	if (Slam) return A::Slam;
+	return Sweep ? A::Sweep : A::Walk;
+}
+
 void UJTSBossCombatComponent::ChooseAttack(APawn* Pawn)
 {
 	const FVector Delta = FVector::VectorPlaneProject(Pawn->GetActorLocation() - Boss->GetActorLocation(), Boss->GetActorUpVector());
@@ -315,6 +368,22 @@ void UJTSBossCombatComponent::ChooseAttack(APawn* Pawn)
 		return;
 	}
 	const float Front = FVector::DotProduct(Delta.GetSafeNormal(), Boss->GetActorForwardVector());
+	if (bPhysicalMoveset)
+	{
+		const auto Next = SelectPhysical(Distance, Front, Pawn->GetSimpleCollisionRadius(), Now());
+		if (Next == EJTSBossAction::Walk)
+		{
+			if (Action != Next) BeginAction(Next);
+			return;
+		}
+		RepeatCount = LastAttack == Next ? RepeatCount + 1 : 1;
+		LastAttack = Next;
+		if (Next == EJTSBossAction::Leap || Next == EJTSBossAction::Charge) LastRanged = Next;
+		++ComboCount;
+		ReadyAt.Add(Next, Now() + Attacks[Next].Cooldown);
+		BeginAction(Next);
+		return;
+	}
 	auto Ready = [&](EJTSBossAction A) { return Attacks.Contains(A) && Now() >= ReadyAt.FindRef(A); };
 	EJTSBossAction Next = EJTSBossAction::Walk;
 	if (Distance > 850 && Front > .85f)
@@ -348,6 +417,11 @@ void UJTSBossCombatComponent::ApplyAttack(float Phase, const FVector& PreviousLo
 {
 	const auto* Attack = Attacks.Find(Action);
 	if (!Attack || !Boss.IsValid() || !Planet) return;
+	if (bPhysicalMoveset)
+	{
+		ApplyPhysical(Phase, PreviousLocation, *Attack);
+		return;
+	}
 	const FVector Origin = Boss->GetActorLocation();
 	const FVector Up = AJTSInteriorZone::GetGameplayUp(*Planet, Origin);
 	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
@@ -381,6 +455,86 @@ void UJTSBossCombatComponent::ApplyAttack(float Phase, const FVector& PreviousLo
 		UGameplayStatics::ApplyDamage(Pawn, Attack->Damage, nullptr, Boss.Get(), nullptr);
 	}
 }
+void UJTSBossCombatComponent::MulticastContact_Implementation(EJTSBossAction Move, FVector_NetQuantize10 Center,
+	FVector_NetQuantizeNormal Normal, float Radius, bool bFirst)
+{
+	if (GetNetMode() == NM_DedicatedServer || !bPhysicalMoveset || Action != Move) return;
+	if (auto* Feedback = GetOwner()->FindComponentByClass<UJTSBossEmergenceFeedbackComponent>())
+		Feedback->EmitContact(Center, Normal, Radius, bFirst);
+}
+
+void UJTSBossCombatComponent::ApplyPhysical(float Phase, const FVector& PreviousLocation, const FJTSBossAttack& Attack)
+{
+	using A = EJTSBossAction;
+	const FVector Origin = Boss->GetActorLocation();
+	const FVector Up = Planet->GetRadialUpVector(Origin);
+	const FVector Forward = FVector::VectorPlaneProject(AttackForward, Up).GetSafeNormal();
+	const FVector Right = Up ^ Forward;
+	const bool Arc = Action == A::Sweep || Action == A::ClawSwipe;
+	// The ground sample used for damage is also the source sent to observers. No second client clock or trace.
+	auto Contact = [&](const FVector& Sample, bool bFirst, bool bTrail)
+	{
+		FJTSPlanetSurfaceHit Ground;
+		if (!Planet->ProjectPointToSurface(Sample, Ground)) return;
+		const FVector End = Ground.ImpactPoint;
+		const FVector Start = bTrail && !LastContact.IsZero() ? LastContact : End;
+		LastContact = End;
+		if (Arc || Action == A::Charge || PreviousPhase < 0)
+		{
+			MulticastContact(Action, End, Ground.ImpactNormal, Attack.Radius, bFirst);
+#if !UE_BUILD_SHIPPING
+			if (FParse::Param(FCommandLine::Get(), TEXT("BossContactAudit")))
+				UE_LOG(LogTemp, Display, TEXT("ContactHit %d %.4f %.4f %s %.1f"), int32(Action), ActionStart, GetActionElapsed(), *End.ToString(), Attack.Radius);
+#endif
+		}
+		for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			auto* PC = It->Get();
+			auto* Pawn = PC ? Cast<AJTSCharacter>(PC->GetPawn()) : nullptr;
+			if (!IsLivingParticipant(Pawn) || HitPlayers.Contains(Pawn)) continue;
+			const FVector Point = Pawn->GetActorLocation();
+			if (bArenaBound && !IsInEncounterArea(Point, 0)) continue;
+			const FVector Closest = FMath::ClosestPointOnSegment(Point, Start, End);
+			const FVector Delta = Point - Closest;
+			if (FMath::Abs(Delta | Up) > (Action == A::Bite ? 165.f : 220.f)
+				|| FVector::VectorPlaneProject(Delta, Up).Size() > Attack.Radius + Pawn->GetSimpleCollisionRadius()) continue;
+			FCollisionQueryParams Query(SCENE_QUERY_STAT(BossContactVisibility), false, Boss.Get());
+			Query.AddIgnoredActor(Pawn);
+			if (GetWorld()->LineTraceTestByChannel(Origin + Up * 100, Point, ECC_Visibility, Query)) continue;
+			HitPlayers.Add(Pawn);
+			UGameplayStatics::ApplyDamage(Pawn, Attack.Damage, nullptr, Boss.Get(), nullptr);
+		}
+	};
+	if (Arc)
+	{
+		// Include both endpoints even when a timer update spans several animation samples.
+		const int32 Steps = FMath::Max(1, FMath::CeilToInt(Attack.ArcDegrees / 8.f));
+		const int32 First = PreviousPhase < 0 ? 0 : FMath::FloorToInt(PreviousPhase * Steps) + 1;
+		for (int32 I = First; I <= FMath::FloorToInt(Phase * Steps); ++I)
+		{
+			const float Degrees = Attack.ArcDegrees * I / Steps;
+			const float Yaw = Action == A::Sweep ? Degrees - Attack.ArcDegrees * .5f
+				: (IsLeftSwipe() ? -1 : 1) * (SwipeStartDegrees + Degrees);
+			Contact(Origin + Forward.RotateAngleAxis(Yaw, Up) * Attack.Reach, I == 0, I > 0);
+		}
+	}
+	else if (Action == A::Charge)
+	{
+		if (PreviousPhase < 0) Contact(PreviousLocation + Forward * ChargeContact, true, false);
+		Contact(Origin + Forward * ChargeContact, false, true);
+	}
+	else
+	{
+		if (Action == A::Slam)
+		{
+			Contact(Origin + Forward * SlamLeft.X + Right * SlamLeft.Y, true, false);
+			Contact(Origin + Forward * SlamRight.X + Right * SlamRight.Y, false, false);
+		}
+		else Contact(Action == A::Bite ? Origin + Forward * Attack.Reach : Origin, true, false);
+	}
+	PreviousPhase = Phase;
+}
+
 void UJTSBossCombatComponent::Update()
 {
 	if (!bEncounterActive || !Boss.IsValid() || !Planet || Boss->Health->IsDead()) return;
@@ -464,7 +618,7 @@ void UJTSBossCombatComponent::Update()
 	{
 		if (Elapsed < Attack->Windup)
 		{
-			if (Elapsed < Attack->Windup * .65f && CanTarget(Target.Get())) Face(Target->GetActorLocation(), Dt);
+			if (!bPhysicalMoveset && Elapsed < Attack->Windup * .65f && CanTarget(Target.Get())) Face(Target->GetActorLocation(), Dt);
 			AttackForward = Boss->GetActorForwardVector();
 		}
 		else
@@ -474,11 +628,17 @@ void UJTSBossCombatComponent::Update()
 			if (Action == EJTSBossAction::Leap && !bImpactApplied)
 			{
 				if (!bTravelStopped) MoveLeap(Phase);
+				if (bPhysicalMoveset && bTravelStopped) { HoldStagger(StaggerSeconds); return; }
 				if (Phase >= 1) { if (!bTravelStopped) ApplyAttack(1, Previous); bImpactApplied = true; }
 			}
-			else if (!bTravelStopped && Elapsed <= Attack->Windup + Attack->Active)
+			else if (!bTravelStopped && (bPhysicalMoveset ? PreviousPhase < 1 : Elapsed <= Attack->Windup + Attack->Active))
 			{
-				if (Action == EJTSBossAction::Charge) Move(AttackForward, ChargeSpeed, Dt);
+				if (Action == EJTSBossAction::Charge)
+				{
+					const float TravelTime = bPhysicalMoveset ? (Phase - FMath::Max(0.f, PreviousPhase)) * Attack->Active : Dt;
+					if (TravelTime > 0) Move(AttackForward, ChargeSpeed, TravelTime);
+					if (bPhysicalMoveset && Action != EJTSBossAction::Charge) return;
+				}
 				ApplyAttack(Phase, Previous);
 			}
 		}
@@ -524,6 +684,16 @@ void UJTSBossCombatComponent::Update()
 		else if (Action != EJTSBossAction::Idle) BeginAction(EJTSBossAction::Idle);
 		return;
 	}
+	if (bPhysicalMoveset)
+	{
+		const FVector Delta = FVector::VectorPlaneProject(Target->GetActorLocation() - Boss->GetActorLocation(), Boss->GetActorUpVector());
+		if (SelectPhysical(Delta.Size(), Delta.GetSafeNormal() | Boss->GetActorForwardVector(),
+			Target->GetSimpleCollisionRadius(), Time) == EJTSBossAction::ClawSwipe)
+		{
+			if (Time >= NextDecision) ChooseAttack(Target.Get());
+			return;
+		}
+	}
 	// Decide on the exposed flank before Face turns that information into a frontal attack.
 	if (Stasis && Stasis->CanSwipe(*Target.Get(), ReadyAt, Time))
 	{
@@ -533,7 +703,7 @@ void UJTSBossCombatComponent::Update()
 	const float Angle = Face(Target->GetActorLocation(), Dt);
 	const bool bTurning = Action == EJTSBossAction::TurnLeft || Action == EJTSBossAction::TurnRight;
 	// The charge follows the facing locked at the start of the windup.
-	const float FacingTolerance = Stasis ? 4.f : (bTurning ? 7.f : 25.f);
+	const float FacingTolerance = Stasis ? 4.f : (bTurning ? 7.f : bPhysicalMoveset ? 6.f : 25.f);
 	if (FMath::Abs(Angle) > FacingTolerance)
 	{
 		const auto Turn = Angle > 0 ? EJTSBossAction::TurnRight : EJTSBossAction::TurnLeft;

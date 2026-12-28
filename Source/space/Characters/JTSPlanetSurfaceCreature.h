@@ -28,14 +28,27 @@ struct FJTSRobotSetup;
 UENUM(BlueprintType)
 enum class EJTSForagerState : uint8
 {
-	Idle, Walk, Feed, Startle, Flee, Burrow, Hidden, Emerge, Attack, Hit, Dead, Reflect, MirrorRetract, MirrorPause
+	Idle, Walk, Feed, Startle, Flee, Burrow, Hidden, Emerge, Attack, Hit, Dead, Reflect, MirrorRetract, MirrorPause,
+	Bask, Forage, FlipRecover, TurnLeft, TurnRight, SurfaceProbe, CrackDash, ClingBite, Gather, Carry,
+	FeedColony, Repair, Guard, ChargeWindup, Charge, ClampHold, Recover, Stagger, FeedFromWorker, Warn, Brace
 };
+
+UENUM(BlueprintType)
+enum class EJTSMoonRole : uint8
+{
+	None, Skimmer, Riftlip, Worker, Soldier
+};
+
+UENUM()
+enum class EJTSMoonContact : uint8 { Dust, Glare, Pulse, Impact };
 
 /** Small server-owned surface animal. Species, assets and tuning are Blueprint configuration. */
 UCLASS(Blueprintable)
 class SPACE_API AJTSPlanetSurfaceCreature : public AActor, public IJTSPlanetSettlementEnemy, public IJTSMeleeTarget, public IInteractable
 {
 	GENERATED_BODY()
+	friend struct FJTSMoonTactics;
+	friend struct FJTSMoonCrowd;
     friend class UJTSNoctisAdds;
     friend class UJTSCreatureTacticsComponent;
     friend class UJTSMarsRobotMotionComponent;
@@ -55,6 +68,9 @@ public:
 	bool IsAlive() const;
 	float GetAttackDamage() const { return AttackDamage; }
 	FName GetSpecimenId() const { return SpecimenId; }
+	struct FJTSMoonTactics* MoonTactics() const { return Lunar.Get(); }
+	bool UsesLunarMirror() const { return MoonRole == EJTSMoonRole::Skimmer; }
+	EJTSForagerState Activity() const { return State; }
 	/** Active mirror defence uses the creature leash or the larger mouth-centred alarm. */
 	void GetMirrorThreatArea(FVector& Origin, float& Radius) const;
 	UFUNCTION(BlueprintCallable, Category="Creature|Defense") void BeginEntranceEmergence(const FTransform& MouthPose, const FVector& ExitPoint);
@@ -123,7 +139,26 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Creature|Animation") TMap<EJTSForagerState, TObjectPtr<UAnimSequence>> Animations;
 	UPROPERTY(EditDefaultsOnly, Category="Creature|Animation") TMap<EJTSForagerState, float> AnimationPlayRates;
 	UPROPERTY(ReplicatedUsing=OnRep_State, VisibleInstanceOnly, BlueprintReadOnly, Category="Creature") EJTSForagerState State = EJTSForagerState::Idle;
+	UPROPERTY(EditDefaultsOnly, Category="Creature|Moon") EJTSMoonRole MoonRole = EJTSMoonRole::None;
+	UPROPERTY(EditDefaultsOnly, Category="Creature|Moon") TObjectPtr<class UStaticMesh> CargoMesh;
+	UPROPERTY(EditDefaultsOnly, Category="Creature|Moon") TObjectPtr<class UNiagaraSystem> ContactDust;
+	UPROPERTY(Replicated, VisibleInstanceOnly, Category="Creature|Moon") TObjectPtr<AActor> MoonTarget;
+	UPROPERTY(Replicated, VisibleInstanceOnly, Category="Creature|Moon") float MoonActionStart = 0;
+	UPROPERTY(EditDefaultsOnly, Category="Creature|Moon") FName CargoSocket;
+	UPROPERTY(EditDefaultsOnly, Category="Creature|Moon") FVector CargoOffset = FVector::ZeroVector;
+	UPROPERTY(EditDefaultsOnly, Category="Creature|Moon") TObjectPtr<class UMaterialInterface> CargoMaterial;
 private:
+	TSharedPtr<struct FJTSMoonTactics> Lunar;
+	UPROPERTY(Transient) TObjectPtr<class UStaticMeshComponent> Cargo;
+	UFUNCTION(NetMulticast, Unreliable) void MulticastContact(EJTSMoonContact Effect);
+	UPROPERTY(EditDefaultsOnly, Category="Creature|Moon") TObjectPtr<class UStaticMesh> WavePlane;
+	UPROPERTY(EditDefaultsOnly, Category="Creature|Moon") TObjectPtr<class UMaterialInterface> WaveMaterial;
+	double LastMoonImpact = -1;
+	friend class UJTSReflectorSkeletalMeshComponent;
+	void ApplyMoonStrikePose(TArray<FTransform>& Pose) const;
+	FRotator PreStagger = FRotator::ZeroRotator;
+	bool bTilted = false;
+	void PresentMoonActivity();
 	UPROPERTY(Transient) TObjectPtr<UJTSMarsRobotMotionComponent> MarsRobot;
 	bool UpdateEntranceDefense(double Now, float Dt);
 	void UpdateMeleePursuit(APawn* Target, double Now, float Dt, int32 Slot = 0, int32 CohortSize = 1);

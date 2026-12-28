@@ -8,6 +8,7 @@
 #include "space/Systems/JTSPlanetEnemyFragments.h"
 #include "space/Systems/JTSPlanetCrowdNavigation.h"
 #include "space/Systems/JTSGroundBodySeparation.h"
+#include "space/Systems/JTSMoonCrowd.h"
 #include "JTSPlanetEnemySubsystem.generated.h"
 
 class AJTSCharacter;
@@ -38,6 +39,11 @@ public:
 	virtual TStatId GetStatId() const override;
 	virtual bool IsTickable() const override;
 
+	static FIntVector SpatialKey(const FVector& Position);
+	FJTSMoonCrowd LunarGrid;
+	UPROPERTY(Config, EditAnywhere, Category="Planet|Moon") FJTSMoonRelations LunarRelations;
+
+	bool HasMassDriver(AActor* Actor) const { return RegisteredActors.Contains(Actor); }
 	FMassEntityHandle RegisterEnemy(AActor* Actor, AJTSPlanetAnchor* Planet,
 		const FVector& HomeLocation, const FVector& GroundLocation, const FJTSPlanetEnemyBehavior& Behavior);
 	void UnregisterEnemy(FMassEntityHandle Entity);

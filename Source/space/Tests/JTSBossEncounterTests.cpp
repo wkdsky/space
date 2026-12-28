@@ -409,4 +409,67 @@ bool FJTSBossLateTremorTest::RunTest(const FString&)
 	TestEqual(TEXT("Leaving emergence stops its tremor"), ActiveCount(), 0);
 	return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJTSPhysicalMovesTest, "JTS.Moon.Boss.PhysicalMovesAndContact", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FJTSPhysicalMovesTest::RunTest(const FString&)
+{
+	using A = EJTSBossAction;
+	FJTSBossTestWorld S;
+	auto* Boss = S.World->SpawnActor<AJTSPlanetBoss>(S.BossClass(), S.Origin, FRotationMatrix::MakeFromXZ(S.Forward, S.Up).Rotator());
+	if (!TestNotNull(TEXT("Physical boss"), Boss)) return false;
+	if (!Boss->HasActorBegunPlay()) Boss->DispatchBeginPlay();
+	Boss->InitializeOnPlanet(S.Planet);
+	auto* C = Boss->Combat.Get();
+	auto* FX = Boss->FindComponentByClass<UJTSBossEmergenceFeedbackComponent>();
+	if (!TestTrue(TEXT("Explicit BP opt-in and both claws"), C->bPhysicalMoveset && C->LeftSwipe && FX)) return false;
+	TestFalse(TEXT("Default stays isolated"), GetDefault<UJTSBossCombatComponent>()->bPhysicalMoveset);
+	auto Pick = [&](float Distance, float Front = 1.f) { return C->SelectPhysical(Distance, Front, 42, 10); };
+	TestEqual(TEXT("700 charge"), Pick(700), A::Charge);
+	TestEqual(TEXT("800 leap opens without previous rush"), Pick(800), A::Leap);
+	TestEqual(TEXT("2200 charge"), Pick(2200), A::Charge);
+	TestEqual(TEXT("Outside rush"), Pick(2201), A::Walk);
+	C->ReadyAt.Add(A::Charge, 12);
+	TestEqual(TEXT("2000 leap independent"), Pick(2000), A::Leap);
+	TestEqual(TEXT("No leap over 2000"), Pick(2001), A::Walk);
+	C->ReadyAt.Reset();
+	C->LastRanged = A::Leap;
+	TestEqual(TEXT("Rush after leap"), Pick(1250), A::Charge);
+	C->LastRanged = A::Charge;
+	TestEqual(TEXT("Leap after rush"), Pick(1250), A::Leap);
+	C->LastAttack = A::Charge;
+	C->RepeatCount = 2;
+	TestEqual(TEXT("No third charge"), Pick(2100), A::Walk);
+	TestEqual(TEXT("Bite"), Pick(215), A::Bite);
+	TestEqual(TEXT("Swipe before turning"), Pick(310, .25f), A::ClawSwipe);
+	TestEqual(TEXT("Paired impact"), Pick(350), A::Slam);
+	C->LastAttack = A::Slam;
+	TestEqual(TEXT("Cross-body sweep"), Pick(320), A::Sweep);
+	for (A Move : {A::Slam, A::Leap, A::Charge, A::Sweep, A::Bite, A::ClawSwipe})
+	{
+		if (!TestTrue(TEXT("Configured clip and tuning"), Boss->Animations.FindRef(Move) && C->Attacks.Contains(Move))) return false;
+		C->BeginAction(Move);
+		C->ApplyAttack(1, S.Origin);
+		if (!TestFalse(TEXT("Contact emitted"), FX->Bursts.IsEmpty())) return false;
+		TestTrue(TEXT("Damage and debris share center"), FVector::Dist(C->LastContact, FX->Bursts.Last().Frame.GetLocation()) < 20);
+		TestEqual(TEXT("Dust radius"), FX->Bursts.Last().Radius, C->Attacks[Move].Radius);
+		if (Move == A::Slam) TestEqual(TEXT("Two independent impacts"), FX->Bursts.Num(), 2);
+		if (Move == A::Charge) TestTrue(TEXT("Forward shield"),
+			FVector::Dist(S.Project(S.Origin + S.Forward * C->ChargeContact), FX->Bursts.Last().Frame.GetLocation()) < 20);
+		if (Move == A::Sweep)
+		{
+			const auto& Tuning = C->Attacks[Move];
+			for (int32 I = 0; I < FX->Bursts.Num(); ++I)
+			{
+				const float Angle = Tuning.ArcDegrees * (float(I) / (FX->Bursts.Num() - 1) - .5f);
+				const FVector Tip = S.Project(S.Origin + S.Forward.RotateAngleAxis(Angle, S.Up) * Tuning.Reach);
+				TestTrue(TEXT("Sweep full radius and angle"), FVector::Dist(Tip, FX->Bursts[I].Frame.GetLocation()) < 20);
+			}
+		}
+		C->ActionStart = C->Now() - C->Attacks[Move].Windup - (Move == A::Leap ? C->Attacks[Move].Active : 0);
+		FX->UpdateSurfaceFX();
+		TestFalse(TEXT("Live mirror instance"), FX->Mirrors.IsEmpty());
+		for (const auto& MID : FX->Mirrors)
+			TestEqual(TEXT("Zero impact pulse"), MID->K2_GetScalarParameterValue(TEXT("ImpactPulse")), 0.f);
+	}
+	return true;
+}
 #endif

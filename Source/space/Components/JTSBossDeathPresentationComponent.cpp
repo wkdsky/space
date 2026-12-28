@@ -20,6 +20,8 @@ void UJTSBossDeathPresentationComponent::BeginDeath()
 	const float Lifetime = Boss->Combat->GetActionDuration() + FMath::Max(HoldDuration,Boss->CorpseRetentionSeconds) + FadeDuration;
 	if (Boss->HasAuthority() && !Boss->bKeepIntactCorpse) Boss->SetLifeSpan(FMath::Max(.1f, Lifetime - Boss->Combat->GetActionElapsed()));
 	if (GetNetMode() == NM_DedicatedServer) return;
+	if (FadeMaterials.IsValidIndex(ExtinguishSlot) && FadeMaterials[ExtinguishSlot])
+		Boss->Mesh->SetMaterial(ExtinguishSlot, FadeMaterials[ExtinguishSlot]);
 	GetWorld()->GetTimerManager().SetTimer(PresentationTimer, this, &ThisClass::UpdatePresentation, 1.f / 30.f, true);
 	UpdatePresentation();
 }

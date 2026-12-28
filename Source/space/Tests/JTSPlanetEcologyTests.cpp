@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "space/Planets/Moon/JTSMoonTactics.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -83,6 +84,14 @@ bool FJTSPlanetEcologyTest::RunTest(const FString&)
 	FindFProperty<FObjectProperty>(Planet->GetClass(), TEXT("GameplaySurfaceActor"))->SetObjectPropertyValue_InContainer(Planet, Surface);
 	FindFProperty<FFloatProperty>(Planet->GetClass(), TEXT("ApproximateRadius"))->SetPropertyValue_InContainer(Planet, 10000);
 	const FVector Origin = Center + FVector(10000, 0, 0);
+	using Role = EJTSMoonRole;
+	for (auto Selected : {Role::Worker,Role::Soldier,Role::Skimmer,Role::Riftlip})
+	{
+		TestFalse(TEXT("Mars rejects even a configured Moon role"),FJTSMoonTactics::Enabled(Selected,TEXT("Mars")));
+		TestFalse(TEXT("Other anchors reject Moon roles"),FJTSMoonTactics::Enabled(Selected,TEXT("Europa")));
+		TestTrue(TEXT("Moon role is opt-in"),FJTSMoonTactics::Enabled(Selected,Planet->GetPlanetId()));
+	}
+	TestFalse(TEXT("Default residents retain original behavior"),FJTSMoonTactics::Enabled(Role::None,Planet->GetPlanetId()));
 	TestTrue(TEXT("Short surface distances retain sub-centimetre angular precision"),
 		FMath::IsNearlyEqual(Planet->ApproximateSurfaceArcDistance(Origin, Origin + FVector(0, 0.5, 0)), 0.5f, 0.001f));
 	const FRotator Frame = FRotationMatrix::MakeFromXZ(FVector::YAxisVector, FVector::XAxisVector).Rotator();

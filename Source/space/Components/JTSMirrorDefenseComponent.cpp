@@ -50,14 +50,39 @@ void UJTSMirrorDefenseComponent::AimAt(APawn* Target)
 {
 	if (!bEnabled || !GetOwner()->HasAuthority() || !IsValid(Target)) return;
 	FVector Eye = Target->GetPawnViewLocation(), Ray;
-	if (const auto* View = Target->FindComponentByClass<UJTSRangedWeaponComponent>()) View->GetCameraRay(Eye, Ray);
-	AimDirection = (Eye - GetMirrorLocation()).GetSafeNormal(SMALL_NUMBER, GetOwner()->GetActorUpVector());
+	// The camera manager may still hold the previous view target at possession.
+	// Use the same pawn anchor on both peers for the lunar cone, even in third person.
+	const auto* Source = Cast<AJTSPlanetSurfaceCreature>(GetOwner());
+	if (!Source || !Source->UsesLunarMirror())
+	{
+		if (const auto* View = Target->FindComponentByClass<UJTSRangedWeaponComponent>()) View->GetCameraRay(Eye, Ray);
+	}
+	// Skinning can lag the actor by a frame after a station change, or be skipped
+	// entirely on dedicated servers. Only the visual occlusion ray needs the bone.
+	const FVector Pivot = Source && Source->UsesLunarMirror() ? Source->GetActorLocation() : GetMirrorLocation();
+	AimDirection = (Eye - Pivot).GetSafeNormal(SMALL_NUMBER, GetOwner()->GetActorUpVector());
 	FVector Origin = GetOwner()->GetActorLocation();
 	float Radius = GlareRange;
-	if (const auto* Creature = Cast<AJTSPlanetSurfaceCreature>(GetOwner())) Creature->GetMirrorThreatArea(Origin, Radius);
+	if (Source) Source->GetMirrorThreatArea(Origin, Radius);
 	GlareOrigin = Origin;
 	ActiveGlareRadius = FMath::Min(GlareRange, FMath::Max(0.f, Radius));
 	bReflecting = true;
+}
+
+bool UJTSMirrorDefenseComponent::AimAtPredator(AActor* Target)
+{
+	if (!bEnabled || !GetOwner()->HasAuthority() || !IsValid(Target)) return false;
+	const FVector Origin = GetOwner()->GetActorLocation();
+	const FVector Eye = Target->GetActorLocation()+Target->GetActorUpVector()*14;
+	const FVector Ray = Eye-Origin;
+	if (Ray.SizeSquared()>FMath::Square(GlareRange)
+		|| (Ray.GetSafeNormal() | GetOwner()->GetActorForwardVector()) < FMath::Cos(FMath::DegreesToRadians(GlareHalfAngle))
+		|| !HasClearGlarePath(Eye,Target)) return false;
+	AimDirection = Ray.GetSafeNormal();
+	GlareOrigin = Origin;
+	ActiveGlareRadius = FMath::Min(GlareRange,400.f);
+	bReflecting = true;
+	return true;
 }
 
 void UJTSMirrorDefenseComponent::StopReflection()
@@ -161,11 +186,14 @@ bool UJTSMirrorDefenseComponent::FindSeparationGoal(AJTSPlanetAnchor* Planet, FV
 void UJTSMirrorDefenseComponent::TickComponent(float Dt, ELevelTick TickType, FActorComponentTickFunction* TickFunction)
 {
 	Super::TickComponent(Dt, TickType, TickFunction);
+	const auto* Reflector = Cast<AJTSPlanetSurfaceCreature>(GetOwner());
+	const bool Lunar = Reflector && Reflector->UsesLunarMirror();
+	const bool Release = Lunar && (!Reflector->IsAlive() || Reflector->Activity() == EJTSForagerState::Attack);
 	ReflectionBlend = FMath::FInterpConstantTo(ReflectionBlend, bReflecting ? 1.f : 0.f, Dt,
-		bReflecting ? 2.2f : 1.f / FMath::Max(.1f, RetractSeconds));
+		Release ? 7.f : bReflecting ? (Lunar ? 5.f : 2.2f) : 1.f / FMath::Max(.1f, RetractSeconds));
 	const FVector Local = GetOwner()->GetActorTransform().InverseTransformVectorNoScale(AimDirection);
-	const FQuat Desired = FQuat::Slerp(FQuat::Identity, CalculateLean(Local, MaximumLeanDegrees), ReflectionBlend);
-	PresentationLean = FQuat::Slerp(PresentationLean, Desired, 1.f - FMath::Exp(-Dt * 8.f));
+	const FQuat Desired = FQuat::Slerp(FQuat::Identity, CalculateLean(Local, Lunar ? FMath::Min(43.f, MaximumLeanDegrees) : MaximumLeanDegrees), ReflectionBlend);
+	PresentationLean = FQuat::Slerp(PresentationLean, Desired, 1.f - FMath::Exp(-Dt * (Lunar ? 20.f : 8.f)));
 	const FVector Location = GetOwner()->GetActorLocation();
 	const FVector Travel = FVector::VectorPlaneProject(Location - PreviousLocation, GetOwner()->GetActorUpVector());
 	PreviousLocation = Location;
@@ -222,6 +250,11 @@ bool UJTSMirrorDefenseComponent::CanGlareAt(APlayerController* Viewer) const
 		> FMath::Square(ActiveGlareRadius)) return false;
 	FVector Eye; FRotator View;
 	Viewer->GetPlayerViewPoint(Eye, View);
+	if (Creature->UsesLunarMirror())
+	{
+		if (FVector::DotProduct((Viewer->GetPawn()->GetPawnViewLocation() - Creature->GetActorLocation()).GetSafeNormal(), AimDirection)
+			< FMath::Cos(FMath::DegreesToRadians(GlareHalfAngle))) return false;
+	}
 	return HasClearGlarePath(Eye, Viewer->GetPawn());
 }
 
@@ -245,7 +278,7 @@ void UJTSMirrorDefenseComponent::ApplyPose(USkeletalMeshComponent* Mesh)
 	const auto* Creature = Cast<AJTSPlanetSurfaceCreature>(GetOwner());
 	if (!Creature) return;
 	TArray<FTransform>& Pose = Mesh->GetEditableComponentSpaceTransforms();
-	if (!Creature->IsAlive())
+	if (!Creature->IsAlive() || Creature->Activity() == EJTSForagerState::Dead)
 	{
 		// A kill while guarding starts from the visible raised shell instead of snapping to idle.
 		if (LastLivingPose.Num() == Pose.Num())
@@ -253,7 +286,12 @@ void UJTSMirrorDefenseComponent::ApplyPose(USkeletalMeshComponent* Mesh)
 			const double Now = GetWorld()->GetTimeSeconds();
 			if (DeathBlendStart < 0) DeathBlendStart = Now;
 			const float Alpha = FMath::SmoothStep(0.f, .08f, float(Now - DeathBlendStart));
-			for (int32 I = 0; I < Pose.Num(); ++I) Pose[I].Blend(LastLivingPose[I], Pose[I], Alpha);
+			for (int32 I = 0; I < Pose.Num(); ++I)
+			{
+				const FTransform Death = Pose[I];
+				Pose[I].Blend(LastLivingPose[I], Death, Creature->UsesLunarMirror() ? .55f+.45f*Alpha : Alpha);
+			}
+			if (Alpha >= 1.f) LastLivingPose.Reset();
 		}
 		return;
 	}
@@ -301,7 +339,15 @@ void UJTSMirrorDefenseComponent::ApplyPose(USkeletalMeshComponent* Mesh)
 		const FVector Step = (GaitDirection * (-FMath::Cos(Phase) * StrideLength * .25f)
 			+ FVector::UpVector * (FMath::Max(0.f, FMath::Sin(Phase)) * StepHeight)) * Weight;
 		// Replace the baked foot cycle while travelling so two unrelated gait phases cannot fight each other.
-		const FVector FootBase = FMath::Lerp(Original[C].GetLocation(), RestFeet[LegIndex], Weight);
+		const float Brace = Creature->UsesLunarMirror() ? ReflectionBlend : 0.f;
+		FVector FootBase = FMath::Lerp(Original[C].GetLocation(), RestFeet[LegIndex], FMath::Max(Weight,Brace));
+		// Bring an out-of-reach planted foot inward in the support plane before solving the knee.
+		if (Brace > 0)
+		{
+			const FVector Flat(FootBase.X-Hip.X, FootBase.Y-Hip.Y, 0);
+			const double Reach = FMath::Sqrt(FMath::Max(0., FMath::Square(.985*(UpperLength+LowerLength))-FMath::Square(Hip.Z-FootBase.Z)));
+			FootBase += (Flat.GetClampedToMaxSize(Reach)-Flat)*Brace;
+		}
 		const FVector Delta = FootBase + Step - Hip;
 		const float Distance = FMath::Clamp(float(Delta.Size()), FMath::Abs(UpperLength - LowerLength) + .01f, (UpperLength + LowerLength) * .999f);
 		const FVector Axis = Delta.GetSafeNormal(SMALL_NUMBER, FVector::DownVector);
@@ -334,6 +380,10 @@ void UJTSReflectorSkeletalMeshComponent::FinalizeBoneTransform()
 	if (auto* Creature = Cast<AJTSPlanetSurfaceCreature>(GetOwner()); Creature && Creature->GetMarsRobot())
 		Creature->GetMarsRobot()->ApplyPose(*this);
 	else if (AActor* Actor = GetOwner())
+	{
 		if (auto* Mirror = Actor->FindComponentByClass<UJTSMirrorDefenseComponent>()) Mirror->ApplyPose(this);
+		if (Creature && Creature->MoonRole != EJTSMoonRole::None)
+			Creature->ApplyMoonStrikePose(GetEditableComponentSpaceTransforms());
+	}
 	Super::FinalizeBoneTransform();
 }

@@ -16,6 +16,8 @@ class USceneComponent;
 class UBoxComponent;
 class UJTSBossHealthWidget;
 class UJTSBossPhaseComponent;
+class UJTSBossDeathPresentationComponent;
+class UJTSBossEmergenceFeedbackComponent;
 
 USTRUCT(BlueprintType)
 struct FJTSBossHitZone
@@ -73,6 +75,9 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void OnRep_ReplicatedMovement() override;
 private:
+	// Keep native templates reachable when serializing per-boss Blueprint defaults.
+	UPROPERTY(VisibleAnywhere, Category="Boss") TObjectPtr<UJTSBossDeathPresentationComponent> DeathPresentation;
+	UPROPERTY(VisibleAnywhere, Category="Boss") TObjectPtr<UJTSBossEmergenceFeedbackComponent> EmergenceFeedback;
 	UPROPERTY(VisibleAnywhere, Category="Boss") TObjectPtr<UJTSBossPhaseComponent> PhaseComponent;
 	void SeparateCorpse();
 	UFUNCTION() void OnRep_CorpseSeparated();

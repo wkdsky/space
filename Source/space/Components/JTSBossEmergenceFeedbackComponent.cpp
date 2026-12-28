@@ -46,7 +46,8 @@ void UJTSBossEmergenceFeedbackComponent::BeginPlay()
 void UJTSBossEmergenceFeedbackComponent::RefreshAction()
 {
 	if (GetNetMode() == NM_DedicatedServer) return;
-	if (ImpactDust) RefreshSurfaceFX();
+	const auto* OwnerBoss = Cast<AJTSPlanetBoss>(GetOwner());
+	if (ImpactDust || (OwnerBoss && OwnerBoss->Combat->bPhysicalMoveset)) RefreshSurfaceFX();
 	const auto* Boss = Cast<AJTSPlanetBoss>(GetOwner());
 	if (Boss && Boss->Combat->IsEncounterActive() && Boss->Combat->GetAction() == EJTSBossAction::Emerge)
 	{
@@ -123,7 +124,7 @@ void UJTSBossEmergenceFeedbackComponent::SampleEnvironment()
 	{
 		auto* Cube = NewObject<UTextureRenderTargetCube>(this);
 		Cube->bHDR = false;
-		Cube->InitAutoFormat(128);
+		Cube->InitAutoFormat(256);
 		Cube->UpdateResourceImmediate();
 		Probe = NewObject<USceneCaptureComponentCube>(Boss);
 		Probe->bCaptureEveryFrame = false;
@@ -158,12 +159,17 @@ void UJTSBossEmergenceFeedbackComponent::RefreshSurfaceFX()
 	const auto* Combat = Boss->Combat.Get();
 	auto& Timers = GetWorld()->GetTimerManager();
 	Timers.ClearTimer(SurfaceTimer);
+	if (Ring) Ring->SetVisibility(false);
 	if (Chips) Chips->ClearInstances();
-	for (const auto& MID : Mirrors) MID->SetScalarParameterValue(TEXT("ImpactPulse"), 0);
+	if (!Combat->bPhysicalMoveset)
+		for (const auto& MID : Mirrors) MID->SetScalarParameterValue(TEXT("ImpactPulse"), 0);
+	Bursts.Reset();
+	for (UStaticMeshComponent* Patch : DustPatches) Patch->SetVisibility(false);
 	if (!Combat->IsEncounterActive()) return;
 	const auto A = Combat->GetAction();
 	if (A != EJTSBossAction::Emerge && A != EJTSBossAction::Slam && A != EJTSBossAction::Sweep
-		&& A != EJTSBossAction::Charge && A != EJTSBossAction::Leap) return;
+		&& A != EJTSBossAction::Charge && A != EJTSBossAction::Leap
+		&& !(Combat->bPhysicalMoveset && (A == EJTSBossAction::Bite || A == EJTSBossAction::ClawSwipe))) return;
 	if (LastStart != Combat->GetActionStart())
 	{
 		LastStart = Combat->GetActionStart();
@@ -171,6 +177,106 @@ void UJTSBossEmergenceFeedbackComponent::RefreshSurfaceFX()
 	}
 	Timers.SetTimer(SurfaceTimer, this, &ThisClass::UpdateSurfaceFX, 1.f / 30, true);
 	UpdateSurfaceFX();
+}
+
+void UJTSBossEmergenceFeedbackComponent::EmitContact(const FVector& Center, const FVector& Normal, float Reach, bool bFirst, bool bPreparation)
+{
+	using A = EJTSBossAction;
+	auto* Boss = CastChecked<AJTSPlanetBoss>(GetOwner());
+	const auto Move = Boss->Combat->GetAction();
+	const bool Heavy = Move == A::Leap || Move == A::Emerge || Move == A::Slam;
+	const bool Rear = Move == A::Charge || bPreparation;
+#if !UE_BUILD_SHIPPING
+	if (!bPreparation && FParse::Param(FCommandLine::Get(), TEXT("BossContactAudit")))
+		UE_LOG(LogTemp, Display, TEXT("ContactDust %d %.4f %.4f %s %.1f"), int32(Move), Boss->Combat->GetActionStart(), Boss->Combat->GetActionElapsed(), *Center.ToString(), Reach);
+#endif
+	const int32 Count = bPreparation ? 8 : Move == A::Leap ? 126 : Heavy ? 60 : Move == A::Bite ? 18 : 7;
+	const FQuat Orientation = FRotationMatrix::MakeFromZX(Normal, Boss->GetActorForwardVector()).ToQuat();
+	Bursts.Add({FTransform(Orientation, Center), Boss->Combat->GetActionElapsed(), Reach, Count, Rear});
+	if (!Chips && ImpactStone)
+	{
+		Chips = NewObject<UInstancedStaticMeshComponent>(Boss);
+		Chips->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Chips->SetCanEverAffectNavigation(false);
+		Chips->SetStaticMesh(ImpactStone);
+		if (LitChip) Chips->SetMaterial(0, LitChip);
+		Chips->RegisterComponent();
+		Chips->SetWorldLocation(Center);
+	}
+	if (!bFirst || !ShakeClass) return;
+	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		auto* PC = It->Get();
+		if (!PC || !PC->IsLocalController() || !PC->PlayerCameraManager || !PC->GetPawn()) continue;
+		const float Falloff = 1 - FVector::Dist(PC->GetPawn()->GetActorLocation(), Center) / FMath::Max(1.f, Radius * .45f);
+		if (Falloff <= 0) continue;
+		FAddCameraShakeParams Params(Falloff * (Move == A::Leap ? 1.55f : Heavy ? 1.f : .35f));
+		Params.DurationOverride = Heavy ? .68f : .32f;
+		PC->PlayerCameraManager->StartCameraShake(ShakeClass, Params);
+	}
+}
+
+void UJTSBossEmergenceFeedbackComponent::UpdateContacts(float Age)
+{
+	const auto* Boss = CastChecked<AJTSPlanetBoss>(GetOwner());
+	const auto Move = Boss->Combat->GetAction();
+	const bool Heavy = Move == EJTSBossAction::Leap || Move == EJTSBossAction::Slam || Move == EJTSBossAction::Emerge;
+	const float Life = Heavy ? .84f : .39f;
+	Bursts.RemoveAll([=](const FGroundBurst& B){ return Age - B.Start >= Life; });
+	int32 PatchIndex = 0;
+	TArray<FTransform> Rocks;
+	for (const auto& B : Bursts)
+	{
+		const float T = FMath::Clamp((Age - B.Start) / Life, 0.f, 1.f);
+		// A surface skirt and tilted sheets of suspended fines. World-space frames stay behind the moving boss.
+		const int32 Layers = Heavy ? 4 : 2;
+		for (int32 J = 0; DustPlane && DustRing && J < Layers; ++J)
+		{
+			if (!DustPatches.IsValidIndex(PatchIndex))
+			{
+				auto* Patch = NewObject<UStaticMeshComponent>(GetOwner());
+				Patch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Patch->SetCanEverAffectNavigation(false);
+				Patch->SetCastShadow(false);
+				Patch->SetStaticMesh(DustPlane);
+				Patch->RegisterComponent();
+				Patch->CreateDynamicMaterialInstance(0, DustRing);
+				DustPatches.Add(Patch);
+			}
+			UStaticMeshComponent* Patch = DustPatches[PatchIndex++];
+			const float R = B.Radius;
+			const FVector Offset(B.bRear && J ? -T * R : 0, 0, J ? 5 + R * T * .36f : 3);
+			const FQuat Tilt = FRotator(J ? 58.f : 0.f, J * 61.f, 0).Quaternion();
+			const FVector Size = J ? FVector(.48f,.92f,1) : FVector(1);
+			Patch->SetWorldTransform(FTransform(Tilt, Offset, Size * (R / 50.f)) * B.Frame);
+			CastChecked<UMaterialInstanceDynamic>(Patch->GetMaterial(0))->SetScalarParameterValue(TEXT("Expansion"), T);
+			Patch->SetVisibility(true);
+		}
+		if (!Chips || !ImpactStone) continue;
+		const FBoxSphereBounds Bounds = ImpactStone->GetBounds();
+		for (int32 I = 0; I < B.Count; ++I)
+		{
+			const float F = FMath::Min(1.f, T * (1.f + .047f * (I % 9)));
+			if (F >= 1) continue;
+			const float Angle = B.bRear ? PI + FMath::Sin(I * 2.4f) * 1.1f : I * 2.39996f;
+			const float D = F * B.Radius * (.46f + .063f * (I % 12));
+			const float H = B.Radius * (.67f + .103f * (I % 17)) * F * (1 - F);
+			const float Size = (I % 11 == 0 ? 16.f : 1.6f + I % 8) * (Heavy ? 1 : .53f)
+				* (1 - FMath::SmoothStep(.69f,1.f,F)) / FMath::Max(1.f, float(Bounds.SphereRadius));
+			FTransform Rock(FRotator(410 * F, Angle * 57, 260 * F), FVector(D * FMath::Cos(Angle), D * FMath::Sin(Angle), H + 6),
+				FVector(Size, Size * .73f, Size * .92f));
+			Rock.AddToTranslation(-Rock.TransformVector(Bounds.Origin));
+			Rocks.Add((Rock * B.Frame).GetRelativeTransform(Chips->GetComponentTransform()));
+		}
+	}
+	for (; PatchIndex < DustPatches.Num(); ++PatchIndex) DustPatches[PatchIndex]->SetVisibility(false);
+	if (!Chips) return;
+	if (Chips->GetInstanceCount() != Rocks.Num())
+	{
+		Chips->ClearInstances();
+		if (!Rocks.IsEmpty()) Chips->AddInstances(Rocks, false, false, false);
+	}
+	else if (!Rocks.IsEmpty()) Chips->BatchUpdateInstancesTransforms(0, Rocks, false, true, true);
 }
 
 void UJTSBossEmergenceFeedbackComponent::UpdateSurfaceFX()
@@ -189,14 +295,39 @@ void UJTSBossEmergenceFeedbackComponent::UpdateSurfaceFX()
 	if ((!Emerge && !Attack) || Age >= C->GetActionDuration())
 	{
 		GetWorld()->GetTimerManager().ClearTimer(SurfaceTimer);
+		if (Ring) Ring->SetVisibility(false);
 		if (Chips) Chips->ClearInstances();
-		for (const auto& MID : Mirrors) MID->SetScalarParameterValue(TEXT("ImpactPulse"), 0);
+		for (UStaticMeshComponent* Patch : DustPatches) Patch->SetVisibility(false);
+		if (!C->bPhysicalMoveset)
+			for (const auto& MID : Mirrors) MID->SetScalarParameterValue(TEXT("ImpactPulse"), 0);
 		return;
 	}
 	const float Windup = Emerge ? C->EmergenceDuration * .47f : Attack->Windup;
 	const float T = Age - Windup - (Leap ? Attack->Active : 0.f);
 	if ((!Emerge && Age < .15f) || (Emerge && T >= 0 && T < .2f) || (!Probe && !Emerge))
 		SampleEnvironment();
+	if (C->bPhysicalMoveset)
+	{
+		// Only the non-damaging preparation is clock driven. Impact origins come from ApplyPhysical.
+		if (Emerge || Charge || Leap || A == EJTSBossAction::Bite)
+		{
+			const float Start = Emerge ? Windup : .25f * Windup;
+			const float Gap = Emerge ? .22f : Charge ? .18f : Windup;
+			const int32 Step = FMath::FloorToInt((Age - Start) / Gap);
+			if (Step > LastBurst && Step < (Emerge ? 3 : Charge ? 4 : 1) && (Emerge || Age < Windup))
+			{
+				LastBurst = Step;
+				const FVector Point = Boss->GetActorLocation() + (Charge
+					? Boss->GetActorForwardVector() * 208 + Boss->GetActorRightVector() * (Step % 2 ? 115 : -115)
+					: FVector::ZeroVector);
+				FJTSPlanetSurfaceHit Ground;
+				if (Planet->ProjectPointToSurface(Point, Ground))
+					EmitContact(Ground.ImpactPoint, Ground.ImpactNormal, Emerge ? 293 : 92, false, !Emerge);
+			}
+		}
+		UpdateContacts(Age);
+		return;
+	}
 	const float Pulse = .46f * FMath::SmoothStep(0.f, Windup, Age) * (1 - FMath::SmoothStep(Windup, Windup + .2f, Age))
 		+ .78f * FMath::Max(0.f, 1 - FMath::Abs(T) * 5);
 	for (const auto& MID : Mirrors) MID->SetScalarParameterValue(TEXT("ImpactPulse"), Pulse);
@@ -218,7 +349,23 @@ void UJTSBossEmergenceFeedbackComponent::UpdateSurfaceFX()
 		const FQuat Rotation = FRotationMatrix::MakeFromZX(Up, Direction).ToQuat();
 		const FVector Point = Hit.ImpactPoint + Up * 8;
 		const float Size = Charge || Sweep ? .92f : 1.65f;
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), ImpactDust, Point, Rotation.Rotator(), FVector(Size));
+		if (DustPlane && DustRing)
+		{
+			if (!Ring)
+			{
+				Ring = NewObject<UStaticMeshComponent>(Boss);
+				Ring->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Ring->SetCanEverAffectNavigation(false);
+				Ring->SetCastShadow(false);
+				Ring->SetStaticMesh(DustPlane);
+				Ring->RegisterComponent();
+				Plume = Ring->CreateDynamicMaterialInstance(0,DustRing);
+			}
+			Ring->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZX(Hit.ImpactNormal,Direction).ToQuat(),
+				Hit.ImpactPoint + Hit.ImpactNormal * 12, FVector(4.8f * Size)));
+			Ring->SetVisibility(true);
+		}
+		else UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), ImpactDust, Point, Rotation.Rotator(), FVector(Size));
 		if (Burst == 0)
 		{
 			if (ImpactStone)
@@ -229,6 +376,7 @@ void UJTSBossEmergenceFeedbackComponent::UpdateSurfaceFX()
 					Chips->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 					Chips->SetCanEverAffectNavigation(false);
 					Chips->SetStaticMesh(ImpactStone);
+					if (LitChip) Chips->SetMaterial(0,LitChip);
 					Chips->RegisterComponent();
 				}
 				Chips->SetWorldTransform(FTransform(Rotation, Point));
@@ -246,24 +394,40 @@ void UJTSBossEmergenceFeedbackComponent::UpdateSurfaceFX()
 				}
 		}
 	}
+	if (Plume && LastBurst != INDEX_NONE)
+		Plume->SetScalarParameterValue(TEXT("Expansion"), FMath::Clamp((T - LastBurst*Gap)/.74f,0.f,1.f));
 	// A single short-lived batch. Local Z is the radial normal at impact.
-	if (!Chips || LastBurst == INDEX_NONE) return;
-	if (T >= .85f)
+	if (!Chips || !ImpactStone || LastBurst == INDEX_NONE) return;
+	const bool TwinImpact = A == EJTSBossAction::Slam;
+	const int32 FragmentCount = TwinImpact ? 56 : Emerge ? 72 : 18;
+	const float EndTime = Emerge ? 1.28f : .85f;
+	if (T >= EndTime)
 	{
 		if (Chips->GetInstanceCount()) Chips->ClearInstances();
 		return;
 	}
 	const float RadiusCm = FMath::Max(1.f, ImpactStone->GetBounds().SphereRadius);
-	for (int32 I = 0; I < 18; ++I)
+	// A pair shares a launch time and size. Reflect the cross-track velocity for the other claw.
+	for (int32 I = 0; I < FragmentCount; ++I)
 	{
-		const float Life = .48f + (I * 7 % 11) * .036f;
-		const float F = FMath::Min(T / Life, 1.f);
-		const float Angle = I * 2.4f;
-		const float D = (30 + F * (105 + I * 19 % 165));
-		const FVector P(D * FMath::Cos(Angle), D * FMath::Sin(Angle), (160 + I * 29 % 255) * F * (1 - F));
-		const float Scale = (4 + I * 5 % 9) * (1 - FMath::SmoothStep(.7f, 1.f, F)) / RadiusCm;
-		const FTransform Pose(FRotator(420 * F, Angle * 57, 260 * F), P, FVector(Scale));
+		const int32 Seed = TwinImpact ? I / 2 : I;
+		const int32 Layer = Emerge ? I / 24 : 0;
+		const float Life = .48f + (Seed * 7 % 11) * .036f;
+		const float F = FMath::Clamp((T - Layer * Gap) / Life, 0.f, 1.f);
+		const float Angle = Seed * 2.399963f;
+		const float Side = TwinImpact && (I & 1) ? -1.f : 1.f;
+		const float Offset = TwinImpact ? FMath::Min(Attack->Reach * .32f, 126.f) : 0.f;
+		const float D = (Emerge ? 138.f : 21.f) + F * (75 + Seed * 19 % 155);
+		const float Height = (175 + Seed * 29 % 295 + Layer * 120) * F * (1 - F);
+		const FVector P(D * FMath::Cos(Angle), Side * (Offset + D * FMath::Sin(Angle)), Height);
+		const float SizeCm = Seed % 7 == 0 ? 14.f : 1.7f + (Seed * 13 % 9);
+		const float Scale = SizeCm * FMath::SmoothStep(0.f, .04f, F) * (1 - FMath::SmoothStep(.72f, 1.f, F)) / RadiusCm;
+		FTransform Pose(FRotator(420 * F, Angle * 57, Side * 260 * F), P, FVector(Scale, Scale * .78f, Scale * (Seed % 2 ? .61f : 1.14f)));
+		if (LitChip)
+		{
+			Pose.AddToTranslation(FVector(0,0,12) - Pose.TransformVector(ImpactStone->GetBounds().Origin));
+		}
 		if (I >= Chips->GetInstanceCount()) Chips->AddInstance(Pose);
-		else Chips->UpdateInstanceTransform(I, Pose, false, I == 17, true);
+		else Chips->UpdateInstanceTransform(I, Pose, false, I == FragmentCount - 1, true);
 	}
 }

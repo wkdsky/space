@@ -28,13 +28,14 @@ struct FJTSFrontEndAvatarTarget
  UPROPERTY(BlueprintReadWrite) FString Name;
  UPROPERTY(BlueprintReadWrite) FString Status;
  UPROPERTY(BlueprintReadWrite) bool bEditable=false;
+ bool bReady=false;
 };
 
 DECLARE_MULTICAST_DELEGATE(FJTSOnEditAvatar);
 DECLARE_MULTICAST_DELEGATE_OneParam(FJTSOnRenameAvatar,const FString&);
 
 /** Local scene interaction and projected nameplates. Layout, skeleton and art are Blueprint-owned. */
-UCLASS()
+UCLASS(Config=Game)
 class SPACE_API UJTSFrontEndAvatarWidget : public UUserWidget
 {
  GENERATED_BODY()
@@ -51,9 +52,6 @@ public:
  UPROPERTY(EditAnywhere, Category="Avatar") FSlateFontInfo NameFont;
  UPROPERTY(EditAnywhere, Category="Avatar") FSlateFontInfo DetailFont;
  UPROPERTY(EditAnywhere, Category="Avatar") FLinearColor Accent=FLinearColor(.15f,.8f,.85f,1.f);
- UPROPERTY(EditAnywhere, Category="Avatar") TObjectPtr<UMaterialInterface> HoverMaterial;
- UPROPERTY(EditAnywhere, Category="Avatar",meta=(ClampMin="1",ClampMax="255")) int32 OutlineStencil=250;
- UPROPERTY(EditAnywhere, Category="Avatar",meta=(ClampMin="1",ClampMax="6")) float OutlineWidth=2.5f;
  UPROPERTY(EditAnywhere, Category="Avatar") FEditableTextBoxStyle NameEditorStyle;
  UPROPERTY(EditAnywhere, Category="Avatar") TObjectPtr<class USoundBase> FocusSound;
  UPROPERTY(EditAnywhere, Category="Avatar") TObjectPtr<class USoundBase> ClickSound;
@@ -84,14 +82,16 @@ private:
  void SetHovered(int32 Index);
  void ClearHighlight();
  void PlayFeedback(class USoundBase* Sound) const;
+ // Use the current suit rig when present. Other skeletons keep their authored regions.
+ UPROPERTY(Config) TArray<FJTSAvatarPointerRegion> RigPointerRegions;
  UPROPERTY(Transient) TArray<FJTSFrontEndAvatarTarget> Avatars;
  UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> HoverMID;
  UPROPERTY(Transient) TObjectPtr<UEditableTextBox> NameEditor;
- TWeakObjectPtr<class UCameraComponent> HighlightCamera;
+ UPROPERTY(Transient) TObjectPtr<UMaterialInterface> PreviousOverlay;
  TWeakObjectPtr<USkeletalMeshComponent> HighlightedMesh;
- bool bOriginalCustomDepth=false;
- int32 OriginalStencil=0;
- uint8 OriginalStencilMask=0;
+ TWeakObjectPtr<class UStaticMeshComponent> HighlightedPad;
+ FVector2D PointerPosition=FVector2D::ZeroVector;
+ FVector2D NameSize(const FJTSFrontEndAvatarTarget& Target,FString& Display) const;
  int32 EditingAvatar=INDEX_NONE;
  bool bChangingEditor=false;
  bool bHoveredName=false;
